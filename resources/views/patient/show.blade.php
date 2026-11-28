@@ -108,7 +108,11 @@
                             <tr><th>@lang('lang_v1.date_of_birth')</th><td>{{ optional($pd)->dobLabel() ?: '-' }}</td></tr>
                             <tr><th>@lang('lang_v1.age')</th><td>{{ !is_null($age) ? $age . ' ' . __('lang_v1.years') : '-' }}</td></tr>
                             <tr><th>@lang('lang_v1.blood_group')</th><td>{{ optional($pd)->blood_group ?: '-' }}</td></tr>
-                            <tr><th>@lang('contact.mobile')</th><td>{{ $contact->mobile ?: '-' }}</td></tr>
+                            <tr><th>@lang('contact.mobile')</th><td>{{ $contact->mobile ?: '-' }}
+                                @if ($cp_line = \App\Utils\ClinicFamily::contactLine($contact))
+                                    <br><span class="label" style="background:#ede9fe; color:#4c1d95; font-size:12px;" id="pt_contact_person"><i class="fas fa-user-friends"></i> {{ __('clinic.cp_number_of', ['line' => $cp_line]) }}</span>
+                                @endif
+                            </td></tr>
                             <tr><th><i class="fab fa-whatsapp" style="color:#16a34a;"></i> @lang('clinic.wa_messages_short')</th>
                                 <td id="wa_consent_cell">
                                     @if (optional($pd)->whatsapp_opt_in)

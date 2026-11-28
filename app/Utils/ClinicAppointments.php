@@ -26,6 +26,9 @@ class ClinicAppointments
 {
     const MAX_OPEN_PER_PATIENT = 3;
 
+    /** Open online requests one phone number may hold for its whole family. */
+    const MAX_OPEN_PER_NUMBER = 8;
+
     public static function enabled($business_id)
     {
         return (bool) ClinicSettings::get($business_id, 'appointments_enabled');
@@ -330,7 +333,7 @@ class ClinicAppointments
      *
      * @return array [ClinicAppointment|null, error message|null]
      */
-    public static function bookGuest($business_id, $doctor_id, $date, $start, $guest_name, $guest_phone, $reason = null, $location_id = null)
+    public static function bookGuest($business_id, $doctor_id, $date, $start, $guest_name, $guest_phone, $reason = null, $location_id = null, array $for = [])
     {
         if (! self::enabled($business_id)) {
             return [null, __('clinic.appt_booking_closed')];
@@ -342,6 +345,28 @@ class ClinicAppointments
         }
         if (strlen(preg_replace('/\D+/', '', $guest_phone)) < 6) {
             return [null, __('clinic.appt_guest_phone_required')];
+        }
+        // booked for someone else (a child, a parent…): who books, how related, the patient's birth date
+        $booked_by = null;
+        $relationship = null;
+        $dob = null;
+        if (! empty($for['other'])) {
+            $booked_by = trim(preg_replace('/\s+/u', ' ', (string) ($for['booked_by_name'] ?? '')));
+            if (mb_strlen($booked_by) < 2) {
+                return [null, __('clinic.cp_booker_required')];
+            }
+            $relationship = ClinicFamily::cleanRelationship($for['relationship'] ?? null) ?: 'other';
+            if (! empty($for['dob'])) {
+                try {
+                    $d = Carbon::parse($for['dob'])->startOfDay();
+                    if ($d->gt(Carbon::today()) || $d->lt(Carbon::today()->subYears(130))) {
+                        return [null, __('clinic.cp_dob_invalid')];
+                    }
+                    $dob = $d->toDateString();
+                } catch (\Exception $e) {
+                    return [null, __('clinic.cp_dob_invalid')];
+                }
+            }
         }
         $doctor_id = (int) $doctor_id;
         if (! isset(ClinicQueue::doctors($business_id)[$doctor_id])) {
@@ -367,13 +392,15 @@ class ClinicAppointments
         if (! self::dayHasRoom($business_id, $doctor_id, $date)) {
             return [null, __('clinic.appt_day_full')];
         }
-        // light anti-abuse: a number may hold only so many open guest requests
+        // light anti-abuse: so many open guest requests per person, and per number
+        // (a parent may book for several children from one phone)
         $tail = substr(preg_replace('/\D+/', '', $guest_phone), -9);
         if (strlen($tail) >= 8) {
             $open = ClinicAppointment::forBusiness($business_id)->open()->whereNull('contact_id')
-                ->whereRaw("REPLACE(REPLACE(REPLACE(guest_phone,' ',''),'+',''),'-','') LIKE ?", ['%'.$tail])->count();
-            if ($open >= self::MAX_OPEN_PER_PATIENT) {
-                return [null, __('clinic.appt_too_many', ['n' => self::MAX_OPEN_PER_PATIENT])];
+                ->whereRaw("REPLACE(REPLACE(REPLACE(guest_phone,' ',''),'+',''),'-','') LIKE ?", ['%'.$tail])->get(['guest_name']);
+            $same = $open->filter(fn ($a) => ClinicFamily::fold($a->guest_name) === ClinicFamily::fold($guest_name))->count();
+            if ($same >= self::MAX_OPEN_PER_PATIENT || $open->count() >= self::MAX_OPEN_PER_NUMBER) {
+                return [null, __('clinic.appt_too_many', ['n' => $same >= self::MAX_OPEN_PER_PATIENT ? self::MAX_OPEN_PER_PATIENT : self::MAX_OPEN_PER_NUMBER])];
             }
         }
         try {
@@ -382,6 +409,9 @@ class ClinicAppointments
                 'contact_id' => null,
                 'guest_name' => mb_substr($guest_name, 0, 150),
                 'guest_phone' => mb_substr($guest_phone, 0, 40),
+                'booked_by_name' => $booked_by ? mb_substr($booked_by, 0, 150) : null,
+                'booked_by_relationship' => $booked_by ? $relationship : null,
+                'guest_dob' => $dob,
                 'doctor_id' => $doctor_id,
                 'location_id' => $location_id ?: \App\BusinessLocation::where('business_id', $business_id)->value('id'),
                 'date' => $date->toDateString(),
@@ -438,10 +468,14 @@ class ClinicAppointments
 
     /**
      * Makes sure an appointment points at a real patient. A guest request has
-     * none until approved: match the typed phone to an existing patient, or
-     * create one (named from the guest fields). Returns the Contact.
+     * none until approved. Several patients may share the typed phone (a mother
+     * and her children), so the phone alone never decides: reception's choice
+     * ($choice: a patient id on that number, or 'new'), else the family member
+     * whose name is the typed one, else a new patient. A new patient booked by
+     * someone else gets that person as contact person, and the birth date.
+     * Returns the Contact.
      */
-    public static function ensurePatient(ClinicAppointment $appt, $user_id = null)
+    public static function ensurePatient(ClinicAppointment $appt, $user_id = null, $choice = null)
     {
         if ($appt->contact_id) {
             return $appt->patient;
@@ -449,7 +483,12 @@ class ClinicAppointments
         $name = trim((string) $appt->guest_name) ?: __('clinic.appt_guest');
         $phone = trim((string) $appt->guest_phone);
 
-        $existing = $phone ? ClinicWhatsApp::patientByNumber($appt->business_id, $phone) : null;
+        $existing = null;
+        if ($choice !== 'new') {
+            $members = $phone ? ClinicFamily::members($appt->business_id, $phone) : collect();
+            $existing = $choice ? $members->firstWhere('id', (int) $choice) : null;
+            $existing = $existing ?: ClinicFamily::match($members, $name);
+        }
         if ($existing) {
             $appt->contact_id = $existing->id;
             $appt->save();
@@ -472,6 +511,10 @@ class ClinicAppointments
                 'contact_id' => $c->id,
                 'business_id' => $appt->business_id,
                 'file_number' => PatientDetail::generateFileNumber($appt->business_id),
+                'date_of_birth' => $appt->guest_dob ? $appt->guest_dob->toDateString() : null,
+                // booked by someone else: that person answers this number for the patient
+                'contact_person_name' => $appt->booked_by_name ? mb_substr($appt->booked_by_name, 0, 150) : null,
+                'contact_person_relationship' => $appt->booked_by_name ? ClinicFamily::cleanRelationship($appt->booked_by_relationship) : null,
             ]);
 
             return $c;
@@ -602,7 +645,7 @@ class ClinicAppointments
         $util = new Util();
 
         return __($moved ? 'clinic.appt_whatsapp_moved_text' : 'clinic.appt_whatsapp_text', [
-            'name' => optional($appt->patient)->first_name ?: optional($appt->patient)->name,
+            'name' => ClinicFamily::greetingName($appt->patient),
             'clinic' => \App\Business::where('id', $appt->business_id)->value('name'),
             'doctor' => trim(optional($appt->doctor)->user_full_name),
             'date' => $util->format_date($appt->date->toDateString()),
@@ -624,7 +667,8 @@ class ClinicAppointments
         $util = new Util();
         $appt->loadMissing(['patient', 'doctor']);
         $text = __('clinic.appt_whatsapp_declined_text', [
-            'name' => $appt->contact_id ? (optional($appt->patient)->first_name ?: optional($appt->patient)->name) : $appt->guest_name,
+            'name' => $appt->contact_id ? ClinicFamily::greetingName($appt->patient)
+                : ($appt->booked_by_name ? __('clinic.cp_greet_for', ['contact' => ClinicFamily::firstName($appt->booked_by_name), 'patient' => ClinicFamily::firstName($appt->guest_name)]) : $appt->guest_name),
             'clinic' => \App\Business::where('id', $appt->business_id)->value('name'),
             'doctor' => trim(optional($appt->doctor)->user_full_name),
             'date' => $util->format_date($appt->date->toDateString()),

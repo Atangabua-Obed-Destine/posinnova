@@ -59,6 +59,10 @@
             <span class="tw-text-sm tw-text-gray-600"><strong>@lang('lang_v1.age'):</strong> {{ !is_null($age) ? $age : '-' }}</span>
             <span class="tw-text-sm tw-text-gray-600"><strong>@lang('lang_v1.blood_group'):</strong> {{ optional($pd)->blood_group ?: '-' }}</span>
             <span class="tw-text-sm tw-text-gray-600"><span class="label label-info">{{ $visit->ref_no }}</span></span>
+            @if ($cp_line = \App\Utils\ClinicFamily::contactLine($patient))
+                {{-- who speaks for the patient: a parent for a child, a carer --}}
+                <span class="tw-text-sm" id="cf_contact_person" style="background:#ede9fe; color:#4c1d95; padding:2px 10px; border-radius:999px; font-weight:600;"><i class="fas fa-user-friends"></i> @lang('clinic.cp_rv_contact'): {{ $cp_line }}@if ($patient->mobile) · {{ $patient->mobile }}@endif</span>
+            @endif
         </div>
         @if($has_allergies)
             <div class="tw-mt-2 tw-rounded-lg tw-bg-red-50 tw-ring-1 tw-ring-red-200 tw-px-3 tw-py-2 tw-text-sm tw-text-red-700">

@@ -88,11 +88,13 @@ class ClinicWhatsApp
     public static function params(ClinicAppointment $appt, $lang)
     {
         $patient = $appt->patient;
+        $patient && $patient->loadMissing('patientDetails');
         // "Friday 13 November 2026" / "vendredi 13 novembre 2026" (French keeps the day in lower case)
         $day = Carbon::parse($appt->date->toDateString())->locale($lang)->translatedFormat('l j F Y');
 
         return array_map([self::class, 'clean'], [
-            optional($patient)->first_name ?: optional($patient)->name,
+            // the patient, or whoever answers for him: "Jane (for Tom)"
+            ClinicFamily::greetingName($patient, $lang),
             Business::where('id', $appt->business_id)->value('name'),
             trim((string) optional($appt->doctor)->user_full_name),
             $lang == 'en' ? \Illuminate\Support\Str::ucfirst($day) : $day,
@@ -305,7 +307,7 @@ class ClinicWhatsApp
             $appt->loadMissing('patient');
             $lang = in_array($acc->language, ['en', 'fr'], true) ? $acc->language : 'fr';
             $params = [
-                optional($appt->patient)->name ?: __('clinic.wa_a_patient', [], $lang),
+                $appt->display_name ?: __('clinic.wa_a_patient', [], $lang),
                 Carbon::parse($appt->date)->locale($lang)->isoFormat('D MMM YYYY'),
                 $appt->start,
             ];
@@ -495,8 +497,11 @@ class ClinicWhatsApp
             $appointment_id = (int) $pm[1];
         }
         $appt = $appointment_id ? ClinicAppointment::forBusiness($acc->business_id)->find($appointment_id) : null;
-        // an answer only counts for the sender's own appointment (a payload can be typed by anyone)
-        if ($appt && $patient && (int) $appt->contact_id !== (int) $patient->id) {
+        // an answer only counts for an appointment of a patient on the sender's number (a payload
+        // can be typed by anyone); a parent answers for the child whose reminders go to her phone
+        // (a sender who is no patient at all may not answer for anyone)
+        if ($appt && ! self::patientsByNumber($acc->business_id, $from)->pluck('id')->contains((int) $appt->contact_id)
+            && self::waNumber($acc->business_id, optional($appt->patient)->mobile) !== $from) {
             $appt = null;
         }
 

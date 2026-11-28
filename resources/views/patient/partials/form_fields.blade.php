@@ -141,6 +141,51 @@
 
         <div class="clearfix"></div>
 
+        {{-- PosInnova: whose number is the mobile? A child, an elderly parent, a very sick or disabled
+             patient is reached through someone else: that person gets the messages, named for the patient. --}}
+        @php
+            $cp_name = old('contact_person_name', optional($pd)->contact_person_name);
+            $cp_rel = old('contact_person_relationship', optional($pd)->contact_person_relationship);
+            $cp_on = old('phone_owner') ? old('phone_owner') === 'other' : trim((string) $cp_name) !== '';
+            $cp_choices = \App\Utils\ClinicFamily::relationshipChoices();
+            if ($cp_rel && ! isset($cp_choices[$cp_rel])) {
+                $cp_choices = [$cp_rel => $cp_rel] + $cp_choices;   // a relationship typed before the list existed
+            }
+        @endphp
+        <div class="col-md-12">
+            <div class="pf-cp" style="background:#f5f3ff; border:1px solid #ddd6fe; border-radius:8px; padding:8px 12px; margin-bottom:14px;">
+                <div style="display:flex; flex-wrap:wrap; align-items:center; gap:4px 16px;">
+                    <strong><i class="fas fa-user-friends" style="color:#6d28d9;"></i> @lang('clinic.cp_whose_number')</strong>
+                    <label style="font-weight:normal; margin:0; min-height:32px; display:inline-flex; align-items:center; gap:6px; cursor:pointer;">
+                        <input type="radio" name="phone_owner" value="self" class="pf-cp-owner" {{ $cp_on ? '' : 'checked' }}> @lang('clinic.cp_own_number')
+                    </label>
+                    <label style="font-weight:normal; margin:0; min-height:32px; display:inline-flex; align-items:center; gap:6px; cursor:pointer;">
+                        <input type="radio" name="phone_owner" value="other" class="pf-cp-owner" {{ $cp_on ? 'checked' : '' }}> @lang('clinic.cp_someone_else')
+                    </label>
+                </div>
+                <p class="pf-cp-child text-warning" style="display:none; margin:6px 0 0; font-weight:600;"><i class="fas fa-child"></i> @lang('clinic.cp_child_hint')</p>
+                <div class="row pf-cp-fields" style="margin-top:8px; {{ $cp_on ? '' : 'display:none;' }}">
+                    <div class="col-sm-6">
+                        <div class="form-group" style="margin-bottom:6px;">
+                            <label for="contact_person_name">@lang('clinic.cp_name'):*</label>
+                            <input type="text" name="contact_person_name" id="contact_person_name" class="form-control pf-cp-name" maxlength="150" value="{{ $cp_name }}" placeholder="{{ __('clinic.cp_name_ph') }}">
+                        </div>
+                    </div>
+                    <div class="col-sm-4">
+                        <div class="form-group" style="margin-bottom:6px;">
+                            <label for="contact_person_relationship">@lang('clinic.cp_relationship'):</label>
+                            <select name="contact_person_relationship" id="contact_person_relationship" class="form-control">
+                                @foreach ($cp_choices as $rk => $rl)
+                                    <option value="{{ $rk }}" {{ (string) $cp_rel === (string) $rk ? 'selected' : '' }}>{{ $rl }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                    </div>
+                </div>
+                <p class="help-block" style="margin:4px 0 0;">@lang('clinic.cp_help')</p>
+            </div>
+        </div>
+
         {{-- PosInnova: consent to automatic WhatsApp messages about appointments (nothing is sent without it) --}}
         @php
             // a new patient starts ticked (reception still asks, and unticks if the patient says no);
@@ -348,6 +393,44 @@
                 if (hint) { hint.style.display = open ? 'none' : ''; }
             }
         });
+
+        // whose number: "someone else" asks who answers it; a child is pointed at it
+        var pfCpSync = function (box, focus) {
+            if (! box) { return; }
+            var form = box.closest('form') || document;
+            var other = !! box.querySelector('.pf-cp-owner[value=other]:checked');
+            var fields = box.querySelector('.pf-cp-fields'), name = box.querySelector('.pf-cp-name');
+            fields.style.display = other ? '' : 'none';
+            if (name) { name.required = other; if (other && focus) { name.focus(); } }
+            // the age from the birth date, or the age typed when the date is unknown
+            var years = null, mode = form.querySelector('.pf-dob-mode');
+            if (mode && mode.value === 'age') {
+                var v = parseFloat((form.querySelector('.pf-age') || {}).value), u = (form.querySelector('select[name=age_unit]') || {}).value;
+                if (! isNaN(v)) { years = u === 'months' ? v / 12 : v; }
+            } else {
+                var d = (form.querySelector('input[name=date_of_birth]') || {}).value;
+                if (d) { years = (Date.now() - new Date(d + 'T00:00:00').getTime()) / 31557600000; }
+            }
+            var child = box.querySelector('.pf-cp-child');
+            if (child) { child.style.display = (years !== null && years >= 0 && years < 16 && ! other) ? '' : 'none'; }
+        };
+        document.addEventListener('change', function (e) {
+            var t = e.target;
+            if (t.classList && t.classList.contains('pf-cp-owner')) { pfCpSync(t.closest('.pf-cp'), true); return; }
+            if (t.name === 'date_of_birth' || t.name === 'age_value' || t.name === 'age_unit') {
+                var f = t.closest('form'); if (f) { pfCpSync(f.querySelector('.pf-cp'), false); }
+            }
+        });
+        document.addEventListener('input', function (e) {
+            if (e.target.name === 'age_value') { var f = e.target.closest('form'); if (f) { pfCpSync(f.querySelector('.pf-cp'), false); } }
+        });
+        // a form emptied for the next patient (the quick registration dialog)
+        document.addEventListener('reset', function (e) {
+            var box = e.target.querySelector && e.target.querySelector('.pf-cp');
+            if (box) { setTimeout(function () { pfCpSync(box, false); }, 0); }
+        }, true);
+        var pfCpAll = function () { Array.prototype.forEach.call(document.querySelectorAll('.pf-cp'), function (b) { pfCpSync(b, false); }); };
+        if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', pfCpAll); } else { pfCpAll(); }
     }
 </script>
 

@@ -23,6 +23,7 @@
         'loading' => __('clinic.pub_loading'), 'noSlots' => __('clinic.pub_no_slots'),
         'morning' => __('clinic.pub_morning'), 'afternoon' => __('clinic.pub_afternoon'), 'evening' => __('clinic.pub_evening'),
         'errName' => __('clinic.appt_guest_name_required'), 'errPhone' => __('clinic.appt_guest_phone_required'),
+        'errBy' => __('clinic.cp_booker_required'),
         'slotGone' => __('clinic.pub_slot_gone'), 'sending' => __('clinic.pub_sending'),
     ];
     $js_old = ['doctor' => old('doctor_id'), 'date' => old('date'), 'start' => old('start')];
@@ -156,6 +157,17 @@
         .ferr { color:var(--err); font-size:13.5px; font-weight:600; margin:6px 0 0; }
         .ferr[hidden] { display:none; }
         input.bad { border-color:var(--err); background:var(--err-l); }
+        input[type=date], select { width:100%; min-height:46px; padding:10px 13px; border:1.5px solid var(--line); border-radius:12px; font:inherit; font-size:16px; background:#fff; color:var(--ink); }
+        input[type=date]:focus, select:focus { outline:3px solid rgba(14,116,144,.35); outline-offset:1px; border-color:var(--brand); }
+        .forpick { border:0; padding:0; margin:4px 0 4px; display:grid; gap:8px; min-width:0; }
+        .forpick legend { font-weight:700; font-size:14.5px; margin:0 0 8px; padding:0; }
+        .forbtn { display:flex; align-items:center; gap:12px; margin:0; min-height:52px; padding:10px 14px; border:1.5px solid var(--line); border-radius:12px; background:#fff; cursor:pointer; font-weight:400; }
+        .forbtn input { width:20px; height:20px; flex:none; accent-color:var(--brand); margin:0; }
+        .forbtn b { display:block; font-size:15px; }
+        .forbtn small { display:block; color:var(--muted); font-size:13px; }
+        .forbtn.on { border-color:var(--brand); background:var(--brand-l); }
+        .aboutyou { margin:18px 0 0; padding-top:14px; border-top:1px dashed var(--line); font-weight:700; font-size:14.5px; }
+        .what .for { display:block; font-weight:600; font-size:14px; margin-top:6px; }
         .note { display:flex; gap:8px; align-items:flex-start; color:var(--muted); font-size:13px; margin:12px 0 14px; }
         .hp { position:absolute; left:-9999px; width:1px; height:1px; overflow:hidden; }
 
@@ -219,7 +231,7 @@
                     <div class="success" id="doneBox" role="status">
                         <div class="big">{!! $ico('check', 34) !!}</div>
                         <h2>{{ __('clinic.pub_done_title') }}</h2>
-                        <div class="what">{{ $done['doctor'] }}<br>{{ $done['date'] }} · {{ $done['time'] }}</div>
+                        <div class="what">{{ $done['doctor'] }}<br>{{ $done['date'] }} · {{ $done['time'] }}@if (! empty($done['by']))<span class="for" id="doneFor">{{ __('clinic.cp_pub_done_for', ['name' => $done['name']]) }}</span>@endif</div>
                         <p>{{ __('clinic.pub_done_body') }}</p>
                         <button type="button" class="btn btn-block" id="anotherBtn">{!! $ico('cal') !!} {{ __('clinic.pub_book_another') }}</button>
                     </div>
@@ -320,11 +332,37 @@
                                 @if ($solo)<input type="hidden" name="from_doctor" value="{{ $selected }}">@endif
                                 <div class="hp" aria-hidden="true"><label for="hp_website">Website</label><input type="text" id="hp_website" name="website" tabindex="-1" autocomplete="off"></div>
 
-                                <label for="g_name">{{ __('clinic.pub_form_name') }}</label>
-                                <input type="text" id="g_name" name="guest_name" maxlength="150" autocomplete="name" value="{{ old('guest_name') }}" aria-describedby="err_guest_name">
+                                {{-- for myself, or for someone else (a child, an elderly parent, someone who cannot book) --}}
+                                @php $for_other = old('for') === 'other'; @endphp
+                                <fieldset class="forpick" id="forPick">
+                                    <legend>{{ __('clinic.cp_pub_for_q') }}</legend>
+                                    <label class="forbtn"><input type="radio" name="for" value="self" id="for_self" @if (! $for_other) checked @endif><span><b>{{ __('clinic.cp_pub_for_me') }}</b></span></label>
+                                    <label class="forbtn"><input type="radio" name="for" value="other" id="for_other" @if ($for_other) checked @endif><span><b>{{ __('clinic.cp_pub_for_other') }}</b><small>{{ __('clinic.cp_pub_for_other_sub') }}</small></span></label>
+                                </fieldset>
+
+                                <label for="g_name" id="g_name_l" data-self="{{ __('clinic.pub_form_name') }}" data-other="{{ __('clinic.cp_pub_patient_name') }}">{{ $for_other ? __('clinic.cp_pub_patient_name') : __('clinic.pub_form_name') }}</label>
+                                <input type="text" id="g_name" name="guest_name" maxlength="150" autocomplete="{{ $for_other ? 'off' : 'name' }}" value="{{ old('guest_name') }}" aria-describedby="err_guest_name">
                                 <p class="ferr" id="err_guest_name" role="alert" hidden></p>
 
-                                <label for="g_phone">{{ __('clinic.pub_form_phone') }}</label>
+                                <div id="forOther" @unless ($for_other) hidden @endunless>
+                                    <label for="g_dob">{{ __('clinic.cp_pub_dob') }} <span class="opt">({{ __('clinic.pub_optional') }})</span></label>
+                                    <input type="date" id="g_dob" name="guest_dob" max="{{ date('Y-m-d') }}" value="{{ old('guest_dob') }}" aria-describedby="err_guest_dob">
+                                    <p class="ferr" id="err_guest_dob" role="alert" hidden></p>
+
+                                    <p class="aboutyou">{{ __('clinic.cp_pub_about_you') }}</p>
+                                    <label for="g_by">{{ __('clinic.cp_pub_your_name') }}</label>
+                                    <input type="text" id="g_by" name="booked_by_name" maxlength="150" autocomplete="name" value="{{ old('booked_by_name') }}" aria-describedby="err_booked_by_name">
+                                    <p class="ferr" id="err_booked_by_name" role="alert" hidden></p>
+
+                                    <label for="g_rel">{{ __('clinic.cp_pub_you_are') }}</label>
+                                    <select id="g_rel" name="booked_by_relationship">
+                                        @foreach ($relationships as $rk => $rl)
+                                            <option value="{{ $rk }}" @if (old('booked_by_relationship', 'mother') === $rk) selected @endif>{{ $rl }}</option>
+                                        @endforeach
+                                    </select>
+                                </div>
+
+                                <label for="g_phone" id="g_phone_l" data-self="{{ __('clinic.pub_form_phone') }}" data-other="{{ __('clinic.cp_pub_your_phone') }}">{{ $for_other ? __('clinic.cp_pub_your_phone') : __('clinic.pub_form_phone') }}</label>
                                 <input type="tel" id="g_phone" name="guest_phone" maxlength="40" autocomplete="tel" inputmode="tel" placeholder="{{ \App\Utils\ClinicSettings::get($business->id, 'whatsapp_country_code') === '237' ? '6XX XX XX XX' : '' }}" value="{{ old('guest_phone') }}" aria-describedby="err_guest_phone">
                                 <p class="ferr" id="err_guest_phone" role="alert" hidden></p>
 
@@ -537,8 +575,9 @@
         if (f) {
             f.addEventListener('submit', function (e) {
                 var name = $('g_name').value.trim(), phone = $('g_phone').value.replace(/\D+/g, '');
-                var bad = false;
+                var bad = false, other = forOther(), by = $('g_by').value.trim();
                 fieldErr('guest_name', name.length < 2 ? L.errName : ''); bad = bad || name.length < 2;
+                fieldErr('booked_by_name', other && by.length < 2 ? L.errBy : ''); bad = bad || (other && by.length < 2);
                 fieldErr('guest_phone', phone.length < 6 ? L.errPhone : ''); bad = bad || phone.length < 6;
                 if (bad) {
                     e.preventDefault(); e.stopPropagation();
@@ -547,10 +586,24 @@
                 }
                 var b = $('sendBtn'); b.disabled = true; b.textContent = L.sending;
             });
-            ['g_name', 'g_phone'].forEach(function (id) {
+            ['g_name', 'g_phone', 'g_by', 'g_dob'].forEach(function (id) {
                 var i = $(id); if (i) { i.addEventListener('input', function () { fieldErr(i.name, ''); }); }
             });
+            // for someone else: the patient's name and birth date, then who books and how related
+            var swap = function (lab, other) { var l = $(lab); if (l) { l.textContent = l.getAttribute(other ? 'data-other' : 'data-self'); } };
+            var syncFor = function () {
+                var other = forOther();
+                show('forOther', other);
+                swap('g_name_l', other); swap('g_phone_l', other);
+                $('g_name').setAttribute('autocomplete', other ? 'off' : 'name');
+                $('for_self').closest('.forbtn').classList.toggle('on', ! other);
+                $('for_other').closest('.forbtn').classList.toggle('on', other);
+                if (! other) { fieldErr('booked_by_name', ''); fieldErr('guest_dob', ''); }
+            };
+            ['for_self', 'for_other'].forEach(function (id) { $(id).addEventListener('change', function () { syncFor(); if (forOther()) { $('g_name').focus(); } }); });
+            syncFor();
         }
+        function forOther() { var o = $('for_other'); return !! (o && o.checked); }
 
         // coming back from the server with an error: put everything back as the visitor left it
         if (OLD.doctor && SCHED[OLD.doctor]) {
@@ -561,7 +614,7 @@
                     if (still) {
                         chooseSlot(OLD.start, true);
                         openForm(false);
-                        if (ERR && (ERR.field === 'guest_name' || ERR.field === 'guest_phone')) { fieldErr(ERR.field, ERR.msg); }
+                        if (ERR && ['guest_name', 'guest_phone', 'booked_by_name', 'guest_dob'].indexOf(ERR.field) >= 0) { fieldErr(ERR.field, ERR.msg); }
                         var target = (ERR && ERR.field) ? document.querySelector('[name="' + ERR.field + '"]') : $('guestForm');
                         setTimeout(function () { if (target) { target.scrollIntoView({ behavior: 'smooth', block: 'center' }); if (target.focus) { target.focus(); } } }, 120);
                     } else {

@@ -215,7 +215,7 @@
                                 @foreach ($d['appts'] as $ap)
                                     <li class="{{ $ap['new'] ? 'isnew' : '' }}">
                                         <span class="tm">{{ $ap['time'] }}</span>
-                                        <span class="nm"><b>{{ $ap['name'] }}</b>@if ($ap['reason'])<small>{{ $ap['reason'] }}</small>@endif</span>
+                                        <span class="nm"><b>{{ $ap['name'] }}</b>@if (! empty($ap['via']))<small class="mp-via"><i class="fas fa-user-friends"></i> {{ __('clinic.cp_via', ['line' => $ap['via']]) }}</small>@endif @if ($ap['reason'])<small>{{ $ap['reason'] }}</small>@endif</span>
                                         @if ($ap['new'])<span class="mp-tag new">{{ __('clinic.mp_new') }}</span>@endif
                                         @if ($ap['guest'])<span class="mp-tag guest">{{ __('clinic.pr_guest') }}</span>@endif
                                         <span class="mp-tag {{ $ap['status'] }}">{{ $ap['status_label'] }}</span>

@@ -84,7 +84,7 @@
                                 <td style="white-space:nowrap;"><strong>{{ @format_date($r->date) }} {{ $r->start }}</strong><br><small class="text-muted">{{ trim(optional($r->doctor)->user_full_name) }}</small></td>
                                 <td><span class="ap-name">{{ $r->display_name }}</span>
                                     @if ($r->isGuest())<span class="label label-info" style="font-weight:600;">{{ __('clinic.pr_guest') }}</span>@endif
-                                    <br><small class="text-muted">@if (! $r->isGuest()){{ optional(optional($r->patient)->patientDetails)->file_number }} · @endif{{ $r->display_mobile }}</small></td>
+                                    <br><small class="text-muted">@if (! $r->isGuest()){{ optional(optional($r->patient)->patientDetails)->file_number }} · @endif{{ $r->display_mobile }}@if ($r->contact_line) · <span class="ap-via" style="color:#5b21b6;"><i class="fas fa-user-friends"></i> {{ __('clinic.cp_via', ['line' => $r->contact_line]) }}</span>@endif</small></td>
                                 <td>{{ $r->reason ?: '-' }}<br><small class="text-muted">{{ __('clinic.appt_asked_on', ['date' => @format_datetime($r->created_at)]) }}</small></td>
                                 <td class="text-right">
                                     @include('clinic.appointments.partials.appt_actions', ['ap' => $r])
@@ -118,7 +118,7 @@
                                 <span class="ap-name">{{ $ap->display_name }}</span>@if ($ap->isGuest()) <span class="label label-info">@lang('clinic.pr_guest')</span>@endif
                                 <span class="label {{ $label_cls[$ap->status] ?? 'label-default' }}">@lang('clinic.appt_status_' . $ap->status)</span>
                                 @if ($ap->source == 'portal')<span class="label label-default" title="{{ __('clinic.appt_from_portal') }}"><i class="fas fa-mobile-alt"></i></span>@endif
-                                <div class="ap-sub">@if (! $ap->isGuest()){{ optional(optional($ap->patient)->patientDetails)->file_number }} · @endif{{ $ap->display_mobile }}
+                                <div class="ap-sub">@if (! $ap->isGuest()){{ optional(optional($ap->patient)->patientDetails)->file_number }} · @endif{{ $ap->display_mobile }}@if ($ap->contact_line) · <span class="ap-via" style="color:#5b21b6;"><i class="fas fa-user-friends"></i> {{ __('clinic.cp_via', ['line' => $ap->contact_line]) }}</span>@endif
                                     @if ($ap->reason) · {{ $ap->reason }}@endif
                                     @if ($ap->reminded_at) · <i class="fab fa-whatsapp"></i> {{ __('clinic.appt_reminded', ['date' => @format_datetime($ap->reminded_at)]) }}@endif
                                 </div>

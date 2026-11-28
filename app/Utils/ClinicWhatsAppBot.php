@@ -104,7 +104,26 @@ class ClinicWhatsAppBot
 
                 return self::showMenu($acc, $s);
 
-            case 'ask_name':
+            case 'who':
+                if ($id === 'BOT:FOR:ME') {          // his own file, not made yet
+                    self::to($s, 'ask_name');
+
+                    return self::say($acc, $s, __('clinic.wa_bot_ask_name', [], $lang));
+                }
+                if ($id === 'BOT:FOR:OTHER') {       // a child, a parent… not on file yet
+                    self::to($s, 'new_name');
+
+                    return self::say($acc, $s, __('clinic.wa_bot_ask_patient_name', [], $lang));
+                }
+                if (preg_match('/^BOT:FOR:(\d+)$/', $id, $m) && self::family($s)->pluck('id')->contains((int) $m[1])) {
+                    self::to($s, 'pick_doctor', ['for_id' => (int) $m[1]]);
+
+                    return self::pickDoctor($acc, $s);
+                }
+
+                return self::askWho($acc, $s);
+
+            case 'ask_name':   // the sender's own name: his file is made now
                 $name = trim((string) $text);
                 if (mb_strlen($name) < 2) {
                     return self::say($acc, $s, __('clinic.wa_bot_ask_name', [], $lang));
@@ -112,8 +131,40 @@ class ClinicWhatsAppBot
                 $contact = self::makePatient($s->business_id, $name, $s->wa_number, $lang);
                 $s->contact_id = $contact->id;
                 $s->save();
+                self::to($s, 'pick_doctor', ['for_id' => (int) $contact->id]);
 
                 return self::pickDoctor($acc, $s);
+
+            case 'new_name':   // someone else: the patient's name, then how they are related
+                $name = trim(preg_replace('/\s+/u', ' ', (string) $text));
+                if (mb_strlen($name) < 2) {
+                    return self::say($acc, $s, __('clinic.wa_bot_ask_patient_name', [], $lang));
+                }
+                self::to($s, 'new_rel', ['new_name' => mb_substr($name, 0, 150)]);
+
+                return self::askRelationship($acc, $s);
+
+            case 'new_rel':
+                if (preg_match('/^BOT:REL:([a-z]+)$/', $id, $m) && in_array($m[1], ClinicFamily::RELATIONSHIPS, true)) {
+                    $sender = ClinicFamily::senderName(self::family($s));
+                    if (! $sender) {             // we do not know who writes yet
+                        self::to($s, 'ask_sender', ['new_rel' => $m[1]]);
+
+                        return self::say($acc, $s, __('clinic.wa_bot_ask_your_name', [], $lang));
+                    }
+
+                    return self::makeDependant($acc, $s, $sender, $m[1]);
+                }
+
+                return self::askRelationship($acc, $s);
+
+            case 'ask_sender':
+                $name = trim(preg_replace('/\s+/u', ' ', (string) $text));
+                if (mb_strlen($name) < 2) {
+                    return self::say($acc, $s, __('clinic.wa_bot_ask_your_name', [], $lang));
+                }
+
+                return self::makeDependant($acc, $s, $name, (string) ($s->data['new_rel'] ?? 'other'));
 
             case 'pick_doctor':
                 if (preg_match('/^BOT:DOC:(\d+)$/', $id, $m)) {
@@ -192,11 +243,72 @@ class ClinicWhatsAppBot
 
             return self::say($acc, $s, __('clinic.wa_bot_no_doctors', [], $lang), true);
         }
-        if (! $s->contact_id) {
-            self::to($s, 'ask_name');
 
-            return self::say($acc, $s, __('clinic.wa_bot_ask_name', [], $lang));
+        return self::askWho($acc, $s);
+    }
+
+    /** The patients on the sender's number: himself and whoever he books for. */
+    private static function family(ClinicWaSession $s)
+    {
+        return ClinicWhatsApp::patientsByNumber($s->business_id, $s->wa_number);
+    }
+
+    /**
+     * "Who is the appointment for?" Everyone on this number, then "Me" (when he
+     * has no file of his own yet) and "Someone else". Buttons up to 3, else a list.
+     */
+    private static function askWho(ClinicWhatsappAccount $acc, ClinicWaSession $s)
+    {
+        $lang = self::lang($acc, $s);
+        $family = self::family($s);
+        $self = ClinicFamily::self($family);
+        $opts = [];
+        foreach ($family->take(8) as $m) {
+            $is_self = $self && (int) $self->id === (int) $m->id;
+            $opts[] = [
+                'id' => 'BOT:FOR:'.$m->id,
+                'title' => $is_self ? __('clinic.wa_bot_for_me_named', ['name' => ClinicFamily::firstName($m->name)], $lang) : $m->name,
+                'description' => $is_self ? __('clinic.wa_bot_for_me', [], $lang) : optional($m->patientDetails)->file_number,
+            ];
         }
+        if (! $self) {
+            $opts[] = ['id' => 'BOT:FOR:ME', 'title' => __('clinic.wa_bot_for_me', [], $lang)];
+        }
+        $opts[] = ['id' => 'BOT:FOR:OTHER', 'title' => __('clinic.wa_bot_for_other', [], $lang),
+            'description' => __('clinic.wa_bot_for_other_sub', [], $lang)];
+        self::to($s, 'who', ['for_id' => null]);
+        $body = __('clinic.wa_bot_who', [], $lang);
+
+        return count($opts) <= 3
+            ? self::buttons($acc, $s, $body, array_map(fn ($o) => ['id' => $o['id'], 'title' => $o['title']], $opts))
+            : self::list($acc, $s, $body, __('clinic.wa_bot_who_btn', [], $lang), $opts);
+    }
+
+    /** "You are the patient's …" (mother, father, son, carer…). */
+    private static function askRelationship(ClinicWhatsappAccount $acc, ClinicWaSession $s)
+    {
+        $lang = self::lang($acc, $s);
+        $rows = [];
+        foreach (ClinicFamily::relationshipChoices($lang) as $key => $label) {
+            $rows[] = ['id' => 'BOT:REL:'.$key, 'title' => $label];
+        }
+
+        return self::list($acc, $s, __('clinic.wa_bot_ask_rel', ['name' => ClinicFamily::firstName($s->data['new_name'] ?? '')], $lang),
+            __('clinic.wa_bot_rel_btn', [], $lang), $rows);
+    }
+
+    /** Files the patient booked for, with the sender as contact person, and goes on to the doctor. */
+    private static function makeDependant(ClinicWhatsappAccount $acc, ClinicWaSession $s, $sender, $relationship)
+    {
+        $lang = self::lang($acc, $s);
+        $name = (string) ($s->data['new_name'] ?? '');
+        if (mb_strlen($name) < 2) {
+            return self::askWho($acc, $s);
+        }
+        // the same person booked again (same name on this number): use that file
+        $patient = ClinicFamily::match(self::family($s), $name)
+            ?: self::makePatient($s->business_id, $name, $s->wa_number, $lang, $sender, $relationship);
+        self::to($s, 'pick_doctor', ['for_id' => (int) $patient->id, 'new_name' => null, 'new_rel' => null]);
 
         return self::pickDoctor($acc, $s);
     }
@@ -296,7 +408,9 @@ class ClinicWhatsAppBot
         }
         $doctors = ClinicAppointments::doctorsWithHours($s->business_id);
         self::to($s, 'confirm', ['doctor_id' => $doctor_id, 'date' => $date, 'start' => $start]);
+        $for = self::family($s)->firstWhere('id', (int) ($s->data['for_id'] ?? 0));
         $msg = __('clinic.wa_bot_confirm', [
+            'patient' => $for ? $for->name : '',
             'doctor' => $doctors[$doctor_id] ?? '',
             'date' => Carbon::parse($date)->locale($lang)->isoFormat('ddd D MMM'),
             'time' => $start,
@@ -314,10 +428,13 @@ class ClinicWhatsAppBot
         $doctor_id = (int) ($s->data['doctor_id'] ?? 0);
         $date = (string) ($s->data['date'] ?? '');
         $start = (string) ($s->data['start'] ?? '');
-        if (! $s->contact_id) {
+        // the patient chosen at "who is it for?", and still one on this number
+        $for = (int) ($s->data['for_id'] ?? 0);
+        $patient = $for ? self::family($s)->firstWhere('id', $for) : null;
+        if (! $patient) {
             return self::startBooking($acc, $s);
         }
-        [$appt, $error] = ClinicAppointments::book($s->business_id, $s->contact_id, $doctor_id, $date, $start, 'whatsapp');
+        [$appt, $error] = ClinicAppointments::book($s->business_id, $patient->id, $doctor_id, $date, $start, 'whatsapp');
         if ($error) {
             // could not book (slot just taken, cap reached…): explain and offer the days again
             return self::pickDate($acc, $s, $doctor_id, __('clinic.wa_bot_book_failed', ['msg' => $error], $lang));
@@ -326,18 +443,19 @@ class ClinicWhatsAppBot
         self::clear($s);
         $when = Carbon::parse($date)->locale($lang)->isoFormat('ddd D MMM');
 
-        return self::out($acc, $s, __('clinic.wa_bot_booked', ['date' => $when, 'time' => $start], $lang));
+        return self::out($acc, $s, __('clinic.wa_bot_booked', ['patient' => $patient->name, 'date' => $when, 'time' => $start], $lang));
     }
 
     private static function showAppointments(ClinicWhatsappAccount $acc, ClinicWaSession $s)
     {
         $lang = self::lang($acc, $s);
-        if (! $s->contact_id) {
+        $ids = self::family($s)->pluck('id')->all();
+        if (empty($ids)) {
             return self::say($acc, $s, __('clinic.wa_bot_appts_none', [], $lang), true);
         }
-        $appts = ClinicAppointment::forBusiness($s->business_id)->where('contact_id', $s->contact_id)
+        $appts = ClinicAppointment::forBusiness($s->business_id)->whereIn('contact_id', $ids)
             ->whereIn('status', ClinicAppointment::OPEN)->whereDate('date', '>=', Carbon::today()->toDateString())
-            ->with('doctor')->orderBy('date')->orderBy('start_time')->limit(10)->get();
+            ->with(['doctor', 'patient'])->orderBy('date')->orderBy('start_time')->limit(10)->get();
         if ($appts->isEmpty()) {
             self::clear($s);
 
@@ -347,7 +465,8 @@ class ClinicWhatsAppBot
         $rows = $appts->map(fn ($a) => [
             'id' => 'BOT:APPT:'.$a->id,
             'title' => Carbon::parse($a->date)->locale($lang)->isoFormat('ddd D MMM').' · '.$a->start,
-            'description' => $doctors[$a->doctor_id] ?? '',
+            // several people on this number: say whose appointment it is
+            'description' => (count($ids) > 1 ? ClinicFamily::firstName(optional($a->patient)->name).' · ' : '').($doctors[$a->doctor_id] ?? ''),
         ])->all();
         self::to($s, 'appts');
 
@@ -357,7 +476,7 @@ class ClinicWhatsAppBot
     private static function askCancel(ClinicWhatsappAccount $acc, ClinicWaSession $s, $appt_id)
     {
         $lang = self::lang($acc, $s);
-        $appt = ClinicAppointment::forBusiness($s->business_id)->where('contact_id', $s->contact_id)
+        $appt = ClinicAppointment::forBusiness($s->business_id)->whereIn('contact_id', self::family($s)->pluck('id')->all())
             ->whereIn('status', ClinicAppointment::OPEN)->find($appt_id);
         if (! $appt) {
             return self::showMenu($acc, $s);
@@ -375,7 +494,7 @@ class ClinicWhatsAppBot
     private static function doCancel(ClinicWhatsappAccount $acc, ClinicWaSession $s)
     {
         $lang = self::lang($acc, $s);
-        $appt = ClinicAppointment::forBusiness($s->business_id)->where('contact_id', $s->contact_id)
+        $appt = ClinicAppointment::forBusiness($s->business_id)->whereIn('contact_id', self::family($s)->pluck('id')->all())
             ->whereIn('status', ClinicAppointment::OPEN)->find((int) ($s->data['appt_id'] ?? 0));
         if (! $appt) {
             return self::showMenu($acc, $s);
@@ -398,12 +517,12 @@ class ClinicWhatsAppBot
 
     /* ------------------------------------------------------------------ patient */
 
-    private static function makePatient($business_id, $name, $mobile, $lang)
+    private static function makePatient($business_id, $name, $mobile, $lang, $contact_person = null, $relationship = null)
     {
         // contacts.created_by is required; attribute a bot-made patient to the business owner
         $by = \App\Business::where('id', $business_id)->value('owner_id');
 
-        return DB::transaction(function () use ($business_id, $name, $mobile, $lang, $by) {
+        return DB::transaction(function () use ($business_id, $name, $mobile, $lang, $by, $contact_person, $relationship) {
             $contact = (new ContactUtil())->createNewContact([
                 'business_id' => $business_id,
                 'type' => 'customer',
@@ -418,6 +537,9 @@ class ClinicWhatsAppBot
                 'contact_id' => $contact->id,
                 'business_id' => $business_id,
                 'file_number' => PatientDetail::generateFileNumber($business_id),
+                // booked by someone else on his phone: he answers this number for the patient
+                'contact_person_name' => $contact_person ? mb_substr($contact_person, 0, 150) : null,
+                'contact_person_relationship' => $contact_person ? ClinicFamily::cleanRelationship($relationship) : null,
             ]);
             $details->setWhatsappConsent(true); // they messaged us first: consent to replies
             $details->whatsapp_language = in_array($lang, ['en', 'fr'], true) ? $lang : null;

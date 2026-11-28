@@ -274,11 +274,15 @@ class ClinicAppointmentController extends Controller
         }
         // a public-page guest request: register (or match) the real patient now, so
         // the booking has a contact, can be checked in, and gets the confirmation message
+        // several patients may share the number (a mother and her children): reception
+        // says which one it is (patient_choice: an id on that number, or 'new')
         $new_patient = false;
         if ($appt->isGuest()) {
-            $existing = \App\Utils\ClinicWhatsApp::patientByNumber($appt->business_id, (string) $appt->guest_phone);
-            \App\Utils\ClinicAppointments::ensurePatient($appt, $request->session()->get('user.id'));
-            $new_patient = ! $existing; // matched an existing patient, or freshly registered?
+            $choice = $request->input('patient_choice');
+            $choice = $choice === 'new' ? 'new' : ((int) $choice ?: null);
+            $before = \App\Contact::where('business_id', $appt->business_id)->max('id');
+            $linked = \App\Utils\ClinicAppointments::ensurePatient($appt, $request->session()->get('user.id'), $choice);
+            $new_patient = $linked && (int) $linked->id > (int) $before; // freshly registered, or an existing file?
         }
         $appt->status = 'confirmed';
         $appt->confirmed_at = now();
@@ -326,11 +330,17 @@ class ClinicAppointmentController extends Controller
             ->where('weekday', $appt->date->dayOfWeekIso)->orderBy('start_time')->get()
             ->map(fn ($h) => substr($h->start_time, 0, 5).'–'.substr($h->end_time, 0, 5))->implode(', ');
 
+        // a guest request: the patients already on that number, and the one the typed name means
         $match = null;
+        $family = [];
+        $suggest = null;
         if ($appt->isGuest() && $appt->guest_phone) {
-            $m = \App\Utils\ClinicWhatsApp::patientByNumber($bid, $appt->guest_phone);
+            $members = \App\Utils\ClinicFamily::members($bid, $appt->guest_phone);
+            $family = $members->map(fn ($m) => \App\Utils\ClinicFamily::memberRow($m))->values()->all();
+            $m = \App\Utils\ClinicFamily::match($members, $appt->guest_name);
             if ($m) {
                 $match = ['name' => $m->name, 'file' => optional($m->patientDetails)->file_number];
+                $suggest = (int) $m->id;
             }
         }
         $same_day = null;
@@ -350,6 +360,10 @@ class ClinicAppointmentController extends Controller
             'guest' => $appt->isGuest(),
             'file' => $appt->isGuest() ? null : optional(optional($appt->patient)->patientDetails)->file_number,
             'match' => $match,
+            'family' => $family,
+            'suggest' => $suggest,
+            'contact_line' => $appt->contact_line,
+            'guest_age' => $appt->guest_dob ? $appt->guest_dob->age : null,
             'doctor' => trim(optional($appt->doctor)->user_full_name),
             'date_label' => $appt->date->copy()->locale($locale)->isoFormat('dddd D MMMM YYYY'),
             'time' => $appt->start.'–'.$appt->end,

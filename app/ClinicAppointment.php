@@ -16,6 +16,7 @@ class ClinicAppointment extends Model
 
     protected $casts = [
         'date' => 'date',
+        'guest_dob' => 'date',
         'confirmed_at' => 'datetime',
         'cancelled_at' => 'datetime',
         'reminded_at' => 'datetime',
@@ -60,6 +61,23 @@ class ClinicAppointment extends Model
     public function getDisplayMobileAttribute()
     {
         return $this->contact_id ? optional($this->patient)->mobile : ($this->guest_phone ?: null);
+    }
+
+    /**
+     * Who answers for the patient, if not the patient: "Jane Ngu (Mother)". A
+     * registered patient's contact person, or who made an online request for
+     * someone else. Null when the patient answers himself.
+     */
+    public function getContactLineAttribute()
+    {
+        if ($this->contact_id) {
+            $p = $this->patient;
+            $p && $p->loadMissing('patientDetails');
+
+            return \App\Utils\ClinicFamily::contactLine($p) ?: \App\Utils\ClinicFamily::line($this->booked_by_name, $this->booked_by_relationship);
+        }
+
+        return \App\Utils\ClinicFamily::line($this->booked_by_name, $this->booked_by_relationship);
     }
 
     public function doctor()

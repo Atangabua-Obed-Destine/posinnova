@@ -121,6 +121,7 @@ class ClinicPublicController extends Controller
             'portal_url' => url('portal'),
             'slug' => $slug,
             'days_ahead' => $days_ahead,
+            'relationships' => \App\Utils\ClinicFamily::relationshipChoices(),
         ];
 
         return view('clinic_public.show', $data);
@@ -167,14 +168,23 @@ class ClinicPublicController extends Controller
         if (! isset($this->publicDoctors($bid)[$doctor_id])) {
             return back()->withInput()->with('pub_status', ['ok' => false, 'msg' => __('clinic.choose_doctor')]);
         }
+        // for myself, or for someone else (a child, a parent, someone who cannot book himself)
+        $other = $request->input('for') === 'other';
         [$appt, $error] = ClinicAppointments::bookGuest(
             $bid, $doctor_id, $request->input('date'), (string) $request->input('start'),
-            (string) $request->input('guest_name'), (string) $request->input('guest_phone'), $request->input('reason')
+            (string) $request->input('guest_name'), (string) $request->input('guest_phone'), $request->input('reason'), null,
+            $other ? ['other' => true, 'booked_by_name' => $request->input('booked_by_name'),
+                'relationship' => $request->input('booked_by_relationship'), 'dob' => $request->input('guest_dob')] : []
         );
         if ($error) {
             // which part of the page the error is about: a field, or the chosen time
-            $field = $error === __('clinic.appt_guest_phone_required') ? 'guest_phone'
-                : ($error === __('clinic.appt_guest_name_required') ? 'guest_name' : 'slot');
+            $fields = [
+                __('clinic.appt_guest_phone_required') => 'guest_phone',
+                __('clinic.appt_guest_name_required') => 'guest_name',
+                __('clinic.cp_booker_required') => 'booked_by_name',
+                __('clinic.cp_dob_invalid') => 'guest_dob',
+            ];
+            $field = $fields[$error] ?? 'slot';
 
             return back()->withInput()->with('pub_status', ['ok' => false, 'msg' => $error, 'field' => $field]);
         }
@@ -186,6 +196,7 @@ class ClinicPublicController extends Controller
             'date' => Carbon::parse($appt->date)->locale(app()->getLocale())->isoFormat('dddd D MMMM'),
             'time' => $appt->start,
             'name' => $appt->guest_name,
+            'by' => $appt->booked_by_name,
         ];
 
         // back where the patient booked from: the doctor's own link or the clinic page

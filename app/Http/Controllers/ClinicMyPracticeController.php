@@ -73,7 +73,7 @@ class ClinicMyPracticeController extends Controller
         $appts = ClinicAppointment::forBusiness($bid)->where('doctor_id', $me)
             ->whereDate('date', '>=', $today->toDateString())->whereDate('date', '<=', $end->toDateString())
             ->whereIn('status', ['requested', 'confirmed', 'checked_in'])
-            ->with('patient')->orderBy('date')->orderBy('start_time')->get()
+            ->with('patient.patientDetails')->orderBy('date')->orderBy('start_time')->get()
             ->groupBy(fn ($a) => $a->date->toDateString());
         $hours = ClinicDoctorHour::forBusiness($bid)->where('user_id', $me)->orderBy('weekday')->orderBy('start_time')->get()->groupBy('weekday');
         $offs = ClinicDoctorDayOff::forBusiness($bid)->where('user_id', $me)->whereDate('date', '>=', $today->toDateString())->orderBy('date')->get();
@@ -97,7 +97,7 @@ class ClinicMyPracticeController extends Controller
                 'appts' => $list->map(fn ($a) => [
                     'id' => $a->id, 'time' => $a->start, 'end' => $a->end, 'name' => $a->display_name,
                     'guest' => $a->isGuest(), 'status' => $a->status, 'status_label' => __('clinic.appt_status_'.$a->status),
-                    'reason' => $a->reason, 'new' => in_array($a->id, $new_ids, true),
+                    'reason' => $a->reason, 'new' => in_array($a->id, $new_ids, true), 'via' => $a->contact_line,
                 ])->values()->all(),
             ];
         }

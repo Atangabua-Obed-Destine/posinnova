@@ -233,7 +233,7 @@ class PatientController extends Controller
             $file_number = $this->generateFileNumber($business_id);
 
             [$dob, $dob_estimated] = $this->dobFromRequest($request);
-            $details = PatientDetail::create([
+            $details = PatientDetail::create($this->contactPerson($request) + [
                 'contact_id' => $contact->id,
                 'business_id' => $business_id,
                 'file_number' => $file_number,
@@ -485,7 +485,7 @@ class PatientController extends Controller
             $contact->save();
 
             [$dob, $dob_estimated] = $this->dobFromRequest($request, PatientDetail::where('contact_id', $contact->id)->first());
-            $clinical = [
+            $clinical = $this->contactPerson($request) + [
                 'date_of_birth' => $dob,
                 'dob_estimated' => $dob_estimated,
                 'sex' => $request->input('sex') ?: null,
@@ -633,13 +633,17 @@ class PatientController extends Controller
                 'contacts.name',
                 'contacts.mobile',
                 'pd.file_number',
+                'pd.contact_person_name',
+                'pd.contact_person_relationship',
             ])
             ->limit(20)
             ->get();
 
         $results = $patients->map(function ($p) {
             $label = $p->name;
-            $meta = array_filter([$p->file_number, $p->mobile]);
+            // a child's number is the parent's: say whose it is
+            $via = \App\Utils\ClinicFamily::line($p->contact_person_name, $p->contact_person_relationship);
+            $meta = array_filter([$p->file_number, $p->mobile, $via ? __('clinic.cp_via', ['line' => $via]) : null]);
             if (! empty($meta)) {
                 $label .= ' ('.implode(' · ', $meta).')';
             }
@@ -656,6 +660,15 @@ class PatientController extends Controller
      */
     private function requiredError(Request $request)
     {
+        // "someone else answers this number": who it is is required
+        if ($request->input('phone_owner') === 'other' && trim((string) $request->input('contact_person_name')) === '') {
+            $output = ['success' => false, 'msg' => __('clinic.cp_name_required')];
+            if ($request->ajax()) {
+                return $output;
+            }
+
+            return redirect()->back()->withInput($request->except('portal_pin'))->with('status', $output);
+        }
         foreach (['first_name' => __('business.first_name'), 'mobile' => __('contact.mobile')] as $field => $label) {
             if (trim((string) $request->input($field)) === '') {
                 $output = ['success' => false, 'msg' => __('validation.required', ['attribute' => $label])];
@@ -668,6 +681,25 @@ class PatientController extends Controller
         }
 
         return null;
+    }
+
+    /**
+     * PosInnova: who answers the patient's mobile when it is not the patient (a
+     * parent, a carer). Only when the form sent the choice, so other forms
+     * (the portal profile) leave it as it is.
+     */
+    private function contactPerson(Request $request)
+    {
+        if (! $request->has('phone_owner')) {
+            return [];
+        }
+        $other = $request->input('phone_owner') === 'other';
+        $name = trim(preg_replace('/\s+/u', ' ', (string) $request->input('contact_person_name')));
+
+        return [
+            'contact_person_name' => $other && $name !== '' ? mb_substr($name, 0, 150) : null,
+            'contact_person_relationship' => $other && $name !== '' ? \App\Utils\ClinicFamily::cleanRelationship($request->input('contact_person_relationship')) : null,
+        ];
     }
 
     /**

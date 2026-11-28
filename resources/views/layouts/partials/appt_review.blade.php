@@ -42,6 +42,9 @@
         'rv_open_diary' => __('clinic.rv_open_diary'), 'rv_close' => __('clinic.rv_close'), 'rv_done' => __('clinic.rv_done'),
         'rv_wa_auto' => __('clinic.rv_wa_auto'), 'rv_wa_link' => __('clinic.rv_wa_link'), 'rv_wa_error' => __('clinic.rv_wa_error'),
         'rv_working' => __('clinic.rv_working'),
+        'cp_booked_by' => __('clinic.cp_rv_booked_by'), 'cp_contact' => __('clinic.cp_rv_contact'), 'cp_age' => __('clinic.cp_rv_age'),
+        'cp_pick' => __('clinic.cp_rv_pick'), 'cp_pick_new' => __('clinic.cp_rv_pick_new'), 'cp_pick_help' => __('clinic.cp_rv_pick_help'),
+        'cp_age_n' => __('clinic.cp_rv_age_n'),
     ];
     $pi_urls = [
         'review' => url('clinic/appointments/__ID__/review'),
@@ -105,6 +108,15 @@
         .pi-rv-chip:hover { border-color: #b42318; color: #b42318; }
         .pi-rv-ferr { color: #b42318; font-weight: 700; font-size: 13.5px; margin: 6px 0 0; }
         .pi-rv-done { text-align: center; padding: 10px 0 4px; }
+        .pi-rv-by { margin-top: 6px; padding: 6px 10px; border-radius: 8px; background: #f5f3ff; color: #4c1d95; font-size: 13.5px; font-weight: 600; }
+        .pi-rv-pick { border: 1px solid #fedf89; background: #fffcf5; border-radius: 12px; padding: 12px 14px; margin: 0 0 14px; }
+        .pi-rv-pick > b { display: block; margin-bottom: 2px; }
+        .pi-rv-pick .pi-rv-muted { margin-bottom: 8px; }
+        .pi-rv-opt { display: flex; align-items: flex-start; gap: 10px; margin: 0; padding: 9px 10px; border: 1px solid #e2e8f0; border-radius: 10px; background: #fff; cursor: pointer; font-weight: 400; }
+        .pi-rv-opt + .pi-rv-opt { margin-top: 6px; }
+        .pi-rv-opt input { width: 18px; height: 18px; margin: 2px 0 0; flex: none; }
+        .pi-rv-opt.on { border-color: #067647; background: #ecfdf3; }
+        .pi-rv-opt small { display: block; color: #64748b; font-size: 12.5px; }
         .pi-rv-done .big { width: 60px; height: 60px; margin: 0 auto 10px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 30px; }
     </style>
 
@@ -157,8 +169,26 @@
             var who = '<div class="pi-rv-name">' + esc(d.patient) + (d.guest ? ' <span class="pi-rv-tag">' + esc(L.rv_new_patient) + '</span>' : '') + '</div>'
                 + '<div>' + esc(d.phone || '') + '</div>';
             if (d.file) { who += '<div class="pi-rv-muted">' + esc(fill(L.rv_file, { file: d.file })) + '</div>'; }
-            if (d.guest) {
-                who += '<div class="pi-rv-muted" style="margin-top:6px">' + esc(d.match ? fill(L.rv_matches, { name: d.match.name, file: d.match.file || '-' }) : L.rv_will_register) + '</div>';
+            if (d.guest_age !== null && d.guest_age !== undefined) { who += '<div class="pi-rv-muted">' + esc(L.cp_age) + ': <b>' + esc(fill(L.cp_age_n, { n: d.guest_age })) + '</b></div>'; }
+            // reached through someone else: a parent booking for a child, a carer…
+            if (d.contact_line) { who += '<div class="pi-rv-by" id="pi_rv_by"><i class="fas fa-user-friends"></i> ' + esc(d.guest ? L.cp_booked_by : L.cp_contact) + ': ' + esc(d.contact_line) + '</div>'; }
+            var fam = d.guest ? (d.family || []) : [];
+            if (d.guest && ! fam.length) {
+                who += '<div class="pi-rv-muted" style="margin-top:6px">' + esc(L.rv_will_register) + '</div>';
+            }
+            // the number already has patients (a mother and her children): which one is it?
+            var pick = '';
+            if (fam.length) {
+                var sel = d.suggest ? String(d.suggest) : 'new';
+                var opt = function (val, title, sub) {
+                    return '<label class="pi-rv-opt' + (val === sel ? ' on' : '') + '"><input type="radio" name="pi_rv_pick" value="' + esc(val) + '"' + (val === sel ? ' checked' : '') + '>'
+                        + '<span><b>' + esc(title) + '</b>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span></label>';
+                };
+                pick = '<div class="pi-rv-pick" id="pi_rv_pick"><b>' + esc(L.cp_pick) + '</b><div class="pi-rv-muted">' + esc(L.cp_pick_help) + '</div>'
+                    + fam.map(function (m) {
+                        return opt(String(m.id), m.name, [m.file ? fill(L.rv_file, { file: m.file }) : '', m.age !== null && m.age !== undefined ? fill(L.cp_age_n, { n: m.age }) : '', m.contact || ''].filter(Boolean).join(' · '));
+                    }).join('')
+                    + opt('new', fill(L.cp_pick_new, { name: d.patient }), '') + '</div>';
             }
             var when = '<div class="pi-rv-name">' + esc(d.time) + '</div><div>' + esc(d.date_label) + '</div>'
                 + '<div class="pi-rv-muted">' + esc(L.rv_doctor) + ': <b>' + esc(d.doctor) + '</b></div>';
@@ -180,10 +210,16 @@
             $('pi_rv_body').innerHTML = w.join('')
                 + '<div class="pi-rv-grid"><div class="pi-rv-card"><div class="k"><i class="fas fa-user"></i> ' + esc(L.rv_patient) + '</div>' + who + '</div>'
                 + '<div class="pi-rv-card"><div class="k"><i class="fas fa-calendar-alt"></i> ' + esc(L.rv_when) + '</div>' + when + '</div></div>'
+                + pick
                 + '<div style="margin:-4px 0 14px">' + extra.join('') + '</div>'
                 + '<div class="pi-rv-day"><h4>' + esc(fill(L.rv_day, { doctor: d.doctor })) + '</h4><div class="pi-rv-stats">' + stats.join(' · ') + '</div>'
                 + '<ul class="pi-rv-list" id="pi_rv_list">' + rows + '</ul></div>';
             var me = document.querySelector('#pi_rv_list li.this'); if (me) { me.scrollIntoView({ block: 'nearest' }); }
+            Array.prototype.forEach.call(document.querySelectorAll('#pi_rv_pick input'), function (r) {
+                r.addEventListener('change', function () {
+                    Array.prototype.forEach.call(document.querySelectorAll('#pi_rv_pick .pi-rv-opt'), function (o) { o.classList.toggle('on', o.querySelector('input').checked); });
+                });
+            });
 
             if (d.status !== 'requested') {
                 rvFoot('<a class="pi-rv-b" href="' + esc(d.diary_url) + '">' + esc(L.rv_open_diary) + '</a><span class="pi-rv-spacer"></span><button type="button" class="pi-rv-b" data-rv-close>' + esc(L.rv_close) + '</button>');
@@ -232,7 +268,8 @@
 
         function rvConfirm() {
             var b = $('pi_rv_confirm'); if (b) { b.textContent = L.rv_working; }
-            rvSend('confirm', {}, function (res) { rvResult(res, 'confirm'); });
+            var p = document.querySelector('#pi_rv_pick input:checked');
+            rvSend('confirm', p ? { patient_choice: p.value } : {}, function (res) { rvResult(res, 'confirm'); });
         }
 
         /* Decline: the reason is required (the patient is told why); quick picks or free text */
