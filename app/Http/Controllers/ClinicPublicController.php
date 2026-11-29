@@ -118,7 +118,7 @@ class ClinicPublicController extends Controller
             'map_lat' => ClinicSettings::get($bid, 'public_map_lat'),
             'map_lng' => ClinicSettings::get($bid, 'public_map_lng'),
             'whatsapp' => $this->whatsappLink($business, $location),
-            'portal_url' => url('portal'),
+            'portal_url' => route('clinic-public.portal', $slug),   // the clinic's own portal (its logo on the sign-in)
             'slug' => $slug,
             'days_ahead' => $days_ahead,
             'relationships' => \App\Utils\ClinicFamily::relationshipChoices(),

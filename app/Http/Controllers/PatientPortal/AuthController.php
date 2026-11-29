@@ -5,6 +5,7 @@ namespace App\Http\Controllers\PatientPortal;
 use App\Contact;
 use App\Http\Controllers\Controller;
 use App\Utils\ClinicSettings;
+use App\Utils\PortalClinic;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -35,7 +36,8 @@ class AuthController extends Controller
             return redirect()->route('portal.dashboard');
         }
 
-        return view('patient_portal.login');
+        // the clinic's own portal: its logo, name and phone (see App\Utils\PortalClinic)
+        return view('patient_portal.login', ['clinic' => PortalClinic::resolve(request())]);
     }
 
     public function login(Request $request)
@@ -64,6 +66,8 @@ class AuthController extends Controller
             ->where('contacts.contact_status', '!=', 'inactive')
             ->whereNull('contacts.deleted_at')
             ->where('pd.file_number', $file_number)
+            // on a clinic's own portal, only that clinic's patients (file numbers repeat across clinics)
+            ->when(PortalClinic::resolve($request), fn ($q, $clinic) => $q->where('contacts.business_id', $clinic['id']))
             ->select('contacts.*', 'pd.id as pd_id', 'pd.portal_pin', 'pd.portal_failed_attempts', 'pd.portal_locked_until')
             ->get();
 

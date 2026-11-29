@@ -246,6 +246,29 @@
                 <div class="checkbox">
                     <label>{!! Form::checkbox('portal_enabled', 1, $s['portal_enabled']) !!} @lang('clinic.portal_enabled')</label>
                 </div>
+                {{-- the clinic's own portal: its logo and name on the sign-in page, and only its patients sign in there --}}
+                <div class="form-group" id="portal_link_box">
+                    <label>@lang('clinic.pl_link_label'):</label>
+                    @if ($business->slug)
+                        @php $pl_link = route('clinic-public.portal', $business->slug); @endphp
+                        <div class="input-group" style="max-width:560px;">
+                            <input type="text" class="form-control" id="portal_link" value="{{ $pl_link }}" readonly onclick="this.select()">
+                            <span class="input-group-btn">
+                                <button type="button" class="btn btn-default" id="portal_link_copy" data-done="{{ __('clinic.mp_copied') }}"><i class="fas fa-copy"></i> @lang('clinic.mp_copy')</button>
+                                <a class="btn btn-default" href="{{ $pl_link }}" target="_blank" rel="noopener"><i class="fas fa-external-link-alt"></i></a>
+                            </span>
+                        </div>
+                        <p class="help-block">@lang('clinic.pl_link_help')</p>
+                        <script>
+                            document.getElementById('portal_link_copy').addEventListener('click', function () {
+                                var b = this, v = document.getElementById('portal_link').value, done = function () { var t = b.innerHTML; b.textContent = b.getAttribute('data-done'); setTimeout(function () { b.innerHTML = t; }, 2500); };
+                                if (navigator.clipboard) { navigator.clipboard.writeText(v).then(done).catch(function () { document.getElementById('portal_link').select(); }); } else { document.getElementById('portal_link').select(); }
+                            });
+                        </script>
+                    @else
+                        <p class="help-block" style="margin-top:0;">@lang('clinic.pl_link_no_slug')</p>
+                    @endif
+                </div>
                 <div class="form-group">
                     {!! Form::label('portal_idle_minutes', __('clinic.portal_idle_minutes') . ':') !!}
                     {!! Form::number('portal_idle_minutes', $s['portal_idle_minutes'], ['class' => 'form-control', 'min' => 5, 'max' => 240, 'style' => 'max-width:120px;']) !!}

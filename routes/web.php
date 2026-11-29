@@ -1008,6 +1008,8 @@ Route::middleware(['setData', 'language'])->prefix('c')->name('clinic-public.')-
     Route::get('{slug}/dr/{doctor}', [\App\Http\Controllers\ClinicPublicController::class, 'show'])->whereNumber('doctor')->name('doctor');
     Route::get('{slug}/slots', [\App\Http\Controllers\ClinicPublicController::class, 'slots'])->name('slots');
     Route::post('{slug}/book', [\App\Http\Controllers\ClinicPublicController::class, 'book'])->middleware('throttle:12,1')->name('book');
+    // the clinic's own patient portal: its logo and name on the sign-in page, remembered on the phone
+    Route::get('{slug}/portal', fn ($slug) => redirect()->route('portal.login', ['c' => $slug]))->name('portal');
 });
 
 Route::middleware(['setData', 'language'])->prefix('portal')->name('portal.')->group(function () {
