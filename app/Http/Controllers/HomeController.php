@@ -181,7 +181,9 @@ class HomeController extends Controller
             $month_year = date('m-Y', $date);
             $fy_months[] = $month_year;
 
-            $labels[] = \Carbon::createFromFormat('m-Y', $month_year)
+            // "!": the 1st of that month. Without it today's day is used, and on the 29th-31st a short
+            // month (02-2026 on the 29th) overflows or fails ("Trailing data": the dashboard gave a 500)
+            $labels[] = \Carbon::createFromFormat('!m-Y', $month_year)
                             ->format('M-Y');
             $date = strtotime('+1 month', $date);
 
