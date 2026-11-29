@@ -1,25 +1,22 @@
 {{--
     PosInnova online channels: E-Ride orders on the POS screen.
-    Waiting orders are shown loudly (badge + sound). "Ring up" fills the normal cart (products,
+    Waiting orders are announced by the activity widget, like everything else (chime, peek, red badge,
+    on every page): its "Ring up" calls window.chPos.ring() here, and from another page it opens the POS
+    with ?eride_order=…&eride_loc=… which rings it up on arrival. "Ring up" fills the normal cart (products,
     E-Ride prices, unit, customer, delivery, note); the salesperson checks it and finishes the sale
-    herself. Nothing is recorded until she does. Included by sale_pos/create when a location is linked.
+    herself. Nothing is recorded until she does. The E-Ride window (all waiting orders, cancelled ones
+    to see) opens from the widget's "See" (window.chPos.open). Included by sale_pos/create when a
+    location is linked.
 --}}
 @php
     $ch_T = collect([
         'btn', 'title', 'none', 'new_one', 'new_many', 'ring', 'paid_shop', 'paid_eride', 'unlinked', 'cancelled_t', 'cancelled_d',
         'cancelled_deleted', 'seen', 'open_sale', 'cart_busy', 'loading', 'banner', 'finish_shop', 'finish_eride', 'not_added',
         'total_diff', 'draft_hint', 'status_cancelled', 'status_rung', 'sent', 'queued', 'mismatch', 'offline', 'revoked',
-        'way_delivery', 'way_collect', 'way_eat_in', 'way_room', 'paid_room', 'finish_room', 'room_refused', 'cancelled_room', 'unbill', 'drop', 'cancel_toast', 'no_pay_method', 'no_credit_button', 'added', 'customer', 'paid_at',
+        'way_delivery', 'way_collect', 'way_eat_in', 'way_room', 'paid_room', 'finish_room', 'room_refused', 'cancelled_room', 'unbill', 'drop', 'cancel_toast', 'no_pay_method', 'no_credit_button', 'added', 'customer', 'paid_at', 'other_loc',
     ])->mapWithKeys(fn ($k) => [$k => __('channel.pos_'.$k)])->all();
 @endphp
 <style>
-#ch_pos_btn { position: fixed; right: 16px; bottom: 92px; z-index: 1035; display: inline-flex; align-items: center; gap: 8px; border: 0; border-radius: 999px;
-    padding: 10px 16px; background: #1d2939; color: #fff; font-weight: 700; box-shadow: 0 6px 16px rgba(16,24,40,.25); cursor: pointer; }
-#ch_pos_btn .n { background: #f04438; color: #fff; border-radius: 999px; min-width: 24px; height: 24px; padding: 0 7px; display: inline-flex; align-items: center; justify-content: center; }
-#ch_pos_btn .n.zero { background: #475467; }
-#ch_pos_btn.ring { animation: chPulse 1.2s ease-in-out infinite; background: #b42318; }
-@keyframes chPulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.07); } }
-@media (prefers-reduced-motion: reduce) { #ch_pos_btn.ring { animation: none; } }
 #ch_pos_modal .ch-o { border: 1px solid #eaecf0; border-radius: 10px; padding: 12px; margin-bottom: 10px; }
 #ch_pos_modal .ch-o-h { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: center; }
 #ch_pos_modal .ch-o-h b { font-size: 16px; }
@@ -35,10 +32,6 @@
 #ch_pos_banner .diff { color: #93370d; margin-top: 6px; font-weight: 600; }
 #ch_pos_banner .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 </style>
-
-<button type="button" id="ch_pos_btn" hidden aria-haspopup="dialog">
-    <span>{{ __('channel.pos_btn') }}</span><span class="n zero" id="ch_pos_n">0</span>
-</button>
 
 <div class="modal fade" id="ch_pos_modal" tabindex="-1" role="dialog" aria-labelledby="ch_pos_title">
     <div class="modal-dialog modal-lg" role="document">
@@ -61,40 +54,16 @@
     var URL_UNBILL = @json(url('eride/pos/unbill'));
     var TOKEN = @json(csrf_token());
     var T = @json($ch_T);
-    var POLL_MS = 20000;
-    var state = { orders: [], cancelled: [], known: {}, lastBeep: 0, busy: false, current: null };
+    var state = { orders: [], cancelled: [], busy: false, current: null };
+    // the activity widget refreshes when an order was rung up, seen or taken off a bill
+    function activity() { try { window.dispatchEvent(new CustomEvent('pi:activity')); } catch (e) { /* old browser */ } }
 
     function esc(s) { return $('<div>').text(s == null ? '' : String(s)).html(); }
     function money(n) { return typeof __currency_trans_from_en === 'function' ? __currency_trans_from_en(n, true) : String(n); }
     function loc() { return parseInt($('input#location_id').val(), 10) || 0; }
     function linkedHere() { return LINKED.indexOf(loc()) !== -1; }
 
-    // A short two-tone chime, made in the browser (no sound file to load).
-    function beep() {
-        try {
-            var C = window.AudioContext || window.webkitAudioContext;
-            if (!C) { return; }
-            var ctx = beep.ctx || (beep.ctx = new C());
-            [0, 0.28, 0.56].forEach(function (t, i) {
-                var o = ctx.createOscillator(), g = ctx.createGain();
-                o.type = 'sine'; o.frequency.value = i === 1 ? 660 : 880;
-                g.gain.setValueAtTime(0.0001, ctx.currentTime + t);
-                g.gain.exponentialRampToValueAtTime(0.35, ctx.currentTime + t + 0.02);
-                g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + t + 0.24);
-                o.connect(g); g.connect(ctx.destination);
-                o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + 0.26);
-            });
-        } catch (e) { /* no sound on this device */ }
-    }
-
     function paint() {
-        var n = state.orders.length + state.cancelled.length;
-        var $b = $('#ch_pos_btn');
-        $b.prop('hidden', !linkedHere());
-        $('#ch_pos_n').text(n).toggleClass('zero', n === 0);
-        $b.toggleClass('ring', n > 0);
-        $b.attr('aria-label', T.btn + ': ' + n);
-
         var h = '';
         if (state.error === 'revoked') { h += '<div class="alert alert-danger">' + esc(T.revoked) + '</div>'; }
         else if (state.error === 'offline') { h += '<div class="alert alert-warning">' + esc(T.offline) + '</div>'; }
@@ -126,32 +95,14 @@
         $('#ch_pos_list').html(h);
     }
 
+    // The E-Ride window's list (asked when it opens and after each action; the widget does the watching).
     function poll() {
-        if (!linkedHere()) { paint(); return; }
+        if (!linkedHere()) { state.orders = []; state.cancelled = []; paint(); return; }
         $.getJSON(URL_PENDING, { location_id: loc() }).done(function (r) {
             if (!r || !r.linked) { state.orders = []; state.cancelled = []; paint(); return; }
             state.error = r.error;
             state.orders = r.orders || [];
             state.cancelled = r.cancelled || [];
-            var fresh = false, freshCancel = false;
-            state.orders.forEach(function (o) {
-                if (!state.known[o.order_id]) { state.known[o.order_id] = 1; fresh = true; }
-            });
-            state.cancelled.forEach(function (o) {
-                if (state.known[o.order_id] !== 'c') { state.known[o.order_id] = 'c'; freshCancel = true; }
-            });
-            var n = state.orders.length + state.cancelled.length;
-            var now = Date.now();
-            if (n > 0 && (fresh || freshCancel || now - state.lastBeep > 60000)) {
-                state.lastBeep = now;
-                beep();
-                if (fresh && typeof toastr !== 'undefined') {
-                    toastr.info(state.orders.length === 1 ? T.new_one : T.new_many.replace(':n', state.orders.length));
-                }
-                if (freshCancel && typeof toastr !== 'undefined') {
-                    toastr.warning(T.cancel_toast);
-                }
-            }
             paint();
         });
     }
@@ -180,8 +131,8 @@
         state.busy = true;
         $.getJSON(URL_ORDER + '/' + encodeURIComponent(order_id), { location_id: loc() }).done(function (r) {
             if (!r || r.status === 'error') { state.busy = false; toastr.error((r && r.message) || T.offline); return; }
-            if (r.status === 'cancelled') { state.busy = false; toastr.warning(T.status_cancelled); poll(); return; }
-            if (r.status === 'rung_up') { state.busy = false; toastr.info(T.status_rung.replace(':invoice', r.invoice_no || '')); poll(); return; }
+            if (r.status === 'cancelled') { state.busy = false; toastr.warning(T.status_cancelled); poll(); activity(); return; }
+            if (r.status === 'rung_up') { state.busy = false; toastr.info(T.status_rung.replace(':invoice', r.invoice_no || '')); poll(); activity(); return; }
             $('#ch_pos_modal').modal('hide');
             fill(r.cart);
         }).fail(function () { state.busy = false; toastr.error(T.offline); });
@@ -327,18 +278,18 @@
         $('#pos-cancel').trigger('click');
     });
 
-    $(document).on('click', '#ch_pos_btn', function () { paint(); $('#ch_pos_modal').modal('show'); poll(); });
+    function openWindow() { paint(); $('#ch_pos_modal').modal('show'); poll(); }
     $(document).on('click', '#ch_pos_list .ch-ring', function () { ringUp($(this).closest('[data-order]').attr('data-order')); });
     $(document).on('click', '#ch_pos_list .ch-unbill', function () {
         var $c = $(this).closest('[data-order]'), $b = $(this).prop('disabled', true);
         $.post(URL_UNBILL, { _token: TOKEN, location_id: loc(), order_id: $c.attr('data-order') })
-            .done(function (r) { if (r && r.ok) { toastr.success(r.message); $c.remove(); poll(); } else { toastr.error((r && r.message) || T.offline); $b.prop('disabled', false); } })
+            .done(function (r) { if (r && r.ok) { toastr.success(r.message); $c.remove(); poll(); activity(); } else { toastr.error((r && r.message) || T.offline); $b.prop('disabled', false); } })
             .fail(function () { toastr.error(T.offline); $b.prop('disabled', false); });
     });
     $(document).on('click', '#ch_pos_list .ch-seen', function () {
         var $c = $(this).closest('[data-order]');
         $.post(URL_SEEN, { _token: TOKEN, location_id: loc(), order_id: $c.attr('data-order'), number: $(this).attr('data-number') })
-            .always(function () { $c.remove(); poll(); });
+            .always(function () { $c.remove(); poll(); activity(); });
     });
 
     // The sale was saved: tell the salesperson what E-Ride said, and start afresh.
@@ -351,7 +302,7 @@
             if (r.channel.matches === false) { toastr.warning(T.mismatch, '', { timeOut: 0, extendedTimeOut: 0, closeButton: true }); }
         }
         clearRing();
-        setTimeout(poll, 500);
+        setTimeout(activity, 500);
     });
 
     // Clearing the POS form (after a sale, or Cancel) also forgets the order.
@@ -362,11 +313,37 @@
     $(document).on('change', 'table#pos_table, input#final_total_input', function () { setTimeout(checkTotal, 0); });
     $(document).on('click', '#posShippingModalUpdate, #posEditDiscountModalUpdate', function () { setTimeout(checkTotal, 0); });
 
+    // The till must be on the order's location: switch to it when the POS offers it.
+    function onLocation(order_loc, then) {
+        order_loc = parseInt(order_loc, 10) || 0;
+        if (!order_loc || order_loc === loc()) { then(); return true; }
+        var $s = $('select#select_location_id');
+        // never leave the page from here (a cart may be in progress): say which location to choose
+        if (LINKED.indexOf(order_loc) === -1 || !$s.length || !$s.find('option[value="' + order_loc + '"]').length) { toastr.warning(T.other_loc); return true; }
+        $s.val(String(order_loc)).trigger('change');
+        var tries = 0, wait = setInterval(function () {
+            if (loc() === order_loc || ++tries > 40) { clearInterval(wait); if (loc() === order_loc) { setTimeout(then, 400); } }
+        }, 100);
+        return true;
+    }
+
+    // What the activity widget calls on this screen.
+    window.chPos = {
+        ring: function (order_id, order_loc) { return onLocation(order_loc, function () { ringUp(order_id); }); },
+        open: function (order_loc) { return onLocation(order_loc, openWindow); },
+    };
+
     $(function () {
-        poll();
-        setInterval(poll, POLL_MS);
         // The POS location can change on screen.
-        $(document).on('change', 'select#select_location_id', function () { clearRing(); state.known = {}; setTimeout(poll, 300); });
+        $(document).on('change', 'select#select_location_id', function () { clearRing(); });
+        // Opened from the widget on another page: ring the order up, or show the window.
+        var u = new URL(location.href), order = u.searchParams.get('eride_order'), panel = u.searchParams.get('eride_panel'), at = u.searchParams.get('eride_loc');
+        if (order || panel) {
+            ['eride_order', 'eride_panel', 'eride_loc'].forEach(function (k) { u.searchParams.delete(k); });
+            try { history.replaceState(null, '', u.pathname + u.search + u.hash); } catch (e) { /* old browser */ }
+            // the POS finishes setting itself up first (location, customer, price group)
+            setTimeout(function () { if (order) { window.chPos.ring(order, at); } else { window.chPos.open(at); } }, 900);
+        }
     });
 })();
 </script>

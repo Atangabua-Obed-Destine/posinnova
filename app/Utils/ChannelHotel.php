@@ -218,11 +218,14 @@ class ChannelHotel
     // ------------------------------------------------------------ inquiries
 
     /** The inquiries for the hotel home, asked at most every 15 seconds. The to_release list is acted on here. */
-    public static function pending(ChannelLink $link)
+    public static function pending(ChannelLink $link, $cached_only = false)
     {
         $key = 'channel_hotel_pending_'.$link->id;
         $fresh = Cache::get($key);
         $error = null;
+        if ($fresh === null && $cached_only) {
+            return null;   // drawing a page: never wait for E-Ride (the activity widget asks a moment later)
+        }
         if ($fresh === null) {
             try {
                 $client = new ChannelClient($link);

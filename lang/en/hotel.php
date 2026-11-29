@@ -809,4 +809,13 @@ return [
     'grp_co_room_owes' => 'This room owes',
     'grp_co_stays' => 'If nothing is paid now, :amount stays on the group bill.',
     'grp_cf_stays' => ':amount stays on the group bill.',
+
+    // the activity widget (2026-11-29)
+    'act_request' => 'E-Ride room request · :name',
+    'act_wrote' => '{1} :name wrote on E-Ride|[2,*] :name wrote :n messages on E-Ride',
+    'act_nights' => '{1} :n night|[2,*] :n nights',
+    'act_guests' => '{1} :n guest|[2,*] :n guests',
+    'act_answer' => 'Answer',
+    'act_new_request' => 'New E-Ride room request',
+    'act_new_message' => 'New message from an E-Ride guest',
 ];

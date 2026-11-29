@@ -1,7 +1,9 @@
 {{--
-    PosInnova hotel <-> E-Ride Hotels: E-Ride requests on the hotel home, with a ring.
+    PosInnova hotel <-> E-Ride Hotels: E-Ride requests on the hotel home.
     Keep a room (a tentative reservation until a time, or a firm one), Decline, a short Reply.
     The conversation itself stays in E-Ride ("Open the chat").
+    New requests and new guest messages are announced by the activity widget (chime, peek, red badge, on
+    every page); its "Answer" brings the request into view here (window.htEr.show, or ?eride=<id>).
 --}}
 @php
     $er_link = \App\Utils\ChannelHotel::link(session('user.business_id'));
@@ -31,6 +33,7 @@
 #ht_er .er-form { border-top: 1px solid #eaecf0; margin-top: 10px; padding-top: 10px; display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); align-items: end; }
 #ht_er .er-form .full { grid-column: 1 / -1; }
 #ht_er .er-pill { display: inline-block; border-radius: 999px; padding: 2px 9px; font-size: 12px; font-weight: 600; background: #f2f4f7; color: #344054; }
+#ht_er .er-q.er-hl { border-color: #0e7490; box-shadow: 0 0 0 3px rgba(14,116,144,.25); }
 #ht_er .er-pill.kept { background: #fef0c7; color: #93370d; } #ht_er .er-pill.arrived { background: #dcfae6; color: #067647; } #ht_er .er-pill.unread { background: #f04438; color: #fff; }
 </style>
 <div class="ht-card" id="ht_er" aria-live="polite">
@@ -47,22 +50,15 @@ document.addEventListener('DOMContentLoaded', function () {
     var URL_RES = @json(url('hotel/reservations'));
     var TOKEN = @json(csrf_token());
     var T = @json($er_T);
-    var st = { known: {}, last: null, open: null, beep: 0 };
+    var st = { last: null, open: null, want: new URL(location.href).searchParams.get('eride') };
+    // the activity widget refreshes when a request was kept, declined or answered
+    // (in a desktop tab the widget lives in the window around it)
+    function activity() {
+        [window, window.top].forEach(function (w, i) { if (i && w === window) { return; } try { w.dispatchEvent(new CustomEvent('pi:activity')); } catch (e) { /* old browser, or not ours */ } });
+    }
 
     function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
     function dmy(s) { if (!s) { return ''; } var p = String(s).substr(0, 10).split('-'); return p[2] + '/' + p[1]; }
-    function chime() {
-        try {
-            var C = window.AudioContext || window.webkitAudioContext; if (!C) { return; }
-            var ctx = chime.ctx || (chime.ctx = new C());
-            [0, 0.3].forEach(function (t, i) {
-                var o = ctx.createOscillator(), g = ctx.createGain();
-                o.frequency.value = i ? 660 : 990; g.gain.setValueAtTime(0.0001, ctx.currentTime + t);
-                g.gain.exponentialRampToValueAtTime(0.3, ctx.currentTime + t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + t + 0.26);
-                o.connect(g); g.connect(ctx.destination); o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + 0.28);
-            });
-        } catch (e) { /* no sound */ }
-    }
     function holdDefault(q, time) {
         return String(q.check_in).substr(0, 10) + 'T' + (time || '18:00');
     }
@@ -104,21 +100,25 @@ document.addEventListener('DOMContentLoaded', function () {
         });
         list.innerHTML = h;
         st.last = r;
+        if (st.want) { show(st.want); }
     }
+
+    // Bring one request into view (the widget's "Answer"); waits for the list when it is not drawn yet.
+    function show(id) {
+        var card = list.querySelector('.er-q[data-id="' + (window.CSS && CSS.escape ? CSS.escape(id) : id) + '"]');
+        if (!card) { st.want = id; if (st.last) { st.want = null; } return; }
+        st.want = null;
+        [].forEach.call(list.querySelectorAll('.er-q.er-hl'), function (c) { c.classList.remove('er-hl'); });
+        card.classList.add('er-hl');
+        card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        var b = card.querySelector('.er-keep, .er-reply'); if (b) { setTimeout(function () { b.focus({ preventScroll: true }); }, 350); }
+        setTimeout(function () { card.classList.remove('er-hl'); }, 6000);
+    }
+    window.htEr = { show: function (id) { show(id); if (!st.last) { poll(); } return true; } };
 
     function poll() {
         $.getJSON(URL_INBOX).done(function (r) {
             if (!r || !r.linked) { return; }
-            var fresh = false;
-            (r.inquiries || []).forEach(function (q) {
-                var sig = q.status + '/' + (q.unread || 0) + '/' + ((q.last_guest_message || {}).at || '');
-                if (st.known[q.inquiry_id] !== sig) { if (q.status === 'open' || (q.unread || 0) > 0) { fresh = true; } st.known[q.inquiry_id] = sig; }
-            });
-            var waiting = (r.inquiries || []).filter(function (q) { return q.status === 'open' || (q.unread || 0) > 0; }).length;
-            if (waiting && (fresh || Date.now() - st.beep > 60000)) {
-                st.beep = Date.now(); chime();
-                if (fresh && typeof toastr !== 'undefined') { toastr.info(waiting === 1 ? T.new_one : T.new_many.replace(':n', waiting)); }
-            }
             render(r);
         });
     }
@@ -171,7 +171,7 @@ document.addEventListener('DOMContentLoaded', function () {
         } else { data.text = f.text.value; if (f.reason) { data.reason = f.reason.value; } }
         var url = (kind === 'keep' ? URL_KEEP : (kind === 'decline' ? URL_DECLINE : URL_REPLY)) + '/' + encodeURIComponent(id);
         $.post(url, data).done(function (r) {
-            if (r && r.ok) { toastr.success(r.message); st.open = null; poll(); }
+            if (r && r.ok) { toastr.success(r.message); st.open = null; poll(); activity(); }
             else { toastr.error((r && r.message) || T.offline); btn.disabled = false; }
         }).fail(function (x) { toastr.error((x.responseJSON && x.responseJSON.message) || T.offline); btn.disabled = false; });
     });

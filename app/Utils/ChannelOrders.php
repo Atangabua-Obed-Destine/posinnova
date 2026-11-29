@@ -32,11 +32,14 @@ class ChannelOrders
      * For the POS screen: paid orders not rung up yet, and orders cancelled after they were rung up.
      * E-Ride is asked at most every 15 seconds per location, however many tills are open.
      */
-    public static function pending(ChannelLink $link)
+    public static function pending(ChannelLink $link, $cached_only = false)
     {
         $key = 'channel_pending_'.$link->id;
         $fresh = Cache::get($key);
         $error = null;
+        if ($fresh === null && $cached_only) {
+            return null;   // drawing a page: never wait for E-Ride (the activity widget asks a moment later)
+        }
         if ($fresh === null) {
             try {
                 // A rung-up that is still waiting to go out leaves first, so the order stops showing.

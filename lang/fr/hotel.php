@@ -794,4 +794,13 @@ return [
     'grp_co_room_owes' => 'Cette chambre doit',
     'grp_co_stays' => 'Si rien n\'est payé maintenant, :amount reste sur la note du groupe.',
     'grp_cf_stays' => ':amount reste sur la note du groupe.',
+
+    // the activity widget (2026-11-29)
+    'act_request' => 'Demande de chambre E-Ride · :name',
+    'act_wrote' => '{1} :name a écrit sur E-Ride|[2,*] :name a écrit :n messages sur E-Ride',
+    'act_nights' => '{1} :n nuit|[2,*] :n nuits',
+    'act_guests' => '{1} :n personne|[2,*] :n personnes',
+    'act_answer' => 'Répondre',
+    'act_new_request' => 'Nouvelle demande de chambre E-Ride',
+    'act_new_message' => 'Nouveau message d’un client E-Ride',
 ];

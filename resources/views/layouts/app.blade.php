@@ -98,13 +98,6 @@
                 @yield('vue')
             </div>
             <div class="tw-flex-1 tw-overflow-y-auto tw-h-screen" id="scrollable-container">
-                {{-- staff alerts name patients: never on the customer display --}}
-                {{-- one floating activity widget (booking requests, patients waiting, consultations to finish) and
-                     the booking review window; on the POS too, where reviewing keeps the sale in progress --}}
-                @if ($request->segment(1) != 'customer-display')
-                    @include('layouts.partials.appt_review')
-                    @include('layouts.partials.activity_widget', ['pos' => $pos_layout])
-                @endif
                 @yield('content')
                 @if (!$pos_layout)
                 
@@ -125,6 +118,16 @@
             <section class="invoice print_section" id="receipt_section">
             </section>
         </main>
+
+        {{-- One floating activity widget (E-Ride orders and hotel requests, booking requests, patients waiting,
+             consultations to finish) and the booking review window; on the POS too, where reviewing keeps the
+             sale in progress. Outside #scrollable-container: on a wide screen the desktop workspace empties that
+             container when the first screen moves into a tab, and the widget must stay. Staff alerts name
+             patients: never on the customer display. --}}
+        @if ($request->segment(1) != 'customer-display')
+            @include('layouts.partials.appt_review')
+            @include('layouts.partials.activity_widget', ['pos' => $pos_layout])
+        @endif
 
         @include('home.todays_profit_modal')
         <!-- /.content-wrapper -->

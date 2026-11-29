@@ -994,7 +994,9 @@
         leave: function (href) { save(); goWindow(href); },
         // a screen counting something new while it is not on screen (live sales lists)
         badge: function (win, n) { var t = tabOf(win) || (native.frame && native.frame.contentWindow === win ? native : null); if (t && t.badge !== n) { t.badge = n; drawTabs(); } },
-        isActive: function (win) { var t = tabOf(win); return !!t && t === active; }
+        isActive: function (win) { var t = tabOf(win); return !!t && t === active; },
+        // bring the tab showing this window forward (the activity widget acting on a screen in a tab)
+        focus: function (win) { var t = tabOf(win); if (!t) return false; if (t !== active) activate(t); return true; }
     };
 
     drawTabs();

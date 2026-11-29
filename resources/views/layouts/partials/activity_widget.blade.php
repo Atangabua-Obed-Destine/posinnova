@@ -9,8 +9,10 @@
         IN PROGRESS, each row with its action: Review (the review window), Call in, Continue.
       - something new that needs you: a chime (one for all), vibration on phones, the tab title flashing and
         a short "peek" card beside the button; a reminder every 3 min while it waits.
-    The list comes from App\Utils\ClinicActivity (GET clinic/activity, every 5 s). Inside a wide-screen tab
-    (iframe) it does not run: the top window shows it.
+    E-Ride is in it the same way: orders from the E-Ride app (Ring up: on the POS it fills the cart, elsewhere
+    it opens the POS with it), orders cancelled after they were rung up (See), hotel requests and guests who
+    wrote again (Answer). The list comes from App\Utils\Activity (GET activity, every 5 s). Inside a
+    wide-screen tab (iframe) it does not run: the top window shows it.
 --}}
 @php
     $pi_act = null;
@@ -18,9 +20,9 @@
     try {
         $pi_acu = auth()->user();
         $pi_acb = session('user.business_id');
-        $pi_src = \App\Utils\ClinicActivity::sources($pi_acu, $pi_acb);
+        $pi_src = \App\Utils\Activity::sources($pi_acu, $pi_acb);
         if ($pi_src !== null) {
-            $pi_act = \App\Utils\ClinicActivity::build($pi_acu, $pi_acb, $pi_src);
+            $pi_act = \App\Utils\Activity::build($pi_acu, $pi_acb, $pi_src, true);   // E-Ride from the cache only
         }
     } catch (\Throwable $e) {
         $pi_act = null;
@@ -34,13 +36,23 @@
         'flash' => __('clinic.act_title_flash'), 'diary' => url('clinic/appointments/upcoming'),
     ];
     $pi_links = [];
-    if ($pi_src) {
-        if (! empty($pi_src['waiting'])) {
+    $pi_cl = $pi_src['clinic'] ?? null;
+    $pi_ch = $pi_src['channel'] ?? null;
+    if ($pi_cl) {
+        if (! empty($pi_cl['waiting'])) {
             $pi_links[] = [url('clinic/my-practice'), 'fa-clipboard-list', __('clinic.mp_title')];
             $pi_links[] = [url('clinic/queue'), 'fa-users', __('clinic.wq_open_queue')];
         }
-        if (! empty($pi_src['requests'])) {
+        if (! empty($pi_cl['requests'])) {
             $pi_links[] = [url('clinic/appointments/upcoming'), 'fa-calendar-alt', __('clinic.act_appointments')];
+        }
+    }
+    if ($pi_ch) {
+        if (count($pi_ch['shop']) && ! $pi_pos) {
+            $pi_links[] = [url('pos/create'), 'fa-cash-register', __('channel.act_open_pos')];
+        }
+        if ($pi_ch['hotel']) {
+            $pi_links[] = [url('hotel').'#ht_er', 'fa-bed', __('hotel.er_inbox_t')];
         }
     }
 @endphp
@@ -139,7 +151,7 @@
         try { if (window.self !== window.top) { root.remove(); return; } } catch (e) { root.remove(); return; }
         var D = @json($pi_act);
         var L = @json($pi_actl);
-        var URL_LIST = @json(url('clinic/activity'));
+        var URL_LIST = @json(url('activity'));
         var POS = @json($pi_pos);
         var POLL_MS = 5000, REMIND_MS = 180000, BOX = 68, PEEK_MS = 6000;
         var $ = function (id) { return document.getElementById(id); };
@@ -284,7 +296,7 @@
 
         function rowHtml(it, i) {
             var act = '';
-            if (it.action === 'review') {
+            if (it.action === 'review' || it.action === 'ring' || it.action === 'pos_panel' || it.action === 'room') {
                 act = '<button type="button" class="pi-act-go" data-i="' + i + '">' + esc(it.label) + '</button>';
             } else if (it.action === 'call') {
                 act = '<button type="button" class="pi-act-go" data-i="' + i + '" data-url="' + esc(it.url) + '"><i class="fas fa-door-open" aria-hidden="true"></i>&nbsp;' + esc(it.label) + '</button>';
@@ -304,7 +316,40 @@
                 location.href = L.diary;
             } else if (it.action === 'call') {
                 var f = $('pi_act_call'); f.action = it.url; f.submit();
+            } else if (it.action === 'ring') {
+                // an E-Ride order: on the POS it is rung up right here; elsewhere the POS opens with it
+                closePanel(false);
+                var pos = hook('chPos');
+                if (pos && pos.chPos.ring(it.id, it.loc)) { return; }
+                location.href = it.url;
+            } else if (it.action === 'pos_panel') {
+                closePanel(false);
+                var pp = hook('chPos');
+                if (pp && pp.chPos.open(it.loc)) { return; }
+                location.href = it.url;
+            } else if (it.action === 'room') {
+                // an E-Ride hotel request: answered on the hotel home (an open hotel tab is used as it is)
+                closePanel(false);
+                var h = hook('htEr');
+                if (h && h.htEr.show(it.id)) { return; }
+                location.href = it.url;
             }
+        }
+        // A screen's hook (window.chPos on the POS, window.htEr on the hotel home): on this page, or on a
+        // screen open in a tab of the desktop workspace (that tab is brought forward).
+        function hook(name) {
+            if (window[name]) { return window; }
+            var frames = document.querySelectorAll('iframe');
+            for (var i = 0; i < frames.length; i++) {
+                try {
+                    var w = frames[i].contentWindow;
+                    if (w && w[name]) {
+                        if (window.PI_DESK && window.PI_DESK.focus) { window.PI_DESK.focus(w); }
+                        return w;
+                    }
+                } catch (e) { /* not ours */ }
+            }
+            return null;
         }
         list.addEventListener('click', function (e) {
             var b = e.target.closest('button.pi-act-go');

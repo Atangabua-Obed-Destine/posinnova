@@ -172,4 +172,23 @@ return [
     'pos_customer_note' => 'Customer note',
     'pos_already_rung' => 'This E-Ride order was already rung up as :invoice. This sale was saved, but it is not linked to the order.',
     'pos_cancelled_meanwhile' => 'The customer cancelled this E-Ride order while it was being rung up. Delete or return sale :invoice.',
+
+    // the activity widget (2026-11-29)
+    'act_order' => 'E-Ride order #:number · :name',
+    'act_items' => '{1} :n item|[2,*] :n items',
+    'act_way_delivery' => 'Delivery',
+    'act_way_collect' => 'Collects',
+    'act_way_eat_in' => 'Eats here',
+    'act_way_room' => 'To a room',
+    'act_paid_shop' => 'Paid to the shop',
+    'act_paid_eride' => 'Paid to E-Ride',
+    'act_paid_room' => 'On the room bill',
+    'act_cancel_sub' => 'The customer cancelled it after it was rung up.',
+    'act_cancel_sale' => 'Rung up as :invoice: undo or refund that sale.',
+    'act_cancel_room' => 'It is on room :room\'s bill: take it off.',
+    'act_see' => 'See',
+    'act_new_order' => 'New E-Ride order',
+    'act_new_cancel' => 'E-Ride order cancelled',
+    'act_open_pos' => 'POS',
+    'pos_other_loc' => 'This order is for another location: choose it at the top of the POS, then press Ring up again.',
 ];

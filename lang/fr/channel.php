@@ -169,4 +169,23 @@ return [
     'pos_customer_note' => 'Note du client',
     'pos_already_rung' => 'Cette commande E-Ride a déjà été encaissée sous :invoice. Cette vente est enregistrée, mais elle n\'est pas reliée à la commande.',
     'pos_cancelled_meanwhile' => 'Le client a annulé cette commande E-Ride pendant son encaissement. Supprimez la vente :invoice ou faites-en un retour.',
+
+    // the activity widget (2026-11-29)
+    'act_order' => 'Commande E-Ride n° :number · :name',
+    'act_items' => '{1} :n article|[2,*] :n articles',
+    'act_way_delivery' => 'Livraison',
+    'act_way_collect' => 'Retrait',
+    'act_way_eat_in' => 'Sur place',
+    'act_way_room' => 'En chambre',
+    'act_paid_shop' => 'Payé à la boutique',
+    'act_paid_eride' => 'Payé à E-Ride',
+    'act_paid_room' => 'Sur la note de chambre',
+    'act_cancel_sub' => 'Le client l’a annulée après son encaissement.',
+    'act_cancel_sale' => 'Encaissée sous :invoice : annulez ou remboursez cette vente.',
+    'act_cancel_room' => 'Elle est sur la note de la chambre :room : retirez-la.',
+    'act_see' => 'Voir',
+    'act_new_order' => 'Nouvelle commande E-Ride',
+    'act_new_cancel' => 'Commande E-Ride annulée',
+    'act_open_pos' => 'Caisse',
+    'pos_other_loc' => 'Cette commande est pour un autre point de vente : choisissez-le en haut de la caisse, puis touchez Encaisser à nouveau.',
 ];
