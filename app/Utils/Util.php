@@ -1313,31 +1313,42 @@ class Util
      */
     public function getContactDue($contact_id, $business_id = null)
     {
-        // aad type sell_return for to calculate total_sell_return 
-        $query = Contact::where('contacts.id', $contact_id)
-            ->join('transactions AS t', 'contacts.id', '=', 't.contact_id')
-            ->whereIn('t.type', ['sell', 'opening_balance', 'purchase', 'sell_return'])
-            ->select(
-                DB::raw("SUM(IF(t.status = 'final' AND t.type = 'sell', final_total, 0)) as total_invoice"),
-                DB::raw("SUM(IF(t.type = 'purchase', final_total, 0)) as total_purchase"),
-                DB::raw("SUM(IF(t.status = 'final' AND t.type = 'sell', (SELECT SUM(IF(is_return = 1,-1*amount,amount)) FROM transaction_payments WHERE transaction_payments.transaction_id=t.id), 0)) as total_paid"),
-                DB::raw("SUM(IF(t.type = 'purchase', (SELECT SUM(amount) FROM transaction_payments WHERE transaction_payments.transaction_id=t.id), 0)) as purchase_paid"),
-                DB::raw("SUM(IF(t.type = 'sell_return', (SELECT SUM(amount) FROM transaction_payments WHERE transaction_payments.transaction_id=t.id), 0)) as sell_return_paid"),
-                DB::raw("SUM(IF(t.type = 'opening_balance', final_total, 0)) as opening_balance"),
-                DB::raw("SUM(IF(t.type = 'sell_return', final_total, 0)) as total_sell_return"),
-                DB::raw("SUM(IF(t.type = 'opening_balance', (SELECT SUM(amount) FROM transaction_payments WHERE transaction_payments.transaction_id=t.id), 0)) as opening_balance_paid")
-            );
-        if (! empty($business_id)) {
-            $query->where('contacts.business_id', $business_id);
+        // PosInnova: the same rule as the contact's ledger, "Overall summary > Balance due"
+        // (TransactionUtil::getLedgerDetails, all_balance_due), so the POS, the sale screens, receipts and messages
+        // show the figure the customer's page shows. The old sum left out discounts given on the account
+        // (Add discount), purchase returns, room bookings and gym subscriptions, and counted change given back
+        // on opening balances as a payment — so a customer with any of these showed two different totals.
+        if (empty($business_id)) {
+            $business_id = Contact::where('id', $contact_id)->value('business_id');
         }
+        $t = DB::table('transactions')->where('contact_id', $contact_id)->where('business_id', $business_id)
+            ->where('status', '!=', 'draft')
+            ->whereIn('type', ['sell', 'purchase', 'sell_return', 'purchase_return', 'opening_balance', 'payment', 'ledger_discount', 'hms_booking', 'gym_subscription'])
+            ->selectRaw("COALESCE(SUM(IF(type = 'purchase', final_total, 0)), 0) purchase,
+                COALESCE(SUM(IF(type = 'sell' AND status = 'final', final_total, 0)), 0) invoice,
+                COALESCE(SUM(IF(type = 'sell_return', final_total, 0)), 0) sell_return,
+                COALESCE(SUM(IF(type = 'purchase_return', final_total, 0)), 0) purchase_return,
+                COALESCE(SUM(IF(type = 'opening_balance', final_total, 0)), 0) opening_balance,
+                COALESCE(SUM(IF(type = 'ledger_discount', final_total, 0)), 0) ledger_discount,
+                COALESCE(SUM(IF(type = 'hms_booking', final_total, 0)), 0) hms_booking,
+                COALESCE(SUM(IF(type = 'gym_subscription', final_total, 0)), 0) gym_subscription")->first();
 
-        $contact_payments = $query->first();
+        $p = DB::table('transaction_payments as tp')->leftJoin('transactions as t', 'tp.transaction_id', '=', 't.id')
+            ->where('tp.payment_for', $contact_id)
+            ->where(fn ($q) => $q->where('t.type', '!=', 'expense')->orWhereNull('t.type'))
+            ->selectRaw("COALESCE(SUM(IF(t.type IN ('sell', 'hms_booking', 'gym_subscription') AND tp.is_return = 0, tp.amount, 0)), 0) invoice_paid,
+                COALESCE(SUM(IF(t.type IN ('sell', 'hms_booking', 'gym_subscription') AND tp.is_return = 1, tp.amount, 0)), 0) change_returned,
+                COALESCE(SUM(IF(t.type = 'opening_balance' AND tp.is_return = 0, tp.amount, 0)), 0) opening_balance_paid,
+                COALESCE(SUM(IF(t.type = 'purchase' AND tp.is_return = 0, tp.amount, 0)), 0) purchase_paid,
+                COALESCE(SUM(IF(t.type = 'sell_return', tp.amount, 0)), 0) sell_return_paid,
+                COALESCE(SUM(IF(t.type = 'purchase_return', tp.amount, 0)), 0) purchase_return_paid")->first();
 
-        // + $contact_payments->sell_return_paid add this in due because after paymnet for sell return not calculated 
+        $total_invoice = $t->invoice - $t->sell_return + $t->opening_balance - $t->ledger_discount + $t->hms_booking + $t->gym_subscription;
+        $total_purchase = $t->purchase - $t->purchase_return;
+        $paid_customer = ($p->invoice_paid - $p->change_returned) - $p->sell_return_paid + $p->opening_balance_paid;
+        $paid_supplier = $p->purchase_paid - $p->purchase_return_paid;
 
-        $due = $contact_payments->total_invoice + $contact_payments->total_purchase - $contact_payments->total_paid - $contact_payments->purchase_paid + $contact_payments->opening_balance - $contact_payments->opening_balance_paid - $contact_payments->total_sell_return + $contact_payments->sell_return_paid;
-
-        return $due;
+        return $total_invoice + $total_purchase - $paid_customer - $paid_supplier;
     }
 
     public function getDays()
