@@ -92,6 +92,9 @@ Route::middleware(['setData'])->group(function () {
     });
 
     Auth::routes();
+    // PosInnova: businesses sign up at /business/register; Laravel's own /register page (auth.register) was never
+    // used and failed with an error for anyone who typed it — send them to the real sign-up.
+    Route::get('register', fn () => redirect()->route('business.getRegister'))->name('register');
 
     // the patient portal's short address: /p/{clinic's web name} -> that clinic's portal sign-in
     Route::get('/p/{slug}', fn ($slug) => \App\Utils\PortalClinic::bySlug($slug)
