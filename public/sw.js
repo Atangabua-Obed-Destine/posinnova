@@ -1,11 +1,16 @@
 /* Patient Portal service worker — minimal, network-first, scoped to /portal.
    Never caches the staff app. Falls back to an offline message when the
    network is unavailable for a navigation. */
-const CACHE = 'patient-portal-v1';
-const OFFLINE_URL = '/posinnova/public/portal/offline';
+const CACHE = 'patient-portal-v2';
+// the portal's offline page, wherever the site lives (it was fixed to a developer's path before)
+const OFFLINE_URL = new URL(self.registration.scope).pathname + 'offline';
 
 self.addEventListener('install', function (event) {
-    self.skipWaiting();
+    event.waitUntil(
+        caches.open(CACHE).then(function (cache) { return cache.add(new Request(OFFLINE_URL, { cache: 'reload' })); })
+            .catch(function () {})
+            .then(function () { return self.skipWaiting(); })
+    );
 });
 
 self.addEventListener('activate', function (event) {

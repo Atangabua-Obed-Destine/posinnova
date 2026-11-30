@@ -93,4 +93,8 @@ return [
     'copy' => 'Copy',
     'copied' => 'Copied',
     'open' => 'Open',
+    // the app (PWA)
+    'app_install' => 'Install the app on this device',
+    'app_install_short' => 'Install the app',
+    'app_ios' => 'To install the app on an iPhone or iPad: open this page in Safari, tap the Share button, then "Add to Home Screen".',
 ];

@@ -280,6 +280,19 @@
                             </p>
                         </div>
 
+                        {{-- PosInnova as an app (PWA): shown only when this device can install it (layouts/partials/pwa_install) --}}
+                        <li data-pi-install style="display:none;">
+                            <a href="#" data-pi-install-btn id="pi_install_menu"
+                                class="tw-flex tw-items-center tw-gap-2 tw-px-3 tw-py-2 tw-text-sm tw-font-medium tw-text-gray-600 tw-transition-all tw-duration-200 tw-rounded-lg hover:tw-text-gray-900 hover:tw-bg-gray-100"
+                                role="menuitem" tabindex="-1">
+                                <svg aria-hidden="true" class="tw-w-5 tw-h-5" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                                    <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+                                    <path d="M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2z" />
+                                    <path d="M12 7v7" /><path d="M9 11l3 3l3 -3" /><path d="M11 18h2" />
+                                </svg>
+                                @lang('bizlogin.app_install_short')
+                            </a>
+                        </li>
                         <li>
                             <a href="{{ action([\App\Http\Controllers\UserController::class, 'getProfile']) }}"
                                 class="tw-flex tw-items-center tw-gap-2 tw-px-3 tw-py-2 tw-text-sm tw-font-medium tw-text-gray-600 tw-transition-all tw-duration-200 tw-rounded-lg hover:tw-text-gray-900 hover:tw-bg-gray-100"

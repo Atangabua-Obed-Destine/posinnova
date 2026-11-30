@@ -33,6 +33,9 @@
     
     <title>@yield('title') - {{ Session::get('business.name') }}</title>
 
+    {{-- PosInnova as an app (PWA): this business's manifest, colour and icon --}}
+    @include('layouts.partials.pwa_head')
+
     @include('layouts.partials.css')
     
 
@@ -177,6 +180,7 @@
         @if ($pi_desk)
             @include('layouts.partials.desktop', ['part' => 'status'])
         @endif
+        @include('layouts.partials.pwa_install')
 </body>
 <style>
     @media print {

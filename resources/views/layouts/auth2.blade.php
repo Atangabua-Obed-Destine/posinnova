@@ -14,6 +14,9 @@
     {{-- PosInnova: the sign-in look (navy + I-NNOVA gold), on top of the layout rules above --}}
     @include('layouts.partials.auth_innova')
 
+    {{-- PosInnova as an app (PWA): no business chosen on these pages --}}
+    @include('layouts.partials.pwa_head', ['pwa_slug' => null, 'pwa_title' => config('app.name', 'I-NNOVA POS')])
+
     @if (config('constants.enable_recaptcha'))
         <script src='https://www.google.com/recaptcha/api.js'></script>
     @endif
@@ -162,6 +165,7 @@
         .wizard>.content { background-color: white !important; }
     </style>
     @include('layouts.partials.support_ticker')
+    @include('layouts.partials.pwa_install')
 </body>
 
 </html>

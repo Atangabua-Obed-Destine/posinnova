@@ -89,6 +89,11 @@ Route::middleware(['setData'])->group(function () {
 
     Auth::routes();
 
+    // PosInnova as an app (PWA): each business installs as itself (its name, colour and logo as the icon)
+    Route::get('/app.webmanifest', [\App\Http\Controllers\PwaController::class, 'manifest'])->name('pwa.manifest');
+    Route::get('/app-icon/{slug}/{size}.png', [\App\Http\Controllers\PwaController::class, 'icon'])->where('size', '[0-9]+')->name('pwa.icon');
+    Route::get('/offline', [\App\Http\Controllers\PwaController::class, 'offline'])->name('pwa.offline');
+
     // each business's own staff sign-in page (its logo, name and colours; remembered on that computer)
     Route::get('/b/{slug}', [\App\Http\Controllers\Auth\LoginController::class, 'showBusinessLogin'])->name('business.login');
 
@@ -1029,7 +1034,11 @@ Route::middleware(['setData', 'language'])->prefix('portal')->name('portal.')->g
     Route::get('manifest.webmanifest', fn () => response()->json([
         'name' => 'Patient Portal', 'short_name' => 'Portal', 'start_url' => url('portal'),
         'scope' => url('portal').'/', 'display' => 'standalone', 'orientation' => 'portrait',
-        'theme_color' => '#4f46e5', 'background_color' => '#ffffff',
+        'theme_color' => '#0f766e', 'background_color' => '#f5fbfa',
+        'icons' => [
+            ['src' => asset('img/pwa-icon-192.png'), 'sizes' => '192x192', 'type' => 'image/png', 'purpose' => 'any'],
+            ['src' => asset('img/pwa-icon-512.png'), 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'any'],
+        ],
     ])->header('Content-Type', 'application/manifest+json'))->name('manifest');
 
     Route::middleware(['PatientPortalAuth'])->group(function () {

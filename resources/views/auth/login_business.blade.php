@@ -42,8 +42,9 @@
     <meta content="width=device-width, initial-scale=1, viewport-fit=cover" name="viewport">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{{ __('bizlogin.title_for', ['business' => $name]) }}</title>
-    <meta name="theme-color" content="{{ $L['deep'] }}">
-    @if ($b['logo'])<link rel="icon" href="{{ $b['logo'] }}"><link rel="apple-touch-icon" href="{{ $b['logo'] }}">@endif
+    @if ($b['logo'])<link rel="icon" href="{{ $b['logo'] }}">@endif
+    {{-- installable as this business's own app (its name, colour and logo icon) --}}
+    @include('layouts.partials.pwa_head', ['pwa_slug' => $b['slug'], 'pwa_color' => $L['deep'], 'pwa_title' => $name])
     <link rel="stylesheet" href="{{ asset('css/vendor.css?v=' . $vendor_v) }}">
     <style>
         :root { --ink:#101828; --soft:#5d6779; --line:#d9dee7; --bg:#f4f6f9; --brand:{{ $L['brand'] }}; --brand-d:{{ $L['dark'] }}; --brand-l:{{ $L['light'] }};
@@ -131,6 +132,8 @@
         .bl-staff i { color:var(--brand); }
         .bl-other { margin:6px 2px 0; color:var(--soft); font-size:13px; }
         .bl-other a { font-weight:700; text-decoration:none; display:inline-flex; align-items:center; min-height:40px; }
+        .bl-app { margin:14px 2px 0; }
+        .bl-app .bl-link { cursor:pointer; font:inherit; font-size:13.5px; font-weight:600; }
         .bl-foot { text-align:center; color:#98a2b3; font-size:12px; margin:0; }
         .bl-phone-only, .bl-phone-title { display:none; }
         .bl-phone-title { margin:0 0 16px; }
@@ -254,6 +257,7 @@
                     @endif
                 </div>
                 <p class="bl-staff"><i class="fas fa-lock" aria-hidden="true"></i> <span>{{ __('bizlogin.staff_only', ['business' => $name]) }}</span></p>
+                <p class="bl-app" data-pi-install style="display:none;"><button type="button" class="bl-link" data-pi-install-btn id="bl_install"><i class="fas fa-download" aria-hidden="true"></i> @lang('bizlogin.app_install')</button></p>
                 <p class="bl-other">@lang('bizlogin.other_business') <a href="{{ url('/login') }}?b=-" id="bl_other">@lang('bizlogin.other_business_link')</a></p>
             </div>
         </div>
@@ -290,5 +294,6 @@
     });
 })();
 </script>
+@include('layouts.partials.pwa_install')
 </body>
 </html>

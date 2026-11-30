@@ -93,4 +93,8 @@ return [
     'copy' => 'Copier',
     'copied' => 'Copié',
     'open' => 'Ouvrir',
+    // l'application (PWA)
+    'app_install' => 'Installer l\'application sur cet appareil',
+    'app_install_short' => 'Installer l\'application',
+    'app_ios' => 'Pour installer l\'application sur un iPhone ou un iPad : ouvrez cette page dans Safari, touchez le bouton Partager, puis « Sur l\'écran d\'accueil ».',
 ];
