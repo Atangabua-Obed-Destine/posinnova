@@ -34,7 +34,16 @@ class LoginBusiness
             self::forget();   // renamed or switched off since
         }
 
-        return $biz;
+        // nothing remembered here: the installation's default business (DEFAULT_BUSINESS in .env), if it has one
+        return $biz ?: self::defaultBusiness();
+    }
+
+    /** The business this installation opens by default (DEFAULT_BUSINESS = its web name), or null when none / unknown. */
+    public static function defaultBusiness()
+    {
+        $slug = trim((string) config('constants.default_business', ''));
+
+        return $slug !== '' ? self::bySlug($slug) : null;
     }
 
     public static function remember($slug)

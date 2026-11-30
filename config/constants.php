@@ -51,6 +51,10 @@ return [
     'administrator_usernames' => env('ADMINISTRATOR_USERNAMES'),
     'SHOW_REPAIR_STATUS_LOGIN_SCREEN' => env('SHOW_REPAIR_STATUS_LOGIN_SCREEN', true),
     'allow_registration' => env('ALLOW_REGISTRATION', true),
+
+    // A business's web name (its /b/{slug} sign-in page) this installation opens by default: the front page goes
+    // there, and /login shows it when the computer remembers no other business. Empty: no business is chosen.
+    'default_business' => env('DEFAULT_BUSINESS', ''),
     'app_title' => env('APP_TITLE'),
 
     'google_recaptcha_key' => env('GOOGLE_RECAPTCHA_KEY'),
