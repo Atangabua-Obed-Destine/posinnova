@@ -30,7 +30,7 @@ class PwaController extends Controller
             $icons = [];
             foreach ([192, 512] as $s) {
                 $icons[] = ['src' => url("app-icon/{$b->slug}/{$s}.png"), 'sizes' => "{$s}x{$s}", 'type' => 'image/png', 'purpose' => 'any'];
-                $icons[] = ['src' => url("app-icon/{$b->slug}/{$s}.png"), 'sizes' => "{$s}x{$s}", 'type' => 'image/png', 'purpose' => 'maskable'];
+                $icons[] = ['src' => url("app-icon/{$b->slug}/{$s}.png").'?mask=1', 'sizes' => "{$s}x{$s}", 'type' => 'image/png', 'purpose' => 'maskable'];
             }
             $data = [
                 'id' => url('/').'/?app='.$b->slug,
@@ -67,9 +67,10 @@ class PwaController extends Controller
     }
 
     /** The business's app icon: its logo on a white square (room left for round masks), or its initials on its colour. */
-    public function icon($slug, $size)
+    public function icon(Request $request, $slug, $size)
     {
         $size = (int) $size;
+        $mask = $request->boolean('mask');   // for round / squircle masks: the logo kept inside the safe zone
         $b = $this->business($slug);
         if (! $b || ! in_array($size, self::SIZES, true)) {
             return redirect(asset('img/pwa-icon-'.($size >= 512 ? 512 : 192).'.png'));
@@ -77,17 +78,18 @@ class PwaController extends Controller
         $logo = $b->logo ? public_path('uploads/business_logos/'.$b->logo) : null;
         $logo = $logo && is_file($logo) ? $logo : null;
         $look = BusinessTypes::look(BusinessTypes::of($b));
-        $key = md5(($logo ? $b->logo.filemtime($logo) : 'ini').'|'.$b->name.'|'.$look['brand'].'|v1');
+        $key = md5(($logo ? $b->logo.filemtime($logo) : 'ini').'|'.$b->name.'|'.$look['brand'].'|v3');
         $dir = storage_path('app/pwa_icons');
-        $file = $dir.'/'.$b->id.'-'.$size.'-'.$key.'.png';
+        $kind = $size.($mask ? 'm' : '');
+        $file = $dir.'/'.$b->id.'-'.$kind.'-'.$key.'.png';
         if (! is_file($file)) {
             if (! is_dir($dir)) {
                 @mkdir($dir, 0775, true);
             }
-            foreach (glob($dir.'/'.$b->id.'-'.$size.'-*.png') ?: [] as $old) {
+            foreach (glob($dir.'/'.$b->id.'-'.$kind.'-*.png') ?: [] as $old) {
                 @unlink($old);
             }
-            $png = $logo ? $this->logoIcon($logo, $size) : null;
+            $png = $logo ? $this->logoIcon($logo, $size, $mask ? 0.72 : 0.9) : null;
             $png = $png ?: $this->initialsIcon($b->name, $look['brand'], $size);
             if (! $png) {
                 return redirect(asset('img/pwa-icon-'.($size >= 512 ? 512 : 192).'.png'));
@@ -115,17 +117,33 @@ class PwaController extends Controller
         return $b && $b->is_active ? $b : null;
     }
 
-    private function logoIcon($path, $size)
+    private function logoIcon($path, $size, $fill)
     {
         $src = @imagecreatefromstring((string) @file_get_contents($path));
         if (! $src) {
             return null;
         }
+        // the empty margin around the logo (white, near-white or transparent) is cut, so the logo itself fills the icon
+        foreach ([IMG_CROP_TRANSPARENT, IMG_CROP_WHITE] as $mode) {
+            $cut = @imagecropauto($src, $mode);
+            if ($cut && imagesx($cut) > 8 && imagesy($cut) > 8) {
+                imagedestroy($src);
+                $src = $cut;
+            }
+        }
+        $near = @imagecropauto($src, IMG_CROP_THRESHOLD, 0.08, imagecolorallocate($src, 255, 255, 255));
+        if ($near && imagesx($near) > 8 && imagesy($near) > 8) {
+            imagedestroy($src);
+            $src = $near;
+        }
         $img = imagecreatetruecolor($size, $size);
-        imagefill($img, 0, 0, imagecolorallocate($img, 255, 255, 255));
+        // the square takes the logo's own background (often an off-white box), so no box shows; white otherwise
+        $c = imagecolorsforindex($src, imagecolorat($src, 0, 0));
+        $light = $c['alpha'] < 64 && $c['red'] + $c['green'] + $c['blue'] > 690;
+        imagefill($img, 0, 0, $light ? imagecolorallocate($img, $c['red'], $c['green'], $c['blue']) : imagecolorallocate($img, 255, 255, 255));
         $w = imagesx($src);
         $h = imagesy($src);
-        $box = (int) round($size * 0.72);   // the logo inside the safe zone of round / squircle masks
+        $box = (int) round($size * $fill);
         $scale = min($box / $w, $box / $h);
         $nw = max(1, (int) round($w * $scale));
         $nh = max(1, (int) round($h * $scale));
