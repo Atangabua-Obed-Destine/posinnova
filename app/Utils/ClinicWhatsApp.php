@@ -361,6 +361,74 @@ class ClinicWhatsApp
         }
     }
 
+    /* ------------------------------------------------------------------ the patient portal */
+
+    /**
+     * Sends a patient his patient-portal sign-in: the clinic's portal address, his file number and
+     * his PIN. $in_chat: he is talking to the clinic's WhatsApp right now (the booking chat), so a
+     * plain message is allowed and needs no template; otherwise it is the approved template
+     * tpl_portal_access, only when WhatsApp is on, the message is switched on, the template is
+     * approved in his language and he agreed to WhatsApp messages. The PIN is never kept in the
+     * message log. Never throws.
+     *
+     * @return array ['status' => sent|failed|skipped, 'to' => number|null, 'text' => the message
+     *               (with the PIN, for reception's own "Send on WhatsApp"), 'error' => text|null]
+     */
+    public static function sendPortalAccess($contact, $pin, $user_id = null, $in_chat = false)
+    {
+        $out = ['status' => 'skipped', 'to' => null, 'text' => null, 'error' => null];
+        try {
+            $contact->loadMissing('patientDetails');
+            $pd = $contact->patientDetails;
+            $bid = $contact->business_id;
+            $acc = self::account($bid);
+            $to = self::waNumber($bid, $contact->mobile);
+            $lang = $pd && in_array($pd->whatsapp_language, ['en', 'fr'], true) ? $pd->whatsapp_language
+                : ($acc && in_array($acc->language, ['en', 'fr'], true) ? $acc->language : 'fr');
+            $params = array_map([self::class, 'clean'], [
+                ClinicFamily::greetingName($contact, $lang),
+                Business::where('id', $bid)->value('name'),
+                PortalClinic::link($bid) ?: url('portal/login'),
+                optional($pd)->file_number,
+                (string) $pin,
+            ]);
+            $out['to'] = $to;
+            $out['text'] = self::render('portal_access', $lang, $params);
+            if (! $to || ! $pd || (string) $pin === '') {
+                return $out;
+            }
+            // the log keeps the message without the PIN
+            $logged = self::render('portal_access', $lang, array_replace($params, [4 => '••••']));
+            $meta = ['kind' => 'portal_access', 'contact_id' => $contact->id, 'created_by' => $user_id, 'body' => $logged];
+            if ($in_chat) {
+                if (! $acc || ! $acc->hasCredentials()) {
+                    return $out;
+                }
+                $msg = self::send($acc, $to, ['type' => 'text', 'text' => ['preview_url' => false, 'body' => $out['text']]], $meta);
+            } else {
+                if (! $acc || ! $acc->ready() || ! $acc->sends('portal_access') || ! $pd->whatsapp_opt_in
+                    || $acc->templateStatus($acc->tpl_portal_access, $lang) !== 'APPROVED') {
+                    return $out;
+                }
+                $msg = self::sendTemplate($acc, $to, $acc->tpl_portal_access, $lang, $params, $meta + ['template' => $acc->tpl_portal_access, 'language' => $lang]);
+            }
+            $out['status'] = $msg->status === 'failed' ? 'failed' : 'sent';
+            $out['error'] = $msg->status === 'failed' ? $msg->error_message : null;
+        } catch (\Throwable $e) {
+            Log::warning('WhatsApp portal access failed', ['contact_id' => optional($contact)->id, 'error' => $e->getMessage()]);
+            $out['status'] = 'failed';
+            $out['error'] = __('clinic.wa_err_unknown');
+        }
+
+        return $out;
+    }
+
+    /** "Send on WhatsApp" from reception's own phone: wa.me with the message ready (no PIN kept anywhere). */
+    public static function manualLink($to, $text)
+    {
+        return $to ? 'https://wa.me/'.$to.'?text='.rawurlencode((string) $text) : null;
+    }
+
     /**
      * The day-before reminders: for every clinic past its reminder time, each
      * confirmed appointment of tomorrow not reminded yet (by hand or
@@ -654,7 +722,7 @@ class ClinicWhatsApp
         if (! $ok) {
             return [false, $error];
         }
-        $mine = [$acc->tpl_confirmation, $acc->tpl_reminder, $acc->tpl_moved, $acc->tpl_doctor_request, $acc->tpl_doctor_update];
+        $mine = [$acc->tpl_confirmation, $acc->tpl_reminder, $acc->tpl_moved, $acc->tpl_doctor_request, $acc->tpl_doctor_update, $acc->tpl_portal_access];
         $status = [];
         foreach ((array) ($json['data'] ?? []) as $t) {
             if (in_array($t['name'] ?? null, $mine, true)) {

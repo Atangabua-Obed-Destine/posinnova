@@ -20,6 +20,15 @@
             @else
                 {!! __('clinic.reg_done_file', ['file' => '<strong style="font-size:18px;">' . e($pc['file']) . '</strong>']) !!}
             @endif
+            {{-- the portal sign-in on the patient's WhatsApp --}}
+            @if (($pc['wa'] ?? null) === 'sent')
+                <div id="pa_wa_sent" style="margin-top:6px;"><i class="fab fa-whatsapp"></i> {{ __('clinic.pa_sent', ['number' => \App\Utils\ClinicWhatsApp::waNumber($contact->business_id, $contact->mobile)]) }}</div>
+            @elseif (! empty($pc['pin']) && ! empty($pc['wa_link']))
+                <div id="pa_wa_not" style="margin-top:6px;">
+                    {{ ($pc['wa'] ?? null) === 'failed' ? __('clinic.pa_failed', ['error' => $pc['wa_error'] ?? '']) : __('clinic.pa_not_sent') }}
+                    <a href="{{ $pc['wa_link'] }}" target="_blank" rel="noopener" id="pa_wa_manual" class="btn btn-default btn-sm" style="margin-left:6px; background:#fff; color:#067647; border-color:#fff; font-weight:600; text-decoration:none;"><i class="fab fa-whatsapp"></i> @lang('clinic.pa_manual')</a>
+                </div>
+            @endif
         </div>
     @endif
 

@@ -517,7 +517,7 @@ class ClinicWhatsAppBot
 
     /* ------------------------------------------------------------------ patient */
 
-    private static function makePatient($business_id, $name, $mobile, $lang, $contact_person = null, $relationship = null)
+    private static function createPatient($business_id, $name, $mobile, $lang, $contact_person = null, $relationship = null)
     {
         // contacts.created_by is required; attribute a bot-made patient to the business owner
         $by = \App\Business::where('id', $business_id)->value('owner_id');
@@ -543,10 +543,22 @@ class ClinicWhatsAppBot
             ]);
             $details->setWhatsappConsent(true); // they messaged us first: consent to replies
             $details->whatsapp_language = in_array($lang, ['en', 'fr'], true) ? $lang : null;
+            // a PIN for the patient portal, sent in this chat below
+            $pin = (string) random_int(1000, 9999);
+            $details->setPortalPin($pin);
             $details->save();
 
-            return $contact;
+            return [$contact, $pin];
         });
+    }
+
+    /** A new patient of the booking chat: his file, and his portal sign-in sent in the chat. */
+    private static function makePatient($business_id, $name, $mobile, $lang, $contact_person = null, $relationship = null)
+    {
+        [$contact, $pin] = self::createPatient($business_id, $name, $mobile, $lang, $contact_person, $relationship);
+        ClinicWhatsApp::sendPortalAccess($contact, $pin, null, true);
+
+        return $contact;
     }
 
     /* ------------------------------------------------------------------ helpers */

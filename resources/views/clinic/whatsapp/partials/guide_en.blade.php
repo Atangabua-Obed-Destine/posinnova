@@ -217,7 +217,32 @@
             <div class="col-md-6">
                 @include('clinic.whatsapp.partials.copy', ['label' => 'Body: French', 'text' => __('clinic.wa_tpl_' . $dkind, [], 'fr'), 'multi' => 1])
                 <div class="wa-copy-label">Sample values (French)</div>
-                <ol style="font-size:13px; margin-bottom:0;">@foreach ($samples_fr as $s)<li><code>{{ $s }}</code></li>@endforeach</ol>
+                <ol style="font-size:13px; margin-bottom:0;">@foreach ($samples_fr as $s)<li><code>{{ $s }}</code></li>@endforeach
+
+<h4 id="g14c">{{ __('clinic.pa_guide_title', [], 'en') }}</h4>
+<p>{{ __('clinic.pa_guide_intro', [], 'en') }}</p>
+@php
+    $pa_slug = \App\Business::where('id', $acc->business_id)->value('slug');
+    $pa_url = $pa_slug ? route('clinic-public.portal', $pa_slug) : url('portal/login');
+    $pa_name = \App\Business::where('id', $acc->business_id)->value('name') ?: 'Clinic';
+@endphp
+<div class="wa-tpl" id="wa_tpl_portal_access">
+    <div class="wa-tpl-head">{{ __('clinic.wa_kind_portal_access', [], 'en') }}</div>
+    @include('clinic.whatsapp.partials.copy', ['label' => 'Template name', 'text' => $acc->templateFor('portal_access')])
+    <div class="row">
+        <div class="col-md-6">
+            @include('clinic.whatsapp.partials.copy', ['label' => 'Body: French', 'text' => __('clinic.wa_tpl_portal_access', [], 'fr'), 'multi' => 1])
+            <div class="wa-copy-label">Sample values (French)</div>
+            <ol style="font-size:13px; margin-bottom:0;">@foreach (['Marie', $pa_name, $pa_url, 'PMI-0042', '4821'] as $s)<li><code>{{ $s }}</code></li>@endforeach</ol>
+        </div>
+        <div class="col-md-6">
+            @include('clinic.whatsapp.partials.copy', ['label' => 'Body: English', 'text' => __('clinic.wa_tpl_portal_access', [], 'en'), 'multi' => 1])
+            <div class="wa-copy-label">Sample values (English)</div>
+            <ol style="font-size:13px; margin-bottom:0;">@foreach (['Marie', $pa_name, $pa_url, 'PMI-0042', '4821'] as $s)<li><code>{{ $s }}</code></li>@endforeach</ol>
+        </div>
+    </div>
+</div>
+</ol>
             </div>
             <div class="col-md-6">
                 @include('clinic.whatsapp.partials.copy', ['label' => 'Body: English', 'text' => __('clinic.wa_tpl_' . $dkind, [], 'en'), 'multi' => 1])

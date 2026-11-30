@@ -265,10 +265,15 @@ class PatientController extends Controller
 
             DB::commit();
 
+            // the patient's portal sign-in on his WhatsApp (when the clinic sends it and he agreed)
+            $wa = \App\Utils\ClinicWhatsApp::sendPortalAccess($contact, $portal_pin, $request->session()->get('user.id'));
+
             $output = [
                 'success' => true,
-                'msg' => __('lang_v1.patient_added_success').'. '.__('clinic.portal_pin_saved', ['file' => $file_number, 'pin' => $portal_pin]),
+                'msg' => __('lang_v1.patient_added_success').'. '.__('clinic.portal_pin_saved', ['file' => $file_number, 'pin' => $portal_pin])
+                    .($wa['status'] === 'sent' ? ' '.__('clinic.pa_sent_short') : ''),
                 'id' => $contact->id,
+                'wa_status' => $wa['status'],
                 // for the quick registration at check-in: the new patient goes straight into the search box
                 'name' => $contact->name,
                 'file_number' => $file_number,
@@ -295,7 +300,8 @@ class PatientController extends Controller
             return redirect()
                 ->action([\App\Http\Controllers\PatientController::class, 'show'], [$output['id']])
                 ->with('status', $output)
-                ->with('patient_created', ['file' => $file_number, 'pin' => $portal_pin]);
+                ->with('patient_created', ['file' => $file_number, 'pin' => $portal_pin, 'wa' => $wa['status'], 'wa_error' => $wa['error'],
+                    'wa_link' => \App\Utils\ClinicWhatsApp::manualLink($wa['to'], $wa['text'])]);
         }
 
         return redirect()
@@ -527,10 +533,13 @@ class PatientController extends Controller
 
             DB::commit();
 
+            // a new PIN: on the patient's WhatsApp too (when the clinic sends it and he agreed)
+            $wa = $new_pin !== '' ? \App\Utils\ClinicWhatsApp::sendPortalAccess($contact->fresh(), $new_pin, $request->session()->get('user.id')) : null;
             $output = [
                 'success' => true,
                 'msg' => __('lang_v1.patient_updated_success')
-                    .($new_pin !== '' ? '. '.__('clinic.portal_pin_saved', ['file' => $details->file_number, 'pin' => $new_pin]) : ''),
+                    .($new_pin !== '' ? '. '.__('clinic.portal_pin_saved', ['file' => $details->file_number, 'pin' => $new_pin]) : '')
+                    .($wa && $wa['status'] === 'sent' ? ' '.__('clinic.pa_sent_short') : ''),
             ];
         } catch (\Exception $e) {
             DB::rollBack();

@@ -2255,4 +2255,16 @@ return [
     'pl_link_label' => 'Your clinic\'s own patient portal link',
     'pl_link_help' => 'Share it with your patients (WhatsApp, SMS, a poster at reception). It opens with your logo and name, only your patients can sign in there, and their phone remembers it.',
     'pl_link_no_slug' => 'Set your public page address (in "Public page" above) to get your own patient portal link, with your logo.',
+
+    // the patient's portal sign-in on WhatsApp (ClinicWhatsApp::sendPortalAccess)
+    'wa_tpl_portal_access' => 'Hello {{1}}, your {{2}} patient portal is ready. Sign in at {{3}} with your file number {{4}} and your PIN {{5}}. Keep this PIN to yourself; the clinic can give you a new one at any time.',
+    'wa_kind_portal_access' => 'Patient: portal sign-in',
+    'wa_send_portal_access' => 'Send a new patient his portal sign-in (file number and PIN), and a new PIN when reception changes it',
+    'pa_sent_short' => 'The sign-in was sent to the patient\'s WhatsApp.',
+    'pa_sent' => 'The file number and PIN were sent to the patient\'s WhatsApp (+:number).',
+    'pa_failed' => 'They could not be sent by WhatsApp: :error',
+    'pa_not_sent' => 'Not sent automatically by WhatsApp (the message is not switched on or approved yet, or the patient did not agree to WhatsApp messages).',
+    'pa_manual' => 'Send them on WhatsApp from your phone',
+    'pa_guide_title' => 'Optional: the patient\'s portal sign-in',
+    'pa_guide_intro' => 'When reception opens a patient\'s file (or gives a new PIN), PosInnova can send the portal address, file number and PIN to his WhatsApp. Patients who book through the WhatsApp chat get theirs in the chat without any template. Create this one template the same way (Category Utility, French then English).',
 ];

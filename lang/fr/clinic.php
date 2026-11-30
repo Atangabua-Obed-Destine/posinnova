@@ -2256,4 +2256,16 @@ return [
     'pl_link_label' => 'Le lien de l’espace patient de votre clinique',
     'pl_link_help' => 'Partagez-le avec vos patients (WhatsApp, SMS, une affiche à l’accueil). Il s’ouvre avec votre logo et votre nom, seuls vos patients peuvent s’y connecter, et leur téléphone s’en souvient.',
     'pl_link_no_slug' => 'Choisissez l’adresse de votre page publique (« Page publique » ci-dessus) pour avoir votre propre lien d’espace patient, avec votre logo.',
+
+    // la connexion au portail patient sur WhatsApp (ClinicWhatsApp::sendPortalAccess)
+    'wa_tpl_portal_access' => 'Bonjour {{1}}, votre portail patient {{2}} est prêt. Connectez-vous sur {{3}} avec votre numéro de dossier {{4}} et votre code PIN {{5}}. Gardez ce code pour vous ; la clinique peut vous en donner un nouveau à tout moment.',
+    'wa_kind_portal_access' => 'Patient : connexion au portail',
+    'wa_send_portal_access' => 'Envoyer au nouveau patient sa connexion au portail (numéro de dossier et PIN), et le nouveau PIN quand l\'accueil le change',
+    'pa_sent_short' => 'La connexion a été envoyée sur le WhatsApp du patient.',
+    'pa_sent' => 'Le numéro de dossier et le PIN ont été envoyés sur le WhatsApp du patient (+:number).',
+    'pa_failed' => 'Ils n\'ont pas pu être envoyés par WhatsApp : :error',
+    'pa_not_sent' => 'Pas envoyés automatiquement par WhatsApp (le message n\'est pas activé ou pas encore approuvé, ou le patient n\'a pas accepté les messages WhatsApp).',
+    'pa_manual' => 'Les envoyer sur WhatsApp depuis votre téléphone',
+    'pa_guide_title' => 'Facultatif : la connexion du patient au portail',
+    'pa_guide_intro' => 'Quand l\'accueil ouvre le dossier d\'un patient (ou lui donne un nouveau PIN), PosInnova peut envoyer l\'adresse du portail, le numéro de dossier et le PIN sur son WhatsApp. Les patients qui prennent rendez-vous par le chat WhatsApp reçoivent les leurs dans le chat, sans modèle. Créez ce modèle de la même façon (catégorie Utility, en français puis en anglais).',
 ];

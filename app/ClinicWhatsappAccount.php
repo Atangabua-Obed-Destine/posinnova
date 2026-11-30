@@ -23,6 +23,7 @@ class ClinicWhatsappAccount extends Model
         'send_moved' => 'boolean',
         'send_doctor_request' => 'boolean',
         'send_doctor_update' => 'boolean',
+        'send_portal_access' => 'boolean',
         'reminder_buttons' => 'boolean',
         'access_token' => 'encrypted',
         'app_secret' => 'encrypted',
@@ -60,14 +61,16 @@ class ClinicWhatsappAccount extends Model
     public function templateFor($kind)
     {
         return ['confirmation' => $this->tpl_confirmation, 'reminder' => $this->tpl_reminder, 'moved' => $this->tpl_moved,
-            'doctor_request' => $this->tpl_doctor_request, 'doctor_update' => $this->tpl_doctor_update][$kind] ?? null;
+            'doctor_request' => $this->tpl_doctor_request, 'doctor_update' => $this->tpl_doctor_update,
+            'portal_access' => $this->tpl_portal_access][$kind] ?? null;
     }
 
     /** Is the kind of message switched on? */
     public function sends($kind)
     {
         return ['confirmation' => $this->send_confirmation, 'reminder' => $this->send_reminder, 'moved' => $this->send_moved,
-            'doctor_request' => $this->send_doctor_request, 'doctor_update' => $this->send_doctor_update][$kind] ?? false;
+            'doctor_request' => $this->send_doctor_request, 'doctor_update' => $this->send_doctor_update,
+            'portal_access' => $this->send_portal_access][$kind] ?? false;
     }
 
     /** Approval status Meta gave a template in a language (APPROVED, PENDING, REJECTED...), or null. */
