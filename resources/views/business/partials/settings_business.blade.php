@@ -213,4 +213,55 @@
             </div>
         </div>
     </div>
+    {{-- PosInnova: the business's own staff sign-in page (/b/{slug}), in the look of its kind of business --}}
+    @php
+        $bl_slug = \App\Utils\BusinessTypes::ensureSlug($business);
+        $bl_link = route('business.login', $bl_slug);
+    @endphp
+    <div class="row" id="biz_login_settings">
+        <div class="col-sm-12">
+            <h4 style="margin-top:10px;"><i class="fas fa-door-open"></i> @lang('bizlogin.set_title')</h4>
+            <p class="help-block">@lang('bizlogin.set_help')</p>
+            <div class="form-group">
+                <div class="input-group">
+                    <input type="text" class="form-control" id="biz_login_link" value="{{ $bl_link }}" readonly onclick="this.select()">
+                    <span class="input-group-btn">
+                        <button type="button" class="btn btn-default" id="biz_login_copy" data-copied="@lang('bizlogin.copied')"><i class="fas fa-copy"></i> @lang('bizlogin.copy')</button>
+                        <a class="btn btn-default" href="{{ $bl_link }}" target="_blank" rel="noopener" id="biz_login_open"><i class="fas fa-external-link-alt"></i> @lang('bizlogin.open')</a>
+                    </span>
+                </div>
+            </div>
+        </div>
+        <div class="col-sm-4">
+            <div class="form-group">
+                {!! Form::label('business_type', __('bizlogin.set_type') . ':') !!}
+                {!! Form::select('business_type', \App\Utils\BusinessTypes::choices(), \App\Utils\BusinessTypes::of($business), ['class' => 'form-control', 'id' => 'business_type']) !!}
+                <p class="help-block">@lang('bizlogin.set_type_help')</p>
+            </div>
+        </div>
+        <div class="col-sm-4">
+            <div class="form-group">
+                {!! Form::label('login_slug', __('bizlogin.set_slug') . ':') !!}
+                <div class="input-group">
+                    <span class="input-group-addon" style="font-size:12px;">/b/</span>
+                    {!! Form::text('login_slug', $bl_slug, ['class' => 'form-control', 'id' => 'login_slug', 'maxlength' => 60, 'pattern' => '[A-Za-z0-9\-]+', 'spellcheck' => 'false']) !!}
+                </div>
+                <p class="help-block">@lang('bizlogin.set_slug_help')</p>
+            </div>
+        </div>
+        <div class="col-sm-4">
+            <div class="form-group">
+                {!! Form::label('login_tagline', __('bizlogin.set_tagline') . ':') !!}
+                {!! Form::text('login_tagline', $business->login_tagline, ['class' => 'form-control', 'id' => 'login_tagline', 'maxlength' => 150, 'placeholder' => __('bizlogin.set_tagline_ph')]) !!}
+            </div>
+        </div>
+    </div>
+    <script>
+        document.getElementById('biz_login_copy').addEventListener('click', function () {
+            var b = this, inp = document.getElementById('biz_login_link'), old = b.innerHTML;
+            var done = function () { b.innerHTML = '<i class="fas fa-check"></i> ' + b.getAttribute('data-copied'); setTimeout(function () { b.innerHTML = old; }, 1800); };
+            if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(inp.value).then(done, function () { inp.select(); document.execCommand('copy'); done(); }); }
+            else { inp.select(); document.execCommand('copy'); done(); }
+        });
+    </script>
 </div>

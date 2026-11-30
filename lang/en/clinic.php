@@ -693,7 +693,7 @@ return [
     'pub_setting_title' => 'Public clinic page',
     'pub_setting_enabled' => 'Publish a public booking page',
     'pub_setting_slug' => 'Web address',
-    'pub_setting_slug_help' => 'A short name for the page link, e.g. my-clinic. Letters, numbers and dashes.',
+    'pub_setting_slug_help' => 'A short name for the page link, e.g. my-clinic. Letters, numbers and dashes. Your staff sign-in page (/b/...) and patient portal use the same name.',
     'pub_setting_doctor_link' => "A doctor's personal link",
     'pub_setting_tagline' => 'Tagline',
     'pub_setting_description' => 'About the clinic',

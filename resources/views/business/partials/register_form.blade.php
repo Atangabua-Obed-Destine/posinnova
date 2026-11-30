@@ -5,6 +5,50 @@
 
 <fieldset>
 <legend class="text-black">@lang('business.business_details'):</legend>
+{{-- the kind of business: switches on what it needs, and the look of its own sign-in page (App\Utils\BusinessTypes) --}}
+<div class="col-md-12">
+    <div class="form-group">
+        <label>@lang('bizlogin.reg_type') *</label>
+        <p class="help-block" style="margin-top:0;">@lang('bizlogin.reg_type_help')</p>
+        <div class="reg-types" id="reg_type_grid" role="radiogroup" aria-label="@lang('bizlogin.reg_type')">
+            @foreach (\App\Utils\BusinessTypes::TYPES as $bt)
+                @php $btl = \App\Utils\BusinessTypes::look($bt); @endphp
+                <label class="reg-type" style="--rt:{{ $btl['brand'] }};--rt-l:{{ $btl['light'] }};">
+                    <input type="radio" name="business_type" value="{{ $bt }}" required data-msg-required="@lang('bizlogin.reg_type_required')" @checked(old('business_type') === $bt)>
+                    <span class="reg-type-ic"><i class="fas {{ $btl['icon'] }}" aria-hidden="true"></i></span>
+                    <span class="reg-type-tx"><b>@lang('bizlogin.type_' . $bt)</b><small>@lang('bizlogin.type_' . $bt . '_sub')</small></span>
+                </label>
+            @endforeach
+        </div>
+    </div>
+</div>
+<style>
+    .reg-types { display:grid; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:10px; }
+    .reg-type { position:relative; display:flex; align-items:center; gap:12px; margin:0; padding:12px 14px; border:1.5px solid #e2e6ec; border-radius:14px; background:#fff; cursor:pointer; font-weight:400; transition:border-color .15s, box-shadow .15s, background .15s; }
+    .reg-type:hover { border-color:var(--rt); }
+    .reg-type input { position:absolute; opacity:0; width:1px; height:1px; margin:0; }
+    .reg-type-ic { width:40px; height:40px; flex:none; border-radius:12px; display:flex; align-items:center; justify-content:center; background:var(--rt-l); color:var(--rt); font-size:18px; }
+    .reg-type-tx b { display:block; font-size:14.5px; color:#101828; }
+    .reg-type-tx small { display:block; font-size:12.5px; color:#667085; line-height:1.35; }
+    .reg-type:has(input:checked) { border-color:var(--rt); background:var(--rt-l); box-shadow:0 0 0 3px color-mix(in srgb, var(--rt) 20%, transparent); }
+    .reg-type:has(input:checked) .reg-type-ic { background:var(--rt); color:#fff; }
+    .reg-type:has(input:focus-visible) { outline:3px solid #f59e0b; outline-offset:2px; }
+    #reg_type_grid + label.error, .reg-types ~ label.error { display:block; margin-top:6px; }
+</style>
+<script>
+    // the "choose a kind" message goes under the cards, not inside the first one
+    window.addEventListener('load', function () {
+        if (!window.jQuery) { return; }
+        var v = jQuery('#business_register_form').data('validator');
+        if (!v) { return; }
+        var orig = v.settings.errorPlacement;
+        v.settings.errorPlacement = function (error, element) {
+            if (element.attr('name') === 'business_type') { error.insertAfter('#reg_type_grid'); }
+            else if (orig) { orig(error, element); }
+            else { error.insertAfter(element); }
+        };
+    });
+</script>
 <div class="col-md-12">
     <div class="form-group">
         {!! Form::label('name', __('business.business_name') . ':*' ) !!}

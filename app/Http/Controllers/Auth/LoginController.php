@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Providers\RouteServiceProvider;
 use App\Utils\BusinessUtil;
+use App\Utils\LoginBusiness;
 use App\Utils\ModuleUtil;
 use Illuminate\Foundation\Auth\AuthenticatesUsers;
 use Illuminate\Http\Request;
@@ -54,7 +55,22 @@ class LoginController extends Controller
 
     public function showLoginForm()
     {
-        return view('auth.login');
+        // the business this computer remembers (its own page was opened here): its look, only its staff
+        $biz = LoginBusiness::resolve(request());
+
+        return $biz ? view('auth.login_business', ['biz' => $biz]) : view('auth.login');
+    }
+
+    /** A business's own sign-in page, /b/{slug}; an unknown or switched-off one falls back to the plain page. */
+    public function showBusinessLogin($slug)
+    {
+        $biz = LoginBusiness::bySlug($slug);
+        if (! $biz) {
+            return redirect('/login');
+        }
+        LoginBusiness::remember($biz['slug']);
+
+        return view('auth.login_business', ['biz' => $biz]);
     }
 
     /**
@@ -67,14 +83,27 @@ class LoginController extends Controller
         return 'username';
     }
 
+    /** On a business's own page (the form's hidden "b") only that business's staff sign in. */
+    protected function credentials(Request $request)
+    {
+        $credentials = $request->only($this->username(), 'password');
+        if ($request->filled('b') && ($biz = LoginBusiness::bySlug($request->input('b')))) {
+            $credentials['business_id'] = $biz['id'];
+        }
+
+        return $credentials;
+    }
+
     public function logout()
     {
         $this->businessUtil->activityLog(auth()->user(), 'logout');
+        $slug = optional(optional(auth()->user())->business)->slug;
 
         request()->session()->flush();
         \Auth::logout();
 
-        return redirect('/login');
+        // back to the business's own sign-in page
+        return $slug && LoginBusiness::bySlug($slug) ? redirect()->route('business.login', $slug) : redirect('/login');
     }
 
     /**

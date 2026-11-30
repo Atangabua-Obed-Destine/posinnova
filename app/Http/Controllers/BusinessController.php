@@ -201,8 +201,12 @@ class BusinessController extends Controller
                 $business_details['logo'] = $logo_name;
             }
 
-            //default enabled modules
-            $business_details['enabled_modules'] = ['purchases', 'add_sale', 'pos_sale', 'stock_transfers', 'stock_adjustment', 'expenses'];
+            // the kind of business switches on what it needs; its own sign-in page gets a web name
+            $type = \App\Utils\BusinessTypes::clean($request->input('business_type'));
+            $business_details['business_type'] = $type;
+            $business_details['enabled_modules'] = \App\Utils\BusinessTypes::modules($type);
+            $business_details = array_merge($business_details, \App\Utils\BusinessTypes::settings($type));
+            $business_details['slug'] = \App\Utils\BusinessTypes::uniqueSlug($business_details['name'] ?? '');
 
             $business = $this->businessUtil->createNewBusiness($business_details);
 
@@ -234,11 +238,8 @@ class BusinessController extends Controller
                 }
             }
 
-            $output = ['success' => 1,
-                'msg' => __('business.business_created_succesfully'),
-            ];
-
-            return redirect('login')->with('status', $output);
+            // straight to the business's own sign-in page, so the owner sees (and keeps) its address
+            return redirect()->route('business.login', $business->slug)->with('status', ['success' => 1, 'msg' => __('bizlogin.reg_done')]);
         } catch (\Exception $e) {
             DB::rollBack();
             \Log::emergency('File:'.$e->getFile().'Line:'.$e->getLine().'Message:'.$e->getMessage());
@@ -433,6 +434,23 @@ class BusinessController extends Controller
 
             $business_id = request()->session()->get('user.business_id');
             $business = Business::where('id', $business_id)->first();
+
+            // the business's own sign-in page: its kind (look only, features stay as they are), web name, one line
+            if ($request->has('business_type')) {
+                $business_details['business_type'] = \App\Utils\BusinessTypes::clean($request->input('business_type'));
+            }
+            if ($request->has('login_tagline')) {
+                $business_details['login_tagline'] = \Illuminate\Support\Str::limit(trim((string) $request->input('login_tagline')), 150, '') ?: null;
+            }
+            if ($request->has('login_slug')) {
+                $slug = \Illuminate\Support\Str::limit(\Illuminate\Support\Str::slug((string) $request->input('login_slug')), 60, '');
+                if ($slug !== '' && $slug !== $business->slug) {
+                    if (\App\Utils\BusinessTypes::slugTaken($slug, $business_id)) {
+                        return redirect('business/settings')->with('status', ['success' => 0, 'msg' => __('bizlogin.set_slug_taken')]);
+                    }
+                    $business_details['slug'] = $slug;
+                }
+            }
 
             //Update business settings
             if (! empty($business_details['logo'])) {

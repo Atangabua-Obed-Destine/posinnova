@@ -694,7 +694,7 @@ return [
     'pub_setting_title' => 'Page publique de la clinique',
     'pub_setting_enabled' => 'Publier une page de réservation publique',
     'pub_setting_slug' => 'Adresse web',
-    'pub_setting_slug_help' => 'Un nom court pour le lien, ex. ma-clinique. Lettres, chiffres et tirets.',
+    'pub_setting_slug_help' => 'Un nom court pour le lien, ex. ma-clinique. Lettres, chiffres et tirets. La page de connexion du personnel (/b/...) et le portail patient utilisent le même nom.',
     'pub_setting_doctor_link' => 'Le lien personnel d’un médecin',
     'pub_setting_tagline' => 'Slogan',
     'pub_setting_description' => 'À propos de la clinique',

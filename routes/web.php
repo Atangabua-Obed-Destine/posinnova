@@ -84,6 +84,9 @@ Route::middleware(['setData'])->group(function () {
 
     Auth::routes();
 
+    // each business's own staff sign-in page (its logo, name and colours; remembered on that computer)
+    Route::get('/b/{slug}', [\App\Http\Controllers\Auth\LoginController::class, 'showBusinessLogin'])->name('business.login');
+
     Route::get('/business/register', [BusinessController::class, 'getRegister'])->name('business.getRegister');
     Route::post('/business/register', [BusinessController::class, 'postRegister'])->name('business.postRegister');
     Route::post('/business/register/check-username', [BusinessController::class, 'postCheckUsername'])->name('business.postCheckUsername');

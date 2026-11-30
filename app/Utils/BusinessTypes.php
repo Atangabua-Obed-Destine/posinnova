@@ -1,0 +1,152 @@
+<?php
+
+namespace App\Utils;
+
+use App\Business;
+use Illuminate\Support\Str;
+
+/**
+ * What kind of business it is: clinic, pharmacy, supermarket, restaurant, hotel,
+ * shop or other. Chosen when the business registers, changeable in Business
+ * settings. On registration the type switches on the matching features (a
+ * clinic gets the hospital module, a restaurant tables and the kitchen, a hotel
+ * rooms); later it only decides the look of the business's own sign-in page
+ * (/b/{slug}): its colours, its picture and the three things it lists.
+ */
+class BusinessTypes
+{
+    const TYPES = ['clinic', 'pharmacy', 'supermarket', 'restaurant', 'hotel', 'shop', 'other'];
+
+    /** What every new business gets (UltimatePOS's defaults). */
+    const BASE_MODULES = ['purchases', 'add_sale', 'pos_sale', 'stock_transfers', 'stock_adjustment', 'expenses'];
+
+    const EXTRA_MODULES = [
+        'clinic' => ['hospital'],
+        'restaurant' => ['tables', 'modifiers', 'service_staff', 'kitchen', 'booking'],
+        'hotel' => ['hotel'],
+    ];
+
+    /**
+     * Each type's look. brand: buttons and links; dark: its hover; light: soft
+     * backgrounds; side: the picture half's gradient; icon: the big icon;
+     * bubbles: the three small ones around it; feats: the icons of the list.
+     */
+    const LOOKS = [
+        'clinic' => ['brand' => '#0f766e', 'dark' => '#115e59', 'light' => '#f0fdfa', 'side' => ['#f0fdfa', '#ccfbf1', '#a7f3d0'], 'icon' => 'fa-heartbeat',
+            'bubbles' => ['fa-stethoscope', 'fa-user-md', 'fa-calendar-check'], 'feats' => ['fa-user-injured', 'fa-calendar-check', 'fa-prescription-bottle-alt']],
+        'pharmacy' => ['brand' => '#15803d', 'dark' => '#166534', 'light' => '#f0fdf4', 'side' => ['#f0fdf4', '#dcfce7', '#bbf7d0'], 'icon' => 'fa-prescription-bottle-alt',
+            'bubbles' => ['fa-pills', 'fa-capsules', 'fa-notes-medical'], 'feats' => ['fa-cash-register', 'fa-hourglass-half', 'fa-truck']],
+        'supermarket' => ['brand' => '#1d4ed8', 'dark' => '#1e40af', 'light' => '#eff6ff', 'side' => ['#eff6ff', '#dbeafe', '#bfdbfe'], 'icon' => 'fa-shopping-cart',
+            'bubbles' => ['fa-shopping-basket', 'fa-barcode', 'fa-apple-alt'], 'feats' => ['fa-cash-register', 'fa-barcode', 'fa-chart-line']],
+        'restaurant' => ['brand' => '#c2410c', 'dark' => '#9a3412', 'light' => '#fff7ed', 'side' => ['#fff7ed', '#ffedd5', '#fed7aa'], 'icon' => 'fa-utensils',
+            'bubbles' => ['fa-pizza-slice', 'fa-coffee', 'fa-receipt'], 'feats' => ['fa-chair', 'fa-fire', 'fa-chart-line']],
+        'hotel' => ['brand' => '#1e3a8a', 'dark' => '#172554', 'light' => '#eef2ff', 'side' => ['#fffbeb', '#fef3c7', '#e0e7ff'], 'icon' => 'fa-concierge-bell',
+            'bubbles' => ['fa-bed', 'fa-key', 'fa-coffee'], 'feats' => ['fa-bed', 'fa-file-invoice-dollar', 'fa-broom']],
+        'shop' => ['brand' => '#7e22ce', 'dark' => '#6b21a8', 'light' => '#faf5ff', 'side' => ['#faf5ff', '#f3e8ff', '#e9d5ff'], 'icon' => 'fa-store',
+            'bubbles' => ['fa-shopping-bag', 'fa-tags', 'fa-receipt'], 'feats' => ['fa-cash-register', 'fa-boxes', 'fa-user-friends']],
+        'other' => ['brand' => '#334155', 'dark' => '#1e293b', 'light' => '#f1f5f9', 'side' => ['#f8fafc', '#f1f5f9', '#e2e8f0'], 'icon' => 'fa-briefcase',
+            'bubbles' => ['fa-chart-line', 'fa-receipt', 'fa-users'], 'feats' => ['fa-cash-register', 'fa-boxes', 'fa-chart-line']],
+    ];
+
+    /** A known type, else 'other'. */
+    public static function clean($type)
+    {
+        $type = strtolower(trim((string) $type));
+
+        return in_array($type, self::TYPES, true) ? $type : 'other';
+    }
+
+    /** [type => "Clinic / hospital", ...] in the user's language. */
+    public static function choices()
+    {
+        $out = [];
+        foreach (self::TYPES as $t) {
+            $out[$t] = __('bizlogin.type_'.$t);
+        }
+
+        return $out;
+    }
+
+    /** The features a new business of this type starts with. */
+    public static function modules($type)
+    {
+        return array_values(array_unique(array_merge(self::BASE_MODULES, self::EXTRA_MODULES[self::clean($type)] ?? [])));
+    }
+
+    /** Business columns a new business of this type starts with (medicines need expiry dates and batches). */
+    public static function settings($type)
+    {
+        return in_array(self::clean($type), ['clinic', 'pharmacy'], true)
+            ? ['enable_product_expiry' => 1, 'enable_lot_number' => 1]
+            : [];
+    }
+
+    public static function look($type)
+    {
+        return self::LOOKS[self::clean($type)];
+    }
+
+    /** A business registered before types existed: guessed from what it uses, then its name. */
+    public static function guess($business)
+    {
+        $raw = $business->enabled_modules;
+        $mods = is_array($raw) ? $raw : (json_decode((string) $raw, true) ?: []);
+        if (in_array('hospital', $mods, true)) {
+            return 'clinic';
+        }
+        if (in_array('hotel', $mods, true)) {
+            return 'hotel';
+        }
+        if (in_array('tables', $mods, true) || in_array('kitchen', $mods, true)) {
+            return 'restaurant';
+        }
+        $name = Str::lower(Str::ascii((string) $business->name));
+        foreach (['pharmac' => 'pharmacy', 'supermarch' => 'supermarket', 'supermarket' => 'supermarket', 'hotel' => 'hotel', 'restaurant' => 'restaurant',
+            'clinic' => 'clinic', 'clinique' => 'clinic', 'hospital' => 'clinic', 'hopital' => 'clinic', 'medical' => 'clinic', 'medic' => 'clinic',
+            'boutique' => 'shop', 'shop' => 'shop', 'store' => 'shop'] as $word => $type) {
+            if (str_contains($name, $word)) {
+                return $type;
+            }
+        }
+
+        return 'other';
+    }
+
+    /** A free web name made from the business name: "GENT'S Doctor's PLAZA" -> gents-doctors-plaza (-2, -3 when taken). */
+    public static function uniqueSlug($name, $except_id = null)
+    {
+        $base = Str::slug(str_replace(["'", '’'], '', (string) $name));
+        if ($base === '') {
+            $base = 'business';
+        }
+        $base = Str::limit($base, 60, '');
+        $slug = $base;
+        for ($n = 2; self::slugTaken($slug, $except_id); $n++) {
+            $slug = $base.'-'.$n;
+        }
+
+        return $slug;
+    }
+
+    public static function slugTaken($slug, $except_id = null)
+    {
+        return Business::where('slug', $slug)->when($except_id, fn ($q) => $q->where('id', '!=', $except_id))->exists();
+    }
+
+    /** The business's web name, made (and saved) the first time it is needed. */
+    public static function ensureSlug(Business $business)
+    {
+        if (empty($business->slug)) {
+            $business->slug = self::uniqueSlug($business->name, $business->id);
+            Business::where('id', $business->id)->update(['slug' => $business->slug]);
+        }
+
+        return $business->slug;
+    }
+
+    /** The business's type, guessed (not saved) when it has none yet. */
+    public static function of(Business $business)
+    {
+        return ! empty($business->business_type) ? self::clean($business->business_type) : self::guess($business);
+    }
+}

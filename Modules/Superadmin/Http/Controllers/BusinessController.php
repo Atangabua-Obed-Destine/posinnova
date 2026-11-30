@@ -290,8 +290,12 @@ class BusinessController extends BaseController
                 $business_details['logo'] = $logo_name;
             }
 
-            //default enabled modules
-            $business_details['enabled_modules'] = ['purchases', 'add_sale', 'pos_sale', 'stock_transfers', 'stock_adjustment', 'expenses'];
+            // the kind of business switches on what it needs; its own sign-in page gets a web name
+            $type = \App\Utils\BusinessTypes::clean($request->input('business_type'));
+            $business_details['business_type'] = $type;
+            $business_details['enabled_modules'] = \App\Utils\BusinessTypes::modules($type);
+            $business_details = array_merge($business_details, \App\Utils\BusinessTypes::settings($type));
+            $business_details['slug'] = \App\Utils\BusinessTypes::uniqueSlug($business_details['name'] ?? '');
 
             //created_by
             $business_details['created_by'] = $request->session()->get('user.id');

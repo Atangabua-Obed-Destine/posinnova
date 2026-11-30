@@ -83,7 +83,7 @@ class ClinicSettingsController extends Controller
         if ($request->has('public_slug')) {
             $slug = \Illuminate\Support\Str::slug((string) $request->input('public_slug'));
             if ($slug === '') {
-                $update['slug'] = null;
+                // emptied: the old name stays (the staff sign-in page /b/{slug} uses it too; the page has its own switch)
             } elseif (! \App\Business::where('slug', $slug)->where('id', '!=', $business_id)->exists()) {
                 $update['slug'] = $slug;
             } else {
