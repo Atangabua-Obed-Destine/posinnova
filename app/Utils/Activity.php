@@ -5,21 +5,34 @@ namespace App\Utils;
 /**
  * Everything that needs the signed-in user, for the one floating activity
  * widget on every page (layouts/partials/activity_widget, GET activity):
- * the clinic's items (ClinicActivity) and E-Ride's (ChannelActivity) side by
- * side, in the same groups, with the same chime, peek and badge.
+ * the clinic's items (ClinicActivity), E-Ride's (ChannelActivity) and the
+ * business's reminders (BusinessReminders: who owes, what runs out or expires,
+ * money being lost), side by side, with the same chime, peek and badge.
  */
 class Activity
 {
-    /** ['clinic' => …|null, 'channel' => …|null], or null when the widget is not for him. */
+    /** ['clinic' => …|null, 'channel' => …|null, 'remind' => …|null], or null when the widget is not for him. */
     public static function sources($user, $business_id)
     {
         $clinic = ClinicActivity::sources($user, $business_id);
         $channel = ChannelActivity::sources($user, $business_id);
+        $remind = self::remindOn($business_id) ? BusinessReminders::sources($user, $business_id) : null;
 
-        return ($clinic || $channel) ? ['clinic' => $clinic, 'channel' => $channel] : null;
+        return ($clinic || $channel || $remind) ? ['clinic' => $clinic, 'channel' => $channel, 'remind' => $remind] : null;
     }
 
-    /** {items, needs, total}, or null. $quick: E-Ride only from the cache (a page being drawn). */
+    /** Reminders are on unless the business switched them off (Business settings). */
+    public static function remindOn($business_id)
+    {
+        $s = session('business.common_settings');
+        if (! is_array($s)) {
+            $s = json_decode((string) \App\Business::where('id', $business_id)->value('common_settings'), true) ?: [];
+        }
+
+        return empty($s['pi_reminders_off']);
+    }
+
+    /** {items, needs, total}, or null. $quick: E-Ride and the reminders only from the cache (a page being drawn). */
     public static function build($user, $business_id, $src = null, $quick = false)
     {
         $src = $src ?? self::sources($user, $business_id);
@@ -36,6 +49,13 @@ class Activity
         }
         if ($src['clinic']) {
             $items = array_merge($items, ClinicActivity::build($user, $business_id, $src['clinic'])['items']);
+        }
+        if (! empty($src['remind'])) {
+            try {
+                $items = array_merge($items, (new BusinessReminders())->items($user, $business_id, $src['remind'], $quick));
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Activity: reminders failed', ['error' => $e->getMessage()]);
+            }
         }
         $needs = count(array_filter($items, fn ($i) => $i['group'] === 'now'));
 

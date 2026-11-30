@@ -34,7 +34,10 @@
         'btn' => __('clinic.act_btn'), 'btn_needs' => __('clinic.act_btn_needs'), 'btn_total' => __('clinic.act_btn_total'),
         'sound_on' => __('clinic.pr_sound_on'), 'sound_off' => __('clinic.pr_sound_off'),
         'flash' => __('clinic.act_title_flash'), 'diary' => url('clinic/appointments/upcoming'),
+        'g_remind' => __('remind.group'), 'later' => __('remind.later'), 'later_title' => __('remind.later_title'),
     ];
+    // only reminders (no clinic, no E-Ride): the bubble shows only while there is something to remind of
+    $pi_actl['remind_only'] = $pi_src && empty($pi_src['clinic']) && empty($pi_src['channel']);
     $pi_links = [];
     $pi_cl = $pi_src['clinic'] ?? null;
     $pi_ch = $pi_src['channel'] ?? null;
@@ -46,6 +49,9 @@
         if (! empty($pi_cl['requests'])) {
             $pi_links[] = [url('clinic/appointments/upcoming'), 'fa-calendar-alt', __('clinic.act_appointments')];
         }
+    }
+    if (! empty($pi_src['remind']['stock'])) {
+        $pi_links[] = [url('reports/stock-to-act-on'), 'fa-boxes', __('remind.page_menu')];
     }
     if ($pi_ch) {
         if (count($pi_ch['shop']) && ! $pi_pos) {
@@ -100,6 +106,10 @@
         .pi-act-go { flex: none; display: inline-flex; align-items: center; justify-content: center; min-height: 36px; padding: 6px 12px; border-radius: 999px; border: 1px solid #cbd5e1;
             background: #fff; color: #0f172a !important; font-size: 13px; font-weight: 700; cursor: pointer; text-decoration: none !important; white-space: nowrap; }
         .pi-act-row.now .pi-act-go:not(.alt) { background: #d92d20; border-color: #d92d20; color: #fff !important; }
+        .pi-act-row.remind { background: #f8fafc; align-items: flex-start; }
+        .pi-act-row.remind .pi-act-tx small { white-space: normal; overflow: visible; }
+        .pi-act-acts { display: flex; flex-direction: column; gap: 4px; align-items: stretch; flex: none; }
+        .pi-act-later { border: 0; background: transparent; color: #64748b; font-size: 11.5px; font-weight: 600; cursor: pointer; padding: 2px 4px; text-decoration: underline; }
         .pi-act-empty { text-align: center; color: #64748b; padding: 22px 10px 26px; }
         .pi-act-empty i { display: block; font-size: 26px; color: #12b76a; margin-bottom: 8px; }
         .pi-act-foot { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px 12px; border-top: 1px solid #e2e8f0; background: #f8fafc; }
@@ -289,7 +299,7 @@
         }, true);
 
         /* ------------------------------------------------ the list */
-        var GROUPS = ['now', 'unfinished', 'progress'];
+        var GROUPS = ['now', 'unfinished', 'progress', 'remind'];
         var here = location.pathname + location.search;
         var samePage = function (u) { try { var x = new URL(u, location.href); return x.pathname + x.search === here; } catch (e) { return false; } };
         var items = [];
@@ -302,6 +312,9 @@
                 act = '<button type="button" class="pi-act-go" data-i="' + i + '" data-url="' + esc(it.url) + '"><i class="fas fa-door-open" aria-hidden="true"></i>&nbsp;' + esc(it.label) + '</button>';
             } else if (it.url) {
                 act = '<a class="pi-act-go' + (it.kind === 'waiting' ? ' alt' : '') + '" href="' + esc(it.url) + '">' + esc(it.label) + '</a>';
+            }
+            if (it.snooze) {
+                act = '<span class="pi-act-acts">' + act + '<button type="button" class="pi-act-later" data-later="' + esc(it.key) + '" title="' + esc(L.later_title) + '">' + esc(L.later) + '</button></span>';
             }
             return '<div class="pi-act-row ' + esc(it.group) + '" data-key="' + esc(it.key) + '" data-kind="' + esc(it.kind) + '">'
                 + '<span class="pi-act-ic" style="background:' + esc(it.color) + '22;color:' + esc(it.color) + '"><i class="fas ' + esc(it.icon) + '" aria-hidden="true"></i></span>'
@@ -351,7 +364,20 @@
             }
             return null;
         }
+        // a reminder put off until tomorrow (this device)
+        var today = function () { var d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
+        var snoozed = function () { try { var m = JSON.parse(ls.get('pi_act_later') || '{}'); return m && typeof m === 'object' ? m : {}; } catch (e) { return {}; } };
+        var lastData = null;
         list.addEventListener('click', function (e) {
+            var l = e.target.closest('button.pi-act-later');
+            if (l) {
+                var m = snoozed(), t = today();
+                Object.keys(m).forEach(function (k) { if (m[k] !== t) { delete m[k]; } });
+                m[l.getAttribute('data-later')] = t;
+                ls.set('pi_act_later', JSON.stringify(m));
+                render(lastData);
+                return;
+            }
             var b = e.target.closest('button.pi-act-go');
             if (b) { doAction(items[+b.getAttribute('data-i')]); }
         });
@@ -369,9 +395,13 @@
 
         function render(d) {
             if (! d || d.on === false) { root.hidden = true; closePanel(false); titleFlash(0); return; }
-            items = (d.items || []).filter(function (it) { return ! (it.kind === 'resume' && it.url && samePage(it.url)); });
+            lastData = d;
+            var later = snoozed(), t = today();
+            items = (d.items || []).filter(function (it) { return ! (it.kind === 'resume' && it.url && samePage(it.url)) && ! (it.snooze && later[it.key] === t); });
             var now = items.filter(function (it) { return it.group === 'now'; });
             var n = now.length, total = items.length;
+            // reminders only, none left: no bubble at all
+            if (L.remind_only && ! total) { root.hidden = true; closePanel(false); titleFlash(0); return; }
             root.hidden = false;
             root.classList.toggle('pi-act-hot', n > 0);
             badge.hidden = total === 0;

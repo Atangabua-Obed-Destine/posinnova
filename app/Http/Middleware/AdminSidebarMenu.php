@@ -988,6 +988,13 @@ class AdminSidebarMenu
                         // PosInnova: the periodic reviews delivered to the client (BusinessReviewController)
                         if (auth()->user()->can('profit_loss_report.view')) {
                             $sub->url(
+                                action([\App\Http\Controllers\BusinessReviewController::class, 'insights']),
+                                __('insights.menu'),
+                                ['icon' => '', 'active' => request()->segment(2) == 'business-insights']
+                            );
+                        }
+                        if (auth()->user()->can('profit_loss_report.view')) {
+                            $sub->url(
                                 action([\App\Http\Controllers\BusinessReviewController::class, 'financial']),
                                 __('review.fin_menu'),
                                 ['icon' => '', 'active' => request()->segment(2) == 'financial-summary']
@@ -998,6 +1005,13 @@ class AdminSidebarMenu
                                 action([\App\Http\Controllers\BusinessReviewController::class, 'stockControl']),
                                 __('review.sc_menu'),
                                 ['icon' => '', 'active' => request()->segment(2) == 'stock-control']
+                            );
+                        }
+                        if (auth()->user()->can('stock_report.view') || auth()->user()->can('purchase.create') || auth()->user()->can('product.view')) {
+                            $sub->url(
+                                action([\App\Http\Controllers\BusinessReviewController::class, 'stockActions']),
+                                __('remind.page_menu'),
+                                ['icon' => '', 'active' => request()->segment(2) == 'stock-to-act-on']
                             );
                         }
                         if (auth()->user()->can('profit_loss_report.view')) {

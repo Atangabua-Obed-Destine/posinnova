@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Business;
 use App\BusinessLocation;
+use App\Utils\BusinessInsights;
 use App\Utils\BusinessReview;
 use App\Utils\TransactionUtil;
 use Carbon\Carbon;
@@ -13,6 +14,7 @@ use Illuminate\Http\Request;
  * PosInnova: the periodic reviews I-NNOVA delivers to its clients.
  * - Reports > Financial summary: the Financial Assessment Summary of any period (screen, print, PDF).
  * - Reports > Quarterly stock control: the quarter's Stock Reconciliation Report (screen, print, PDF).
+ * - Reports > Business insights: where the money is made and where to put more (screen, print, PDF).
  */
 class BusinessReviewController extends Controller
 {
@@ -85,6 +87,86 @@ class BusinessReviewController extends Controller
             'location_name' => $location_id ? ($locations[$location_id] ?? '') : (count($locations) > 1 ? __('review.all_locations') : ''),
             'prepared_by' => trim(auth()->user()->first_name . ' ' . auth()->user()->last_name),
         ];
+    }
+
+    // ------------------------------------------------------------------ business insights
+
+    public function insights(Request $request)
+    {
+        $this->authorizeFinancial();
+
+        return view('business_review.insights', $this->insightsData($request));
+    }
+
+    public function insightsPdf(Request $request)
+    {
+        $this->authorizeFinancial();
+        $data = $this->insightsData($request) + ['pdf' => true];
+        $data['logo'] = $this->logo($data['biz'], true);
+        $name = 'business-insights-' . $data['d']['start']->format('Y-m-d') . '_' . $data['d']['end']->format('Y-m-d') . '.pdf';
+
+        return \PDF::loadView('business_review.insights_pdf', $data)->setPaper('a4', 'portrait')->download($name);
+    }
+
+    protected function insightsData(Request $request)
+    {
+        $business_id = $request->session()->get('user.business_id');
+        $presets = BusinessInsights::presets();
+        $period = (string) $request->input('period', 'last_90');
+        if ($period === 'custom') {
+            try {
+                $start = Carbon::parse((string) $request->input('start'))->startOfDay();
+                $end = Carbon::parse((string) $request->input('end'))->startOfDay();
+            } catch (\Throwable $e) {
+                [$start, $end] = $presets['last_90'];
+                $period = 'last_90';
+            }
+            if ($end->lt($start)) {
+                [$start, $end] = [$end, $start];
+            }
+            if ($start->diffInDays($end) > 1100) {
+                $start = $end->copy()->subDays(1100);
+            }
+        } else {
+            $period = isset($presets[$period]) ? $period : 'last_90';
+            [$start, $end] = $presets[$period];
+        }
+        [$location_id, $locations, $permitted] = $this->location($request, $business_id);
+
+        $d = (new BusinessInsights($this->tu))->build($business_id, $location_id, $start, $end, $permitted, $period === 'custom' ? null : $period);
+        $biz = Business::find($business_id);
+
+        return [
+            'd' => $d, 'tu' => $this->tu, 'biz' => $biz, 'logo' => $this->logo($biz, false),
+            'presets' => $presets, 'period' => $period, 'locations' => $locations, 'location_id' => $location_id,
+            'location_name' => $location_id ? ($locations[$location_id] ?? '') : (count($locations) > 1 ? __('review.all_locations') : ''),
+            'prepared_by' => trim(auth()->user()->first_name . ' ' . auth()->user()->last_name),
+            'can_edit_product' => auth()->user()->can('product.update'),
+        ];
+    }
+
+    // ------------------------------------------------------------------ stock to act on
+
+    /** Reports > Stock to act on: what to reorder (from how it sells), what will expire before it sells, what has expired. */
+    public function stockActions(Request $request)
+    {
+        $u = auth()->user();
+        abort_unless($u->can('stock_report.view') || $u->can('purchase.create') || $u->can('product.view'), 403, 'Unauthorized action.');
+        $business_id = $request->session()->get('user.business_id');
+        [$location_id, $locations, $permitted] = $this->location($request, $business_id);
+        $within = in_array((int) $request->input('within'), [7, 14, 30], true) ? (int) $request->input('within') : 14;
+        $cover = in_array((int) $request->input('cover'), [14, 30, 60], true) ? (int) $request->input('cover') : 30;
+
+        $rem = new \App\Utils\BusinessReminders($this->tu);
+        $reorder = $rem->reorder($business_id, $location_id, $permitted, $within, $cover);
+        $last = $rem->lastPurchases($business_id, array_column($reorder, 'vid'));
+        $expiry = $rem->expiry($business_id, $location_id, $permitted);
+
+        return view('business_review.stock_actions', [
+            'reorder' => $reorder, 'last' => $last, 'expiry' => $expiry, 'within' => $within, 'cover' => $cover,
+            'locations' => $locations, 'location_id' => $location_id, 'tu' => $this->tu,
+            'can_purchase' => $u->can('purchase.create'), 'can_adjust' => $u->can('stock_adjustment.create'),
+        ]);
     }
 
     // ------------------------------------------------------------------ quarterly stock control

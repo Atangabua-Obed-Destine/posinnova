@@ -110,7 +110,19 @@ class ReportController extends Controller
     
             // $data['closing_stock'] = $data['closing_stock'] - $data['total_sell_return'];
 
-            return view('report.partials.profit_loss_details', compact('data'))->render();
+            // PosInnova: say so when sales came from stock with no purchase price (counted as 100% profit)
+            $cost_check = null;
+            if (empty($user_id)) {
+                try {
+                    $cost_check = (new \App\Utils\BusinessInsights($this->transactionUtil))->costCheck($business_id, $location_id, $start_date, $end_date, $permitted_locations);
+                    $cost_check['link'] = action([\App\Http\Controllers\BusinessReviewController::class, 'insights'], array_filter([
+                        'period' => 'custom', 'start' => $start_date, 'end' => $end_date, 'location_id' => $location_id])) . '#in_checks';
+                } catch (\Throwable $e) {
+                    \Log::warning('profit-loss cost check: ' . $e->getMessage());
+                }
+            }
+
+            return view('report.partials.profit_loss_details', compact('data', 'cost_check'))->render();
         }
 
         $business_locations = BusinessLocation::forDropdown($business_id, true);

@@ -213,6 +213,18 @@
             </div>
         </div>
     </div>
+    {{-- PosInnova: the reminders in the activity bubble (App\Utils\BusinessReminders) --}}
+    <div class="row" id="pi_reminder_settings">
+        <div class="col-sm-12">
+            <h4 style="margin-top:10px;"><i class="fas fa-bell"></i> @lang('remind.setting')</h4>
+            <p class="help-block">@lang('remind.setting_help')</p>
+            <div class="form-group">
+                <label>
+                    {!! Form::checkbox('common_settings[pi_reminders_off]', 1, ! empty($common_settings['pi_reminders_off']), ['class' => 'input-icheck', 'id' => 'pi_reminders_off']); !!} @lang('remind.setting_off')
+                </label>
+            </div>
+        </div>
+    </div>
     {{-- PosInnova: the business's own staff sign-in page (/b/{slug}), in the look of its kind of business --}}
     @php
         $bl_slug = \App\Utils\BusinessTypes::ensureSlug($business);
