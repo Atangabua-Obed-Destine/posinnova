@@ -96,7 +96,7 @@ class LedgerSync
         }
         $map = $t ? TransactionMapping::where('transaction_type', $t->type)->where('transaction_id', $id)->first()
                   // a document's mapping: never a payment's or a Payment Accounts movement's (their ids are another series)
-                  : TransactionMapping::whereNotIn('transaction_type', ['payment', 'account_transaction'])->where('transaction_id', $id)->first();
+                  : TransactionMapping::whereNotIn('transaction_type', ['payment', 'account_transaction', 'income'])->where('transaction_id', $id)->first();
         if (! $t || ! in_array($t->type, PostingRules::TYPES)) {
             return $map ? $this->apply($map, null, 'doc', $id) : 'none';
         }
@@ -112,6 +112,25 @@ class LedgerSync
         }
 
         return $result;
+    }
+
+    /** An income recorded by the accountant (Accounting › Income), not a sale. */
+    public function income(int $id): string
+    {
+        $i = DB::table('ledger_incomes')->where('id', $id)->first();
+        if ($i && (int) $i->business_id !== Ledger::businessId()) {
+            return 'none';
+        }
+        $map = TransactionMapping::where('transaction_type', 'income')->where('transaction_id', $id)->first();
+        if (! $i || $i->deleted_at) {
+            return $map ? $this->apply($map, null, 'income', $id) : 'none';
+        }
+        if (! $map && $this->isHistory($i->date)) {
+            return 'history';
+        }
+        $map = $map ?: new TransactionMapping(['transaction_type' => 'income', 'transaction_id' => $id]);
+
+        return $this->apply($map, fn () => $this->rules->forIncome($i), 'income', $id);
     }
 
     /** A Payment Accounts movement (transfer, deposit, opening balance). */
@@ -223,7 +242,7 @@ class LedgerSync
                         'journal_type' => $want['journal_type'],
                         'description' => $want['description'],
                         'reference_number' => $want['reference'],
-                        'reference_type' => in_array($kind, ['payment', 'account_transaction']) ? $kind : 'transaction',
+                        'reference_type' => in_array($kind, ['payment', 'account_transaction', 'income']) ? $kind : 'transaction',
                         'reference_id' => $id,
                         'is_system_generated' => true,
                     ], $want['lines'], $userId);
@@ -369,10 +388,27 @@ class LedgerSync
             $count($this->accountTransaction((int) $id));
         }
 
+        // incomes recorded by the accountant (Accounting › Income): new, changed, failed, deleted
+        $q = DB::table('ledger_incomes as i')->where('i.business_id', $bid)->where('i.date', '>=', $from)
+            ->leftJoin('transaction_mappings as m', function ($j) use ($bid) {
+                $j->on('m.transaction_id', '=', 'i.id')->where('m.transaction_type', 'income')->where('m.business_id', $bid);
+            })
+            ->where(function ($w) use ($since) {
+                $w->where(fn ($n) => $n->whereNull('m.id')->whereNull('i.deleted_at'));
+                if ($since) {
+                    $w->orWhere('i.updated_at', '>=', $since);
+                }
+                $w->orWhere('m.status', 'failed')
+                    ->orWhere(fn ($d) => $d->whereNotNull('i.deleted_at')->where('m.status', 'posted'));
+            })->orderBy('i.id');
+        foreach ($q->pluck('i.id') as $id) {
+            $count($this->income((int) $id));
+        }
+
         // entries whose document or payment is gone
-        // (documents only: payments and Payment Accounts movements are numbered in their own tables)
+        // (documents only: payments, Payment Accounts movements and incomes are numbered in their own tables)
         $gone = DB::table('transaction_mappings as m')->where('m.business_id', $bid)->where('m.status', 'posted')
-            ->whereNotIn('m.transaction_type', ['payment', 'account_transaction'])
+            ->whereNotIn('m.transaction_type', ['payment', 'account_transaction', 'income'])
             ->leftJoin('transactions as t', 't.id', '=', 'm.transaction_id')->whereNull('t.id')->pluck('m.transaction_id');
         foreach ($gone as $id) {
             $count($this->transaction($id));

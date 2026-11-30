@@ -283,4 +283,7 @@ return [
     'col_contact' => 'Tiers',
     'col_posinnova' => 'PosInnova',
     'hint_supplier_advances' => 'Débit : argent versé à un fournisseur avant la facture (409)',
+    'group_income' => 'Recettes (hors ventes)',
+    'hint_income_category' => 'Crédit : une recette enregistrée dans Recettes et dépenses (classe 7)',
+    'any_other_income_category' => 'Toute autre catégorie de recettes',
 ];

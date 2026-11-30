@@ -224,4 +224,16 @@ return [
     'menu_cash_flow_statement' => 'Cash Flow Statement',
     'menu_budget_vs_actual' => 'Budget vs Actual',
     'menu_financial_health' => 'Financial health',
+    // Income & Expense (income that is not a sale)
+    'doc_income' => 'Income',
+    'menu_income_expense' => 'Income & Expense',
+    'menu_income_list' => 'Income List',
+    'menu_income_category' => 'Income Category',
+    'menu_expense_list' => 'Expense List',
+    'menu_expense_category' => 'Expense Category',
+    'menu_supplier_bills' => 'Supplier Bills',
+    'perm_group_income' => 'Income',
+    'perm_thing_income' => 'Income',
+    'perm_thing_income_category' => 'Income categories',
+    'map_income_category' => 'Income category (income not from sales)',
 ];

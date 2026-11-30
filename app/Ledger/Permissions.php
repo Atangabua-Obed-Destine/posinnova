@@ -21,6 +21,8 @@ class Permissions
         'recurring_entries' => ['recurring-entry-list', 'recurring-entry-create', 'recurring-entry-edit', 'recurring-entry-delete', 'recurring-entry-process'],
         'year_end_closing' => ['year-end-closing-list', 'year-end-closing-create', 'year-end-closing-edit', 'year-end-closing-delete', 'year-end-closing-approve'],
         'fixed_assets' => ['fixed-asset-list', 'fixed-asset-create', 'fixed-asset-edit', 'fixed-asset-delete'],
+        'income' => ['income-view', 'income-create', 'income-edit', 'income-delete',
+            'income-category-view', 'income-category-create', 'income-category-edit', 'income-category-delete'],
     ];
 
     public static function all(): array

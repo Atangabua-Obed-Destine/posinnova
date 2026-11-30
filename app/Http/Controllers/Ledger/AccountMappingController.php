@@ -93,6 +93,13 @@ class AccountMappingController extends LedgerController
         $expense[] = $row('expense_category', '', $L('any_other_category'), $L('hint_expense_category'));
         $expense[] = $row('expense_payable', '', __('ledger.map_expense_payable'), $L('hint_expense_payable'));
         $groups['expenses'] = ['title' => $L('group_expenses'), 'icon' => 'fa-receipt', 'color' => 'danger', 'rows' => $expense];
+        // income that is not a sale (Accounting › Income): each category's income account, and the default
+        $income = [];
+        foreach (\App\Ledger\Models\IncomeCategory::orderBy('title')->get(['id', 'title']) as $c) {
+            $income[] = $row('income_category', (string) $c->id, $c->title, $L('hint_income_category'), $L('note_category_fallback'));
+        }
+        $income[] = $row('income_category', '', $L('any_other_income_category'), $L('hint_income_category'));
+        $groups['income'] = ['title' => $L('group_income'), 'icon' => 'fa-hand-holding-usd', 'color' => 'primary', 'rows' => $income];
         $methods = [];
         foreach (LedgerHealth::paymentMethods() as $method => $label) {
             $methods[] = $row('payment_method', $method, $label, $L('hint_payment_method'));
@@ -151,7 +158,7 @@ class AccountMappingController extends LedgerController
                 $row = DefaultAccountMapping::where('mapping_type', $type)->where('category_key', $key)->first();
                 if (! $acc) {
                     // An expense category left blank uses "any other category" again; other rows keep their account.
-                    if ($row && $type === 'expense_category' && $key !== '') {
+                    if ($row && in_array($type, ['expense_category', 'income_category'], true) && $key !== '') {
                         $row->delete();
                         $saved++;
                     }

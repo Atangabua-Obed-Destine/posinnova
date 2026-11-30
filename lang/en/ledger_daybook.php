@@ -316,4 +316,6 @@ return [
     'fc_unpaid_share' => 'Unpaid share',
     'fc_debtors_read' => 'A walk-in customer is marked as one: the balance is the total of unpaid sales made to customers with no account of their own, not one person\'s debt.',
     'fc_debtors_do' => 'Open the customer\'s ledger to see which sale is outstanding and what has been received, before any of this is raised with them.',
+    // Income & Expense (income that is not a sale)
+    'src_income' => 'Income',
 ];

@@ -299,6 +299,42 @@ class PostingRules
         return $this->paymentEntry($p, $out);
     }
 
+    // ---------------------------------------------------------------- income (not a sale)
+
+    /**
+     * An income recorded by the accountant (Accounting › Income, paxhitestbed's Income): money that
+     * came in and is not a sale. Dr where it came in (its Payment Account's ledger account, else its
+     * method's cash/bank account), Cr its category's income account (class 7; the default 758).
+     *
+     * @param  object  $i  ledger_incomes row
+     */
+    public function forIncome(object $i): ?array
+    {
+        if (! empty($i->deleted_at)) {
+            return null;
+        }
+        $amount = round((float) $i->amount, 2);
+        if ($amount <= 0) {
+            return null;
+        }
+        // into a Payment Account: its own ledger account, which must be linked (else its balance and the
+        // ledger would disagree); otherwise the payment method's cash / bank account
+        $cash = ! empty($i->account_id)
+            ? $this->paymentAccountLedger((int) $i->account_id)
+            : $this->cashAccount((object) ['account_id' => null, 'method' => $i->payment_method ?: 'cash']);
+        $income = $this->map('income_category', (string) $i->category_id);
+        $category = DB::table('ledger_income_categories')->where('id', $i->category_id)->value('title');
+        $label = trim(__('ledger.doc_income').' '.($i->invoice_id ?: '#'.$i->id).' — '.$i->title);
+
+        return [
+            'date' => substr((string) $i->date, 0, 10),
+            'journal_type' => 'cash',
+            'description' => mb_substr($label.($category ? ' · '.$category : ''), 0, 250),
+            'reference' => $i->invoice_id ?: $i->reference,
+            'lines' => [$this->line($cash, $amount, 0, $label), $this->line($income, 0, $amount, $label)],
+        ];
+    }
+
     // ---------------------------------------------------------------- payment accounts
 
     /**
@@ -316,8 +352,9 @@ class PostingRules
         if (! empty($a->deleted_at) || ! empty($a->transaction_id) || ! empty($a->transaction_payment_id)) {
             return null;
         }
-        // money paid out by the payroll (a salary, a staff loan, tax paid over): the entry is the payroll's own
-        if (in_array($a->sub_type ?? null, ['payroll', 'staff_loan', 'tax_remittance'], true)) {
+        // money paid out by the payroll (a salary, a staff loan, tax paid over), or received as an income
+        // (Accounting › Income): the entry is the payroll's / the income's own
+        if (in_array($a->sub_type ?? null, ['payroll', 'staff_loan', 'tax_remittance', 'income'], true)) {
             return null;
         }
         $amount = round((float) $a->amount, 2);

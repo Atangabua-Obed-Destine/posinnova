@@ -235,6 +235,7 @@ class SyscohadaChart
             'purchase_discount' => '6019',
             'vat_deductible' => '4452',
             'expense_category' => '638',
+            'income_category' => '758',
             'expense_payable' => '4718',
             'opening_balance' => '4711',
             'transfers' => '585',

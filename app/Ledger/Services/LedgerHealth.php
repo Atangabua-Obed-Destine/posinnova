@@ -146,7 +146,7 @@ class LedgerHealth
 
         // The document is gone, its entry still counts
         $goneDocs = DB::table('transaction_mappings as m')->where('m.business_id', $b)->where('m.status', 'posted')
-            ->whereNotIn('m.transaction_type', ['payment', 'account_transaction'])
+            ->whereNotIn('m.transaction_type', ['payment', 'account_transaction', 'income'])
             ->leftJoin('transactions as t', 't.id', '=', 'm.transaction_id')->whereNull('t.id')
             ->get(['m.transaction_type', 'm.transaction_id', 'm.transaction_date', 'm.amount', 'm.journal_entry_id as entry_id']);
         $gonePays = DB::table('transaction_mappings as m')->where('m.business_id', $b)->where('m.status', 'posted')
@@ -157,7 +157,13 @@ class LedgerHealth
             ->where('m.transaction_type', 'account_transaction')
             ->leftJoin('account_transactions as at', 'at.id', '=', 'm.transaction_id')->whereNull('at.id')
             ->get(['m.transaction_type', 'm.transaction_id', 'm.transaction_date', 'm.amount', 'm.journal_entry_id as entry_id']);
-        $orphans = $goneDocs->concat($gonePays)->concat($goneMoves);
+        // an income (Accounting › Income) deleted, its entry still counts
+        $goneIncomes = DB::table('transaction_mappings as m')->where('m.business_id', $b)->where('m.status', 'posted')
+            ->where('m.transaction_type', 'income')
+            ->leftJoin('ledger_incomes as i', 'i.id', '=', 'm.transaction_id')
+            ->where(fn ($w) => $w->whereNull('i.id')->orWhereNotNull('i.deleted_at'))
+            ->get(['m.transaction_type', 'm.transaction_id', 'm.transaction_date', 'm.amount', 'm.journal_entry_id as entry_id']);
+        $orphans = $goneDocs->concat($gonePays)->concat($goneMoves)->concat($goneIncomes);
         $out[] = $this->check('mapping_orphan', 'mappings', $orphans->count(), (float) $orphans->sum('amount'),
             $this->mappingRows($orphans, false), self::CRITICAL);
 
@@ -596,7 +602,14 @@ class LedgerHealth
     private function documents($mappings): array
     {
         $out = [];
-        $tx = collect($mappings)->whereNotIn('transaction_type', ['payment', 'account_transaction'])->pluck('transaction_id')->unique()->all();
+        $tx = collect($mappings)->whereNotIn('transaction_type', ['payment', 'account_transaction', 'income'])->pluck('transaction_id')->unique()->all();
+        $inc = collect($mappings)->where('transaction_type', 'income')->pluck('transaction_id')->unique()->all();
+        if ($inc) {
+            foreach (DB::table('ledger_incomes')->where('business_id', $this->bid)->whereIn('id', $inc)
+                ->get(['id', 'invoice_id as invoice_no', 'reference as ref_no', 'date', 'amount', DB::raw('NULL as contact_id')]) as $i) {
+                $out['income:'.$i->id] = $i;
+            }
+        }
         $pay = collect($mappings)->where('transaction_type', 'payment')->pluck('transaction_id')->unique()->all();
         if ($tx) {
             foreach (DB::table('transactions')->where('business_id', $this->bid)->whereIn('id', $tx)
@@ -655,6 +668,7 @@ class LedgerHealth
             case 'purchase_return': return ['url' => url('/purchase-return/'.$id), 'modal' => true];
             case 'payment': return ['url' => url('/payments/view-payment/'.$id), 'modal' => true];
             case 'expense': return ['url' => url('/expenses/'.$id.'/edit'), 'modal' => false];
+            case 'income': return ['url' => url('/accounting/income/'.$id.'/edit'), 'modal' => false];
             case 'opening_balance':
             case 'ledger_discount':
                 return $contactId ? ['url' => url('/contacts/'.$contactId), 'modal' => false] : null;

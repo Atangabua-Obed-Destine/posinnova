@@ -284,4 +284,7 @@ return [
     'col_contact' => 'Contact',
     'col_posinnova' => 'PosInnova',
     'hint_supplier_advances' => 'Debit: money paid to a supplier before the bill (409)',
+    'group_income' => 'Income (not sales)',
+    'hint_income_category' => 'Credit: an income recorded under Income & Expense (class 7)',
+    'any_other_income_category' => 'Any other income category',
 ];

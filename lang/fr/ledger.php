@@ -219,4 +219,16 @@ return [
     'menu_cash_flow_statement' => 'Tableau des flux de trésorerie',
     'menu_budget_vs_actual' => 'Budget et réalisations',
     'menu_financial_health' => 'Santé financière',
+    // Income & Expense (income that is not a sale)
+    'doc_income' => 'Recette',
+    'menu_income_expense' => 'Recettes et dépenses',
+    'menu_income_list' => 'Liste des recettes',
+    'menu_income_category' => 'Catégories de recettes',
+    'menu_expense_list' => 'Liste des dépenses',
+    'menu_expense_category' => 'Catégories de dépenses',
+    'menu_supplier_bills' => 'Factures fournisseurs',
+    'perm_group_income' => 'Recettes',
+    'perm_thing_income' => 'Recettes',
+    'perm_thing_income_category' => 'Catégories de recettes',
+    'map_income_category' => 'Catégorie de recettes (hors ventes)',
 ];

@@ -315,4 +315,6 @@ return [
     'fc_unpaid_share' => 'Part impayée',
     'fc_debtors_read' => 'Un client de passage est signalé comme tel : le solde est le total des ventes impayées faites à des clients sans compte propre, pas la dette d\'une seule personne.',
     'fc_debtors_do' => 'Ouvrez le compte du client pour voir quelle vente reste due et ce qui a été reçu, avant d\'en parler avec lui.',
+    // Income & Expense (income that is not a sale)
+    'src_income' => 'Recette',
 ];

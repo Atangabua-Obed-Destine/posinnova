@@ -948,6 +948,16 @@ class AdminSidebarMenu
                     ['ledger.recurring-entries.index', 'ledger.menu_recurring_entries', ['recurring-entry-list'], 'recurring-entries'],
                     ['ledger.year-end-closing.index', 'ledger.menu_year_end_closing', ['year-end-closing-list'], 'year-end-closing'],
                 ], 50.5);
+                // paxhitestbed's "Income & Expense" (Account): income recorded by the accountant, beside the
+                // POS's own expenses and supplier bills (purchases), so the accountant finds them where they learned to
+                $ledgerGroup(__('ledger.menu_income_expense'), [
+                    ['ledger.income.index', 'ledger.menu_income_list', ['income-view', 'income-create', 'income-edit', 'income-delete'], 'income'],
+                    ['ledger.income-category.index', 'ledger.menu_income_category', ['income-category-view', 'income-category-create', 'income-category-edit', 'income-category-delete'], 'income-category'],
+                    ['expenses.index', 'ledger.menu_expense_list', ['all_expense.access', 'view_own_expense'], null],
+                    ['expense-categories.index', 'ledger.menu_expense_category', ['all_expense.access', 'view_own_expense'], null],
+                    ['purchases.index', 'ledger.menu_supplier_bills', ['purchase.view', 'view_own_purchase'], null],
+                    ['ledger.accounting-reports.payables-aging', 'ledger.menu_payables_aging', ['accounting-report-view'], 'accounting-reports/payables-aging'],
+                ], 50.45);
                 $ledgerGroup(__('ledger.menu_accounting_reports'), [
                     ['ledger.accounting-reports.index', 'ledger.menu_reports_dashboard', ['accounting-report-view'], null],
                     ['ledger.accounting-reports.receivables-aging', 'ledger.menu_receivables_aging', ['accounting-report-view'], 'accounting-reports/receivables-aging'],

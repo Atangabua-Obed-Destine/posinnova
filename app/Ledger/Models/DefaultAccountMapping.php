@@ -24,6 +24,7 @@ use Illuminate\Database\Eloquent\Model;
  *   vat_deductible      ''                    445 VAT on purchases (debit)
  *   expense_category    expense category id   6xx (debit); '' = any other category
  *   expense_payable     ''                    401 / 4718 who an unpaid expense is owed to (credit)
+ *   income_category     income category id    7xx (credit) an income that is not a sale; '' = 758 Produits divers
  *   payment_method      cash, card, ...       57 / 52 / mobile money (cash side)
  *   opening_balance     ''                    offset of contact opening balances
  *   rounding            ''                    round-off differences

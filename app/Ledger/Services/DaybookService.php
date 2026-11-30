@@ -262,9 +262,12 @@ class DaybookService
         $payIds = [];
         $txIds = [];
         $atIds = [];
+        $incIds = [];
         foreach ($entries as $e) {
             $o = $origin($e);
-            if ($o->reference_type === 'payment' && $o->reference_id) {
+            if ($o->reference_type === 'income' && $o->reference_id) {
+                $incIds[] = (int) $o->reference_id;
+            } elseif ($o->reference_type === 'payment' && $o->reference_id) {
                 $payIds[] = (int) $o->reference_id;
             } elseif ($o->reference_type === 'transaction' && $o->reference_id) {
                 // LedgerSync posts Payment Accounts movements under 'transaction' too, in the cash journal;
@@ -297,6 +300,13 @@ class DaybookService
                 ->get(['at.id', 'at.sub_type', 'at.reff_no', 'at.note', 'a.name as account_name']));
         }
         $ats = $ats->keyBy('id');
+        // incomes recorded by the accountant (Accounting › Income), with their category
+        $incomes = collect();
+        foreach (array_chunk(array_unique($incIds), 1000) as $chunk) {
+            $incomes = $incomes->merge(DB::table('ledger_incomes as i')->leftJoin('ledger_income_categories as c', 'c.id', '=', 'i.category_id')
+                ->where('i.business_id', $bid)->whereIn('i.id', $chunk)->get(['i.id', 'i.title', 'i.invoice_id', 'i.reference', 'c.title as category']));
+        }
+        $incomes = $incomes->keyBy('id');
 
         $contactIds = $txs->pluck('contact_id')->merge($payments->pluck('payment_for'))->filter()->unique()->values();
         $contacts = $contactIds->isEmpty() ? collect() : DB::table('contacts')->where('business_id', $bid)->whereIn('id', $contactIds->all())
@@ -319,7 +329,16 @@ class DaybookService
         foreach ($entries as $entryId => $e) {
             $o = $origin($e);
             $doc = null;
-            if ($o->reference_type === 'payment' && $o->reference_id) {
+            if ($o->reference_type === 'income' && $o->reference_id) {
+                $in = $incomes->get((int) $o->reference_id);
+                $doc = [
+                    'source' => 'income',
+                    'source_id' => (int) $o->reference_id,
+                    'ref' => $in ? ($in->invoice_id ?: $in->reference) : null,
+                    'description' => $in ? trim($in->title.($in->category ? ' — '.$in->category : '')) : null,
+                    'link' => $in ? LedgerHealth::documentLink('income', (int) $in->id) : null,
+                ];
+            } elseif ($o->reference_type === 'payment' && $o->reference_id) {
                 $p = $payments->get((int) $o->reference_id);
                 $t = $p && $p->transaction_id ? $txs->get((int) $p->transaction_id) : null;
                 $who = $contacts[$t->contact_id ?? null] ?? ($p ? ($contacts[$p->payment_for] ?? null) : null);

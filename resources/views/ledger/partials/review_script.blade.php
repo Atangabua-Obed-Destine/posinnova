@@ -90,7 +90,9 @@
         e.stopImmediatePropagation();
         if (form.reportValidity && !form.reportValidity()) { return; }
         var methodInput = form.querySelector('input[name="_method"]');
-        var payload = $(form).serialize()
+        // _method (PUT / DELETE) travels as _review_method: sent as itself it would turn the check's own
+        // POST into a PUT / DELETE, which the check's route refuses ("the check could not be run")
+        var payload = $.param($(form).serializeArray().filter(function (f) { return f.name !== '_method'; }))
             + '&_review_target=' + encodeURIComponent(form.getAttribute('action'))
             + '&_review_method=' + encodeURIComponent((methodInput && methodInput.value) || form.getAttribute('method') || 'POST');
         $(form).closest('.modal').modal('hide');
