@@ -31,4 +31,11 @@ return [
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
     ],
 
+    // PosInnova: the AI assistant's services (keys are in the superadmin screen, not here); the addresses can be
+    // pointed elsewhere for the test bed's fake AI server
+    'pi_ai' => [
+        'gemini_url' => env('PI_AI_GEMINI_URL', 'https://generativelanguage.googleapis.com'),
+        'grok_url' => env('PI_AI_GROK_URL', 'https://api.x.ai'),
+    ],
+
 ];

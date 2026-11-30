@@ -48,7 +48,12 @@
 <div class="hr-card no-print" id="home_reports">
     <div class="hr-head">
         <h2 class="hr-title"><i class="fas fa-chart-pie" style="color:#3538cd;"></i> {{ __('home_reports.title') }}</h2>
-        <a href="{{ url('reports/guide') }}">{{ __('rguide.menu') }} &rarr;</a>
+        <span>
+            @if (\App\Utils\Ai\BusinessAssistant::available(auth()->user(), session('user.business_id')))
+                <a href="#" data-pi-ask="" id="home_reports_ask" style="margin-right:12px;"><span aria-hidden="true">✨</span> {{ __('ai.ask_btn') }}</a>
+            @endif
+            <a href="{{ url('reports/guide') }}">{{ __('rguide.menu') }} &rarr;</a>
+        </span>
     </div>
     @if ($hr_fig)
         <div class="hr-figs">

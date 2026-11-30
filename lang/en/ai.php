@@ -1,0 +1,75 @@
+<?php
+
+// PosInnova: the AI assistant (App\Utils\Ai\BusinessAssistant) — the bubble, "Explain with AI", the superadmin screen.
+return [
+    'menu' => 'AI assistant',
+    'title' => 'AI assistant',
+    'lead' => 'The services that answer "Ask about your business" for every business',
+
+    // the bubble
+    'ask_btn' => 'Ask about your business',
+    'chat_title' => 'Ask about your business',
+    'back' => 'Back',
+    'placeholder' => 'Ask a question… (e.g. How did we do this month?)',
+    'send' => 'Send',
+    'thinking' => 'Looking at your figures…',
+    'intro' => 'I answer from this business\'s own figures: sales, profit, months, categories, stock, debts. I never see customers\' or patients\' names.',
+    'suggest' => [
+        'How is the business doing this month?',
+        'Is the business improving, and how fast?',
+        'Where should I invest more?',
+        'Which products or categories are falling?',
+        'How did next month go last year, and what should I stock?',
+        'What should I check before closing the month?',
+    ],
+    'left' => ':n questions left today',
+    'new_chat' => 'New conversation',
+    'see' => 'Open',
+    'note' => 'AI can make mistakes: check important figures in the reports.',
+    'explain' => 'Explain with AI',
+    'explain_growth' => 'Explain this Growth & planning page: is the business doing well, at what rate, and the 3 most useful things to do now.',
+    'explain_insights' => 'Explain these business insights: where the money is made, where it is lost, and where to invest more first.',
+    'explain_month_end' => 'Explain this month-end check: what is wrong or unusual, what to do first, and what to ask the staff.',
+    'explain_financial' => 'Explain this financial summary in simple words: how the period went and what to watch.',
+
+    // errors
+    'err_empty' => 'Type a question first.',
+    'err_off' => 'The AI assistant is not available for this business.',
+    'err_limit' => 'The questions of today are used up. Come back tomorrow.',
+    'err_busy' => 'The AI service is busy or unreachable. Try again in a minute.',
+    'err_network' => 'No connection. Check the internet and try again.',
+
+    // Business settings
+    'set_title' => 'AI assistant',
+    'set_help' => 'People who can see the profit can ask questions about the business in the activity bubble and on the report pages. To answer, the business\'s figures (totals, months, categories, products, stock) are sent to the AI service (Google Gemini or xAI Grok) — never the names of customers, patients, suppliers or staff.',
+    'set_off' => 'Switch off the AI assistant for this business',
+
+    // superadmin
+    'saved' => 'AI assistant settings saved.',
+    's_enabled' => 'The AI assistant is on for every business (each business can switch it off in its settings)',
+    's_limits' => 'Daily limits',
+    's_per_user' => 'Questions a day per person',
+    's_per_business' => 'Questions a day per business',
+    's_first' => 'Try first',
+    's_services' => 'Services',
+    's_service_on' => 'Use this service',
+    's_model' => 'Model',
+    's_key' => 'API key',
+    's_key_set' => 'A key is saved (:hint). Type a new one to replace it.',
+    's_key_none' => 'No key yet.',
+    's_key_clear' => 'Remove the saved key',
+    's_key_help_gemini' => 'From Google AI Studio (aistudio.google.com › Get API key). The free tier works; Google may slow it down when busy, then the assistant tries the next model or service.',
+    's_key_help_grok' => 'From console.x.ai (API keys). Used when Gemini cannot answer.',
+    's_test' => 'Test',
+    's_testing' => 'Testing…',
+    'test_ok' => ':service answered in :ms ms (":answer").',
+    's_save' => 'Save',
+    's_usage' => 'Usage',
+    's_today' => 'Today: :n questions (:ok answered)',
+    's_month' => 'This month: :n questions',
+    's_by_business' => 'Last 30 days, by business',
+    's_by_provider' => 'Answered by',
+    's_errors' => 'Last errors',
+    's_none' => 'Nothing yet.',
+    's_privacy' => 'What is sent: the business\'s figures (totals by month, category, brand and product, stock, debts as totals, the month-end checklist) and the question. Never sent: names of customers, patients, suppliers or staff.',
+];

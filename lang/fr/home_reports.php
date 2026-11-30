@@ -18,4 +18,5 @@ return [
     "d_guide" => "Quel rapport répond à quoi",
     "unreliable" => "Pas encore fiable : :amount des ventes du mois n'ont pas de coût d'achat enregistré.",
     "unreliable_fix" => "Voir quoi corriger",
+    "d_growth" => "Progression, meilleurs mois, préparer un mois",
 ];

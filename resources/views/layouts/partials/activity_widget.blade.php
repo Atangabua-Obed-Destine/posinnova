@@ -69,6 +69,8 @@
     if ($pi_rep) {
         $pi_actl['remind_only'] = false;
     }
+    // the AI assistant ("Ask about your business"): for people who may see the profit, when it is on
+    $pi_ai = $pi_src !== null && \App\Utils\Ai\BusinessAssistant::available($pi_acu, $pi_acb);
     if ($pi_ch) {
         if (count($pi_ch['shop']) && ! $pi_pos) {
             $pi_links[] = [url('pos/create'), 'fa-cash-register', __('channel.act_open_pos')];
@@ -128,6 +130,37 @@
         .pi-act-later { border: 0; background: transparent; color: #64748b; font-size: 11.5px; font-weight: 600; cursor: pointer; padding: 2px 4px; text-decoration: underline; }
         .pi-act-empty { text-align: center; color: #64748b; padding: 22px 10px 26px; }
         .pi-act-empty i { display: block; font-size: 26px; color: #12b76a; margin-bottom: 8px; }
+        .pi-ai-open { display: flex; align-items: center; gap: 8px; margin: 6px 12px 2px; padding: 9px 12px; border-radius: 12px; border: 1px solid #c7d7fe;
+            background: linear-gradient(90deg, #eef4ff, #f4f3ff); color: #3538cd; font-weight: 800; font-size: 13.5px; cursor: pointer; text-align: left; }
+        .pi-ai-open i { margin-left: auto; font-size: 11px; }
+        .pi-ai-view { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+        .pi-ai-view[hidden] { display: none !important; }
+        .pi-act-panel.pi-ai-on .pi-act-list, .pi-act-panel.pi-ai-on .pi-act-rep, .pi-act-panel.pi-ai-on .pi-act-foot, .pi-act-panel.pi-ai-on .pi-ai-open { display: none !important; }
+        .pi-act-panel.pi-ai-on { height: min(72vh, 600px); }
+        .pi-ai-bar { display: flex; justify-content: space-between; padding: 4px 12px; }
+        .pi-ai-back, .pi-ai-new { border: 0; background: transparent; color: #3538cd; font-weight: 700; font-size: 12.5px; cursor: pointer; padding: 4px 2px; }
+        .pi-ai-new { color: #64748b; }
+        .pi-ai-msgs { flex: 1; overflow-y: auto; padding: 4px 12px 8px; -webkit-overflow-scrolling: touch; }
+        .pi-ai-intro { font-size: 12.5px; color: #475467; background: #f8fafc; border-radius: 12px; padding: 9px 11px; margin-bottom: 8px; }
+        .pi-ai-sugg { display: flex; flex-wrap: wrap; gap: 6px; }
+        .pi-ai-sugg[hidden], .pi-ai-intro[hidden] { display: none !important; }
+        .pi-ai-m.ai ul { list-style: disc outside; } .pi-ai-m.ai li { display: list-item; margin-bottom: 2px; }
+        .pi-ai-chip { border: 1px solid #c7d7fe; background: #fff; color: #3538cd; border-radius: 999px; padding: 5px 10px; font-size: 12.5px; font-weight: 600; cursor: pointer; text-align: left; }
+        .pi-ai-m { margin: 8px 0; max-width: 92%; padding: 9px 11px; border-radius: 14px; font-size: 13.5px; line-height: 1.45; }
+        .pi-ai-m.me { margin-left: auto; background: #3538cd; color: #fff; border-bottom-right-radius: 4px; }
+        .pi-ai-m.ai { background: #f2f4f7; color: #101828; border-bottom-left-radius: 4px; }
+        .pi-ai-m.ai p { margin: 0 0 6px; } .pi-ai-m.ai p:last-child { margin: 0; } .pi-ai-m.ai ul { margin: 4px 0 6px; padding-left: 18px; }
+        .pi-ai-m.err { background: #fef3f2; color: #912018; }
+        .pi-ai-links { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px; }
+        .pi-ai-links a { font-size: 12px; font-weight: 700; border: 1px solid #d0d5dd; background: #fff; border-radius: 999px; padding: 2px 9px; color: #1d4ed8 !important; text-decoration: none !important; }
+        .pi-ai-dots { display: inline-flex; gap: 4px; } .pi-ai-dots i { width: 6px; height: 6px; border-radius: 50%; background: #98a2b3; animation: piAiDot 1s infinite; }
+        .pi-ai-dots i:nth-child(2) { animation-delay: .15s; } .pi-ai-dots i:nth-child(3) { animation-delay: .3s; }
+        @keyframes piAiDot { 0%, 80%, 100% { opacity: .3; } 40% { opacity: 1; } }
+        .pi-ai-form { display: flex; gap: 6px; padding: 8px 12px; border-top: 1px solid #e2e8f0; }
+        .pi-ai-form textarea { flex: 1; resize: none; border: 1px solid #d0d5dd; border-radius: 12px; padding: 8px 10px; font-size: 14px; max-height: 96px; }
+        .pi-ai-form button { width: 40px; border: 0; border-radius: 12px; background: #3538cd; color: #fff; }
+        .pi-ai-form button:disabled { opacity: .5; }
+        .pi-ai-foot { font-size: 11px; color: #667085; padding: 0 12px 10px; }
         .pi-act-rep { border-top: 1px solid #e2e8f0; background: #fff; flex: none; }
         .pi-act-rep summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; padding: 10px 16px; font-size: 13px; font-weight: 800; color: #3538cd; }
         .pi-act-rep summary::-webkit-details-marker { display: none; }
@@ -169,6 +202,29 @@
             <button type="button" class="pi-act-mute" id="pi_act_mute"></button>
             <button type="button" class="pi-act-x" id="pi_act_close" aria-label="{{ __('clinic.rv_close') }}">&times;</button>
         </div>
+        @if ($pi_ai)
+            <button type="button" class="pi-ai-open" id="pi_ai_open"><span aria-hidden="true">✨</span> @lang('ai.ask_btn') <i class="fas fa-chevron-right" aria-hidden="true"></i></button>
+            {{-- PosInnova: the AI assistant's chat (App\Utils\Ai\BusinessAssistant via POST ai/ask); kept for the tab session --}}
+            <div class="pi-ai-view" id="pi_ai_view" hidden>
+                <div class="pi-ai-bar">
+                    <button type="button" class="pi-ai-back" id="pi_ai_back"><i class="fas fa-arrow-left" aria-hidden="true"></i> @lang('ai.back')</button>
+                    <button type="button" class="pi-ai-new" id="pi_ai_new">@lang('ai.new_chat')</button>
+                </div>
+                <div class="pi-ai-msgs" id="pi_ai_msgs" aria-live="polite">
+                    <div class="pi-ai-intro">@lang('ai.intro')</div>
+                    <div class="pi-ai-sugg" id="pi_ai_sugg">
+                        @foreach (trans('ai.suggest') as $sg)
+                            <button type="button" class="pi-ai-chip">{{ $sg }}</button>
+                        @endforeach
+                    </div>
+                </div>
+                <form class="pi-ai-form" id="pi_ai_form">
+                    <textarea id="pi_ai_q" rows="1" maxlength="600" placeholder="{{ __('ai.placeholder') }}" aria-label="{{ __('ai.placeholder') }}"></textarea>
+                    <button type="submit" id="pi_ai_send" aria-label="{{ __('ai.send') }}"><i class="fas fa-paper-plane" aria-hidden="true"></i></button>
+                </form>
+                <div class="pi-ai-foot"><span id="pi_ai_left"></span> · @lang('ai.note')</div>
+            </div>
+        @endif
         <div class="pi-act-list" id="pi_act_list"></div>
         @if ($pi_rep)
             {{-- PosInnova: the reports, one tap away (App\Utils\HomeReports); open or closed is remembered on this device --}}
@@ -495,6 +551,7 @@
             x.send();
         }
         window.piActivityRefresh = function () { poll(true); };
+        window.piActivityOpen = function () { if (panel.hidden) { openPanel(); } };
         window.addEventListener('pi:activity', function () { poll(true); });
 
         place();
@@ -504,4 +561,107 @@
         window.addEventListener('focus', function () { poll(); });
     })();
     </script>
+    @if ($pi_ai)
+    <script>
+    /* PosInnova: the AI assistant's chat in the bubble. window.piAsk(question, page) opens it and asks (the report
+       pages' "Explain with AI"). The conversation is kept for this tab (sessionStorage). */
+    (function () {
+        var L = {!! json_encode(['chat_title' => __('ai.chat_title'), 'thinking' => __('ai.thinking'), 'see' => __('ai.see'), 'left' => __('ai.left'), 'network' => __('ai.err_network')], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!};
+        var URL_ASK = {!! json_encode(url('ai/ask')) !!};
+        var panel = document.getElementById('pi_act_panel'), view = document.getElementById('pi_ai_view'), msgs = document.getElementById('pi_ai_msgs');
+        var form = document.getElementById('pi_ai_form'), q = document.getElementById('pi_ai_q'), send = document.getElementById('pi_ai_send');
+        var KEY = 'pi_ai_chat', busy = false, chat = [];
+        try { chat = JSON.parse(sessionStorage.getItem(KEY) || '[]') || []; } catch (e) { chat = []; }
+        var save = function () { try { sessionStorage.setItem(KEY, JSON.stringify(chat.slice(-20))); } catch (e) {} };
+        var esc = function (s) { var d = document.createElement('div'); d.textContent = s; return d.innerHTML; };
+        var scroll = function () { msgs.scrollTop = msgs.scrollHeight; };
+        function bubble(m) {
+            var el = document.createElement('div');
+            el.className = 'pi-ai-m ' + m.role + (m.err ? ' err' : '');
+            if (m.role === 'me' || m.err) { el.textContent = m.text; } else { el.innerHTML = m.html; }
+            if (m.links && m.links.length) {
+                var ln = document.createElement('div'); ln.className = 'pi-ai-links';
+                m.links.forEach(function (l) { var a = document.createElement('a'); a.href = l[1]; a.textContent = l[0] + ' →'; ln.appendChild(a); });
+                el.appendChild(ln);
+            }
+            msgs.appendChild(el);
+            if (m.follow && m.follow.length) {
+                var f = document.createElement('div'); f.className = 'pi-ai-sugg pi-ai-follow';
+                m.follow.forEach(function (t) { var b = document.createElement('button'); b.type = 'button'; b.className = 'pi-ai-chip'; b.textContent = t; f.appendChild(b); });
+                msgs.appendChild(f);
+            }
+        }
+        function draw() {
+            [].slice.call(msgs.querySelectorAll('.pi-ai-m, .pi-ai-follow')).forEach(function (x) { x.remove(); });
+            document.getElementById('pi_ai_sugg').hidden = chat.length > 0;
+            msgs.querySelector('.pi-ai-intro').hidden = chat.length > 0;
+            chat.forEach(bubble);
+            scroll();
+        }
+        var title = document.getElementById('pi_act_title'), title0 = title.textContent;
+        function show() {
+            panel.classList.add('pi-ai-on'); view.hidden = false; title.textContent = L.chat_title;
+            draw(); setTimeout(function () { q.focus(); }, 30);
+        }
+        function hide() { panel.classList.remove('pi-ai-on'); view.hidden = true; title.textContent = title0; }
+        function setLeft(n) { if (typeof n === 'number') { document.getElementById('pi_ai_left').textContent = L.left.replace(':n', n); } }
+        function ask(text, page) {
+            text = (text || '').trim();
+            if (! text || busy) { return; }
+            busy = true; send.disabled = true;
+            var prev = null;
+            for (var i = chat.length - 1; i >= 0; i--) { if (chat[i].role === 'ai' && ! chat[i].err) { prev = chat[i]; break; } }
+            chat.push({role: 'me', text: text}); save(); draw();
+            var wait = document.createElement('div'); wait.className = 'pi-ai-m ai pi-ai-wait';
+            wait.innerHTML = '<span class="pi-ai-dots"><i></i><i></i><i></i></span> ' + esc(L.thinking);
+            msgs.appendChild(wait); scroll();
+            var x = new XMLHttpRequest();
+            x.open('POST', URL_ASK);
+            x.setRequestHeader('Content-Type', 'application/json');
+            x.setRequestHeader('Accept', 'application/json');
+            x.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
+            var tok = document.querySelector('meta[name="csrf-token"]');
+            if (tok) { x.setRequestHeader('X-CSRF-TOKEN', tok.getAttribute('content')); }
+            x.timeout = 60000;
+            var done = function (r) {
+                busy = false; send.disabled = false;
+                if (wait.parentNode) { wait.remove(); }
+                if (r && r.ok) {
+                    chat.push({role: 'ai', html: r.html, text: r.text, links: r.links || [], follow: r.follow_up || []});
+                } else {
+                    chat.push({role: 'ai', err: true, text: (r && r.message) || L.network});
+                }
+                if (r) { setLeft(r.left); }
+                save(); draw();
+            };
+            x.onload = function () { var r = null; try { r = JSON.parse(x.responseText); } catch (e) {} done(r); };
+            x.onerror = x.ontimeout = function () { done(null); };
+            // the last three exchanges, and the page (address with its period and location) the question is asked from
+            var history = [];
+            for (var k = 0; k < chat.length - 1; k++) {
+                if (chat[k].role === 'me' && chat[k + 1] && chat[k + 1].role === 'ai' && ! chat[k + 1].err) { history.push({q: chat[k].text, a: chat[k + 1].text}); }
+            }
+            x.send(JSON.stringify({question: text, page: page || document.title, url: location.pathname + location.search, history: history.slice(-3),
+                prev_q: prev ? (chat[chat.indexOf(prev) - 1] || {}).text : '', prev_a: prev ? prev.text : ''}));
+        }
+        document.getElementById('pi_ai_open').addEventListener('click', show);
+        document.getElementById('pi_ai_back').addEventListener('click', hide);
+        document.getElementById('pi_ai_new').addEventListener('click', function () { chat = []; save(); draw(); q.focus(); });
+        form.addEventListener('submit', function (e) { e.preventDefault(); var t = q.value; q.value = ''; ask(t); });
+        q.addEventListener('keydown', function (e) { if (e.key === 'Enter' && ! e.shiftKey) { e.preventDefault(); form.dispatchEvent(new Event('submit', {cancelable: true})); } });
+        msgs.addEventListener('click', function (e) { var c = e.target.closest && e.target.closest('.pi-ai-chip'); if (c) { ask(c.textContent); } });
+        window.piAsk = function (text, page) {
+            if (window.piActivityOpen) { window.piActivityOpen(); }
+            show();
+            if (text) { ask(text, page); }
+        };
+        // a page can carry buttons that open the assistant: <button data-pi-ask="question" data-pi-page="growth">
+        document.addEventListener('click', function (e) {
+            var b = e.target.closest && e.target.closest('[data-pi-ask]');
+            if (b) { e.preventDefault(); window.piAsk(b.getAttribute('data-pi-ask'), b.getAttribute('data-pi-page')); }
+        });
+        document.documentElement.classList.add('pi-ai-ready');
+    })();
+    </script>
+    @endif
 @endif

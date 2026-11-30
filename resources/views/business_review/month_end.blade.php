@@ -65,6 +65,10 @@
         <button type="submit" class="tw-dw-btn tw-dw-btn-sm tw-bg-gradient-to-r tw-from-indigo-600 tw-to-blue-500 tw-text-white tw-border-none" style="height:38px;" id="br_show">
             <i class="fas fa-sync-alt"></i> {{ __('review.show') }}</button>
         <div class="br-actions">
+            @if (\App\Utils\Ai\BusinessAssistant::available(auth()->user(), session('user.business_id')))
+                <button type="button" class="tw-dw-btn tw-dw-btn-sm tw-text-white tw-border-none" style="height:38px;background:linear-gradient(90deg,#4f46e5,#7c3aed);" id="br_ai_explain"
+                    data-pi-ask="{{ __('ai.explain_month_end') }}" data-pi-page="month_end"><span aria-hidden="true">✨</span> {{ __('ai.explain') }}</button>
+            @endif
             <button type="button" class="tw-dw-btn tw-dw-btn-sm tw-dw-btn-outline" style="height:38px;" id="br_print"><i class="fas fa-print"></i> {{ __('review.print') }}</button>
             <button type="submit" form="br_pdf_form" class="tw-dw-btn tw-dw-btn-sm tw-dw-btn-outline" style="height:38px;" id="br_pdf"><i class="fas fa-file-pdf"></i> {{ __('review.pdf') }}</button>
             <a href="{{ action([\App\Http\Controllers\BusinessReviewController::class, 'monthEndExcel']) }}?{{ http_build_query(['period' => $period, 'start' => $d['start']->format('Y-m-d'), 'end' => $d['end']->format('Y-m-d'), 'location_id' => $location_id]) }}"

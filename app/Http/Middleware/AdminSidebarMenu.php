@@ -54,6 +54,13 @@ class AdminSidebarMenu
             <path d="M10 12h4v4h-4z" />
           </svg>', 'active' => request()->segment(1) == 'home'])->order(5);
 
+            // PosInnova: the AI assistant's settings, for the platform's administrators (the superadmin middleware's list)
+            if (in_array(strtolower((string) auth()->user()->username), array_map('trim', explode(',', strtolower((string) config('constants.administrator_usernames')))), true)) {
+                $menu->url(action([\App\Http\Controllers\AiAssistantController::class, 'settings']), __('ai.menu'), ['icon' => '<svg aria-hidden="true" class="tw-size-5 tw-shrink-0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+              <path stroke="none" d="M0 0h24v24H0z" fill="none"/><path d="M16 18a2 2 0 0 1 2 2a2 2 0 0 1 2 -2a2 2 0 0 1 -2 -2a2 2 0 0 1 -2 2zm0 -12a2 2 0 0 1 2 2a2 2 0 0 1 2 -2a2 2 0 0 1 -2 -2a2 2 0 0 1 -2 2zm-7 12a6 6 0 0 1 6 -6a6 6 0 0 1 -6 -6a6 6 0 0 1 -6 6a6 6 0 0 1 6 6z"/>
+              </svg>', 'active' => request()->segment(2) == 'ai-assistant'])->order(2);
+            }
+
             //User management dropdown
             if (auth()->user()->can('user.view') || auth()->user()->can('user.create') || auth()->user()->can('roles.view')) {
                 $menu->dropdown(
@@ -999,6 +1006,11 @@ class AdminSidebarMenu
                                 action([\App\Http\Controllers\BusinessReviewController::class, 'monthEnd']),
                                 __('control.menu'),
                                 ['icon' => '', 'active' => request()->segment(2) == 'month-end']
+                            );
+                            $sub->url(
+                                action([\App\Http\Controllers\BusinessReviewController::class, 'growth']),
+                                __('growth.menu'),
+                                ['icon' => '', 'active' => request()->segment(2) == 'growth']
                             );
                         }
                         if (auth()->user()->can('profit_loss_report.view')) {

@@ -19,6 +19,7 @@ class HomeReports
     const TILES = [
         'month_end' => 'fa-user-shield',
         'insights' => 'fa-lightbulb',
+        'growth' => 'fa-seedling',
         'financial' => 'fa-file-invoice-dollar',
         'profit_loss' => 'fa-chart-line',
         'stock_actions' => 'fa-boxes',

@@ -225,6 +225,26 @@ class BusinessReviewController extends Controller
         ];
     }
 
+    // ------------------------------------------------------------------ growth & planning
+
+    /** Reports > Growth & planning: is the business going well and at what rate, best months and days, what is rising, plan a month. */
+    public function growth(Request $request)
+    {
+        $this->authorizeFinancial();
+        $business_id = $request->session()->get('user.business_id');
+        [$location_id, $locations, $permitted] = $this->location($request, $business_id);
+        $plan = (int) $request->input('plan', 0) ?: null;
+        $key = 'pi_growth:' . $business_id . ':' . (int) $location_id . ':' . md5(json_encode($permitted)) . ':' . (int) $plan . ':' . app()->getLocale() . ':' . Carbon::today()->format('Y-m-d');
+        $d = \Illuminate\Support\Facades\Cache::remember($key, now()->addMinutes(15), fn () => (new \App\Utils\BusinessGrowth($this->tu))->build($business_id, $location_id, $permitted, $plan));
+        $biz = Business::find($business_id);
+
+        return view('business_review.growth', [
+            'd' => $d, 'tu' => $this->tu, 'biz' => $biz, 'locations' => $locations, 'location_id' => $location_id,
+            'location_name' => $location_id ? ($locations[$location_id] ?? '') : (count($locations) > 1 ? __('review.all_locations') : ''),
+            'can_edit_product' => auth()->user()->can('product.update'), 'can_purchase' => auth()->user()->can('purchase.create'),
+        ]);
+    }
+
     // ------------------------------------------------------------------ month-end & control
 
     /** Reports > Month-end & control: the checklist, the exceptions, cash counts, per staff, for the accountant. */

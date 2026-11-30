@@ -34,6 +34,7 @@ class ReportGuide
             // the overview pages
             'month_end' => ['overview', 'reports/month-end', ['profit_loss_report.view']],
             'insights' => ['overview', 'reports/business-insights', ['profit_loss_report.view']],
+            'growth' => ['overview', 'reports/growth', ['profit_loss_report.view']],
             'financial' => ['overview', 'reports/financial-summary', ['profit_loss_report.view']],
             'hospital' => ['clinic', 'reports/hospital/dashboard', ['hospital_report.dashboard'], fn () => in_array('hospital', $mods(), true)],
             'clinic_reports' => ['clinic', 'clinic/reports', function ($u) {
@@ -157,6 +158,19 @@ class ReportGuide
         return array_filter($out);
     }
 
+    /** The report at a page address (e.g. "reports/profit-loss"), or null — for the AI assistant's page context. */
+    public static function keyForPath($path)
+    {
+        $path = trim((string) $path, '/');
+        foreach (self::registry() as $key => $r) {
+            if ($r[1] === $path || (str_starts_with($r[1], 'ledger.') && Route::has($r[1]) && trim(parse_url(route($r[1]), PHP_URL_PATH), '/') === $path)) {
+                return $key;
+            }
+        }
+
+        return null;
+    }
+
     /** The report the current page is (for the "How to use this report" button), or null. */
     public static function current()
     {
@@ -192,7 +206,7 @@ class ReportGuide
             'monthly' => [
                 'monthly_close' => ['month_end'],
                 'monthly_profit' => ['profit_loss', 'financial'],
-                'monthly_invest' => ['insights'],
+                'monthly_invest' => ['insights', 'growth'],
                 'monthly_tax' => ['tax', 'trial_balance', 'income_statement'],
             ],
             'quarterly' => [
@@ -201,7 +215,7 @@ class ReportGuide
             ],
             'yearly' => [
                 'yearly_close' => ['financial', 'balance_sheet', 'income_statement'],
-                'yearly_plan' => ['insights', 'budget_actual'],
+                'yearly_plan' => ['growth', 'insights', 'budget_actual'],
             ],
         ];
         $have = self::available($user);
@@ -225,6 +239,9 @@ class ReportGuide
             'q_profit' => ['profit_loss', null],
             'q_best_products' => ['insights', '#in_stars'],
             'q_where_invest' => ['insights', '#in_categories'],
+            'q_improving' => ['growth', '#gr_trend'],
+            'q_best_month' => ['growth', '#gr_seasons'],
+            'q_plan_month' => ['growth', '#gr_plan'],
             'q_reorder' => ['stock_actions', '#sa_reorder'],
             'q_expiry' => ['stock_actions', '#sa_expiry'],
             'q_dead_stock' => ['insights', '#in_asleep'],

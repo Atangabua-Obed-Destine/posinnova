@@ -243,6 +243,18 @@
             </div>
         </div>
     </div>
+    {{-- PosInnova: the AI assistant (App\Utils\Ai\BusinessAssistant) — on unless the business switches it off --}}
+    <div class="row" id="pi_ai_settings">
+        <div class="col-sm-12">
+            <h4 style="margin-top:10px;"><i class="fas fa-magic"></i> @lang('ai.set_title')</h4>
+            <p class="help-block">@lang('ai.set_help')</p>
+            <div class="form-group">
+                <label>
+                    {!! Form::checkbox('common_settings[pi_ai_off]', 1, ! empty($common_settings['pi_ai_off']), ['class' => 'input-icheck', 'id' => 'pi_ai_off']); !!} @lang('ai.set_off')
+                </label>
+            </div>
+        </div>
+    </div>
     {{-- PosInnova: the business's own staff sign-in page (/b/{slug}), in the look of its kind of business --}}
     @php
         $bl_slug = \App\Utils\BusinessTypes::ensureSlug($business);

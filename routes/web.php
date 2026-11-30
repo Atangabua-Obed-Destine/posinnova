@@ -326,6 +326,14 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::get('/reports/stock-to-act-on', [\App\Http\Controllers\BusinessReviewController::class, 'stockActions']);
     Route::get('/reports/business-insights', [\App\Http\Controllers\BusinessReviewController::class, 'insights']);
     Route::get('/reports/guide', [\App\Http\Controllers\ReportGuideController::class, 'index']);
+    Route::get('/reports/growth', [\App\Http\Controllers\BusinessReviewController::class, 'growth']);
+    // PosInnova: the AI assistant (asked from the activity bubble and the report pages) and its superadmin screen
+    Route::post('/ai/ask', [\App\Http\Controllers\AiAssistantController::class, 'ask'])->middleware('throttle:20,1');
+    Route::middleware('superadmin')->group(function () {
+        Route::get('/superadmin/ai-assistant', [\App\Http\Controllers\AiAssistantController::class, 'settings']);
+        Route::post('/superadmin/ai-assistant', [\App\Http\Controllers\AiAssistantController::class, 'saveSettings']);
+        Route::post('/superadmin/ai-assistant/test', [\App\Http\Controllers\AiAssistantController::class, 'test']);
+    });
     Route::get('/reports/month-end', [\App\Http\Controllers\BusinessReviewController::class, 'monthEnd']);
     Route::post('/reports/month-end/pdf', [\App\Http\Controllers\BusinessReviewController::class, 'monthEndPdf']);
     Route::get('/reports/month-end/excel', [\App\Http\Controllers\BusinessReviewController::class, 'monthEndExcel']);
