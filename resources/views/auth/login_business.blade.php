@@ -54,7 +54,8 @@
         body.bl { min-height:100vh; min-height:100dvh; background:var(--bg); color:var(--ink); font:15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; -webkit-tap-highlight-color:transparent; -webkit-font-smoothing:antialiased; }
         .bl h1, .bl h2, .bl h3, .bl b, .bl label { font-family:inherit; }
         a { color:var(--brand); }
-        .bl-wrap { min-height:100vh; min-height:100dvh; display:flex; }
+        .bl-wrap { min-height:calc(100vh - var(--posinnova-ticker-h, 0px)); min-height:calc(100dvh - var(--posinnova-ticker-h, 0px)); display:flex; }
+        body.posinnova-ticker-hidden .bl-wrap { min-height:100vh; min-height:100dvh; }
 
         /* the workspace panel (computer) */
         .bl-side { flex:0 0 44%; max-width:620px; position:relative; overflow:hidden; color:#fff; display:flex; flex-direction:column; padding:40px 48px 32px;
@@ -295,5 +296,7 @@
 })();
 </script>
 @include('layouts.partials.pwa_install')
+{{-- I-NNOVA support bar (fixed at the bottom), as on every other page --}}
+@include('layouts.partials.support_ticker')
 </body>
 </html>
