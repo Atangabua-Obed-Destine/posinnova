@@ -134,6 +134,8 @@
         .bl-other { margin:6px 2px 0; color:var(--soft); font-size:13px; }
         .bl-other a { font-weight:700; text-decoration:none; display:inline-flex; align-items:center; min-height:40px; }
         .bl-app { margin:14px 2px 0; }
+        html.pi-install-ask .bl-app .bl-link { border-color:var(--brand); background:var(--brand); color:#fff; box-shadow:0 0 0 4px color-mix(in srgb, var(--brand) 22%, transparent); }
+        html.pi-install-ask .bl-app .bl-link i { color:#fff; }
         .bl-app .bl-link { cursor:pointer; font:inherit; font-size:13.5px; font-weight:600; }
         .bl-foot { text-align:center; color:#98a2b3; font-size:12px; margin:0; }
         .bl-phone-only, .bl-phone-title { display:none; }

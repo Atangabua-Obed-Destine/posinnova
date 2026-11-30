@@ -84,6 +84,8 @@ class AppServiceProvider extends ServiceProvider
                 $cfVisitor = $request->headers->get('Cf-Visitor');
                 $isLocal = in_array($host, ['localhost', '127.0.0.1'], true)
                     || preg_match('/^(localhost|127\.0\.0\.1|192\.168\.|10\.|172\.(1[6-9]|2\d|3[0-1])\.)/', $host);
+                // *.localhost (a business's sub-address on a developer's PC) is local too
+                $isLocal = $isLocal || str_ends_with(strtolower(explode(':', $host)[0]), '.localhost');
 
                 if ($fwdProto === 'https' || ($cfVisitor && str_contains($cfVisitor, '"https"')) || ! $isLocal) {
                     $scheme = 'https';

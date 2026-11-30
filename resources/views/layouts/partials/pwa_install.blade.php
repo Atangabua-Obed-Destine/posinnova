@@ -11,10 +11,15 @@
     }
     var standalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
     if (standalone) { document.documentElement.classList.add('pi-app'); return; }
+    // a business with its own sub-address installs there: "Install the app" goes to it
+    var homeMeta = document.querySelector('meta[name=pi-app-home]'), HOME = homeMeta ? homeMeta.content : '';
     var deferred = null, ua = navigator.userAgent || '';
     var isIOS = /iphone|ipad|ipod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     function show(on) {
         [].forEach.call(document.querySelectorAll('[data-pi-install]'), function (e) { e.style.display = on ? '' : 'none'; });
+    }
+    if (HOME) {
+        if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', function () { show(true); }); } else { show(true); }
     }
     window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); deferred = e; show(true); });
     window.addEventListener('appinstalled', function () { deferred = null; show(false); });
@@ -25,12 +30,18 @@
         var t = e.target.closest ? e.target.closest('[data-pi-install-btn]') : null;
         if (!t) { return; }
         e.preventDefault();
-        if (deferred) {
+        if (HOME) {
+            window.location.href = HOME;
+        } else if (deferred) {
             deferred.prompt();
             deferred.userChoice.then(function () { deferred = null; show(false); }, function () {});
         } else if (isIOS) {
             alert(IOS_TEXT);
         }
     });
+    // arrived to install (?install=1): the button stands out
+    if (/[?&]install=1/.test(location.search)) {
+        document.documentElement.classList.add('pi-install-ask');
+    }
 })();
 </script>

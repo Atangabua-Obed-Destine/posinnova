@@ -20,6 +20,10 @@ class LoginBusiness
     /** The business of the plain /login: the form's hidden field, else the remembered one. ?b=- forgets it. */
     public static function resolve(Request $request)
     {
+        // a business's own sub-address: always that business
+        if ($host = BusinessHost::business($request)) {
+            return $host;
+        }
         if ($request->query('b') === '-') {
             self::forget();
 
@@ -101,7 +105,13 @@ class LoginBusiness
     {
         $b = Business::find($business_id);
 
-        return $b ? route('business.login', BusinessTypes::ensureSlug($b)) : null;
+        if (! $b) {
+            return null;
+        }
+        $slug = BusinessTypes::ensureSlug($b);
+
+        // its own sub-address when it has one ready, else /b/{slug}
+        return BusinessHost::url($slug, 'login') ?: route('business.login', $slug);
     }
 
     private static function hasModule(Business $b, $module)

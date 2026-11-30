@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Providers\RouteServiceProvider;
 use App\Utils\BusinessUtil;
+use App\Utils\BusinessHost;
 use App\Utils\LoginBusiness;
 use App\Utils\ModuleUtil;
 use Illuminate\Foundation\Auth\AuthenticatesUsers;
@@ -57,6 +58,10 @@ class LoginController extends Controller
     {
         // the business this computer remembers (its own page was opened here): its look, only its staff
         $biz = LoginBusiness::resolve(request());
+        // on the main address, a business with its own sub-address ready signs in there (its own app, its own address)
+        if ($biz && ! BusinessHost::business(request()) && ($own = BusinessHost::url($biz['slug'], 'login'))) {
+            return redirect()->away($own);
+        }
 
         return $biz ? view('auth.login_business', ['biz' => $biz]) : view('auth.login');
     }
@@ -65,8 +70,12 @@ class LoginController extends Controller
     public function showBusinessLogin($slug)
     {
         $biz = LoginBusiness::bySlug($slug);
-        if (! $biz) {
-            return redirect('/login');
+        $host = BusinessHost::business(request());
+        if (! $biz || ($host && $host['slug'] !== $biz['slug'])) {
+            return redirect('/login');   // unknown, or another business's page on a business's own sub-address
+        }
+        if (! $host && ($own = BusinessHost::url($biz['slug'], 'login'))) {
+            return redirect()->away($own);   // it has its own sub-address
         }
         LoginBusiness::remember($biz['slug']);
 
@@ -87,7 +96,9 @@ class LoginController extends Controller
     protected function credentials(Request $request)
     {
         $credentials = $request->only($this->username(), 'password');
-        if ($request->filled('b') && ($biz = LoginBusiness::bySlug($request->input('b')))) {
+        if ($host = BusinessHost::business($request)) {
+            $credentials['business_id'] = $host['id'];   // a business's own sub-address: only its staff
+        } elseif ($request->filled('b') && ($biz = LoginBusiness::bySlug($request->input('b')))) {
             $credentials['business_id'] = $biz['id'];
         }
 
@@ -102,7 +113,11 @@ class LoginController extends Controller
         request()->session()->flush();
         \Auth::logout();
 
-        // back to the business's own sign-in page
+        // back to the business's own sign-in page (on its own sub-address, that is simply /login)
+        if (BusinessHost::business(request())) {
+            return redirect('/login');
+        }
+
         return $slug && LoginBusiness::bySlug($slug) ? redirect()->route('business.login', $slug) : redirect('/login');
     }
 

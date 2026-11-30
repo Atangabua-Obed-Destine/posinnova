@@ -216,7 +216,7 @@
     {{-- PosInnova: the business's own staff sign-in page (/b/{slug}), in the look of its kind of business --}}
     @php
         $bl_slug = \App\Utils\BusinessTypes::ensureSlug($business);
-        $bl_link = route('business.login', $bl_slug);
+        $bl_link = \App\Utils\BusinessHost::url($bl_slug, 'login') ?: route('business.login', $bl_slug);
     @endphp
     <div class="row" id="biz_login_settings">
         <div class="col-sm-12">

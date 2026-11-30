@@ -79,6 +79,10 @@ include_once 'install_r.php';
 
 Route::middleware(['setData'])->group(function () {
     Route::get('/', function () {
+        // a business's own sub-address: its sign-in page (or the app when signed in)
+        if (\App\Utils\BusinessHost::business(request())) {
+            return redirect(auth()->check() ? '/home' : '/login');
+        }
         // an installation with a default business (DEFAULT_BUSINESS in .env) opens that business's sign-in page
         if (! auth()->check() && ($biz = \App\Utils\LoginBusiness::defaultBusiness())) {
             return redirect()->route('business.login', $biz['slug']);

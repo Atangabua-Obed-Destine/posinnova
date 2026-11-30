@@ -55,6 +55,10 @@ return [
     // A business's web name (its /b/{slug} sign-in page) this installation opens by default: the front page goes
     // there, and /login shows it when the computer remembers no other business. Empty: no business is chosen.
     'default_business' => env('DEFAULT_BUSINESS', ''),
+
+    // Each business at its own sub-address, {web name}.{this domain} (e.g. gents-clinic.pos.innovakickstarter.com):
+    // its sign-in page, and installed as its own app. Empty (local installations): off, nothing changes.
+    'business_subdomains' => env('BUSINESS_SUBDOMAINS', ''),
     'app_title' => env('APP_TITLE'),
 
     'google_recaptcha_key' => env('GOOGLE_RECAPTCHA_KEY'),
