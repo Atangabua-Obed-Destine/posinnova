@@ -322,6 +322,7 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     // PosInnova: the periodic reviews (financial summary, quarterly stock control)
     Route::get('/reports/stock-to-act-on', [\App\Http\Controllers\BusinessReviewController::class, 'stockActions']);
     Route::get('/reports/business-insights', [\App\Http\Controllers\BusinessReviewController::class, 'insights']);
+    Route::get('/reports/guide', [\App\Http\Controllers\ReportGuideController::class, 'index']);
     Route::get('/reports/month-end', [\App\Http\Controllers\BusinessReviewController::class, 'monthEnd']);
     Route::post('/reports/month-end/pdf', [\App\Http\Controllers\BusinessReviewController::class, 'monthEndPdf']);
     Route::get('/reports/month-end/excel', [\App\Http\Controllers\BusinessReviewController::class, 'monthEndExcel']);

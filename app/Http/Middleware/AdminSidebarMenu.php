@@ -985,6 +985,14 @@ class AdminSidebarMenu
                                 ['icon' => '', 'active' => request()->segment(2) == 'hospital']
                             );
                         }
+                        // PosInnova: how to use the reports (ReportGuideController), for everyone who sees a report
+                        if (! empty(\App\Utils\ReportGuide::available(auth()->user()))) {
+                            $sub->url(
+                                action([\App\Http\Controllers\ReportGuideController::class, 'index']),
+                                __('rguide.menu'),
+                                ['icon' => '', 'active' => request()->segment(2) == 'guide']
+                            );
+                        }
                         // PosInnova: the periodic reviews delivered to the client (BusinessReviewController)
                         if (auth()->user()->can('profit_loss_report.view')) {
                             $sub->url(

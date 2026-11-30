@@ -3432,6 +3432,10 @@ class ReportController extends Controller
      */
     public function itemsReport()
     {
+        // PosInnova: the same right as the menu item (the page and its data were open to anyone signed in)
+        if (! auth()->user()->can('purchase_n_sell_report.view')) {
+            abort(403, 'Unauthorized action.');
+        }
         $business_id = request()->session()->get('user.business_id');
 
         if (request()->ajax()) {
@@ -3829,7 +3833,11 @@ class ReportController extends Controller
 
     public function activityLog()
     {
+        // PosInnova: the audit trail is for the business's administrators, as in the menu (it was open to anyone signed in)
         $business_id = request()->session()->get('user.business_id');
+        if (! auth()->user()->can('superadmin') && ! auth()->user()->hasRole('Admin#' . $business_id)) {
+            abort(403, 'Unauthorized action.');
+        }
         $transaction_types = [
             'contact' => __('report.contact'),
             'user' => __('report.user'),

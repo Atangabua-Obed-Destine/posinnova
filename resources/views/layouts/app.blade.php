@@ -130,6 +130,7 @@
         @if ($request->segment(1) != 'customer-display')
             @include('layouts.partials.appt_review')
             @include('layouts.partials.activity_widget', ['pos' => $pos_layout])
+            @include('layouts.partials.report_help')
         @endif
 
         @include('home.todays_profit_modal')
