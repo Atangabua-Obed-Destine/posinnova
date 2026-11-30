@@ -48,6 +48,17 @@ class BusinessTypes
             'bubbles' => ['fa-chart-line', 'fa-receipt', 'fa-users'], 'feats' => ['fa-cash-register', 'fa-boxes', 'fa-chart-line']],
     ];
 
+    /** The sign-in page's dark workspace panel: deep (its background) and accent (labels and highlights on it). */
+    const PANEL = [
+        'clinic' => ['deep' => '#062e2b', 'accent' => '#5eead4'],
+        'pharmacy' => ['deep' => '#052e16', 'accent' => '#86efac'],
+        'supermarket' => ['deep' => '#0b1f52', 'accent' => '#93c5fd'],
+        'restaurant' => ['deep' => '#431407', 'accent' => '#fdba74'],
+        'hotel' => ['deep' => '#0b1533', 'accent' => '#e5c07b'],
+        'shop' => ['deep' => '#2e0b4a', 'accent' => '#d8b4fe'],
+        'other' => ['deep' => '#0b1220', 'accent' => '#cbd5e1'],
+    ];
+
     /** A known type, else 'other'. */
     public static function clean($type)
     {
@@ -83,7 +94,9 @@ class BusinessTypes
 
     public static function look($type)
     {
-        return self::LOOKS[self::clean($type)];
+        $t = self::clean($type);
+
+        return self::LOOKS[$t] + self::PANEL[$t];
     }
 
     /** A business registered before types existed: guessed from what it uses, then its name. */

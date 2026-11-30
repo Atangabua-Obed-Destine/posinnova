@@ -48,6 +48,14 @@ return [
     'book' => 'Book an appointment',
     'powered' => 'Powered by I-NNOVA POS',
 
+    // the workspace look (dark panel + compact form)
+    'ws_label' => 'Staff workspace',
+    'ws_modules' => 'In your workspace',
+    'ws_title' => 'Sign in to your workspace',
+    'ws_sub' => 'Use the username and password your administrator gave you.',
+    'ws_secure' => 'Secure access · every sign-in is recorded',
+    'ws_kicker' => 'Staff sign-in',
+
     // what each kind of business does here (three lines on the picture half)
     'side_title' => 'Everything for :business, in one place',
     'feat_clinic_1' => 'Patients and visits',

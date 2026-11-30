@@ -48,6 +48,14 @@ return [
     'book' => 'Prendre rendez-vous',
     'powered' => 'Propulsé par I-NNOVA POS',
 
+    // l'apparence « espace de travail » (panneau sombre + formulaire compact)
+    'ws_label' => 'Espace du personnel',
+    'ws_modules' => 'Dans votre espace',
+    'ws_title' => 'Connectez-vous à votre espace',
+    'ws_sub' => 'Utilisez le nom d\'utilisateur et le mot de passe donnés par votre administrateur.',
+    'ws_secure' => 'Accès sécurisé · chaque connexion est enregistrée',
+    'ws_kicker' => 'Connexion du personnel',
+
     // ce que fait chaque type d'entreprise ici (trois lignes sur la moitié illustrée)
     'side_title' => 'Tout pour :business, au même endroit',
     'feat_clinic_1' => 'Patients et visites',
