@@ -16,6 +16,11 @@ return [
 
     'warn_title' => 'Le bénéfice est surestimé.',
     'warn_text' => '{1} :amount de ventes viennent d\'un stock sans prix d\'achat (:n produit) : elles comptent comme 100 % de bénéfice.|[2,*] :amount de ventes viennent d\'un stock sans prix d\'achat (:n produits) : elles comptent comme 100 % de bénéfice.',
+    'warn_unc_title' => 'Des ventes n\'ont pas de coût.',
+    'warn_unc_text' => '{0,1} :amount de ventes viennent d\'un stock dont l\'achat n\'est pas dans le système (:n produit : achat jamais saisi, ou supprimé) ; elles n\'ajoutent rien au bénéfice — le vrai bénéfice est plus élevé qu\'affiché.|[2,*] :amount de ventes viennent d\'un stock dont l\'achat n\'est pas dans le système (:n produits : achats jamais saisis, ou supprimés) ; elles n\'ajoutent rien au bénéfice — le vrai bénéfice est plus élevé qu\'affiché.',
+    'warn_unc_link' => 'Que faire',
+    'i_uncosted' => '{0,1} :n ligne de vente (:amount, :products produit) a été vendue d\'un stock dont l\'achat n\'est pas dans le système. Saisissez les achats ou le stock d\'ouverture manquants de ces produits (avec leur prix d\'achat), puis comptez leur stock : le bénéfice inclura alors ces ventes.|[2,*] :n lignes de vente (:amount, :products produits) ont été vendues d\'un stock dont l\'achat n\'est pas dans le système. Saisissez les achats ou le stock d\'ouverture manquants de ces produits (avec leur prix d\'achat), puis comptez leur stock : le bénéfice inclura alors ces ventes.',
+    'rec_uncosted' => 'Saisissez d\'abord vos achats : :amount de ventes (:pct % des ventes) viennent d\'un stock dont l\'achat n\'a jamais été saisi ; le bénéfice les laisse de côté et paraît plus petit qu\'il n\'est.',
     'warn_link' => 'Voir les produits',
     'warn_suspect_title' => 'Un prix d\'achat semble mal saisi.',
     'warn_suspect_text' => '{1} :n produit a été vendu à partir d\'un stock saisi à 3 fois son prix de vente ou plus : il fait baisser le bénéfice de :amount.|[2,*] :n produits ont été vendus à partir d\'un stock saisi à 3 fois leur prix de vente ou plus : ils font baisser le bénéfice de :amount.',

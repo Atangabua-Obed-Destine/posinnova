@@ -1,4 +1,4 @@
-@if (! empty($cost_check) && ($cost_check['zero_cost_value'] > 0 || $cost_check['suspect_products'] > 0))
+@if (! empty($cost_check) && ($cost_check['zero_cost_value'] > 0 || $cost_check['suspect_products'] > 0 || ($cost_check['uncosted_value'] ?? 0) > 0))
     {{-- PosInnova: costs that make this profit wrong (BusinessInsights::costCheck): sales from stock with no
          purchase price (counted as 100% profit), purchase prices typed far above the selling price --}}
     @php $plu = new \App\Utils\Util(); @endphp
@@ -8,6 +8,10 @@
             @if ($cost_check['zero_cost_value'] > 0)
                 <strong>{{ __('insights.pl_warn_title') }}</strong>
                 {{ trans_choice('insights.pl_warn_text', $cost_check['zero_cost_products'], ['n' => $cost_check['zero_cost_products'], 'amount' => $plu->num_f($cost_check['zero_cost_value'], true)]) }}
+            @endif
+            @if (($cost_check['uncosted_value'] ?? 0) > 0)
+                <strong>{{ __('insights.warn_unc_title') }}</strong>
+                {{ trans_choice('insights.warn_unc_text', $cost_check['uncosted_products'], ['n' => $cost_check['uncosted_products'], 'amount' => $plu->num_f($cost_check['uncosted_value'], true)]) }}
             @endif
             @if ($cost_check['suspect_products'] > 0)
                 <strong>{{ __('insights.warn_suspect_title') }}</strong>

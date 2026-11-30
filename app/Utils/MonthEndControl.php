@@ -106,10 +106,10 @@ class MonthEndControl
         try {
             $chk = (new BusinessInsights($this->tu))->costCheck($business_id, $location_id, $this->S, $this->E, $permitted);
             $suspect = array_column($chk['suspect'], 'vid');
-            $d['costs'] = ['zero_cost_value' => $chk['zero_cost_value'], 'zero_cost_products' => $chk['zero_cost_products'],
+            $d['costs'] = ['zero_cost_value' => $chk['zero_cost_value'], 'zero_cost_products' => $chk['zero_cost_products'], 'uncosted_value' => $chk['uncosted_value'] ?? 0,
                 'suspect_products' => $chk['suspect_products'], 'suspect_loss' => $chk['suspect_loss']];
         } catch (\Throwable $ex) {
-            $d['costs'] = ['zero_cost_value' => 0, 'zero_cost_products' => 0, 'suspect_products' => 0, 'suspect_loss' => 0];
+            $d['costs'] = ['zero_cost_value' => 0, 'zero_cost_products' => 0, 'uncosted_value' => 0, 'suspect_products' => 0, 'suspect_loss' => 0];
         }
         $d['below_cost'] = $this->belowCost($suspect);
         $d['prices'] = $this->priceChanges();
@@ -808,8 +808,8 @@ class MonthEndControl
             $add('prices', 'warn', trans_choice('control.chk_prices', $d['prices']['decreases'], ['n' => $d['prices']['decreases']]), 'me_prices');
         }
         $k = $d['costs'];
-        if ($k['zero_cost_value'] > 0 || $k['suspect_products'] > 0) {
-            $add('costs', 'todo', __('control.chk_costs', ['zero' => $f($k['zero_cost_value']), 'suspect' => $k['suspect_products']]), null,
+        if ($k['zero_cost_value'] > 0 || $k['suspect_products'] > 0 || $k['uncosted_value'] > 0) {
+            $add('costs', 'todo', __('control.chk_costs', ['zero' => $f($k['zero_cost_value']), 'unc' => $f($k['uncosted_value']), 'suspect' => $k['suspect_products']]), null,
                 url('reports/business-insights?period=custom&start=' . $this->S . '&end=' . $this->E . ($this->loc ? '&location_id=' . $this->loc : '')) . '#in_checks');
         }
         if ($d['expenses_nocat']['n']) {

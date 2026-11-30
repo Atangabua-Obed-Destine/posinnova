@@ -16,6 +16,11 @@ return [
 
     'warn_title' => 'The profit is overstated.',
     'warn_text' => '{1} :amount of sales came from stock with no purchase price (:n product), so they count as 100% profit.|[2,*] :amount of sales came from stock with no purchase price (:n products), so they count as 100% profit.',
+    'warn_unc_title' => 'Some sales have no cost.',
+    'warn_unc_text' => '{1} :amount of sales came from stock whose purchase is not in the system (:n product: purchase never entered, or deleted), so they add nothing to the profit — the real profit is higher than shown.|[2,*] :amount of sales came from stock whose purchase is not in the system (:n products: purchases never entered, or deleted), so they add nothing to the profit — the real profit is higher than shown.',
+    'warn_unc_link' => 'What to do',
+    'i_uncosted' => '{1} :n sale line (:amount, :products product) was sold from stock whose purchase is not in the system. Record the missing purchases or opening stock of these products (with their purchase price), then count their stock: the profit will then include these sales.|[2,*] :n sale lines (:amount, :products products) were sold from stock whose purchase is not in the system. Record the missing purchases or opening stock of these products (with their purchase price), then count their stock: the profit will then include these sales.',
+    'rec_uncosted' => 'Record your purchases first: :amount of sales (:pct% of the sales) came from stock whose purchase was never entered, so the profit leaves them out and looks smaller than it is.',
     'warn_link' => 'See which products',
     'warn_suspect_title' => 'A purchase price looks mistyped.',
     'warn_suspect_text' => '{1} :n product was sold from stock entered at 3 times its selling price or more: it lowers the profit by :amount.|[2,*] :n products were sold from stock entered at 3 times their selling price or more: they lower the profit by :amount.',

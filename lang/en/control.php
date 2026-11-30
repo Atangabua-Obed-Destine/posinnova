@@ -38,7 +38,7 @@ return [
     'chk_discounts' => '{1} One sale had a discount of :pct% or more (:amount in all).|[2,*] :n sales had a discount of :pct% or more (:amount in all).',
     'chk_below' => '{1} One sale was below cost (:amount lost).|[2,*] :n sales were below cost (:amount lost).',
     'chk_prices' => '{1} One selling price was lowered.|[2,*] :n selling prices were lowered.',
-    'chk_costs' => 'Cost prices to correct before the profit can be trusted: :zero sold from stock with no purchase price, :suspect purchase prices that look mistyped.',
+    'chk_costs' => 'Cost prices to correct before the profit can be trusted: :zero sold from stock with no purchase price, :unc sold from stock whose purchase was never entered, :suspect purchase prices that look mistyped.',
     'chk_expense_cat' => '{1} One expense has no category (:amount): give it one so the accounts are right.|[2,*] :n expenses have no category (:amount): give them one so the accounts are right.',
     'chk_late' => '{1} One document was entered more than :days days after its date.|[2,*] :n documents were entered more than :days days after their date.',
     'chk_late_after' => '{1} One of them after the period had ended.|[2,*] :n of them after the period had ended.',

@@ -16,4 +16,6 @@ return [
     "d_financial_health" => "Trésorerie, marge, avis",
     "d_clinic_reports" => "Médecins, services, argent reçu",
     "d_guide" => "Quel rapport répond à quoi",
+    "unreliable" => "Pas encore fiable : :amount des ventes du mois n'ont pas de coût d'achat enregistré.",
+    "unreliable_fix" => "Voir quoi corriger",
 ];

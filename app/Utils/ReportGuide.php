@@ -42,7 +42,7 @@ class ReportGuide
                 } catch (\Throwable $e) {
                     return false;
                 }
-            }],
+            }, fn () => in_array('hospital', $mods(), true)],
 
             // am I making money?
             'profit_loss' => ['profit', 'reports/profit-loss', ['profit_loss_report.view']],

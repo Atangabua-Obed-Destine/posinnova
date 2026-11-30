@@ -98,6 +98,20 @@ class HomeReports
             $d['profit_change'] = $change($d['profit'], $d['prev_profit']);
             $d['margin'] = $d['sales'] > 0.005 ? $d['profit'] / $d['sales'] * 100 : null;
 
+            // can this profit be trusted? sales with no purchase cost (never entered: left out of profit; entered
+            // at 0: counted as 100 % profit) — said on the card when they are 2 % of the sales or more
+            $d['unreliable'] = 0.0;
+            try {
+                $chk = (new BusinessInsights($tu))->costCheck($business_id, null, $s->format('Y-m-d'), $today->format('Y-m-d'), $permitted);
+                $bad = ($chk['uncosted_value'] ?? 0) + $chk['zero_cost_value'];
+                if ($d['sales'] > 0.005 && $bad >= $d['sales'] * 0.02) {
+                    $d['unreliable'] = $bad;
+                }
+            } catch (\Throwable $e) {
+                // the card still shows the figures
+            }
+            $d['check_url'] = url('reports/business-insights?period=custom&start=' . $s->format('Y-m-d') . '&end=' . $today->format('Y-m-d')) . '#in_checks';
+
             return $d;
         });
     }

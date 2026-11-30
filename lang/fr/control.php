@@ -36,7 +36,7 @@ return [
     'chk_discounts' => '{0,1} Une vente avait une remise de :pct % ou plus (:amount au total).|[2,*] :n ventes avaient une remise de :pct % ou plus (:amount au total).',
     'chk_below' => '{0,1} Une vente a été faite à perte (:amount perdus).|[2,*] :n ventes ont été faites à perte (:amount perdus).',
     'chk_prices' => '{0,1} Un prix de vente a été baissé.|[2,*] :n prix de vente ont été baissés.',
-    'chk_costs' => 'Prix d\'achat à corriger avant de se fier au bénéfice : :zero vendus d\'un stock sans prix d\'achat, :suspect prix d\'achat qui semblent mal saisis.',
+    'chk_costs' => 'Prix d\'achat à corriger avant de se fier au bénéfice : :zero vendus d\'un stock sans prix d\'achat, :unc vendus d\'un stock dont l\'achat n\'a jamais été saisi, :suspect prix d\'achat qui semblent mal saisis.',
     'chk_expense_cat' => '{0,1} Une dépense n\'a pas de catégorie (:amount) : donnez-lui en une pour que les comptes soient justes.|[2,*] :n dépenses n\'ont pas de catégorie (:amount) : donnez-leur en une pour que les comptes soient justes.',
     'chk_late' => '{0,1} Un document a été saisi plus de :days jours après sa date.|[2,*] :n documents ont été saisis plus de :days jours après leur date.',
     'chk_late_after' => '{0,1} L\'un d\'eux après la fin de la période.|[2,*] :n d\'entre eux après la fin de la période.',

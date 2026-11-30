@@ -586,7 +586,19 @@ class BusinessInsights
 
         $name = fn ($r) => $r->name . ($r->type === 'variable' && $r->vname && strtoupper($r->vname) !== 'DUMMY' ? ' - ' . $r->vname : '');
 
+        // sold from stock whose purchase is not in the system (never entered, or deleted): no cost to set
+        // against the sale, so profit leaves these sales out (BusinessReview::costOfSales "uncosted")
+        $unc = $this->lines($s, $e)
+            ->leftJoin('transaction_sell_lines_purchase_lines as TSPL', 'tsl.id', '=', 'TSPL.sell_line_id')
+            ->leftJoin('purchase_lines as PL', 'TSPL.purchase_line_id', '=', 'PL.id')
+            ->where('P.enable_stock', 1)->where('P.type', '!=', 'combo')
+            ->where(fn ($w) => $w->whereNull('TSPL.id')->orWhereNull('PL.id'))
+            ->whereRaw('IF(TSPL.id IS NULL, tsl.quantity - tsl.quantity_returned, TSPL.quantity - TSPL.qty_returned) > 0')
+            ->selectRaw('COALESCE(SUM(IF(TSPL.id IS NULL, tsl.quantity - tsl.quantity_returned, TSPL.quantity - TSPL.qty_returned) * tsl.unit_price_inc_tax), 0) value,
+                COUNT(DISTINCT tsl.id) n, COUNT(DISTINCT P.id) products')->first();
+
         return [
+            'uncosted_value' => (float) ($unc->value ?? 0), 'uncosted_lines' => (int) ($unc->n ?? 0), 'uncosted_products' => (int) ($unc->products ?? 0),
             'zero_cost_value' => (float) $rows->sum('value'), 'zero_cost_lines' => (int) $rows->sum('n'), 'zero_cost_products' => $rows->count(),
             'products' => $rows->take(25)->map(fn ($r) => ['pid' => (int) $r->pid, 'sku' => $r->sku, 'value' => (float) $r->value, 'n' => (int) $r->n,
                 'name' => $name($r), 'has_price_now' => (float) $r->dpp > 0])->all(),
@@ -650,6 +662,9 @@ class BusinessInsights
         if ($c['zero_cost_value'] > 0 && $c['zero_cost_value'] >= $t['revenue'] * 0.02) {
             $o[] = ['red', trans_choice('insights.rec_zero_cost', $c['zero_cost_products'], ['n' => $c['zero_cost_products'], 'amount' => $f($c['zero_cost_value']),
                 'pct' => $pc($c['zero_cost_value'] / $t['revenue'] * 100)]), 'in_checks'];
+        }
+        if (($c['uncosted_value'] ?? 0) > 0 && $c['uncosted_value'] >= $t['revenue'] * 0.02) {
+            $o[] = ['red', __('insights.rec_uncosted', ['amount' => $f($c['uncosted_value']), 'pct' => $pc($c['uncosted_value'] / $t['revenue'] * 100)]), 'in_checks'];
         }
 
         if ($c['suspect_products'] > 0) {

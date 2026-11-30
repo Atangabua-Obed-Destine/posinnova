@@ -88,6 +88,13 @@
             @if ($screen) <a href="#in_checks">{{ __('insights.warn_link') }}</a> @endif
         </div>
     @endif
+    @if (($d['checks']['uncosted_value'] ?? 0) > 0)
+        <div class="in-warn br-keep" id="in_warn_uncosted">
+            <strong>{{ __('insights.warn_unc_title') }}</strong>
+            {{ trans_choice('insights.warn_unc_text', $d['checks']['uncosted_products'], ['n' => $d['checks']['uncosted_products'], 'amount' => $m($d['checks']['uncosted_value'])]) }}
+            @if ($screen) <a href="#in_checks">{{ __('insights.warn_unc_link') }}</a> @endif
+        </div>
+    @endif
     @if ($d['checks']['suspect_products'] > 0)
         <div class="in-warn br-keep" id="in_warn_suspect">
             <strong>{{ __('insights.warn_suspect_title') }}</strong>
@@ -433,7 +440,12 @@
             </tbody>
         </table>
     @endif
-    @if (! $d['checks']['zero_cost_products'] && ! $d['checks']['suspect_products'])
+    @if (($d['checks']['uncosted_value'] ?? 0) > 0)
+        <div class="br-intro" style="margin-top:12px;" id="in_checks_uncosted">
+            <span class="br-pill bad">!</span> {{ trans_choice('insights.i_uncosted', $d['checks']['uncosted_lines'], ['n' => number_format($d['checks']['uncosted_lines']), 'products' => $d['checks']['uncosted_products'], 'amount' => $m($d['checks']['uncosted_value'])]) }}
+        </div>
+    @endif
+    @if (! $d['checks']['zero_cost_products'] && ! $d['checks']['suspect_products'] && ! ($d['checks']['uncosted_value'] ?? 0))
         <div class="br-muted" id="in_checks_ok"><span class="br-pill ok">✓</span> {{ __('insights.checks_ok') }}</div>
     @endif
 

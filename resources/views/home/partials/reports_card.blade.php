@@ -33,6 +33,8 @@
     .hr-fig .l { font-size: 12px; color: #475467; font-weight: 600; }
     .hr-fig .v { font-size: 19px; font-weight: 700; white-space: nowrap; }
     .hr-fig .s { font-size: 12px; color: #667085; }
+    .hr-warn { border: 1px solid #fecdca; background: #fef3f2; color: #912018; border-radius: 10px; padding: 8px 12px; margin: -2px 0 12px; font-size: 13px; }
+    .hr-warn a { font-weight: 700; white-space: nowrap; }
     .hr-up { color: #067647; font-weight: 700; } .hr-down { color: #b42318; font-weight: 700; } .hr-flat { color: #667085; }
     .hr-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
     .hr-tile { position: relative; display: flex; gap: 10px; align-items: flex-start; border: 1px solid #eaecf0; border-radius: 12px; padding: 10px 12px; color: #1d2939; background: #fff; }
@@ -61,6 +63,12 @@
                 <div class="s">{!! $hr_delta($hr_fig['profit_change']) !!} @if ($hr_fig['margin'] !== null) · {{ __('home_reports.margin', ['pct' => number_format($hr_fig['margin'], 1)]) }} @endif</div>
             </a>
         </div>
+        @if (! empty($hr_fig['unreliable']))
+            <div class="hr-warn" id="home_reports_unreliable">
+                <i class="fas fa-exclamation-triangle"></i> {{ __('home_reports.unreliable', ['amount' => $hr_tu->num_f($hr_fig['unreliable'], true)]) }}
+                <a href="{{ $hr_fig['check_url'] }}">{{ __('home_reports.unreliable_fix') }} &rarr;</a>
+            </div>
+        @endif
     @endif
     <div class="hr-tiles">
         @foreach ($hr_tiles as $t)

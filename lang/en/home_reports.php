@@ -16,4 +16,6 @@ return [
     'd_financial_health' => 'Cash, margin, verdicts',
     'd_clinic_reports' => 'Doctors, services, money received',
     'd_guide' => 'Which report answers what',
+    'unreliable' => 'Not reliable yet: :amount of this month\'s sales have no purchase cost recorded.',
+    'unreliable_fix' => 'See what to fix',
 ];
