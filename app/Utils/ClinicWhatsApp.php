@@ -76,6 +76,17 @@ class ClinicWhatsApp
         return $text;
     }
 
+    /** Any text with {{1}}... filled in. */
+    public static function renderKey($key, $lang, array $params = [])
+    {
+        $text = __($key, [], $lang);
+        foreach (array_values($params) as $i => $p) {
+            $text = str_replace('{{'.($i + 1).'}}', $p, $text);
+        }
+
+        return $text;
+    }
+
     /** Meta refuses empty values, line breaks, tabs and long runs of spaces in a variable. */
     private static function clean($text)
     {
@@ -365,11 +376,14 @@ class ClinicWhatsApp
 
     /**
      * Sends a patient his patient-portal sign-in: the clinic's portal address, his file number and
-     * his PIN. $in_chat: he is talking to the clinic's WhatsApp right now (the booking chat), so a
-     * plain message is allowed and needs no template; otherwise it is the approved template
-     * tpl_portal_access, only when WhatsApp is on, the message is switched on, the template is
-     * approved in his language and he agreed to WhatsApp messages. The PIN is never kept in the
-     * message log. Never throws.
+     * his PIN. $in_chat: he is talking to the clinic's WhatsApp right now (the booking chat), so one
+     * plain message with all of it is allowed (no template). Otherwise two approved templates, as
+     * Meta wants a code kept apart: tpl_portal_access (Utility: the portal address and file number,
+     * "the code comes in a separate message") and right after it tpl_portal_code (Authentication:
+     * "{{1}} is your verification code", Copy code button) carrying the PIN, which is temporary (he
+     * chooses his own at the first sign-in). Only when WhatsApp is on, the message is switched on,
+     * both templates are approved in his language and he agreed to WhatsApp messages. The PIN is
+     * never kept in the message log. Never throws.
      *
      * @return array ['status' => sent|failed|skipped, 'to' => number|null, 'text' => the message
      *               (with the PIN, for reception's own "Send on WhatsApp"), 'error' => text|null]
@@ -390,27 +404,41 @@ class ClinicWhatsApp
                 Business::where('id', $bid)->value('name'),
                 PortalClinic::link($bid) ?: url('portal/login'),
                 optional($pd)->file_number,
-                (string) $pin,
             ]);
+            $full = array_merge($params, [self::clean((string) $pin)]);
             $out['to'] = $to;
-            $out['text'] = self::render('portal_access', $lang, $params);
+            // all of it in one message: the booking chat, and reception's own "Send on WhatsApp"
+            $out['text'] = self::renderKey('clinic.wa_text_portal_access', $lang, $full);
             if (! $to || ! $pd || (string) $pin === '') {
                 return $out;
             }
-            // the log keeps the message without the PIN
-            $logged = self::render('portal_access', $lang, array_replace($params, [4 => '••••']));
-            $meta = ['kind' => 'portal_access', 'contact_id' => $contact->id, 'created_by' => $user_id, 'body' => $logged];
+            $meta = ['kind' => 'portal_access', 'contact_id' => $contact->id, 'created_by' => $user_id];
             if ($in_chat) {
                 if (! $acc || ! $acc->hasCredentials()) {
                     return $out;
                 }
-                $msg = self::send($acc, $to, ['type' => 'text', 'text' => ['preview_url' => false, 'body' => $out['text']]], $meta);
+                // the log keeps the message without the PIN
+                $msg = self::send($acc, $to, ['type' => 'text', 'text' => ['preview_url' => false, 'body' => $out['text']]],
+                    $meta + ['body' => self::renderKey('clinic.wa_text_portal_access', $lang, array_replace($full, [4 => '••••']))]);
             } else {
                 if (! $acc || ! $acc->ready() || ! $acc->sends('portal_access') || ! $pd->whatsapp_opt_in
-                    || $acc->templateStatus($acc->tpl_portal_access, $lang) !== 'APPROVED') {
+                    || $acc->templateStatus($acc->tpl_portal_access, $lang) !== 'APPROVED'
+                    || $acc->templateStatus($acc->tpl_portal_code, $lang) !== 'APPROVED') {
                     return $out;
                 }
-                $msg = self::sendTemplate($acc, $to, $acc->tpl_portal_access, $lang, $params, $meta + ['template' => $acc->tpl_portal_access, 'language' => $lang]);
+                $msg = self::sendTemplate($acc, $to, $acc->tpl_portal_access, $lang, $params,
+                    $meta + ['template' => $acc->tpl_portal_access, 'language' => $lang, 'body' => self::render('portal_access', $lang, $params)]);
+                if ($msg->status !== 'failed') {
+                    // the code: Meta's Authentication template, the code in the body and in its Copy code button
+                    $msg = self::send($acc, $to, ['type' => 'template', 'template' => [
+                        'name' => $acc->tpl_portal_code, 'language' => ['code' => $lang],
+                        'components' => [
+                            ['type' => 'body', 'parameters' => [['type' => 'text', 'text' => (string) $pin]]],
+                            ['type' => 'button', 'sub_type' => 'url', 'index' => '0', 'parameters' => [['type' => 'text', 'text' => (string) $pin]]],
+                        ],
+                    ]], ['kind' => 'portal_code', 'contact_id' => $contact->id, 'created_by' => $user_id,
+                        'template' => $acc->tpl_portal_code, 'language' => $lang, 'body' => __('clinic.wa_log_portal_code', [], $lang)]);
+                }
             }
             $out['status'] = $msg->status === 'failed' ? 'failed' : 'sent';
             $out['error'] = $msg->status === 'failed' ? $msg->error_message : null;
@@ -722,7 +750,7 @@ class ClinicWhatsApp
         if (! $ok) {
             return [false, $error];
         }
-        $mine = [$acc->tpl_confirmation, $acc->tpl_reminder, $acc->tpl_moved, $acc->tpl_doctor_request, $acc->tpl_doctor_update, $acc->tpl_portal_access];
+        $mine = [$acc->tpl_confirmation, $acc->tpl_reminder, $acc->tpl_moved, $acc->tpl_doctor_request, $acc->tpl_doctor_update, $acc->tpl_portal_access, $acc->tpl_portal_code];
         $status = [];
         foreach ((array) ($json['data'] ?? []) as $t) {
             if (in_array($t['name'] ?? null, $mine, true)) {

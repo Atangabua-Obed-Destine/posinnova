@@ -226,6 +226,13 @@
     $pa_url = $pa_slug ? \App\Utils\PortalClinic::shortUrl($pa_slug) : url('portal/login');
     $pa_name = \App\Business::where('id', $acc->business_id)->value('name') ?: 'Clinic';
 @endphp
+<div class="wa-tpl" id="wa_tpl_portal_code_box">
+    <div class="wa-tpl-head">{{ __('clinic.wa_kind_portal_code', [], 'fr') }} · Authentication</div>
+    <p style="font-size:13px; margin:6px 0;">{{ __('clinic.pc_guide_intro', [], 'fr') }}</p>
+    <p style="font-size:13px; margin:6px 0;"><b>{{ __('clinic.pc_guide_steps', [], 'fr') }}</b></p>
+    @include('clinic.whatsapp.partials.copy', ['label' => 'Nom du modèle', 'text' => $acc->templateFor('portal_code')])
+    <p class="help-block" style="font-size:12.5px; margin:6px 0 0;">{{ __('clinic.pc_guide_note', [], 'fr') }}</p>
+</div>
 <div class="wa-tpl" id="wa_tpl_portal_access">
     <div class="wa-tpl-head">{{ __('clinic.wa_kind_portal_access', [], 'fr') }}</div>
     @include('clinic.whatsapp.partials.copy', ['label' => 'Nom du modèle', 'text' => $acc->templateFor('portal_access')])
@@ -233,12 +240,12 @@
         <div class="col-md-6">
             @include('clinic.whatsapp.partials.copy', ['label' => 'Corps : français', 'text' => __('clinic.wa_tpl_portal_access', [], 'fr'), 'multi' => 1])
             <div class="wa-copy-label">Valeurs d'exemple (français)</div>
-            <ol style="font-size:13px; margin-bottom:0;">@foreach (['Marie', $pa_name, $pa_url, 'PMI-0042', '4821'] as $s)<li><code>{{ $s }}</code></li>@endforeach</ol>
+            <ol style="font-size:13px; margin-bottom:0;">@foreach (['Marie', $pa_name, $pa_url, 'PMI-0042'] as $s)<li><code>{{ $s }}</code></li>@endforeach</ol>
         </div>
         <div class="col-md-6">
             @include('clinic.whatsapp.partials.copy', ['label' => 'Corps : anglais', 'text' => __('clinic.wa_tpl_portal_access', [], 'en'), 'multi' => 1])
             <div class="wa-copy-label">Valeurs d'exemple (anglais)</div>
-            <ol style="font-size:13px; margin-bottom:0;">@foreach (['Marie', $pa_name, $pa_url, 'PMI-0042', '4821'] as $s)<li><code>{{ $s }}</code></li>@endforeach</ol>
+            <ol style="font-size:13px; margin-bottom:0;">@foreach (['Marie', $pa_name, $pa_url, 'PMI-0042'] as $s)<li><code>{{ $s }}</code></li>@endforeach</ol>
         </div>
     </div>
 </div>

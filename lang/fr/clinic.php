@@ -2258,7 +2258,13 @@ return [
     'pl_link_no_slug' => 'Choisissez l’adresse de votre page publique (« Page publique » ci-dessus) pour avoir votre propre lien d’espace patient, avec votre logo.',
 
     // la connexion au portail patient sur WhatsApp (ClinicWhatsApp::sendPortalAccess)
-    'wa_tpl_portal_access' => 'Bonjour {{1}}, votre portail patient {{2}} est prêt. Connectez-vous sur {{3}} avec votre numéro de dossier {{4}} et votre code PIN {{5}}. À votre première connexion, vous choisirez votre propre code.',
+    'wa_tpl_portal_access' => 'Bonjour {{1}}, votre portail patient {{2}} est prêt. Connectez-vous sur {{3}} avec votre numéro de dossier {{4}} et le code que nous vous envoyons dans un message séparé. À votre première connexion, vous choisirez votre propre code.',
+    'wa_text_portal_access' => 'Bonjour {{1}}, votre portail patient {{2}} est prêt. Connectez-vous sur {{3}} avec votre numéro de dossier {{4}} et le code {{5}}. À votre première connexion, vous choisirez votre propre code.',
+    'wa_kind_portal_code' => 'Patient : code du portail',
+    'wa_log_portal_code' => 'Code du portail (à usage unique) ••••',
+    'pc_guide_intro' => 'Meta n\'accepte pas de code dans un message Utility : le premier code PIN du patient part dans un second modèle séparé, du type « Authentication » de Meta. Créez-le ainsi :',
+    'pc_guide_steps' => 'Créer un modèle → Catégorie : Authentication → One-time passcode (code à usage unique). Nom : comme ci-dessous. Envoi du code : Copy code (copier le code). Cochez « Add security recommendation ». Laissez l\'« expiration » désactivée. Langues : français, puis ajoutez l\'anglais. Meta écrit le texte lui-même (« … est votre code de vérification »).',
+    'pc_guide_note' => 'Les deux modèles doivent être approuvés avant que PosInnova envoie la connexion tout seul. En attendant, l\'accueil l\'envoie depuis son propre téléphone (le bouton sur le dossier du nouveau patient).',
     'wa_kind_portal_access' => 'Patient : connexion au portail',
     'wa_send_portal_access' => 'Envoyer au nouveau patient sa connexion au portail (numéro de dossier et PIN), et le nouveau PIN quand l\'accueil le change',
     'pa_sent_short' => 'La connexion a été envoyée sur le WhatsApp du patient.',

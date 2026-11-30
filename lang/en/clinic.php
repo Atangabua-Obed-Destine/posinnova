@@ -2257,7 +2257,13 @@ return [
     'pl_link_no_slug' => 'Set your public page address (in "Public page" above) to get your own patient portal link, with your logo.',
 
     // the patient's portal sign-in on WhatsApp (ClinicWhatsApp::sendPortalAccess)
-    'wa_tpl_portal_access' => 'Hello {{1}}, your {{2}} patient portal is ready. Sign in at {{3}} with your file number {{4}} and your PIN {{5}}. At your first sign-in you will choose your own PIN.',
+    'wa_tpl_portal_access' => 'Hello {{1}}, your {{2}} patient portal is ready. Sign in at {{3}} with your file number {{4}} and the code we send you in a separate message. At your first sign-in you will choose your own PIN.',
+    'wa_text_portal_access' => 'Hello {{1}}, your {{2}} patient portal is ready. Sign in at {{3}} with your file number {{4}} and the code {{5}}. At your first sign-in you will choose your own PIN.',
+    'wa_kind_portal_code' => 'Patient: portal code',
+    'wa_log_portal_code' => 'Portal code (one-time) ••••',
+    'pc_guide_intro' => 'Meta does not allow a code inside a Utility message: the patient\'s first PIN goes in a second, separate template of Meta\'s type "Authentication". Create it like this:',
+    'pc_guide_steps' => 'Create template → Category: Authentication → One-time passcode. Name: as below. Code delivery: Copy code. Tick "Add security recommendation". Leave "expiration" off. Languages: French, then add English. Meta writes the text itself ("… is your verification code").',
+    'pc_guide_note' => 'Both templates must be approved before PosInnova sends the sign-in by itself. Until then, reception sends it from its own phone (the button on the new patient\'s file).',
     'wa_kind_portal_access' => 'Patient: portal sign-in',
     'wa_send_portal_access' => 'Send a new patient his portal sign-in (file number and PIN), and a new PIN when reception changes it',
     'pa_sent_short' => 'The sign-in was sent to the patient\'s WhatsApp.',

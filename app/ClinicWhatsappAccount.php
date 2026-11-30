@@ -62,7 +62,7 @@ class ClinicWhatsappAccount extends Model
     {
         return ['confirmation' => $this->tpl_confirmation, 'reminder' => $this->tpl_reminder, 'moved' => $this->tpl_moved,
             'doctor_request' => $this->tpl_doctor_request, 'doctor_update' => $this->tpl_doctor_update,
-            'portal_access' => $this->tpl_portal_access][$kind] ?? null;
+            'portal_access' => $this->tpl_portal_access, 'portal_code' => $this->tpl_portal_code][$kind] ?? null;
     }
 
     /** Is the kind of message switched on? */
