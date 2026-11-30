@@ -209,9 +209,16 @@ class BusinessGrowth
                 }
             }
         }
+        // judged on gross profit; when profit cannot be compared (no purchase costs recorded: profit 0), on sales
+        $dir['metric'] = 'profit';
         $basis = $dir['profit_vs_ly'] ?? $dir['profit_vs_prev3'];
+        if ($basis === null) {
+            $dir['metric'] = 'sales';
+            $basis = $dir['sales_vs_ly'] ?? $dir['sales_vs_prev3'];
+        }
         $dir['state'] = $basis === null ? 'new' : ($basis >= self::STEADY ? 'growing' : ($basis <= -self::STEADY ? 'falling' : 'steady'));
-        $dir['basis'] = $dir['profit_vs_ly'] !== null ? 'ly' : 'prev3';
+        $dir['basis'] = $dir[$dir['metric'] . '_vs_ly'] !== null ? 'ly' : 'prev3';
+        $dir['change'] = $basis;
         $d['direction'] = $dir;
 
         // best months of the year (complete months only, up to three years)

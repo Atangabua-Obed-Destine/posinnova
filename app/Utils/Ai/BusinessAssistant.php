@@ -112,7 +112,7 @@ class BusinessAssistant
                 $dir = $g['direction'];
                 $so = $g['month_so_far'];
                 $b['growth'] = [
-                    'verdict' => $dir['state'], 'compared_with' => $dir['basis'] === 'ly' ? 'same 3 months last year' : 'previous 3 months',
+                    'verdict' => $dir['state'], 'judged_on' => ($dir['metric'] ?? 'profit') === 'sales' ? 'sales (profit not comparable: purchase costs missing)' : 'gross profit', 'compared_with' => $dir['basis'] === 'ly' ? 'same 3 months last year' : 'previous 3 months',
                     'last_3_complete_months' => ['from' => $dir['last3'] ? $dir['last3'][0]->format('Y-m') : null, 'to' => $dir['last3'] ? $dir['last3'][1]->format('Y-m') : null,
                         'sales' => self::r($dir['sales']), 'gross_profit' => self::r($dir['profit']), 'after_expenses' => self::r($dir['net']),
                         'sales_change_vs_prev3_pct' => self::p($dir['sales_vs_prev3']), 'profit_change_vs_prev3_pct' => self::p($dir['profit_vs_prev3']),

@@ -99,9 +99,10 @@
             <div>
                 <b>{{ __('growth.state_' . $dir['state']) }}</b>
                 @if ($dir['state'] !== 'new')
-                    {{ __('growth.verdict_' . $dir['basis'], ['from' => $mon($dir['last3'][0]), 'to' => $mon($dir['last3'][1]), 'profit' => $m($dir['profit']),
-                        'pct' => $pc(abs($dir['basis'] === 'ly' ? $dir['profit_vs_ly'] : $dir['profit_vs_prev3'])),
-                        'way' => __((($dir['basis'] === 'ly' ? $dir['profit_vs_ly'] : $dir['profit_vs_prev3']) >= 0) ? 'growth.more' : 'growth.less')]) }}
+                    {{ __('growth.verdict_' . (($dir['metric'] ?? 'profit') === 'sales' ? 'sales_' : '') . $dir['basis'], ['from' => $mon($dir['last3'][0]), 'to' => $mon($dir['last3'][1]),
+                        'profit' => $m($dir['profit']), 'sales' => $m($dir['sales']), 'pct' => $pc(abs($dir['change'])),
+                        'way' => __($dir['change'] >= 0 ? 'growth.more' : 'growth.less')]) }}
+                    @if (($dir['metric'] ?? 'profit') === 'sales')<br><em>{{ __('growth.by_sales_note') }}</em>@endif
                 @else
                     {{ __('growth.verdict_new') }}
                 @endif
