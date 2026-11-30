@@ -212,15 +212,9 @@ class PatientController extends Controller
             $input['business_id'] = $business_id;
             $input['created_by'] = $request->session()->get('user.id');
 
-            //PosInnova: portal PIN. Typed by reception, or generated when left
-            //blank; shown once in the success message to hand to the patient.
-            $portal_pin = trim((string) $request->input('portal_pin'));
-            if ($portal_pin !== '' && ! PatientDetail::isValidPin($portal_pin)) {
-                return $this->pinError($request);
-            }
-            if ($portal_pin === '') {
-                $portal_pin = (string) random_int(1000, 9999);
-            }
+            //PosInnova: portal PIN, always made by the system (temporary: the patient chooses his own at
+            //his first sign-in); shown once to reception and sent to the patient's WhatsApp.
+            $portal_pin = PatientDetail::generatePin();
 
             $ins_choice = $request->filled('insurer_id') ? \App\ClinicInsurer::forBusiness($business_id)->find($request->input('insurer_id')) : null;
 
@@ -471,15 +465,10 @@ class PatientController extends Controller
             ]);
             $input['name'] = trim(implode(' ', $name_array));
 
-            //PosInnova: a new portal PIN, only for a role allowed to reset one;
-            //a blank field keeps the current PIN.
-            $new_pin = trim((string) $request->input('portal_pin'));
-            if ($new_pin !== '' && ! auth()->user()->can('patient.reset_portal_pin')) {
-                $new_pin = '';
-            }
-            if ($new_pin !== '' && ! PatientDetail::isValidPin($new_pin)) {
-                return $this->pinError($request);
-            }
+            //PosInnova: a new portal PIN ("Give a new PIN" ticked), made by the system, only for a role
+            //allowed to reset one; otherwise the current PIN stays.
+            $new_pin = $request->boolean('portal_pin_new') && auth()->user()->can('patient.reset_portal_pin')
+                ? PatientDetail::generatePin() : '';
 
             $ins_choice = $request->filled('insurer_id') ? \App\ClinicInsurer::forBusiness($business_id)->find($request->input('insurer_id')) : null;
 

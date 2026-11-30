@@ -446,42 +446,25 @@
     </div>
 @endcomponent
 
-{{-- PosInnova: patient portal PIN. Registering sets the first one (left blank,
-     one is generated); on edit only a role with "Set and reset portal PINs"
-     sees the field, and a blank field keeps the current PIN. --}}
+{{-- PosInnova: patient portal PIN, always made by the system. Registering makes the first one (shown once
+     and sent to the patient's WhatsApp); on edit, a role with "Set and reset portal PINs" can give a new one.
+     A PIN made by the system is temporary: the patient chooses his own at his next sign-in. --}}
 @if (empty($pd) || auth()->user()->can('patient.reset_portal_pin'))
 @component('components.widget', ['class' => 'box-solid', 'title' => __('clinic.portal_pin')])
-    <div class="row">
-        <div class="col-md-4">
-            <div class="form-group">
-                {!! Form::label('portal_pin', (empty($pd) ? __('clinic.portal_pin') : __('clinic.portal_pin_new')) . ':') !!}
-                <div class="input-group">
-                    {!! Form::text('portal_pin', null, ['class' => 'form-control', 'id' => 'portal_pin', 'inputmode' => 'numeric', 'pattern' => '[0-9]{4,6}', 'maxlength' => 6, 'autocomplete' => 'off', 'placeholder' => '4 - 6']) !!}
-                    <span class="input-group-btn">
-                        <button type="button" class="btn btn-default" id="portal_pin_generate">@lang('clinic.portal_pin_generate')</button>
-                    </span>
-                </div>
-            </div>
-        </div>
-        <div class="col-md-8">
-            <p class="help-block" style="margin-top:28px;">
-                @lang('clinic.portal_pin_help')
-                @if (! empty($pd))
-                    <br><strong>{{ ! empty($pd->portal_pin) ? __('clinic.portal_pin_set') : __('clinic.portal_pin_not_set') }}</strong>
-                    @if (! empty($pd->portal_locked_until) && \Carbon::parse($pd->portal_locked_until)->isFuture())
-                        · {{ __('clinic.portal_locked', ['time' => \Carbon::parse($pd->portal_locked_until)->format('H:i')]) }}
-                    @endif
-                    <br>@lang('clinic.portal_pin_unlocked_note')
+    <div id="portal_pin_box">
+        @if (empty($pd))
+            <p class="help-block" style="margin:0;"><i class="fas fa-magic"></i> @lang('clinic.pin_auto_new')</p>
+        @else
+            <p style="margin:0 0 6px;"><strong>{{ ! empty($pd->portal_pin) ? ($pd->portal_pin_temporary ? __('clinic.pin_status_temporary') : __('clinic.pin_status_own')) : __('clinic.portal_pin_not_set') }}</strong>
+                @if (! empty($pd->portal_locked_until) && \Carbon::parse($pd->portal_locked_until)->isFuture())
+                    · {{ __('clinic.portal_locked', ['time' => \Carbon::parse($pd->portal_locked_until)->format('H:i')]) }}
                 @endif
             </p>
-        </div>
+            <div class="checkbox" style="margin:0;">
+                <label><input type="checkbox" name="portal_pin_new" value="1" id="portal_pin_new"> @lang('clinic.pin_give_new')</label>
+            </div>
+            <p class="help-block" style="margin:4px 0 0;">@lang('clinic.pin_give_new_help')</p>
+        @endif
     </div>
-    <script>
-        document.getElementById('portal_pin_generate').addEventListener('click', function () {
-            var a = new Uint32Array(1);
-            (window.crypto || window.msCrypto).getRandomValues(a);
-            document.getElementById('portal_pin').value = String(1000 + (a[0] % 9000));
-        });
-    </script>
 @endcomponent
 @endif

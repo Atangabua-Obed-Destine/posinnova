@@ -1068,6 +1068,9 @@ Route::middleware(['setData', 'language'])->prefix('portal')->name('portal.')->g
         Route::get('profile', [\App\Http\Controllers\PatientPortal\PortalController::class, 'profile'])->name('profile');
         Route::get('profile/edit', [\App\Http\Controllers\PatientPortal\PortalController::class, 'profileEdit'])->name('profile-edit');
         Route::post('profile', [\App\Http\Controllers\PatientPortal\PortalController::class, 'profileUpdate'])->name('profile-update');
+        // the patient's own PIN: required at the first sign-in with a PIN made by the system, any time after
+        Route::get('pin', [\App\Http\Controllers\PatientPortal\PortalController::class, 'pinForm'])->name('pin');
+        Route::post('pin', [\App\Http\Controllers\PatientPortal\PortalController::class, 'pinUpdate'])->middleware('throttle:10,1')->name('pin-update');
     });
 });
 

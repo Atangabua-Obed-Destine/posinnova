@@ -61,6 +61,12 @@ class PatientPortalAuth
             }
         }
 
+        // a PIN made by the system: the patient chooses his own before anything else
+        if (! $request->routeIs('portal.pin', 'portal.pin-update', 'portal.logout', 'portal.lang')
+            && \App\PatientDetail::where('contact_id', $patient->id)->value('portal_pin_temporary')) {
+            return redirect()->route('portal.pin');
+        }
+
         // Make the logged-in patient available to all portal views.
         view()->share('portal_patient', $patient);
 

@@ -544,7 +544,7 @@ class ClinicWhatsAppBot
             $details->setWhatsappConsent(true); // they messaged us first: consent to replies
             $details->whatsapp_language = in_array($lang, ['en', 'fr'], true) ? $lang : null;
             // a PIN for the patient portal, sent in this chat below
-            $pin = (string) random_int(1000, 9999);
+            $pin = PatientDetail::generatePin();   // temporary: he chooses his own at his first sign-in
             $details->setPortalPin($pin);
             $details->save();
 

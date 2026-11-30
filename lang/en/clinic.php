@@ -2257,7 +2257,7 @@ return [
     'pl_link_no_slug' => 'Set your public page address (in "Public page" above) to get your own patient portal link, with your logo.',
 
     // the patient's portal sign-in on WhatsApp (ClinicWhatsApp::sendPortalAccess)
-    'wa_tpl_portal_access' => 'Hello {{1}}, your {{2}} patient portal is ready. Sign in at {{3}} with your file number {{4}} and your PIN {{5}}. Keep this PIN to yourself; the clinic can give you a new one at any time.',
+    'wa_tpl_portal_access' => 'Hello {{1}}, your {{2}} patient portal is ready. Sign in at {{3}} with your file number {{4}} and your PIN {{5}}. At your first sign-in you will choose your own PIN.',
     'wa_kind_portal_access' => 'Patient: portal sign-in',
     'wa_send_portal_access' => 'Send a new patient his portal sign-in (file number and PIN), and a new PIN when reception changes it',
     'pa_sent_short' => 'The sign-in was sent to the patient\'s WhatsApp.',
@@ -2267,4 +2267,28 @@ return [
     'pa_manual' => 'Send them on WhatsApp from your phone',
     'pa_guide_title' => 'Optional: the patient\'s portal sign-in',
     'pa_guide_intro' => 'When reception opens a patient\'s file (or gives a new PIN), PosInnova can send the portal address, file number and PIN to his WhatsApp. Patients who book through the WhatsApp chat get theirs in the chat without any template. Create this one template the same way (Category Utility, French then English).',
+
+    // portal PINs made by the system; the patient chooses his own (patient_portal/pin)
+    'pin_auto_new' => 'A PIN is made automatically when you save. It is shown to you once and sent to the patient\'s WhatsApp; at his first sign-in the patient chooses his own.',
+    'pin_status_temporary' => 'Portal PIN given by the clinic (the patient chooses his own at his next sign-in)',
+    'pin_status_own' => 'The patient has chosen his own portal PIN',
+    'pin_give_new' => 'Give a new PIN (made automatically)',
+    'pin_give_new_help' => 'For a patient who forgot his PIN: the new one is shown to you after saving and sent to his WhatsApp. It also lifts any sign-in lock.',
+    'pin_heading' => 'My PIN',
+    'pin_choose_title' => 'Choose your own PIN',
+    'pin_choose_intro' => 'Welcome! For your safety, replace the PIN the clinic gave you with one only you know. You will use it every time you sign in.',
+    'pin_change' => 'Change my PIN',
+    'pin_change_intro' => 'Type your current PIN, then your new one twice.',
+    'pin_current' => 'Current PIN',
+    'pin_new' => 'New PIN',
+    'pin_again' => 'New PIN again',
+    'pin_rules' => '4 to 6 digits. Not an easy one like 0000 or 1234.',
+    'pin_show' => 'Show the PINs',
+    'pin_save' => 'Save my PIN',
+    'pin_saved' => 'Your new PIN is saved. Use it next time you sign in.',
+    'pin_current_wrong' => 'This is not your current PIN.',
+    'pin_too_easy' => 'This PIN is too easy to guess. Choose another one.',
+    'pin_same' => 'Choose a PIN different from the one you have now.',
+    'pin_mismatch' => 'The two PINs are not the same.',
+    'pin_later_signout' => 'Not now: sign out',
 ];

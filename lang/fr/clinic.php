@@ -2258,7 +2258,7 @@ return [
     'pl_link_no_slug' => 'Choisissez l’adresse de votre page publique (« Page publique » ci-dessus) pour avoir votre propre lien d’espace patient, avec votre logo.',
 
     // la connexion au portail patient sur WhatsApp (ClinicWhatsApp::sendPortalAccess)
-    'wa_tpl_portal_access' => 'Bonjour {{1}}, votre portail patient {{2}} est prêt. Connectez-vous sur {{3}} avec votre numéro de dossier {{4}} et votre code PIN {{5}}. Gardez ce code pour vous ; la clinique peut vous en donner un nouveau à tout moment.',
+    'wa_tpl_portal_access' => 'Bonjour {{1}}, votre portail patient {{2}} est prêt. Connectez-vous sur {{3}} avec votre numéro de dossier {{4}} et votre code PIN {{5}}. À votre première connexion, vous choisirez votre propre code.',
     'wa_kind_portal_access' => 'Patient : connexion au portail',
     'wa_send_portal_access' => 'Envoyer au nouveau patient sa connexion au portail (numéro de dossier et PIN), et le nouveau PIN quand l\'accueil le change',
     'pa_sent_short' => 'La connexion a été envoyée sur le WhatsApp du patient.',
@@ -2268,4 +2268,28 @@ return [
     'pa_manual' => 'Les envoyer sur WhatsApp depuis votre téléphone',
     'pa_guide_title' => 'Facultatif : la connexion du patient au portail',
     'pa_guide_intro' => 'Quand l\'accueil ouvre le dossier d\'un patient (ou lui donne un nouveau PIN), PosInnova peut envoyer l\'adresse du portail, le numéro de dossier et le PIN sur son WhatsApp. Les patients qui prennent rendez-vous par le chat WhatsApp reçoivent les leurs dans le chat, sans modèle. Créez ce modèle de la même façon (catégorie Utility, en français puis en anglais).',
+
+    // codes PIN du portail créés par le système ; le patient choisit le sien (patient_portal/pin)
+    'pin_auto_new' => 'Un code PIN est créé automatiquement à l\'enregistrement. Il vous est montré une fois et envoyé sur le WhatsApp du patient ; à sa première connexion, le patient choisit le sien.',
+    'pin_status_temporary' => 'Code PIN donné par la clinique (le patient choisit le sien à sa prochaine connexion)',
+    'pin_status_own' => 'Le patient a choisi son propre code PIN',
+    'pin_give_new' => 'Donner un nouveau code PIN (créé automatiquement)',
+    'pin_give_new_help' => 'Pour un patient qui a oublié son code : le nouveau vous est montré après l\'enregistrement et envoyé sur son WhatsApp. Cela lève aussi tout blocage de connexion.',
+    'pin_heading' => 'Mon code PIN',
+    'pin_choose_title' => 'Choisissez votre code PIN',
+    'pin_choose_intro' => 'Bienvenue ! Pour votre sécurité, remplacez le code donné par la clinique par un code que vous seul connaissez. Vous l\'utiliserez à chaque connexion.',
+    'pin_change' => 'Changer mon code PIN',
+    'pin_change_intro' => 'Tapez votre code actuel, puis le nouveau deux fois.',
+    'pin_current' => 'Code PIN actuel',
+    'pin_new' => 'Nouveau code PIN',
+    'pin_again' => 'Nouveau code PIN encore',
+    'pin_rules' => '4 à 6 chiffres. Pas un code facile comme 0000 ou 1234.',
+    'pin_show' => 'Afficher les codes',
+    'pin_save' => 'Enregistrer mon code',
+    'pin_saved' => 'Votre nouveau code PIN est enregistré. Utilisez-le à votre prochaine connexion.',
+    'pin_current_wrong' => 'Ce n\'est pas votre code actuel.',
+    'pin_too_easy' => 'Ce code est trop facile à deviner. Choisissez-en un autre.',
+    'pin_same' => 'Choisissez un code différent de celui que vous avez maintenant.',
+    'pin_mismatch' => 'Les deux codes ne sont pas les mêmes.',
+    'pin_later_signout' => 'Pas maintenant : se déconnecter',
 ];

@@ -109,14 +109,43 @@ class PatientDetail extends Model
         return is_string($pin) && preg_match('/^\d{4,6}$/', $pin) === 1;
     }
 
+    /** A PIN made by the system (6 digits, not an easy one); the patient replaces it at his first sign-in. */
+    public static function generatePin()
+    {
+        do {
+            $pin = (string) random_int(100000, 999999);
+        } while (self::isWeakPin($pin));
+
+        return $pin;
+    }
+
+    /** Too easy to guess: one digit repeated (0000), or a run up or down (1234, 6543). */
+    public static function isWeakPin($pin)
+    {
+        $pin = (string) $pin;
+        if (preg_match('/^(\d)\1+$/', $pin)) {
+            return true;
+        }
+        $up = $down = true;
+        for ($i = 1; $i < strlen($pin); $i++) {
+            $d = (int) $pin[$i] - (int) $pin[$i - 1];
+            $up = $up && ($d === 1 || $d === -9);
+            $down = $down && ($d === -1 || $d === 9);
+        }
+
+        return $up || $down;
+    }
+
     /**
      * PosInnova: set the portal PIN (hashed) and lift any sign-in lock.
      * Does not save; the caller saves the row.
      */
-    public function setPortalPin($pin)
+    public function setPortalPin($pin, $temporary = true)
     {
         $this->portal_pin = \Illuminate\Support\Facades\Hash::make($pin);
         $this->portal_pin_set_at = now();
+        // made by the system: the patient chooses his own at the next sign-in
+        $this->portal_pin_temporary = (bool) $temporary;
         $this->portal_failed_attempts = 0;
         $this->portal_locked_until = null;
     }

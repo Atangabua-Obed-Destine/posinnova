@@ -280,6 +280,45 @@ class PortalController extends Controller
         return view('patient_portal.profile')->with(compact('patient'));
     }
 
+    /** Choose my own PIN: at the first sign-in with a PIN made by the system (required), or any time. */
+    public function pinForm()
+    {
+        $patient = $this->patient();
+        $first = (bool) \App\PatientDetail::where('contact_id', $patient->id)->value('portal_pin_temporary');
+
+        return view('patient_portal.pin')->with(compact('patient', 'first'));
+    }
+
+    public function pinUpdate(\Illuminate\Http\Request $request)
+    {
+        $patient = $this->patient();
+        $pd = \App\PatientDetail::where('contact_id', $patient->id)->firstOrFail();
+        $first = (bool) $pd->portal_pin_temporary;
+        $new = preg_replace('/\D+/', '', (string) $request->input('new_pin'));
+        $again = preg_replace('/\D+/', '', (string) $request->input('new_pin_confirmation'));
+        $errors = [];
+        // changing an own PIN asks for it first (a phone left signed in)
+        if (! $first && ! \Illuminate\Support\Facades\Hash::check((string) $request->input('current_pin'), (string) $pd->portal_pin)) {
+            $errors['current_pin'] = __('clinic.pin_current_wrong');
+        }
+        if (! \App\PatientDetail::isValidPin($new)) {
+            $errors['new_pin'] = __('clinic.portal_pin_invalid');
+        } elseif (\App\PatientDetail::isWeakPin($new)) {
+            $errors['new_pin'] = __('clinic.pin_too_easy');
+        } elseif (\Illuminate\Support\Facades\Hash::check($new, (string) $pd->portal_pin)) {
+            $errors['new_pin'] = __('clinic.pin_same');
+        } elseif ($new !== $again) {
+            $errors['new_pin_confirmation'] = __('clinic.pin_mismatch');
+        }
+        if ($errors) {
+            return redirect()->route('portal.pin')->withErrors($errors);
+        }
+        $pd->setPortalPin($new, false);
+        $pd->save();
+
+        return redirect()->route($first ? 'portal.dashboard' : 'portal.profile')->with('status', __('clinic.pin_saved'));
+    }
+
     /** Self-service: edit a few safe contact fields. */
     public function profileEdit()
     {

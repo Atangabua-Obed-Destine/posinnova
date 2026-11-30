@@ -11,6 +11,7 @@
     <p class="tw-text-lg tw-font-bold">{{ $patient->name }}</p>
     <p class="tw-text-sm tw-opacity-80">{{ optional($pd)->file_number }}</p>
     <a href="{{ route('portal.profile-edit') }}" class="portal-press tw-inline-flex tw-items-center tw-gap-1.5 tw-mt-3 tw-rounded-full tw-bg-white/20 tw-px-4 tw-py-1.5 tw-text-sm tw-font-semibold"><i class="fas fa-pen"></i> @lang('lang_v1.edit_profile')</a>
+    <a href="{{ route('portal.pin') }}" id="portal_change_pin" class="portal-press tw-inline-flex tw-items-center tw-gap-1.5 tw-mt-3 tw-ml-1 tw-rounded-full tw-bg-white/20 tw-px-4 tw-py-1.5 tw-text-sm tw-font-semibold"><i class="fas fa-key"></i> @lang('clinic.pin_change')</a>
 </div>
 
 @php
