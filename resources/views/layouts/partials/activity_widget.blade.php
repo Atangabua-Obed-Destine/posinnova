@@ -53,6 +53,9 @@
     if (! empty($pi_src['remind']['stock'])) {
         $pi_links[] = [url('reports/stock-to-act-on'), 'fa-boxes', __('remind.page_menu')];
     }
+    if (! empty($pi_src['remind']['control'])) {
+        $pi_links[] = [url('reports/month-end'), 'fa-user-shield', __('control.menu')];
+    }
     if ($pi_ch) {
         if (count($pi_ch['shop']) && ! $pi_pos) {
             $pi_links[] = [url('pos/create'), 'fa-cash-register', __('channel.act_open_pos')];

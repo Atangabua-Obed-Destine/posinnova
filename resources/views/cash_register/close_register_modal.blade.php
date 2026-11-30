@@ -1,8 +1,12 @@
 <div class="modal-dialog modal-lg" role="document">
   <div class="modal-content">
     {!! Form::open(['url' => action([\App\Http\Controllers\CashRegisterController::class, 'postCloseRegister']), 'method' => 'post', 'data-record-confirm' => 'register_close' ]) !!}
+    {{-- PosInnova: blind count (Business settings > Control): the cashier counts without seeing what is expected --}}
+    @php $pi_blind = \App\Utils\CashCount::blindOn(session('user.business_id')); @endphp
     {{-- PosInnova: what the "check before recording" dialog lists --}}
+    @if (! $pi_blind)
     <span style="display:none" data-confirm-label="{{ __('lang_v1.rc_expected_cash') }}">{{ @num_format($register_details->cash_in_hand + $register_details->total_cash - $register_details->total_cash_refund - $register_details->total_cash_expense) }}</span>
+    @endif
 
     {!! Form::hidden('user_id', $register_details->user_id); !!}
     <div class="modal-header">
@@ -11,16 +15,23 @@
     </div>
 
     <div class="modal-body">
-      @if(auth()->user()->can('view_cash_register'))
+      @if(auth()->user()->can('view_cash_register') && ! $pi_blind)
         @include('cash_register.payment_details')
         <hr>
       @endif
+      @if ($pi_blind)
+        <div class="alert alert-info" id="pi_blind_note" style="border-radius:10px;"><i class="fas fa-hand-holding-usd"></i> @lang('control.blind_note')</div>
+      @endif
       <div class="row">
-      @if(auth()->user()->can('view_cash_register'))
+      @if(auth()->user()->can('view_cash_register') || $pi_blind)
         <div class="col-sm-4">
           <div class="form-group">
-            {!! Form::label('closing_amount', __( 'cash_register.total_cash' ) . ':*') !!}
+            {!! Form::label('closing_amount', ($pi_blind ? __('control.blind_label') : __( 'cash_register.total_cash' )) . ':*') !!}
+            @if ($pi_blind)
+              {!! Form::text('closing_amount', null, ['class' => 'form-control input_number', 'required', 'id' => 'closing_amount', 'autocomplete' => 'off', 'placeholder' => __('control.blind_placeholder'), 'data-confirm-amount' => 1 ]); !!}
+            @else
               {!! Form::text('closing_amount', @num_format($register_details->cash_in_hand + $register_details->total_cash - $register_details->total_cash_refund - $register_details->total_cash_expense), ['class' => 'form-control input_number', 'required', 'placeholder' => __( 'cash_register.total_cash' ), 'data-confirm-amount' => 1 ]); !!}
+            @endif
           </div>
         </div>
         <div class="col-sm-4">
@@ -103,5 +114,17 @@
       <button type="submit" class="tw-dw-btn tw-dw-btn-primary tw-text-white">@lang( 'cash_register.close_register' )</button>
     </div>
     {!! Form::close() !!}
+    @if ($pi_blind)
+    <script>
+      // blind count: the notes and coins counted add up into the cash counted
+      $(document).off('change.piblind').on('change.piblind', '.cash_denomination', function () {
+        var total = 0;
+        $(this).closest('table').find('.cash_denomination').each(function () {
+          total += (parseFloat($(this).attr('data-denomination')) || 0) * (parseInt($(this).val(), 10) || 0);
+        });
+        if (total > 0) { $('#closing_amount').val(__currency_trans_from_en(total, false)); }
+      });
+    </script>
+    @endif
   </div><!-- /.modal-content -->
 </div><!-- /.modal-dialog -->

@@ -988,6 +988,13 @@ class AdminSidebarMenu
                         // PosInnova: the periodic reviews delivered to the client (BusinessReviewController)
                         if (auth()->user()->can('profit_loss_report.view')) {
                             $sub->url(
+                                action([\App\Http\Controllers\BusinessReviewController::class, 'monthEnd']),
+                                __('control.menu'),
+                                ['icon' => '', 'active' => request()->segment(2) == 'month-end']
+                            );
+                        }
+                        if (auth()->user()->can('profit_loss_report.view')) {
+                            $sub->url(
                                 action([\App\Http\Controllers\BusinessReviewController::class, 'insights']),
                                 __('insights.menu'),
                                 ['icon' => '', 'active' => request()->segment(2) == 'business-insights']

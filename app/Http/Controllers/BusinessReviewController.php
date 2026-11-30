@@ -225,6 +225,128 @@ class BusinessReviewController extends Controller
         ];
     }
 
+    // ------------------------------------------------------------------ month-end & control
+
+    /** Reports > Month-end & control: the checklist, the exceptions, cash counts, per staff, for the accountant. */
+    public function monthEnd(Request $request)
+    {
+        $this->authorizeFinancial();
+
+        return view('business_review.month_end', $this->monthEndData($request));
+    }
+
+    public function monthEndPdf(Request $request)
+    {
+        $this->authorizeFinancial();
+        $data = $this->monthEndData($request) + ['pdf' => true];
+        $data['logo'] = $this->logo($data['biz'], true);
+        $name = 'month-end-control-' . $data['d']['start']->format('Y-m-d') . '_' . $data['d']['end']->format('Y-m-d') . '.pdf';
+
+        return \PDF::loadView('business_review.month_end_pdf', $data)->setPaper('a4', 'landscape')->download($name);
+    }
+
+    /** The month pack for the accountant: one workbook, a sheet per journal and list. */
+    public function monthEndExcel(Request $request)
+    {
+        $this->authorizeFinancial();
+        $data = $this->monthEndData($request);
+        $name = 'month-pack-' . $data['d']['start']->format('Y-m-d') . '_' . $data['d']['end']->format('Y-m-d') . '.xlsx';
+
+        return \Maatwebsite\Excel\Facades\Excel::download(new \App\Exports\MonthEndPack($data, $this->tu), $name);
+    }
+
+    protected function monthEndData(Request $request)
+    {
+        $business_id = $request->session()->get('user.business_id');
+        $presets = \App\Utils\MonthEndControl::presets();
+        $default = \App\Utils\MonthEndControl::defaultPreset();
+        $period = (string) $request->input('period', $default);
+        if ($period === 'custom') {
+            try {
+                $start = Carbon::parse((string) $request->input('start'))->startOfDay();
+                $end = Carbon::parse((string) $request->input('end'))->startOfDay();
+            } catch (\Throwable $e) {
+                [$start, $end] = $presets[$default];
+                $period = $default;
+            }
+            if ($end->lt($start)) {
+                [$start, $end] = [$end, $start];
+            }
+            if ($start->diffInDays($end) > 400) {
+                $start = $end->copy()->subDays(400);
+            }
+        } else {
+            $period = isset($presets[$period]) ? $period : $default;
+            [$start, $end] = $presets[$period];
+        }
+        [$location_id, $locations, $permitted] = $this->location($request, $business_id);
+
+        $d = (new \App\Utils\MonthEndControl($this->tu))->build($business_id, $location_id, $start, $end, $permitted);
+        $biz = Business::find($business_id);
+        $u = auth()->user();
+
+        return [
+            'd' => $d, 'tu' => $this->tu, 'biz' => $biz, 'logo' => $this->logo($biz, false),
+            'presets' => $presets, 'period' => $period, 'locations' => $locations, 'location_id' => $location_id,
+            'location_name' => $location_id ? ($locations[$location_id] ?? '') : (count($locations) > 1 ? __('review.all_locations') : ''),
+            'prepared_by' => trim($u->first_name . ' ' . $u->last_name),
+            'can' => [
+                'sell' => $u->can('sell.view') || $u->can('direct_sell.view') || $u->can('view_own_sell_only'),
+                'purchase' => $u->can('purchase.view'),
+                'product' => $u->can('product.update'),
+                'register' => $u->can('register_report.view'),
+                'activity' => $u->can('profit_loss_report.view'),
+                'tax' => $u->can('tax_report.view'),
+                'adjustment' => $u->can('stock_adjustment.view') || $u->can('stock_report.view'),
+                'customer' => $u->can('customer.view'),
+                'supplier' => $u->can('supplier.view'),
+            ],
+            'links' => $this->monthEndLinks($start, $end, $location_id),
+        ];
+    }
+
+    /** The reports and statements the accountant goes on to, for the same dates (only those this person may open). */
+    protected function monthEndLinks(Carbon $s, Carbon $e, $location_id)
+    {
+        $u = auth()->user();
+        $q = 'start_date=' . $s->format('Y-m-d') . '&end_date=' . $e->format('Y-m-d') . ($location_id ? '&location_id=' . $location_id : '');
+        $range = 'period=custom&start=' . $s->format('Y-m-d') . '&end=' . $e->format('Y-m-d') . ($location_id ? '&location_id=' . $location_id : '');
+        $out = [];
+        $add = function ($group, $label, $url, $ok) use (&$out) {
+            if ($ok && $url) {
+                $out[$group][] = ['label' => $label, 'url' => $url];
+            }
+        };
+        $add('shop', __('review.fin_menu'), url('reports/financial-summary?' . $range), $u->can('profit_loss_report.view'));
+        $add('shop', __('report.profit_loss'), url('reports/profit-loss?' . $q), $u->can('profit_loss_report.view'));
+        $add('shop', __('report.tax_report'), url('reports/tax-report?' . $q), $u->can('tax_report.view'));
+        $add('shop', __('report.register_report'), url('reports/register-report'), $u->can('register_report.view'));
+        $add('shop', __('report.stock_adjustment_report'), url('reports/stock-adjustment-report'), $u->can('stock_report.view'));
+        $add('shop', __('lang_v1.activity_log'), url('reports/activity-log'), $u->can('profit_loss_report.view'));
+        $add('shop', __('insights.menu'), url('reports/business-insights?' . $range), $u->can('profit_loss_report.view'));
+
+        $bid = (int) session('user.business_id');
+        if (\App\Ledger\Ledger::enabledFor($bid) && \App\Ledger\Ledger::isSetUp($bid)) {
+            $r = function ($name, $params = []) {
+                try {
+                    return \Illuminate\Support\Facades\Route::has($name) ? route($name, $params) : null;
+                } catch (\Throwable $ex) {
+                    return null;
+                }
+            };
+            $dates = ['start_date' => $s->format('Y-m-d'), 'end_date' => $e->format('Y-m-d')];
+            $add('books', __('account.trial_balance'), $r('ledger.general-ledger.trial-balance', $dates), $u->can('trial-balance-view'));
+            $add('books', __('control.link_income_statement'), $r('ledger.general-ledger.income-statement', $dates), $u->can('income-statement-view'));
+            $add('books', __('control.link_balance_sheet'), $r('ledger.general-ledger.balance-sheet', ['as_of_date' => $e->format('Y-m-d')]), $u->can('balance-sheet-view'));
+            $add('books', __('control.link_general_ledger'), $r('ledger.general-ledger.index', $dates), $u->can('general-ledger-view'));
+            $add('books', __('control.link_bank'), $r('ledger.bank-reconciliation.index'), $u->can('bank-reconciliation-list'));
+            $add('books', __('control.link_health'), $r('ledger.ledger-health'), $u->can('transaction-mapping-view') || $u->can('general-ledger-view'));
+            $add('books', __('control.link_close'), $r('ledger.fiscal-years.index'), $u->can('accounting-period-view'));
+        }
+
+        return $out;
+    }
+
     // ------------------------------------------------------------------ shared
 
     /** [location_id or null, the locations this person may see, permitted] */

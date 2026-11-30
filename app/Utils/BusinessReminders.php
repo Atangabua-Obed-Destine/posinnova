@@ -57,6 +57,8 @@ class BusinessReminders
             'suppliers' => $user->can('supplier.view'),
             'stock' => $user->can('stock_report.view') || $user->can('purchase.create') || $user->can('product.view'),
             'losses' => $user->can('profit_loss_report.view'),
+            // cash short, deletions, registers left open, the month to close (MonthEndControl::alerts)
+            'control' => $user->can('profit_loss_report.view'),
         ];
 
         return in_array(true, $src, true) ? $src : null;
@@ -270,6 +272,13 @@ class BusinessReminders
         $dead = $ins->deadStock($business_id, null, $permitted);
         $sum['dead'] = ['value' => $dead['value'], 'n' => $dead['n']];
 
+        try {
+            $sum['control'] = (new MonthEndControl($this->tu))->alerts($business_id, $permitted, $today);
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('Reminders: control alerts failed', ['error' => $e->getMessage()]);
+            $sum['control'] = null;
+        }
+
         Cache::put($key, $sum, now()->addMinutes(self::CACHE_MINUTES));
 
         return $sum;
@@ -358,6 +367,53 @@ class BusinessReminders
                 trans_choice('remind.dead_t', $de['n'], ['n' => $de['n'], 'amount' => $f($de['value'])]), __('remind.dead_s'),
                 $src['losses'] ? url('reports/business-insights') . '#in_asleep' : $page . '#sa_reorder', __('remind.see'));
         }
+
+        // control: what an owner should hear about now (Month-end & control)
+        $co = $sum['control'] ?? null;
+        if (! empty($src['control']) && $co) {
+            $me = url('reports/month-end');
+            $recent = $me . '?' . http_build_query(['period' => 'custom', 'start' => Carbon::today()->subDay()->format('Y-m-d'), 'end' => Carbon::today()->format('Y-m-d')]);
+            if ($co['short']['n'] > 0) {
+                $x = $co['short']['first'];
+                $add('cash_short', 'fa-cash-register', '#b42318',
+                    trans_choice('control.al_short_t', $co['short']['n'], ['n' => $co['short']['n'], 'amount' => $f($co['short']['total'])]),
+                    __('control.al_short_s', ['name' => $x['by'], 'date' => $this->tu->format_date($x['closed']->format('Y-m-d H:i'), true),
+                        'expected' => $f($x['expected']), 'counted' => $f($x['counted'])]),
+                    $recent . '#me_cash', __('remind.see'));
+            }
+            if ($co['deleted']['n'] > 0) {
+                $x = $co['deleted']['first'];
+                $add('deleted', 'fa-trash-alt', '#b54708',
+                    trans_choice('control.al_deleted_t', $co['deleted']['n'], ['n' => $co['deleted']['n']]),
+                    __('control.al_deleted_s', ['kind' => mb_strtolower(__('control.del_' . $x['kind'])), 'ref' => (string) $x['ref'], 'name' => $x['by']]),
+                    $recent . '#me_deleted', __('remind.see'));
+            }
+            if ($co['open_long'] > 0) {
+                $add('registers_open', 'fa-door-open', '#b54708',
+                    trans_choice('control.al_open_t', $co['open_long'], ['n' => $co['open_long']]), __('control.al_open_s'),
+                    $me . '?period=this_month#me_cash', __('remind.see'));
+            }
+            if ($co['month']) {
+                $mo = $co['month'];
+                $add('month_end', 'fa-calendar-check', '#475467',
+                    $mo['ended'] ? __('control.al_month_ended', ['month' => $mo['label']])
+                        : trans_choice('control.al_month_ending', $mo['days'], ['n' => $mo['days'], 'month' => $mo['label']]),
+                    __('control.al_month_s'), $me . '?period=' . $mo['preset'] . '#me_checklist', __('remind.see'));
+            }
+        }
+
+        // money that may be going missing comes first: cash short, deletions, registers left open
+        $first = ['rm_cash_short' => 0, 'rm_deleted' => 1, 'rm_registers_open' => 2];
+        $i = 0;
+        foreach ($items as &$it) {
+            $it['_o'] = [$first[$it['key']] ?? 9, $i++];
+        }
+        unset($it);
+        usort($items, fn ($a, $b) => $a['_o'] <=> $b['_o']);
+        foreach ($items as &$it) {
+            unset($it['_o']);
+        }
+        unset($it);
 
         return $items;
     }

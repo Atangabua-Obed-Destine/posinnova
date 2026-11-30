@@ -548,6 +548,15 @@ class ExpenseController extends Controller
 
                 $expense->delete();
 
+                // PosInnova: a deleted expense leaves a trace (Month-end & control)
+                try {
+                    $this->transactionUtil->activityLog($expense, 'expense_deleted', null, ['id' => $expense->id, 'ref_no' => $expense->ref_no,
+                        'type' => $expense->type, 'final_total' => (float) $expense->final_total, 'date' => (string) $expense->transaction_date,
+                        'location_id' => $expense->location_id], false);
+                } catch (\Throwable $e) {
+                    \Log::warning('expense_deleted log failed: ' . $e->getMessage());
+                }
+
                 //Delete account transactions
                 AccountTransaction::where('transaction_id', $expense->id)->delete();
 

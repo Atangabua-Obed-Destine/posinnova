@@ -103,6 +103,11 @@ class TransactionPayment extends Model
         $log_properities = [
             'id' => $payment->id,
             'ref_no' => $payment->payment_ref_no,
+            // PosInnova: what was deleted, for Month-end & control (App\Utils\MonthEndControl)
+            'amount' => (float) $payment->amount,
+            'method' => $payment->method,
+            'paid_on' => (string) $payment->paid_on,
+            'transaction_id' => $payment->transaction_id,
         ];
         $transactionUtil->activityLog($payment, 'payment_deleted', null, $log_properities);
 

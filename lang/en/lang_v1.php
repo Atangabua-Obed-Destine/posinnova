@@ -1589,6 +1589,8 @@ return [
     'purchase_deleted' => 'Purchase Deleted',
     'contact_deleted' => 'Contact Deleted',
     'payment_deleted' => 'Payment Deleted',
+    'expense_deleted' => 'Expense Deleted',
+    'stock_adjustment_deleted' => 'Stock Adjustment Deleted',
     'quantity_remaining' => 'Quantity Remaining',
     'view_sale' => 'View Sell',
     'update_sale' => 'Update Sell',

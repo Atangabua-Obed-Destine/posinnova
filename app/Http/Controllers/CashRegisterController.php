@@ -278,15 +278,31 @@ class CashRegisterController extends Controller
             }
 
             $input = $request->only(['closing_amount', 'total_card_slips', 'total_cheques', 'closing_note']);
+            // PosInnova: was the cash counted? (the field is not there for a closer who may not see the register)
+            $counted_raw = trim((string) $request->input('closing_amount', ''));
+            $blind = \App\Utils\CashCount::blindOn($request->session()->get('user.business_id'));
+            if ($blind && $counted_raw === '') {
+                return redirect()->back()->with('status', ['success' => 0, 'msg' => __('control.count_required')]);
+            }
             $input['closing_amount'] = $this->cashRegisterUtil->num_uf($input['closing_amount']);
             $user_id = $request->input('user_id');
             $input['closed_at'] = \Carbon::now()->format('Y-m-d H:i:s');
             $input['status'] = 'close';
             $input['denominations'] = ! empty(request()->input('denominations')) ? json_encode(request()->input('denominations')) : null;
 
-            CashRegister::where('user_id', $user_id)
+            $open = CashRegister::where('business_id', $request->session()->get('user.business_id'))
+                                ->where('user_id', $user_id)
                                 ->where('status', 'open')
-                                ->update($input);
+                                ->get();
+            // the model casts denominations to an array: give it the array, not the JSON (no double encoding)
+            $denominations = request()->input('denominations');
+            unset($input['denominations']);
+            foreach ($open as $register) {
+                $register->fill($input);
+                $register->denominations = ! empty($denominations) && is_array($denominations) ? $denominations : null;
+                $register->forceFill(\App\Utils\CashCount::closing($register->id, $counted_raw === '' ? null : $input['closing_amount'], $blind));
+                $register->save();
+            }
             $output = ['success' => 1,
                 'msg' => __('cash_register.close_success'),
             ];
@@ -372,6 +388,8 @@ class CashRegisterController extends Controller
             $register->status = 'close';
             $register->closed_at = \Carbon::now()->format('Y-m-d H:i:s');
             $register->closing_note = __('lang_v1.auto_closed_shift_handover');
+            // PosInnova: a handover is not a count — keep what was expected, mark it not counted
+            $register->forceFill(\App\Utils\CashCount::closing($register->id, null, false));
             $register->save();
 
             // Open a fresh, empty drawer for the current user under the next shift.

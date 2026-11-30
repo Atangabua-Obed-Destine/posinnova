@@ -225,6 +225,24 @@
             </div>
         </div>
     </div>
+    {{-- PosInnova: control — blind cash count at closing, what Month-end & control lists (App\Utils\CashCount, MonthEndControl) --}}
+    <div class="row" id="pi_control_settings">
+        <div class="col-sm-12">
+            <h4 style="margin-top:10px;"><i class="fas fa-user-shield"></i> @lang('control.set_title')</h4>
+            <p class="help-block">@lang('control.set_help')</p>
+            <div class="form-group">
+                <label>
+                    {!! Form::checkbox('common_settings[pi_blind_cash_count]', 1, ! empty($common_settings['pi_blind_cash_count']), ['class' => 'input-icheck', 'id' => 'pi_blind_cash_count']); !!} @lang('control.set_blind')
+                </label>
+            </div>
+        </div>
+        <div class="col-sm-4">
+            <div class="form-group">
+                <label for="pi_discount_alert">@lang('control.set_discount')</label>
+                {!! Form::number('common_settings[pi_discount_alert]', $common_settings['pi_discount_alert'] ?? \App\Utils\MonthEndControl::DISCOUNT_PCT, ['class' => 'form-control', 'id' => 'pi_discount_alert', 'min' => 1, 'max' => 100, 'step' => '0.5']); !!}
+            </div>
+        </div>
+    </div>
     {{-- PosInnova: the business's own staff sign-in page (/b/{slug}), in the look of its kind of business --}}
     @php
         $bl_slug = \App\Utils\BusinessTypes::ensureSlug($business);

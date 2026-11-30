@@ -375,6 +375,15 @@ class StockAdjustmentController extends Controller
                 }
                 $stock_adjustment->delete();
 
+                // PosInnova: a deleted stock adjustment leaves a trace (Month-end & control)
+                try {
+                    $this->transactionUtil->activityLog($stock_adjustment, 'stock_adjustment_deleted', null, ['id' => $stock_adjustment->id,
+                        'ref_no' => $stock_adjustment->ref_no, 'final_total' => (float) $stock_adjustment->final_total,
+                        'date' => (string) $stock_adjustment->transaction_date, 'location_id' => $stock_adjustment->location_id], false);
+                } catch (\Throwable $e) {
+                    \Log::warning('stock_adjustment_deleted log failed: ' . $e->getMessage());
+                }
+
                 event( new StockAdjustmentCreatedOrModified($stock_adjustment, 'deleted'));
 
 

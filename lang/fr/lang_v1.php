@@ -1251,6 +1251,8 @@ return [
     'purchase_deleted' => 'Achat supprimé',
     'contact_deleted' => 'Contact supprimé',
     'payment_deleted' => 'Paiement supprimé',
+    'expense_deleted' => 'Dépense supprimée',
+    'stock_adjustment_deleted' => 'Ajustement de stock supprimé',
     'quantity_remaining' => 'Quantité restante',
     'view_sale' => 'Afficher la vente',
     'update_sale' => 'Mettre à jour la vente',
