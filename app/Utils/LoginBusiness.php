@@ -89,7 +89,7 @@ class LoginBusiness
         // a clinic: its patients' portal and its booking page, when it has them on
         if ($type === 'clinic' && self::hasModule($b, 'hospital')) {
             if (ClinicSettings::get($b->id, 'portal_enabled')) {
-                $out['portal_url'] = route('clinic-public.portal', $b->slug);
+                $out['portal_url'] = PortalClinic::shortUrl($b->slug);
             }
             if (ClinicSettings::get($b->id, 'public_page_enabled') && ClinicAppointments::enabled($b->id)) {
                 $out['book_url'] = route('clinic-public.show', $b->slug);

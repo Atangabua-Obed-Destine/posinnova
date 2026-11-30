@@ -250,7 +250,7 @@
                 <div class="form-group" id="portal_link_box">
                     <label>@lang('clinic.pl_link_label'):</label>
                     @if ($business->slug)
-                        @php $pl_link = route('clinic-public.portal', $business->slug); @endphp
+                        @php $pl_link = \App\Utils\PortalClinic::shortUrl($business->slug); @endphp
                         <div class="input-group" style="max-width:560px;">
                             <input type="text" class="form-control" id="portal_link" value="{{ $pl_link }}" readonly onclick="this.select()">
                             <span class="input-group-btn">

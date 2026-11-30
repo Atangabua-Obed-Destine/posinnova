@@ -66,12 +66,21 @@ class PortalClinic
         ];
     }
 
-    /** This clinic's own portal address (for staff to share), or null without a slug. */
+    /** This clinic's own portal address (for staff to share), or null without a slug: the short one, /p/{slug}. */
     public static function link($business_id)
     {
         $slug = Business::where('id', $business_id)->value('slug');
 
-        return $slug ? route('clinic-public.portal', $slug) : null;
+        return $slug ? self::shortUrl($slug) : null;
+    }
+
+    /**
+     * The short portal address, /p/{slug}, always on the main address (the portal lives there,
+     * also when the page asking is on a business's own sub-address).
+     */
+    public static function shortUrl($slug)
+    {
+        return BusinessHost::base() !== '' ? BusinessHost::mainUrl('p/'.$slug) : url('p/'.$slug);
     }
 
     /** "GENT'S Doctor's PLAZA" -> "GD" (when the clinic has no logo). */

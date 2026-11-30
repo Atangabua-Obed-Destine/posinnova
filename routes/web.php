@@ -93,6 +93,10 @@ Route::middleware(['setData'])->group(function () {
 
     Auth::routes();
 
+    // the patient portal's short address: /p/{clinic's web name} -> that clinic's portal sign-in
+    Route::get('/p/{slug}', fn ($slug) => \App\Utils\PortalClinic::bySlug($slug)
+        ? redirect()->route('portal.login', ['c' => $slug]) : redirect()->route('portal.login'))->name('portal.short');
+
     // PosInnova as an app (PWA): each business installs as itself (its name, colour and logo as the icon)
     Route::get('/app.webmanifest', [\App\Http\Controllers\PwaController::class, 'manifest'])->name('pwa.manifest');
     Route::get('/app-icon/{slug}/{size}.png', [\App\Http\Controllers\PwaController::class, 'icon'])->where('size', '[0-9]+')->name('pwa.icon');

@@ -223,7 +223,7 @@
 <p>{{ __('clinic.pa_guide_intro', [], 'fr') }}</p>
 @php
     $pa_slug = \App\Business::where('id', $acc->business_id)->value('slug');
-    $pa_url = $pa_slug ? route('clinic-public.portal', $pa_slug) : url('portal/login');
+    $pa_url = $pa_slug ? \App\Utils\PortalClinic::shortUrl($pa_slug) : url('portal/login');
     $pa_name = \App\Business::where('id', $acc->business_id)->value('name') ?: 'Clinic';
 @endphp
 <div class="wa-tpl" id="wa_tpl_portal_access">
