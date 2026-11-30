@@ -50,11 +50,24 @@
             $pi_links[] = [url('clinic/appointments/upcoming'), 'fa-calendar-alt', __('clinic.act_appointments')];
         }
     }
-    if (! empty($pi_src['remind']['stock'])) {
+    // the reports this person may open, one tap away (the same shortcuts as the home Reports card)
+    $pi_rep = [];
+    if ($pi_src !== null) {
+        try {
+            $pi_rep = \App\Utils\HomeReports::tiles($pi_acu);
+        } catch (\Throwable $e) {
+            $pi_rep = [];
+        }
+    }
+    if (! $pi_rep && ! empty($pi_src['remind']['stock'])) {
         $pi_links[] = [url('reports/stock-to-act-on'), 'fa-boxes', __('remind.page_menu')];
     }
-    if (! empty($pi_src['remind']['control'])) {
+    if (! $pi_rep && ! empty($pi_src['remind']['control'])) {
         $pi_links[] = [url('reports/month-end'), 'fa-user-shield', __('control.menu')];
+    }
+    // someone with reports keeps the bubble even when nothing needs them: it is their way to the reports
+    if ($pi_rep) {
+        $pi_actl['remind_only'] = false;
     }
     if ($pi_ch) {
         if (count($pi_ch['shop']) && ! $pi_pos) {
@@ -115,6 +128,17 @@
         .pi-act-later { border: 0; background: transparent; color: #64748b; font-size: 11.5px; font-weight: 600; cursor: pointer; padding: 2px 4px; text-decoration: underline; }
         .pi-act-empty { text-align: center; color: #64748b; padding: 22px 10px 26px; }
         .pi-act-empty i { display: block; font-size: 26px; color: #12b76a; margin-bottom: 8px; }
+        .pi-act-rep { border-top: 1px solid #e2e8f0; background: #fff; flex: none; }
+        .pi-act-rep summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; padding: 10px 16px; font-size: 13px; font-weight: 800; color: #3538cd; }
+        .pi-act-rep summary::-webkit-details-marker { display: none; }
+        .pi-act-rep summary .pi-act-rep-caret { margin-left: auto; transition: transform .15s; color: #64748b; }
+        .pi-act-rep[open] summary .pi-act-rep-caret { transform: rotate(180deg); }
+        .pi-act-rep-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 4px 12px 12px; max-height: 34vh; overflow-y: auto; }
+        .pi-act-rep-grid a { position: relative; display: flex; gap: 8px; align-items: center; padding: 8px 9px; border-radius: 12px; border: 1px solid #e2e8f0; background: #f8fafc;
+            color: #0f172a !important; font-size: 12.5px; font-weight: 700; line-height: 1.25; text-decoration: none !important; }
+        .pi-act-rep-grid a:hover { border-color: #84adff; background: #f5f8ff; }
+        .pi-act-rep-grid a i { width: 28px; height: 28px; border-radius: 8px; background: #eef4ff; color: #3538cd; display: inline-flex; align-items: center; justify-content: center; flex: none; font-size: 13px; }
+        .pi-act-rep-grid a em { position: absolute; top: -7px; right: 6px; font-style: normal; background: #d92d20; color: #fff; font-size: 10px; border-radius: 999px; padding: 0 6px; }
         .pi-act-foot { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px 12px; border-top: 1px solid #e2e8f0; background: #f8fafc; }
         .pi-act-foot a { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 4px 10px; border-radius: 10px; border: 1px solid #e2e8f0; background: #fff;
             color: #334155 !important; font-size: 12.5px; font-weight: 600; text-decoration: none !important; }
@@ -146,6 +170,24 @@
             <button type="button" class="pi-act-x" id="pi_act_close" aria-label="{{ __('clinic.rv_close') }}">&times;</button>
         </div>
         <div class="pi-act-list" id="pi_act_list"></div>
+        @if ($pi_rep)
+            {{-- PosInnova: the reports, one tap away (App\Utils\HomeReports); open or closed is remembered on this device --}}
+            <details class="pi-act-rep" id="pi_act_rep">
+                <summary><i class="fas fa-chart-pie" aria-hidden="true"></i> @lang('home_reports.title') <i class="fas fa-chevron-down pi-act-rep-caret" aria-hidden="true"></i></summary>
+                <div class="pi-act-rep-grid">
+                    @foreach ($pi_rep as $t)
+                        <a href="{{ $t['url'] }}" data-key="{{ $t['key'] }}" title="{{ $t['sub'] }}"><i class="fas {{ $t['icon'] }}" aria-hidden="true"></i><span>{{ $t['name'] }}</span>@if ($t['badge'])<em>{{ $t['badge'] }}</em>@endif</a>
+                    @endforeach
+                </div>
+            </details>
+            <script>
+                (function () {
+                    var d = document.getElementById('pi_act_rep');
+                    try { if (localStorage.getItem('pi_act_rep') === '1') { d.open = true; } } catch (e) {}
+                    d.addEventListener('toggle', function () { try { localStorage.setItem('pi_act_rep', d.open ? '1' : '0'); } catch (e) {} });
+                })();
+            </script>
+        @endif
         @if (count($pi_links))
             <div class="pi-act-foot">
                 @foreach ($pi_links as [$href, $icon, $text])

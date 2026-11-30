@@ -159,6 +159,23 @@
     <!-- /.content -->
 @stop
 @section('javascript')
+    {{-- PosInnova: open on the dates (and location) given in the address — the links from the home Reports card,
+         Month-end & control and the reports guide (…/reports/profit-loss?start_date=2026-11-01&end_date=2026-11-30) --}}
+    <script>
+        (function () {
+            var q = new URLSearchParams(location.search), s = q.get('start_date'), e = q.get('end_date'), l = q.get('location_id');
+            var ok = function (d) { return /^\d{4}-\d{2}-\d{2}$/.test(d || ''); };
+            if (ok(s) && ok(e) && typeof dateRangeSettings !== 'undefined') {
+                dateRangeSettings = $.extend({}, dateRangeSettings, {startDate: moment(s, 'YYYY-MM-DD'), endDate: moment(e, 'YYYY-MM-DD')});
+                $(function () {
+                    $('#profit_loss_date_filter span').html('<i class="fa fa-calendar"></i> ' + moment(s, 'YYYY-MM-DD').format(moment_date_format) + ' ~ ' + moment(e, 'YYYY-MM-DD').format(moment_date_format));
+                });
+            }
+            if (l) {
+                $(function () { if ($('#profit_loss_location_filter option[value="' + l.replace(/"/g, '') + '"]').length) { $('#profit_loss_location_filter').val(l).trigger('change.select2'); } });
+            }
+        })();
+    </script>
     <script src="{{ asset('js/report.js?v=' . $asset_v) }}"></script>
 
     <script type="text/javascript">

@@ -223,6 +223,9 @@
         </div>
     @endif
 
+    {{-- PosInnova: the month so far and one-tap shortcuts to the reports (App\Utils\HomeReports) --}}
+    @include('home.partials.reports_card')
+
     @if ($ih_data)
         {{-- Needs attention: counted from the lists below once they load (no extra queries). --}}
         <div class="ih-attn" id="ih_attn" style="display:none;">

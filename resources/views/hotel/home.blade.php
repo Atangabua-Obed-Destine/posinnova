@@ -56,6 +56,9 @@
         <div class="ht-kpi"><div class="l">{{ __('hotel.owed_in_house') }}</div><div class="v" id="ht_kpi_owed">{{ $num($owed) }}</div><div class="s">{{ session('currency')['symbol'] ?? '' }} · {{ trans_choice('hotel.n_guests_in', $in_house->count(), ['n' => $in_house->count()]) }}</div></div>
     </div>
 
+    {{-- PosInnova: the month so far and one-tap shortcuts to the reports (App\Utils\HomeReports) --}}
+    @include('home.partials.reports_card')
+
     <div class="ht-grid ht-g2">
         <div class="ht-card">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><h2 style="margin:0;">{{ __('hotel.arrivals_today') }}</h2>
