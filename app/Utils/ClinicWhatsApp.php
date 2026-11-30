@@ -399,13 +399,14 @@ class ClinicWhatsApp
             $to = self::waNumber($bid, $contact->mobile);
             $lang = $pd && in_array($pd->whatsapp_language, ['en', 'fr'], true) ? $pd->whatsapp_language
                 : ($acc && in_array($acc->language, ['en', 'fr'], true) ? $acc->language : 'fr');
-            $params = array_map([self::class, 'clean'], [
-                ClinicFamily::greetingName($contact, $lang),
-                Business::where('id', $bid)->value('name'),
-                PortalClinic::link($bid) ?: url('portal/login'),
-                optional($pd)->file_number,
-            ]);
-            $full = array_merge($params, [self::clean((string) $pin)]);
+            $name = self::clean(ClinicFamily::greetingName($contact, $lang));
+            $clinic = self::clean(Business::where('id', $bid)->value('name'));
+            $portal = self::clean(PortalClinic::link($bid) ?: url('portal/login'));
+            $file = self::clean(optional($pd)->file_number);
+            // the Utility template (no sign-in words, Meta would call it Authentication): name, clinic, file number, portal
+            $params = [$name, $clinic, $file, $portal];
+            // the one plain message (booking chat, reception's own link): name, clinic, portal, file number, PIN
+            $full = [$name, $clinic, $portal, $file, self::clean((string) $pin)];
             $out['to'] = $to;
             // all of it in one message: the booking chat, and reception's own "Send on WhatsApp"
             $out['text'] = self::renderKey('clinic.wa_text_portal_access', $lang, $full);

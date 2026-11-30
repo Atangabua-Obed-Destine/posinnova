@@ -2232,7 +2232,7 @@ return [
     'pl_file' => 'File number',
     'pl_file_ph' => 'e.g. :example',
     'pl_file_help' => 'It is on your card or on your receipt.',
-    'pl_pin_help' => 'The 4 to 6 digits the clinic gave you.',
+    'pl_pin_help' => 'The digits the clinic gave you, or the code you received on WhatsApp.',
     'pl_show' => 'Show',
     'pl_hide' => 'Hide',
     'pl_sign_in' => 'Sign in',
@@ -2257,7 +2257,7 @@ return [
     'pl_link_no_slug' => 'Set your public page address (in "Public page" above) to get your own patient portal link, with your logo.',
 
     // the patient's portal sign-in on WhatsApp (ClinicWhatsApp::sendPortalAccess)
-    'wa_tpl_portal_access' => 'Hello {{1}}, your {{2}} patient portal is ready. Sign in at {{3}} with your file number {{4}} and the code we send you in a separate message. At your first sign-in you will choose your own PIN.',
+    'wa_tpl_portal_access' => 'Hello {{1}}, your patient file at {{2}} is open, number {{3}}. You can follow your appointments, prescriptions and results at {{4}} .',
     'wa_text_portal_access' => 'Hello {{1}}, your {{2}} patient portal is ready. Sign in at {{3}} with your file number {{4}} and the code {{5}}. At your first sign-in you will choose your own PIN.',
     'wa_kind_portal_code' => 'Patient: portal code',
     'wa_log_portal_code' => 'Portal code (one-time) ••••',

@@ -240,12 +240,12 @@
         <div class="col-md-6">
             @include('clinic.whatsapp.partials.copy', ['label' => 'Corps : français', 'text' => __('clinic.wa_tpl_portal_access', [], 'fr'), 'multi' => 1])
             <div class="wa-copy-label">Valeurs d'exemple (français)</div>
-            <ol style="font-size:13px; margin-bottom:0;">@foreach (['Marie', $pa_name, $pa_url, 'PMI-0042'] as $s)<li><code>{{ $s }}</code></li>@endforeach</ol>
+            <ol style="font-size:13px; margin-bottom:0;">@foreach (['Marie', $pa_name, 'PMI-0042', $pa_url] as $s)<li><code>{{ $s }}</code></li>@endforeach</ol>
         </div>
         <div class="col-md-6">
             @include('clinic.whatsapp.partials.copy', ['label' => 'Corps : anglais', 'text' => __('clinic.wa_tpl_portal_access', [], 'en'), 'multi' => 1])
             <div class="wa-copy-label">Valeurs d'exemple (anglais)</div>
-            <ol style="font-size:13px; margin-bottom:0;">@foreach (['Marie', $pa_name, $pa_url, 'PMI-0042'] as $s)<li><code>{{ $s }}</code></li>@endforeach</ol>
+            <ol style="font-size:13px; margin-bottom:0;">@foreach (['Marie', $pa_name, 'PMI-0042', $pa_url] as $s)<li><code>{{ $s }}</code></li>@endforeach</ol>
         </div>
     </div>
 </div>

@@ -2233,7 +2233,7 @@ return [
     'pl_file' => 'Numéro de dossier',
     'pl_file_ph' => 'ex. :example',
     'pl_file_help' => 'Il figure sur votre carte ou sur votre reçu.',
-    'pl_pin_help' => 'Les 4 à 6 chiffres que la clinique vous a donnés.',
+    'pl_pin_help' => 'Les chiffres que la clinique vous a donnés, ou le code reçu sur WhatsApp.',
     'pl_show' => 'Voir',
     'pl_hide' => 'Cacher',
     'pl_sign_in' => 'Se connecter',
@@ -2258,7 +2258,7 @@ return [
     'pl_link_no_slug' => 'Choisissez l’adresse de votre page publique (« Page publique » ci-dessus) pour avoir votre propre lien d’espace patient, avec votre logo.',
 
     // la connexion au portail patient sur WhatsApp (ClinicWhatsApp::sendPortalAccess)
-    'wa_tpl_portal_access' => 'Bonjour {{1}}, votre portail patient {{2}} est prêt. Connectez-vous sur {{3}} avec votre numéro de dossier {{4}} et le code que nous vous envoyons dans un message séparé. À votre première connexion, vous choisirez votre propre code.',
+    'wa_tpl_portal_access' => 'Bonjour {{1}}, votre dossier patient chez {{2}} est ouvert, numéro {{3}}. Vous pouvez suivre vos rendez-vous, ordonnances et résultats sur {{4}} .',
     'wa_text_portal_access' => 'Bonjour {{1}}, votre portail patient {{2}} est prêt. Connectez-vous sur {{3}} avec votre numéro de dossier {{4}} et le code {{5}}. À votre première connexion, vous choisirez votre propre code.',
     'wa_kind_portal_code' => 'Patient : code du portail',
     'wa_log_portal_code' => 'Code du portail (à usage unique) ••••',
