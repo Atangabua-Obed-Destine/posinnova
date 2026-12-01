@@ -37,6 +37,12 @@
                     {!! Form::text('report_fee', $fmt($s['report_fee'] ?? 0), ['class' => 'form-control input_number', 'style' => 'max-width:220px;']) !!}
                     <p class="help-block">@lang('clinic.rpt_fee_help')</p>
                 </div>
+                {{-- PosInnova step 3: ICD-10 coded diagnoses (App\Utils\ClinicIcd10) --}}
+                <div class="form-group">
+                    <input type="hidden" name="icd_required" value="0">
+                    <div class="checkbox"><label>{!! Form::checkbox('icd_required', 1, ! empty($s['icd_required'])) !!} @lang('phealth.set_icd_required')</label></div>
+                    <p class="help-block">@lang('phealth.set_icd_required_help')</p>
+                </div>
                 {{-- PosInnova emergency (App\Utils\ClinicEmergency) --}}
                 <div class="form-group">
                     {!! Form::label('emergency_fee', __('emergency.fee_setting') . ':') !!}

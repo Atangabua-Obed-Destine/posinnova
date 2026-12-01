@@ -100,6 +100,7 @@ class ClinicSettingsController extends Controller
             'sections', 'portal_enabled', 'portal_idle_minutes', 'portal_consultation_detail',
             // inpatient billing (only when the form shows them: missing keys keep what is stored)
             'bed_day_rule', 'discharge_needs_payment', 'morgue_release_needs_payment',
+            'icd_required',
         ]);
         $input['report_fee'] = $this->num_uf($request->input('report_fee'));
         if ($request->has('emergency_fee')) {

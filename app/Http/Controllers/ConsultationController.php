@@ -160,10 +160,26 @@ class ConsultationController extends Controller
         }
         $attach_token = $consultation ? null : (preg_match('/^[A-Za-z0-9]{32}$/', (string) old('attach_token')) ? old('attach_token') : \Illuminate\Support\Str::random(32));
 
+        // PosInnova hospital step 3: the ICD-10 codes so far (or those sent back after a refused save) and the allergies
+        $dx_rows = $consultation ? \App\Utils\ClinicIcd10::forConsultation($consultation->id) : [];
+        if (is_array(old('dx'))) {
+            $dx_rows = [];
+            foreach (old('dx') as $d) {
+                if (is_array($d) && ($icd = \App\Utils\ClinicIcd10::find($business_id, strtoupper((string) ($d['code'] ?? ''))))) {
+                    $dx_rows[] = ['code' => $icd->code, 'title' => \App\Utils\ClinicIcd10::title($icd), 'certainty' => ($d['certainty'] ?? '') === 'suspected' ? 'suspected' : 'confirmed',
+                        'new' => isset($d['new']) && $d['new'] !== '' ? (int) $d['new'] : null, 'mape' => $icd->mape,
+                        'immediate' => $icd->mape ? (bool) (\App\Utils\ClinicIcd10::MAPE[$icd->mape] ?? false) : false,
+                        'mape_label' => $icd->mape ? __('phealth.mape_'.$icd->mape) : null];
+                }
+            }
+        }
+        $allergy = \App\Utils\ClinicAllergies::summary(\App\PatientDetail::where('contact_id', $visit->contact_id)->first());
+        $allergy_rules = \App\Utils\ClinicAllergies::rulesFromText($allergy['text']);
+
         return view('consultation.create')
             ->with(compact('visit', 'departments', 'default_fee', 'lab_tests', 'imaging_catalogue', 'fee_billed', 'history', 'history_labs',
                 'consultation', 'doctor_lists', 'rx_rows', 'lab_requests', 'imaging_requests', 'exam_templates', 'exam', 'attach_token', 'correcting',
-                'default_type', 'default_specialty'));
+                'default_type', 'default_specialty', 'dx_rows', 'allergy', 'allergy_rules'));
     }
 
     /**
@@ -233,6 +249,9 @@ class ConsultationController extends Controller
             if ($request->filled('rx_present') && auth()->user()->can('consultation.prescribe')) {
                 $this->savePrescriptions($request, $consultation, true);
             }
+            if ($request->has('dx_present')) {
+                \App\Utils\ClinicIcd10::saveFor($consultation, $request->input('dx'), auth()->id());
+            }
             // drawings replaced keep their files: the earlier version still shows them
             ConsultationExamController::save($consultation, $request->input('exam'), auth()->id(), true);
 
@@ -253,6 +272,10 @@ class ConsultationController extends Controller
             DB::commit();
 
             return $show->with('status', ['success' => true, 'msg' => __('clinic.corr_saved')]);
+        } catch (\App\Utils\ClinicAllergyException $e) {
+            DB::rollBack();
+
+            return redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => $e->getMessage()]);
         } catch (\Exception $e) {
             DB::rollBack();
             \Log::emergency('File:'.$e->getFile().'Line:'.$e->getLine().'Message:'.$e->getMessage());
@@ -367,6 +390,7 @@ class ConsultationController extends Controller
                 'state_label' => __('clinic.rx_state_'.$rx->dispense_state).' · '.__('clinic.rx_given_of', ['given' => $rx->given_qty + 0, 'qty' => $rx->quantity + 0]),
                 'unit' => $units[$rx->variation_id] ?? null,
                 'can_give' => true,
+                'allergy_reason' => $rx->allergy_reason,
             ];
 
             return array_merge($row, $avail[$rx->variation_id] ?? []);
@@ -405,6 +429,9 @@ class ConsultationController extends Controller
             if ($is_final && ! auth()->user()->can('consultation.finalize')) {
                 $is_final = false;
             }
+            if ($is_final && ($need = $this->codesMissing($request, $business_id))) {
+                return $need;
+            }
 
             DB::beginTransaction();
 
@@ -422,6 +449,7 @@ class ConsultationController extends Controller
             ], $this->consultationFields($request, $visit)));
 
             $this->savePrescriptions($request, $consultation);
+            \App\Utils\ClinicIcd10::saveFor($consultation, $request->input('dx'), auth()->id());
             $this->saveLabRequest($request, $consultation, $visit);
             $this->saveImagingRequests($request, $consultation, $visit);
             // PosInnova: the examination form (ENT, eye...) and the photos / videos taken meanwhile
@@ -444,6 +472,10 @@ class ConsultationController extends Controller
             return redirect()
                 ->action([\App\Http\Controllers\ConsultationController::class, 'show'], [$consultation->id])
                 ->with('status', $output);
+        } catch (\App\Utils\ClinicAllergyException $e) {
+            DB::rollBack();
+
+            return redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => $e->getMessage()]);
         } catch (\Exception $e) {
             DB::rollBack();
             \Log::emergency('File:'.$e->getFile().'Line:'.$e->getLine().'Message:'.$e->getMessage());
@@ -477,6 +509,9 @@ class ConsultationController extends Controller
         try {
             $visit = Visit::forBusiness($business_id)->findOrFail($consultation->visit_id);
             $is_final = $request->input('action') === 'final' && auth()->user()->can('consultation.finalize');
+            if ($is_final && ($need = $this->codesMissing($request, $business_id))) {
+                return $need;
+            }
 
             DB::beginTransaction();
             // re-read under lock: two saves at once must not both finish it
@@ -494,6 +529,9 @@ class ConsultationController extends Controller
             $consultation->save();
 
             $this->savePrescriptions($request, $consultation, true);
+            if ($request->has('dx_present')) {
+                \App\Utils\ClinicIcd10::saveFor($consultation, $request->input('dx'), auth()->id());
+            }
             $this->saveLabRequest($request, $consultation, $visit);
             $this->saveImagingRequests($request, $consultation, $visit);
             ConsultationExamController::save($consultation, $request->input('exam'), auth()->id());
@@ -506,12 +544,33 @@ class ConsultationController extends Controller
 
             return redirect()->action([self::class, 'show'], [$consultation->id])->with('status', ['success' => true,
                 'msg' => $is_final ? __('lang_v1.consultation_finalized_success') : __('lang_v1.consultation_saved_draft')]);
+        } catch (\App\Utils\ClinicAllergyException $e) {
+            DB::rollBack();
+
+            return redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => $e->getMessage()]);
         } catch (\Exception $e) {
             DB::rollBack();
             \Log::emergency('File:'.$e->getFile().'Line:'.$e->getLine().'Message:'.$e->getMessage());
 
             return redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => __('messages.something_went_wrong')]);
         }
+    }
+
+    /**
+     * PosInnova: Clinic settings › "a coded diagnosis (ICD-10) is needed to finish": back to the form when none was picked.
+     */
+    private function codesMissing(Request $request, $business_id)
+    {
+        if (! \App\Utils\ClinicSettings::get($business_id, 'icd_required')) {
+            return null;
+        }
+        foreach ((array) $request->input('dx', []) as $d) {
+            if (is_array($d) && \App\Utils\ClinicIcd10::find($business_id, strtoupper((string) ($d['code'] ?? '')))) {
+                return null;
+            }
+        }
+
+        return redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => __('phealth.dx_required')]);
     }
 
     /** The fields of the consultation form (new or continued). */
@@ -618,8 +677,9 @@ class ConsultationController extends Controller
         $report_fee = \App\Utils\ConsultationReportFee::fee($business_id);
         $may_staff_copy = in_array($report_state, ['not_charged', 'due']) && \App\Utils\ConsultationReportFee::mayPrintStaffCopy();
         $staff_copies = \App\Utils\ConsultationReportFee::staffCopies($consultation);
+        $dx_rows = \App\Utils\ClinicIcd10::forConsultation($consultation->id);
 
-        return view('consultation.show')->with(compact('consultation', 'lab_requests', 'imaging_requests', 'can_continue', 'can_correct', 'corrections', 'report_invoice', 'report_state', 'report_fee', 'may_staff_copy', 'staff_copies'));
+        return view('consultation.show')->with(compact('consultation', 'lab_requests', 'imaging_requests', 'can_continue', 'can_correct', 'corrections', 'report_invoice', 'report_state', 'report_fee', 'may_staff_copy', 'staff_copies', 'dx_rows'));
     }
 
     public function finalize($id)
@@ -840,6 +900,27 @@ class ConsultationController extends Controller
         $products = empty($variation_ids) ? collect() : DB::table('variations as v')->join('products as p', 'p.id', '=', 'v.product_id')
             ->where('p.business_id', $consultation->business_id)->whereIn('v.id', $variation_ids)
             ->pluck('p.id', 'v.id');
+        $product_names = empty($variation_ids) ? collect() : DB::table('variations as v')->join('products as p', 'p.id', '=', 'v.product_id')
+            ->where('p.business_id', $consultation->business_id)->whereIn('v.id', $variation_ids)
+            ->select('v.id', DB::raw("CONCAT(p.name, IF(v.name IS NULL OR v.name = 'DUMMY', '', CONCAT(' ', v.name))) as n"))->pluck('n', 'v.id');
+
+        // PosInnova: a medicine the patient is allergic to needs the doctor's reason (App\Utils\ClinicAllergies)
+        $allergy_rules = \App\Utils\ClinicAllergies::rulesFor($consultation->contact_id);
+        $allergyCheck = function ($name, $row, $had_reason = null) use ($allergy_rules, $user_id) {
+            $hit = $allergy_rules ? \App\Utils\ClinicAllergies::match($allergy_rules, $name) : null;
+            if (! $hit) {
+                return ['allergy_reason' => null, 'allergy_reason_by' => null];
+            }
+            $reason = trim((string) ($row['allergy_reason'] ?? ''));
+            if ($reason === '' && $had_reason) {
+                return [];
+            }
+            if (mb_strlen($reason) < 3) {
+                throw new \App\Utils\ClinicAllergyException(__('phealth.alg_reason_needed', ['drug' => $name, 'why' => $hit['message']]));
+            }
+
+            return ['allergy_reason' => mb_substr($reason, 0, 191), 'allergy_reason_by' => $user_id];
+        };
 
         $kept = [];
         foreach ($rows as $row) {
@@ -871,6 +952,10 @@ class ConsultationController extends Controller
                     if ($name !== '') {
                         $line['drug_name'] = mb_substr($name, 0, 191);
                     }
+                }
+                $line += $allergyCheck($line['drug_name'] ?? $rx->displayName(), $row, $rx->allergy_reason);
+                if ($rx->isFreeText()) {
+                    // the name is done
                 } elseif (! empty($row['outside']) && ! $rx->closed_at) {
                     $line += ['closed_at' => now(), 'closed_by' => $user_id, 'close_reason' => 'prescribed_outside'];
                 } elseif (empty($row['outside']) && $rx->closeReasonKey() == 'prescribed_outside') {
@@ -888,6 +973,7 @@ class ConsultationController extends Controller
                     continue; // not a product of this business
                 }
                 $line += ['product_id' => $product_id, 'variation_id' => (int) $row['variation_id']];
+                $line += $allergyCheck((string) ($product_names[(int) $row['variation_id']] ?? ''), $row);
                 if (! empty($row['outside'])) {
                     $line += ['closed_at' => now(), 'closed_by' => $user_id, 'close_reason' => 'prescribed_outside'];
                 }
@@ -898,6 +984,7 @@ class ConsultationController extends Controller
                 }
                 $line += ['product_id' => null, 'variation_id' => null, 'drug_name' => mb_substr($name, 0, 191),
                     'closed_at' => now(), 'closed_by' => $user_id, 'close_reason' => 'not_stocked'];
+                $line += $allergyCheck($name, $row);
             }
 
             ConsultationPrescription::create($line);

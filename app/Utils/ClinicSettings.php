@@ -59,6 +59,7 @@ class ClinicSettings
         'morgue_release_needs_payment' => true, // the same for releasing a body
         // Emergency (App\Utils\ClinicEmergency): the fee of an emergency visit; 0 = the consultation price
         'emergency_fee' => 0,
+        'icd_required' => false,           // finishing a consultation needs an ICD-10 coded diagnosis (App\Utils\ClinicIcd10)
     ];
 
     const SECTIONS = ['wards', 'theatre', 'maternity', 'morgue', 'imaging', 'departments'];
@@ -146,7 +147,7 @@ class ClinicSettings
         // inpatient billing: kept as stored when this save does not carry them
         $s['bed_day_rule'] = array_key_exists('bed_day_rule', $input) ? (($input['bed_day_rule'] ?? '') === 'days' ? 'days' : 'nights') : self::get($business_id, 'bed_day_rule');
         $s['emergency_fee'] = array_key_exists('emergency_fee', $input) ? max(0, round((float) ($input['emergency_fee'] ?? 0), 4)) : (float) self::get($business_id, 'emergency_fee');
-        foreach (['discharge_needs_payment', 'morgue_release_needs_payment'] as $k) {
+        foreach (['discharge_needs_payment', 'morgue_release_needs_payment', 'icd_required'] as $k) {
             $s[$k] = array_key_exists($k, $input) ? ! empty($input[$k]) : (bool) self::get($business_id, $k);
         }
 

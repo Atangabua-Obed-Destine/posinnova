@@ -97,6 +97,10 @@
                 <i class="fas fa-exclamation-triangle"></i>
                 <strong>@lang('lang_v1.known_allergies'):</strong> {{ $pd->known_allergies }}
             </div>
+        @elseif(optional($pd)->allergy_status === 'none')
+            <div class="tw-mt-3 tw-text-sm" style="color:#05603a" id="pf_alg_none"><i class="fas fa-check-circle"></i> @lang('phealth.alg_none')</div>
+        @else
+            <div class="tw-mt-3 tw-text-sm" style="color:#93370d" id="pf_alg_unknown"><i class="fas fa-question-circle"></i> @lang('phealth.alg_not_asked')</div>
         @endif
     </div>
 

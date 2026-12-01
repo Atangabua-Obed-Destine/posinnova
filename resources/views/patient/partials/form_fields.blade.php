@@ -89,7 +89,34 @@
         <div class="col-md-3">
             <div class="form-group">
                 {!! Form::label('known_allergies', __('lang_v1.known_allergies') . ':') !!}
-                {!! Form::text('known_allergies', optional($pd)->known_allergies, ['class' => 'form-control', 'placeholder' => __('lang_v1.known_allergies_placeholder')]) !!}
+                {!! Form::text('known_allergies', optional($pd)->known_allergies, ['class' => 'form-control', 'id' => 'known_allergies', 'placeholder' => __('lang_v1.known_allergies_placeholder')]) !!}
+                {{-- PosInnova step 3: asked and none, or the common ones in one tap (App\Utils\ClinicAllergies) --}}
+                <input type="hidden" name="allergy_form" value="1">
+                <label style="display:flex;align-items:center;gap:6px;margin:6px 0 0;font-weight:600">
+                    <input type="checkbox" name="no_known_allergies" id="no_known_allergies" value="1" style="width:18px;height:18px;margin:0"
+                        @if (optional($pd)->allergy_status === 'none') checked @endif> @lang('phealth.alg_none')
+                </label>
+                <div class="pf-alg-picks" style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px">
+                    @foreach (\App\Utils\ClinicAllergies::COMMON as $k)
+                        <button type="button" class="pf-alg-pick" data-v="{{ __('phealth.alg_' . $k) }}" style="border:1px solid #d0d5dd;background:#fff;border-radius:999px;padding:2px 10px;font-size:12px;min-height:28px">{{ __('phealth.alg_' . $k) }}</button>
+                    @endforeach
+                </div>
+                <script>
+                document.addEventListener('DOMContentLoaded', function () {
+                    var t = document.getElementById('known_allergies'), none = document.getElementById('no_known_allergies');
+                    if (!t) { return; }
+                    document.querySelectorAll('.pf-alg-pick').forEach(function (b) {
+                        b.addEventListener('click', function () {
+                            var v = b.getAttribute('data-v'), have = t.value.split(/[;,]/).map(function (x) { return x.trim(); }).filter(Boolean);
+                            if (have.indexOf(v) < 0) { have.push(v); }
+                            t.value = have.join('; ');
+                            if (none) { none.checked = false; }
+                        });
+                    });
+                    t.addEventListener('input', function () { if (t.value.trim() && none) { none.checked = false; } });
+                    if (none) { none.addEventListener('change', function () { if (none.checked) { t.value = ''; } }); }
+                });
+                </script>
             </div>
         </div>
         <div class="clearfix"></div>

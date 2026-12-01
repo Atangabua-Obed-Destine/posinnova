@@ -64,11 +64,8 @@
                 <span class="tw-text-sm" id="cf_contact_person" style="background:#ede9fe; color:#4c1d95; padding:2px 10px; border-radius:999px; font-weight:600;"><i class="fas fa-user-friends"></i> @lang('clinic.cp_rv_contact'): {{ $cp_line }}@if ($patient->mobile) · {{ $patient->mobile }}@endif</span>
             @endif
         </div>
-        @if($has_allergies)
-            <div class="tw-mt-2 tw-rounded-lg tw-bg-red-50 tw-ring-1 tw-ring-red-200 tw-px-3 tw-py-2 tw-text-sm tw-text-red-700">
-                <i class="fas fa-exclamation-triangle"></i> <strong>@lang('lang_v1.known_allergies'):</strong> {{ $pd->known_allergies }}
-            </div>
-        @endif
+        {{-- PosInnova hospital step 3: allergies asked, recorded, and checked against the prescription --}}
+        @include('consultation.partials.allergy_box')
     </div>
 
     {{-- PosInnova: the page explains itself. Open on a doctor's first visit, then one tap away. --}}
@@ -365,6 +362,7 @@
     <div class="cf-sec" id="cf_sec_diag" data-step="{{ __('clinic.cf_step_diag') }}">
     @component('components.widget', ['class' => 'box-solid', 'title' => __('lang_v1.examination_and_diagnosis')])
         <p class="cf-hint">@lang('clinic.cf_hint_diag')</p>
+        @include('consultation.partials.dx_codes')
         <div class="row">
             <div class="col-sm-6">
                 <div class="form-group">
@@ -813,6 +811,34 @@ $(document).ready(function () {
         });
         return '<div class="rx-avail">' + h + '</div>';
     }
+    // PosInnova: a medicine the patient is allergic to (window.PiAllergy, from the allergy box): say so, ask why
+    function rxAllergy($tr) {
+        if (!window.PiAllergy || $tr.data('locked')) { return; }
+        var name = $tr.data('free') == 1 ? ($tr.find('.rx_drug_name').val() || '') : ($tr.attr('data-name') || '');
+        var hit = PiAllergy.match(name);
+        var $box = $tr.find('.rx-alg');
+        $tr.toggleClass('rx-has-alg', !!hit);
+        if (!hit) { $box.remove(); return; }
+        var m = ($tr.find('input[name$="[strength]"]').attr('name') || '').match(/^prescriptions\[(\d+)\]/);
+        if (!m) { return; }
+        var msg = hit.kind === 'same'
+            ? @json(__('phealth.alg_hit_same')).replace(':allergy', hit.allergy).replace(':family', hit.label)
+            : @json(__('phealth.alg_hit_related')).replace(':allergy', hit.allergy).replace(':family', hit.label);
+        if (!$box.length) {
+            var kept = $tr.data('reason') || '';
+            $box = $('<div class="rx-alg" role="alert"><strong></strong><label class="sr-only"></label>' +
+                '<input type="text" class="form-control input-sm rx-alg-reason" maxlength="191" minlength="3" required></div>');
+            $box.find('label').text(PiAllergy.t.reason_label);
+            $box.find('input').attr({ name: 'prescriptions[' + m[1] + '][allergy_reason]', placeholder: PiAllergy.t.reason_ph, 'aria-label': PiAllergy.t.reason_label }).val(kept);
+            $tr.find('td:first').append($box);
+        }
+        $box.find('strong').html('<i class="fas fa-exclamation-triangle"></i> ' + rxEsc(msg));
+    }
+    if (window.PiAllergy) {
+        PiAllergy.onChange.push(function () { $('#prescription_rows tr').each(function () { rxAllergy($(this)); }); });
+    }
+    $(document).on('input change', '#prescription_rows .rx_drug_name', function () { rxAllergy($(this).closest('tr')); });
+
     // "only N in stock here" under a line the clinic is to give, when the quantity is above it
     function rxCheckRow($tr) {
         var here = $tr.data('here');
@@ -931,7 +957,9 @@ $(document).ready(function () {
         if (existing) {
             $tr.find('.rx_qty').data('manual', 1); // what the doctor saved stays as it is
         }
+        $tr.attr('data-name', item.name || '').data('reason', item.allergy_reason || '');
         rxCheckRow($tr);
+        rxAllergy($tr);
         if (!existing) {
             $tr.find(item.free_text ? '.rx_drug_name' : 'input[name$="[strength]"]').trigger('focus');
         }
@@ -971,7 +999,7 @@ $(document).ready(function () {
     }).autocomplete('instance')._renderItem = function (ul, item) {
         var html = item.free_text
             ? '<div class="rx-ac-item rx-ac-free"><span><i class="fas fa-pen"></i> ' + rxT('rx_free_text_option', {name: rxEsc(item.name)}) + '</span></div>'
-            : '<div class="rx-ac-item"><span>' + rxEsc(item.name) + '</span>' + rxAvailHtml(item) + '</div>';
+            : '<div class="rx-ac-item"><span>' + rxEsc(item.name) + (window.PiAllergy && PiAllergy.match(item.name) ? ' <span class="rx-alg-tag"><i class="fas fa-exclamation-triangle"></i> ' + rxEsc(PiAllergy.t.hit_tag) + '</span>' : '') + '</span>' + rxAvailHtml(item) + '</div>';
         return $('<li>').append(html).appendTo(ul);
     };
 
@@ -1033,6 +1061,7 @@ $(document).ready(function () {
         'plan' => __('clinic.cons_management_plan'), 'review' => __('clinic.cfin_review'), 'referral' => __('clinic.cfin_referral'),
         'none' => __('clinic.cfin_none'), 'outside' => __('clinic.cfin_outside'), 'no_diag' => __('clinic.cfin_no_diag'),
         'fee' => __('clinic.cfin_fee'), 'covered' => __('clinic.cfin_covered'),
+        'codes' => __('phealth.dx_label'), 'no_codes' => __('phealth.dx_none_yet'),
     ]) !!};
     var go = false;
     var val = function (n) { var f = form.querySelector('[name="' + n + '"]'); if (!f) { return ''; } if (f.tagName === 'SELECT') { var o = f.selectedOptions[0]; return f.value !== '' && o ? o.textContent.trim() : ''; } return (f.value || '').trim(); };
@@ -1077,6 +1106,7 @@ $(document).ready(function () {
                 [K.exam, exam],
                 [K.exam_notes, val('examination_notes')],
                 [K.diagnosis, val('diagnosis') || K.no_diag, val('diagnosis') ? 'strong' : 'warn'],
+                [K.codes, (window.ConsultForm && ConsultForm.dxText ? ConsultForm.dxText() : '') || K.no_codes, (window.ConsultForm && ConsultForm.dxText && ConsultForm.dxText()) ? 'strong' : 'warn'],
                 [K.differential, val('differential_diagnosis')],
                 [K.rx, rx() || K.none],
                 [K.lab, names('input[name="lab_test_ids[]"]').join('\n')],

@@ -55,6 +55,20 @@
         <tr>
             <td colspan="2"><strong>@lang('purchase.ref_no'):</strong> {{ $consultation->ref_no }}</td>
         </tr>
+        {{-- PosInnova step 3: the pharmacist sees the allergies --}}
+        @php $rx_pd = optional($consultation->patient)->patientDetails; @endphp
+        <tr>
+            <td colspan="2" id="rx_print_allergies">
+                <strong>@lang('phealth.alg_title'):</strong>
+                @if (trim((string) optional($rx_pd)->known_allergies) !== '')
+                    <strong style="color:#b42318">{{ $rx_pd->known_allergies }}</strong>
+                @elseif (optional($rx_pd)->allergy_status === 'none')
+                    @lang('phealth.alg_none')
+                @else
+                    @lang('phealth.alg_not_asked')
+                @endif
+            </td>
+        </tr>
     </table>
 
     @if($consultation->diagnosis)

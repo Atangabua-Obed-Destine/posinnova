@@ -5,7 +5,7 @@
 @section('content')
 @include('clinic.reports._style')
 @php
-    $tones = ['practice' => ['#eff8ff', '#175cd3'], 'money' => ['#ecfdf3', '#067647'], 'activity' => ['#fffaeb', '#b54708']];
+    $tones = ['practice' => ['#eff8ff', '#175cd3'], 'money' => ['#ecfdf3', '#067647'], 'activity' => ['#fffaeb', '#b54708'], 'public_health' => ['#fef3f2', '#b42318']];
 @endphp
 <div class="cr-wrap">
     <h1 class="cr-title">{!! \App\Utils\ClinicIcons::svg('report-medical', '') !!} {{ __('clinic.rep_all_reports') }}</h1>

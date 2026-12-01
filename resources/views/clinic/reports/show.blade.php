@@ -44,7 +44,7 @@
     };
     $url = action([\App\Http\Controllers\ClinicReportController::class, 'show'], [$key]);
     $keep = array_filter(['doctor_id' => $f['doctor_choice'] ? $f['doctor_id'] : null, 'q' => $f['q'] !== '' ? $f['q'] : null]);
-    $range_q = ['from' => $f['from']->toDateString(), 'to' => $f['to']->toDateString()];
+    $range_q = ! empty($f['period_kind']) ? [($f['period_kind'] === 'week' ? 'week' : 'month') => $f['period_value']] : ['from' => $f['from']->toDateString(), 'to' => $f['to']->toDateString()];
 @endphp
 @include('clinic.reports._style')
 
@@ -54,13 +54,25 @@
     <p class="cr-lead">{{ __('clinic.rep_desc_' . $key) }}</p>
 
     <div class="cr-bar">
-        @if (! $report['no_dates'])
+        @if (! empty($f['period_kind']))
+            {{-- PosInnova step 3: one epidemiological week / one month --}}
+            @php $pk = $f['period_kind'] === 'week' ? 'week' : 'month'; @endphp
+            <form method="GET" action="{{ $url }}" class="cr-noprint cr-period" style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin:0">
+                @if ($f['period_nav'][0])<a class="cr-chip" href="{{ $url . '?' . $pk . '=' . $f['period_nav'][0] }}" aria-label="@lang('phealth.prev_' . $pk)">‹ @lang('phealth.prev_' . $pk)</a>@endif
+                <div class="cr-field"><label for="cr_{{ $pk }}">@lang('phealth.pick_' . $pk)</label>
+                    <input type="{{ $pk }}" id="cr_{{ $pk }}" name="{{ $pk }}" value="{{ $f['period_value'] }}" onchange="this.form.submit()"></div>
+                @if ($f['period_nav'][1])<a class="cr-chip" href="{{ $url . '?' . $pk . '=' . $f['period_nav'][1] }}" aria-label="@lang('phealth.next_' . $pk)">@lang('phealth.next_' . $pk) ›</a>@endif
+                <strong class="cr-period-label" style="align-self:center">{{ \App\Utils\ClinicReports::periodLabel($f) }}</strong>
+                <noscript><button type="submit" class="cr-btn">OK</button></noscript>
+            </form>
+        @elseif (! $report['no_dates'])
             <div class="cr-presets cr-noprint" role="group" aria-label="{{ __('clinic.rep_period') }}">
                 @foreach (['today', 'week', 'month', 'last_month', 'year'] as $p)
                     <a class="cr-chip {{ $f['period'] == $p ? 'is-on' : '' }}" href="{{ $url . '?' . http_build_query(array_merge($keep, ['period' => $p])) }}">{{ __('clinic.rep_period_' . $p) }}</a>
                 @endforeach
             </div>
         @endif
+        @if (empty($f['period_kind']))
         <form method="GET" action="{{ $url }}" style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin:0;" class="cr-noprint">
             @if (! $report['no_dates'])
                 <div class="cr-field"><label for="cr_from">{{ __('clinic.rep_from') }}</label><input type="date" id="cr_from" name="from" value="{{ $f['from']->toDateString() }}"></div>
@@ -83,6 +95,7 @@
                 <button type="submit" class="cr-btn is-primary">{{ __('clinic.rep_show') }}</button>
             @endif
         </form>
+        @endif
         <span class="cr-spacer"></span>
         <div class="cr-scope">
             @if (! $report['no_dates'])

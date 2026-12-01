@@ -18,7 +18,7 @@ $(function () {
     var KEY = 'pi_consult_v{{ (int) $visit->id }}_u{{ (int) auth()->id() }}{{ ! empty($correcting) ? '_fix' . (int) $c_edit->id : '' }}';
     var SERVER_AT = {{ $c_edit && $c_edit->updated_at ? $c_edit->updated_at->getTimestamp() * 1000 : 0 }};
     var SKIP = { _token: 1, _method: 1, visit_id: 1, attach_token: 1, search_prescription_product: 1, bmi_display: 1, action: 1, 'exam[present]': 1, 'exam[template_id]': 1 };
-    var exBody = document.getElementById('exam_form_body'), rxBody = document.getElementById('prescription_rows');
+    var exBody = document.getElementById('exam_form_body'), rxBody = document.getElementById('prescription_rows'), dxBody = document.getElementById('dx_list');
     var exSel = document.getElementById('exam_template');
     var CF = window.ConsultForm || {};
 
@@ -28,7 +28,7 @@ $(function () {
         [].forEach.call(root.querySelectorAll('input, textarea, select'), function (el) {
             var t = (el.type || '').toLowerCase();
             if (!el.name || SKIP[el.name] || t === 'hidden' || t === 'file' || t === 'submit' || t === 'button') { return; }
-            if (own && ((exBody && exBody.contains(el)) || (rxBody && rxBody.contains(el)))) { return; }
+            if (own && ((exBody && exBody.contains(el)) || (rxBody && rxBody.contains(el)) || (dxBody && dxBody.contains(el)))) { return; }
             if (t === 'checkbox' || t === 'radio') { if (el.checked) { c.push([el.name, el.value]); } return; }
             f[el.name] = el.value;
         });
@@ -44,7 +44,7 @@ $(function () {
             rows.push({ id: g('id') || null, free_text: free, name: free ? ($t.find('.rx_drug_name').val() || '') : $t.find('td:first strong').first().text(),
                 variation_id: $t.attr('data-variation') || null, here: $t.attr('data-here') !== undefined ? $t.attr('data-here') : null, status: '',
                 outside: $t.find('.rx_outside').is(':checked'), strength: g('strength'), route: g('route'), dosage: g('dosage'), frequency: g('frequency'),
-                duration: g('duration'), quantity: g('quantity'), notes: g('notes') });
+                duration: g('duration'), quantity: g('quantity'), notes: g('notes'), allergy_reason: g('allergy_reason') });
         });
         return rows;
     }
@@ -58,7 +58,7 @@ $(function () {
         return d;
     }
     function read() {
-        return { main: controls(form, true), rx: readRx(), exam: { tpl: exSel ? (exSel.value || '') : '', body: exBody ? controls(exBody, false) : { f: {}, c: [] }, draws: readDraws() } };
+        return { main: controls(form, true), rx: readRx(), dx: CF.readDx ? CF.readDx() : null, exam: { tpl: exSel ? (exSel.value || '') : '', body: exBody ? controls(exBody, false) : { f: {}, c: [] }, draws: readDraws() } };
     }
 
     /* ---- writing it back ---- */
@@ -68,7 +68,7 @@ $(function () {
         [].forEach.call(root.querySelectorAll('input, textarea, select'), function (el) {
             var t = (el.type || '').toLowerCase();
             if (!el.name || SKIP[el.name] || t === 'hidden' || t === 'file' || t === 'submit' || t === 'button') { return; }
-            if (own && ((exBody && exBody.contains(el)) || (rxBody && rxBody.contains(el)))) { return; }
+            if (own && ((exBody && exBody.contains(el)) || (rxBody && rxBody.contains(el)) || (dxBody && dxBody.contains(el)))) { return; }
             if (t === 'checkbox' || t === 'radio') { el.checked = !!checked[el.name + '\n' + el.value]; return; }
             if (!(el.name in part.f) || el.value === part.f[el.name]) { return; }
             if (el.tagName === 'SELECT' && part.f[el.name] !== '' && ![].some.call(el.options, function (o) { return o.value === part.f[el.name]; })) {
@@ -98,6 +98,9 @@ $(function () {
         $('.specialty_field').toggle($('#consultation_type').val() === 'specialist');
         $('.vitals-bmi').first().trigger('input');
         if (window.PiPoints) { window.PiPoints.init(form); } // the text boxes take the height of what came back
+        if (snap.dx && CF.setDx) {
+            CF.setDx(snap.dx);
+        }
         if (snap.rx && rxBody && CF.addRx) {
             $(rxBody).children('tr').not('[data-locked]').remove();
             snap.rx.forEach(function (row) { CF.addRx(row, true); });

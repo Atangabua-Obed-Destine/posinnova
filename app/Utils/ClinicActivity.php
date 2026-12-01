@@ -32,9 +32,11 @@ class ClinicActivity
             'requests' => ! empty($pending['can']),
             'waiting' => ClinicQueue::isDoctor($user, $business_id),
             'resume' => $user->can('consultation.create'),
+            // PosInnova step 3: notifiable diseases to report to the district at once
+            'notify' => ClinicIcd10::canPublicHealth($user),
         ];
 
-        return ($src['requests'] || $src['waiting'] || $src['resume']) ? $src + ['_pending' => $pending] : null;
+        return ($src['requests'] || $src['waiting'] || $src['resume'] || $src['notify']) ? $src + ['_pending' => $pending] : null;
     }
 
     /** The list for the widget: {items, needs, total}. */
@@ -98,6 +100,20 @@ class ClinicActivity
                     'title' => __($draft ? 'clinic.rs_draft' : 'clinic.rs_open').' '.$c['name'],
                     'sub' => __($draft ? 'clinic.rs_saved_at' : 'clinic.rs_since', ['time' => $c['time']]),
                     'action' => 'link', 'label' => __('clinic.continue'), 'url' => $c['url'],
+                ];
+            }
+        }
+
+        if (! empty($src['notify'])) {
+            foreach (ClinicIcd10::toNotify($business_id, 10) as $d) {
+                $items[] = [
+                    'key' => 'n'.$d->id, 'kind' => 'notify', 'group' => 'now', 'id' => $d->id,
+                    'icon' => 'fa-bullhorn', 'color' => '#b42318',
+                    'title' => __('phealth.act_notify', ['disease' => __('phealth.mape_'.$d->mape), 'name' => $d->name]),
+                    'sub' => $d->code.' · '.($d->certainty === 'suspected' ? __('phealth.dx_suspected') : __('phealth.dx_confirmed')).' · '.\Carbon::parse($d->diagnosed_at)->format('d/m H:i'),
+                    'action' => 'link', 'label' => __('phealth.act_notify_open'),
+                    'url' => action([\App\Http\Controllers\ConsultationController::class, 'show'], [$d->consultation_id]),
+                    'peek' => __('phealth.act_notify_peek'),
                 ];
             }
         }

@@ -18,6 +18,36 @@ class PatientDetail extends Model
     //PosInnova: the portal PIN hash never leaves the server in JSON
     protected $hidden = ['portal_pin'];
 
+    /**
+     * PosInnova hospital step 3: wherever the allergies are written (patient form, consultation, portal), the status
+     * follows the text: a list → known; "none" / "RAS" / "aucune" → none (the word itself is not kept); emptied → not asked,
+     * unless someone recorded "no known allergy". See App\Utils\ClinicAllergies.
+     */
+    protected static function booted()
+    {
+        static::saving(function (PatientDetail $pd) {
+            if ($pd->isDirty('known_allergies')) {
+                $was = $pd->isDirty('allergy_status') ? $pd->allergy_status : ($pd->getOriginal('allergy_status') ?: 'unknown');
+                $st = \App\Utils\ClinicAllergies::statusFromText($pd->known_allergies, $was);
+                if ($st === 'none' && \App\Utils\ClinicAllergies::saysNone($pd->known_allergies)) {
+                    $pd->known_allergies = null;
+                }
+                $pd->allergy_status = $st;
+            }
+        });
+    }
+
+    /** "No known allergy" ticked on a form, with no allergy typed. */
+    public function markNoAllergy($user_id)
+    {
+        if (trim((string) $this->known_allergies) === '' || \App\Utils\ClinicAllergies::saysNone($this->known_allergies)) {
+            $this->known_allergies = null;
+            $this->allergy_status = 'none';
+            $this->allergies_checked_at = now();
+            $this->allergies_checked_by = $user_id;
+        }
+    }
+
     protected $casts = [
         'date_of_birth' => 'date',
         'dob_estimated' => 'boolean',

@@ -74,9 +74,13 @@ class ConsultationCorrections
         }
 
         $exam = ConsultationExam::where('consultation_id', $c->id)->first();
+        // PosInnova: the ICD-10 codes, as "B54 Malaria, unspecified (suspected)"
+        $codes = \Illuminate\Support\Facades\DB::table('consultation_diagnoses')->where('consultation_id', $c->id)->orderByDesc('is_primary')->orderBy('id')->get()
+            ->map(fn ($d) => $d->code.' '.$d->title.($d->certainty === 'suspected' ? ' ('.__('phealth.dx_suspected').')' : ''))->all();
 
         return [
             'fields' => $fields,
+            'codes' => $codes,
             'rx' => $rx,
             'exam' => $exam ? ['template_id' => (int) $exam->template_id, 'template_name' => $exam->template_name, 'blocks' => $exam->blocks ?: [], 'values' => $exam->values ?: []] : null,
         ];
@@ -97,12 +101,15 @@ class ConsultationCorrections
         if (json_encode($before['rx'] ?? []) !== json_encode($after['rx'] ?? [])) {
             $changed[] = 'prescription';
         }
+        if (json_encode($before['codes'] ?? []) !== json_encode($after['codes'] ?? [])) {
+            $changed[] = 'diagnosis';
+        }
         $ex = fn ($s) => empty($s['exam']) ? 'null' : json_encode([(int) ($s['exam']['template_id'] ?? 0), $s['exam']['values'] ?? []]);
         if ($ex($before) !== $ex($after)) {
             $changed[] = 'exam';
         }
 
-        return array_values(array_intersect(self::ORDER, $changed));
+        return array_values(array_unique(array_intersect(self::ORDER, $changed)));
     }
 
     public static function label($part)
@@ -151,6 +158,8 @@ class ConsultationCorrections
                 return implode("\n", array_map(fn ($r) => self::rxLine($r), $snap['rx'] ?? []));
             case 'exam':
                 return empty($snap['exam']) ? '' : (string) ($snap['exam']['template_name'] ?? '');
+            case 'diagnosis':
+                return trim(implode("\n", array_merge(! empty($snap['codes']) ? ['ICD-10: '.implode('; ', $snap['codes'])] : [], [(string) ($f['diagnosis'] ?? '')])));
             default:
                 $name = self::PARTS[$part][0] ?? null;
 

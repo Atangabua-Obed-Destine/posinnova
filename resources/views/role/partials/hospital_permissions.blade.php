@@ -35,7 +35,7 @@
         'morgue' => ['morgue', ['morgue.view', 'morgue.receive', 'morgue.record_visit', 'morgue.release', 'morgue.release_unpaid', 'morgue.manage_slots']],
         'departments' => ['departments', ['department.view', 'department.create', 'department.update', 'department.delete', 'department_issue.access', 'department_issue.create', 'department_issue.delete', 'department_issue.view_report']],
         'reports' => [null, array_values(array_filter([
-            'clinic_report.all_doctors', 'clinic_report.finance', 'clinic_report.attendance',
+            'clinic_report.all_doctors', 'clinic_report.finance', 'clinic_report.attendance', 'clinic_report.public_health',
             'hospital_report.dashboard', 'hospital_report.opd', 'hospital_report.lab', 'hospital_report.revenue',
             $hp_on('wards') ? 'hospital_report.admissions' : null, $hp_on('wards') ? 'hospital_report.ward' : null,
             $hp_on('morgue') ? 'hospital_report.mortality' : null, $hp_on('morgue') ? 'hospital_report.morgue' : null,

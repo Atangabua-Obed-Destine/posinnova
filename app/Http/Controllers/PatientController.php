@@ -252,6 +252,13 @@ class PatientController extends Controller
             // consent to automatic WhatsApp messages about appointments
             $details->setWhatsappConsent($request->boolean('whatsapp_opt_in'));
             $details->whatsapp_language = in_array($request->input('whatsapp_language'), ['en', 'fr']) ? $request->input('whatsapp_language') : null;
+            // PosInnova step 3: "no known allergy" ticked
+            if ($request->boolean('no_known_allergies')) {
+                $details->markNoAllergy(auth()->id());
+            } elseif (trim((string) $details->known_allergies) !== '') {
+                $details->allergies_checked_at = now();
+                $details->allergies_checked_by = auth()->id();
+            }
             $details->save();
 
             event(new ContactCreatedOrModified($input, 'added'));
@@ -517,6 +524,18 @@ class PatientController extends Controller
             if ($details->is_unidentified && $request->boolean('identified')) {
                 $details->is_unidentified = 0;
                 $details->identified_at = now();
+            }
+            // PosInnova step 3: "no known allergy" ticked; unticked with nothing typed → not asked
+            if ($request->has('allergy_form')) {
+                if ($request->boolean('no_known_allergies')) {
+                    $details->markNoAllergy(auth()->id());
+                } elseif (trim((string) $details->known_allergies) === '' && $details->allergy_status === 'none') {
+                    $details->allergy_status = 'unknown';
+                }
+                if ($details->isDirty('known_allergies') && trim((string) $details->known_allergies) !== '') {
+                    $details->allergies_checked_at = now();
+                    $details->allergies_checked_by = auth()->id();
+                }
             }
             $details->save();
 

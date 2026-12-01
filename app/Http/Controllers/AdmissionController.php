@@ -545,6 +545,9 @@ class AdmissionController extends Controller
             $admission->discharge_date = $when;
             $admission->discharge_authorized_by = $request->session()->get('user.id');
             $admission->discharge_notes = $request->input('discharge_notes') ?: null;
+            // PosInnova step 3: how the stay ended (the ministry's monthly report counts it)
+            $admission->discharge_outcome = in_array($request->input('discharge_outcome'), ['recovered', 'improved', 'referred', 'against_advice', 'absconded', 'died'], true)
+                ? $request->input('discharge_outcome') : null;
             if ($owed > 0.004) {
                 $admission->discharge_balance = $owed;
                 $admission->discharge_balance_reason = trim((string) $request->input('unpaid_reason')) ?: null;

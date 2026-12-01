@@ -833,6 +833,10 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::post('clinic/packages/{id}', [\App\Http\Controllers\ClinicPackageController::class, 'update']);
     Route::post('clinic/packages/{id}/delete', [\App\Http\Controllers\ClinicPackageController::class, 'destroy']);
     // PosInnova hospital step 2: emergencies and documents
+    // PosInnova hospital step 3: ICD-10 search, allergies from the consultation, notifiable cases told to the district
+    Route::get('clinic/icd10/search', [\App\Http\Controllers\ClinicPublicHealthController::class, 'icdSearch']);
+    Route::post('patients/{id}/allergies', [\App\Http\Controllers\ClinicPublicHealthController::class, 'allergies']);
+    Route::post('clinic/diagnoses/{id}/notified', [\App\Http\Controllers\ClinicPublicHealthController::class, 'notified']);
     Route::get('clinic/emergency', [\App\Http\Controllers\ClinicEmergencyController::class, 'index']);
     Route::get('clinic/emergency/create', [\App\Http\Controllers\ClinicEmergencyController::class, 'create']);
     Route::post('clinic/emergency', [\App\Http\Controllers\ClinicEmergencyController::class, 'store']);

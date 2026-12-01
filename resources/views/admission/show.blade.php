@@ -71,6 +71,7 @@
                     <tr><th>@lang('lang_v1.reason_for_admission')</th><td style="white-space:pre-line;">{{ $a->reason_for_admission ?: '-' }}</td></tr>
                     @if($a->status == 'discharged')
                         <tr><th>@lang('lang_v1.discharge_date')</th><td>{{ @format_datetime($a->discharge_date) }}</td></tr>
+                        @if ($a->discharge_outcome)<tr><th>@lang('phealth.outcome_label')</th><td id="adm_outcome">@lang('phealth.out_' . $a->discharge_outcome)</td></tr>@endif
                         <tr><th>@lang('lang_v1.discharge_notes')</th><td style="white-space:pre-line;">{{ $a->discharge_notes ?: '-' }}</td></tr>
                     @endif
                 </table>

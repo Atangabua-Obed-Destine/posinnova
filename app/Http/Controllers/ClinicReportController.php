@@ -59,6 +59,40 @@ class ClinicReportController extends Controller
         return view('clinic.reports.show', compact('key', 'report', 'f', 'available'));
     }
 
+    /**
+     * PosInnova step 3: one epidemiological week (?week=2026-W48, by default the last complete one) or one month
+     * (?month=2026-11, by default the last complete one).
+     */
+    private function periodFilters(Request $request, $kind)
+    {
+        $today = Carbon::today();
+        if ($kind === 'week') {
+            $from = $today->copy()->startOfWeek(Carbon::MONDAY)->subWeek();
+            if (preg_match('/^(\d{4})-W(\d{1,2})$/', (string) $request->input('week'), $m) && (int) $m[2] >= 1 && (int) $m[2] <= 53) {
+                $from = Carbon::now()->setISODate((int) $m[1], (int) $m[2])->startOfWeek(Carbon::MONDAY)->startOfDay();
+            }
+            $to = $from->copy()->addDays(6);
+            $value = $from->isoWeekYear().'-W'.str_pad($from->isoWeek(), 2, '0', STR_PAD_LEFT);
+            $prev = $from->copy()->subWeek();
+            $next = $from->copy()->addWeek();
+            $nav = [$prev->isoWeekYear().'-W'.str_pad($prev->isoWeek(), 2, '0', STR_PAD_LEFT), $next->lte($today) ? $next->isoWeekYear().'-W'.str_pad($next->isoWeek(), 2, '0', STR_PAD_LEFT) : null];
+        } else {
+            $from = $today->copy()->startOfMonth()->subMonthNoOverflow();
+            if (preg_match('/^(\d{4})-(\d{2})$/', (string) $request->input('month'), $m) && (int) $m[2] >= 1 && (int) $m[2] <= 12) {
+                $from = Carbon::create((int) $m[1], (int) $m[2], 1)->startOfDay();
+            }
+            $to = $from->copy()->endOfMonth()->startOfDay();
+            $value = $from->format('Y-m');
+            $next = $from->copy()->addMonthNoOverflow();
+            $nav = [$from->copy()->subMonthNoOverflow()->format('Y-m'), $next->lte($today) ? $next->format('Y-m') : null];
+        }
+
+        return [
+            'from' => $from, 'to' => $to, 'period' => null, 'period_kind' => $kind, 'period_value' => $value, 'period_nav' => $nav,
+            'doctor_id' => null, 'doctor_filter' => false, 'doctor_choice' => false, 'doctors' => [], 'doctor_name' => null, 'q' => '',
+        ];
+    }
+
     /** from / to (or a preset), the doctor and a search text, checked against what the user may see. */
     private function filters(Request $request, $business_id, $key)
     {
@@ -71,6 +105,10 @@ class ClinicReportController extends Controller
             'year' => [$today->copy()->startOfYear(), $today->copy()],
         ];
         $preset = $request->input('period');
+        // PosInnova step 3: the ministry's reports go by epidemiological week (Monday-Sunday) or by month
+        if ($kind = ['mape' => 'week', 'minsante' => 'month'][$key] ?? null) {
+            return $this->periodFilters($request, $kind);
+        }
         if (isset($presets[$preset])) {
             [$from, $to] = $presets[$preset];
         } else {

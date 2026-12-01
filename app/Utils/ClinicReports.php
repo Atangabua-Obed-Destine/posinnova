@@ -27,12 +27,13 @@ class ClinicReports
         'practice' => ['consultations', 'diagnoses', 'prescriptions', 'lab', 'waiting'],
         'money' => ['cash', 'income', 'owing', 'insurers', 'plans'],
         'activity' => ['attendance'],
+        'public_health' => ['minsante', 'mape'],
     ];
 
     const ICONS = [
         'consultations' => 'stethoscope', 'diagnoses' => 'report-medical', 'prescriptions' => 'pill', 'lab' => 'microscope',
         'waiting' => 'calendar-time', 'cash' => 'cash', 'income' => 'receipt', 'owing' => 'users', 'insurers' => 'shield-check',
-        'plans' => 'calendar-repeat', 'attendance' => 'door-enter',
+        'plans' => 'calendar-repeat', 'attendance' => 'door-enter', 'minsante' => 'building-hospital', 'mape' => 'ambulance',
     ];
 
     public static function groupOf($key)
@@ -57,6 +58,8 @@ class ClinicReports
                 return $user->can('clinic_report.finance') || (in_array($key, ['income', 'insurers']) && $user->can('hospital_report.revenue'));
             case 'activity':
                 return $user->can('clinic_report.attendance') || $user->can('clinic_report.all_doctors') || $user->can('clinic_report.finance');
+            case 'public_health':
+                return ClinicIcd10::canPublicHealth($user);
         }
 
         return false;
@@ -1234,6 +1237,319 @@ class ClinicReports
                 ['title' => __('clinic.rep_arrivals_by_hour'), 'type' => 'number', 'points' => $hour_points],
             ],
             'tables' => $tables,
+        ];
+    }
+
+    // ================================================================== public health (hospital step 3)
+
+    /** "Week 48 · 24/11 – 30/11/2026" / "November 2026". */
+    public static function periodLabel($f)
+    {
+        if (($f['period_kind'] ?? null) === 'week') {
+            return __('phealth.week_label', ['n' => (int) $f['from']->isoWeek(), 'from' => $f['from']->format(self::dayMonth()), 'to' => self::d($f['to'])]);
+        }
+
+        return $f['from']->locale(app()->getLocale())->isoFormat('MMMM YYYY');
+    }
+
+    /** The patients' date of birth and sex, by contact. */
+    private static function people($b, array $ids)
+    {
+        if (! $ids) {
+            return [];
+        }
+        $out = [];
+        foreach (array_chunk(array_values(array_unique($ids)), 1000) as $chunk) {
+            foreach (DB::table('contacts as c')->leftJoin('patient_details as pd', 'pd.contact_id', '=', 'c.id')->where('c.business_id', $b)->whereIn('c.id', $chunk)
+                ->select('c.id', 'c.name', 'c.city', 'c.address_line_1', 'pd.date_of_birth', 'pd.sex', 'pd.file_number')->get() as $p) {
+                $out[$p->id] = $p;
+            }
+        }
+
+        return $out;
+    }
+
+    private static function sexKey($sex)
+    {
+        return $sex === 'M' ? 'm' : ($sex === 'F' ? 'f' : 'x');
+    }
+
+    /** Columns: one per age band and sex, then the total. */
+    private static function bandColumns($first_key, $first_label)
+    {
+        $cols = [['key' => $first_key, 'label' => $first_label]];
+        foreach (array_merge(array_column(ClinicIcd10::AGE_BANDS, 0), ['unknown']) as $band) {
+            foreach (['m' => 'M', 'f' => 'F'] as $s => $l) {
+                $cols[] = ['key' => $band.'_'.$s, 'label' => __('phealth.band_'.$band).' '.$l, 'type' => 'number'];
+            }
+        }
+        $cols[] = ['key' => 'x', 'label' => __('phealth.sex_unknown'), 'type' => 'number'];
+        $cols[] = ['key' => 'total', 'label' => __('phealth.total'), 'type' => 'number'];
+
+        return $cols;
+    }
+
+    private static function bandRow($label, array $counts)
+    {
+        $row = [array_key_first($label) => reset($label)];
+        $total = 0;
+        foreach (array_merge(array_column(ClinicIcd10::AGE_BANDS, 0), ['unknown']) as $band) {
+            foreach (['m', 'f'] as $s) {
+                $row[$band.'_'.$s] = $counts[$band.'_'.$s] ?? 0;
+                $total += $row[$band.'_'.$s];
+            }
+        }
+        $row['x'] = $counts['x'] ?? 0;
+        $row['total'] = $total + $row['x'];
+
+        return $row;
+    }
+
+    private static function bump(array &$counts, $person, $on)
+    {
+        $s = self::sexKey(optional($person)->sex);
+        $key = $s === 'x' ? 'x' : ClinicIcd10::band(ClinicIcd10::ageMonths(optional($person)->date_of_birth, $on)).'_'.$s;
+        $counts[$key] = ($counts[$key] ?? 0) + 1;
+    }
+
+    /**
+     * The month for the Ministry of Health (MINSANTE / DHIS2 monthly activity report): consultations by age and sex,
+     * new cases by disease (ICD-10 codes), hospital activity, mothers and children, the laboratory.
+     */
+    public static function minsante($b, $f)
+    {
+        [$from, $to] = self::between($f);
+        $cons = DB::table('consultations as co')->where('co.business_id', $b)->whereNull('co.deleted_at')->where('co.status', 'final')
+            ->whereBetween('co.created_at', [$from, $to])
+            ->select('co.id', 'co.contact_id', 'co.created_at',
+                DB::raw('(SELECT MIN(x.id) FROM consultations x WHERE x.contact_id = co.contact_id AND x.business_id = co.business_id AND x.deleted_at IS NULL) as first_id'))
+            ->get();
+        $dx = DB::table('consultation_diagnoses as d')->join('consultations as co', 'co.id', '=', 'd.consultation_id')
+            ->where('d.business_id', $b)->whereNull('co.deleted_at')->where('co.status', 'final')->whereBetween('d.diagnosed_at', [$from, $to])
+            ->select('d.contact_id', 'd.consultation_id', 'd.code', 'd.title', 'd.report_group', 'd.certainty', 'd.is_new_case', 'd.diagnosed_at')->get();
+        $people = self::people($b, array_merge($cons->pluck('contact_id')->all(), $dx->pluck('contact_id')->all()));
+
+        // 1. attendance
+        $att = ['new' => [], 'old' => []];
+        foreach ($cons as $c) {
+            self::bump($att[$c->first_id == $c->id ? 'new' : 'old'], $people[$c->contact_id] ?? null, $c->created_at);
+        }
+        $att_rows = [self::bandRow(['what' => __('phealth.att_new')], $att['new']), self::bandRow(['what' => __('phealth.att_old')], $att['old'])];
+        $sum = [];
+        foreach ($att as $part) {
+            foreach ($part as $k => $v) {
+                $sum[$k] = ($sum[$k] ?? 0) + $v;
+            }
+        }
+        $att_rows[] = self::bandRow(['what' => ['text' => __('phealth.total'), 'tone' => 'slate']], $sum);
+
+        // 2. new cases by disease line
+        $by_group = [];
+        $suspected = [];
+        $by_code = [];
+        foreach ($dx as $d) {
+            $code = $by_code[$d->code] ?? ['code' => $d->code, 'title' => $d->title, 'new' => 0, 'old' => 0];
+            $code[$d->is_new_case ? 'new' : 'old']++;
+            $by_code[$d->code] = $code;
+            if (! $d->is_new_case) {
+                continue;
+            }
+            $by_group[$d->report_group] = $by_group[$d->report_group] ?? [];
+            self::bump($by_group[$d->report_group], $people[$d->contact_id] ?? null, $d->diagnosed_at);
+            if ($d->certainty === 'suspected') {
+                $suspected[$d->report_group] = ($suspected[$d->report_group] ?? 0) + 1;
+            }
+        }
+        $morb = [];
+        foreach (ClinicIcd10::GROUPS as $g) {
+            if (! isset($by_group[$g])) {
+                continue;
+            }
+            $row = self::bandRow(['disease' => __('phealth.grp_'.$g)], $by_group[$g]);
+            $row['suspected'] = $suspected[$g] ?? 0;
+            $morb[] = $row;
+        }
+        $morb_cols = self::bandColumns('disease', __('phealth.col_disease'));
+        $morb_cols[] = ['key' => 'suspected', 'label' => __('phealth.col_of_which_suspected'), 'type' => 'number'];
+        uasort($by_code, fn ($a, $z) => ($z['new'] + $z['old']) <=> ($a['new'] + $a['old']));
+        $titles = ClinicIcd10::titles($b, array_keys($by_code));
+        foreach ($by_code as $k => $c) {
+            $by_code[$k]['title'] = $titles[$k] ?? $c['title'];
+        }
+        $codes = array_map(fn ($c) => ['code' => $c['code'], 'title' => $c['title'], 'new' => $c['new'], 'old' => $c['old'], 'total' => $c['new'] + $c['old']], array_values($by_code));
+
+        // 3. the hospital, mothers and children, the laboratory
+        $emerg = DB::table('visits')->where('business_id', $b)->where('type', 'emergency')->whereBetween('checked_in_at', [$from, $to])->count();
+        $adm = DB::table('admissions')->where('business_id', $b)->whereNull('deleted_at')->whereBetween('admission_date', [$from, $to])->count();
+        $dis = DB::table('admissions')->where('business_id', $b)->whereNull('deleted_at')->whereIn('status', ['discharged', 'transferred', 'absconded'])
+            ->whereBetween('discharge_date', [$from, $to])->select('discharge_outcome', DB::raw('COUNT(*) as n'))->groupBy('discharge_outcome')->pluck('n', 'discharge_outcome');
+        $died_adm = DB::table('admissions')->where('business_id', $b)->whereNull('deleted_at')->where('discharge_outcome', 'died')->whereBetween('discharge_date', [$from, $to])->pluck('contact_id')->all();
+        $died_morgue = DB::table('morgue_records')->where('business_id', $b)->whereNull('deleted_at')->where('source', 'hospital')->whereBetween('date_of_death', [$from, $to])->get(['id', 'contact_id']);
+        $deaths = count(array_unique(array_merge($died_adm, $died_morgue->pluck('contact_id')->filter()->all()))) + $died_morgue->whereNull('contact_id')->count();
+        $deliv = DB::table('delivery_records')->where('business_id', $b)->whereNull('deleted_at')->whereBetween('delivery_date', [$from, $to])
+            ->select('delivery_type', DB::raw('COUNT(*) as n'))->groupBy('delivery_type')->pluck('n', 'delivery_type');
+        $anc = DB::table('antenatal_visits as av')->join('antenatal_records as ar', 'ar.id', '=', 'av.antenatal_record_id')->where('ar.business_id', $b)
+            ->whereBetween('av.visit_date', [substr($from, 0, 10), substr($to, 0, 10)])->select('av.visit_number')->get();
+        $docs = DB::table('clinic_documents')->where('business_id', $b)->whereNull('voided_at')->whereBetween('issued_at', [$from, $to])
+            ->select('type', DB::raw('COUNT(*) as n'))->groupBy('type')->pluck('n', 'type');
+        $mal = DB::table('lab_request_lines as l')->join('lab_requests as r', 'r.id', '=', 'l.lab_request_id')->where('r.business_id', $b)
+            ->whereNotNull('l.resulted_at')->whereBetween('l.resulted_at', [$from, $to])
+            ->where(fn ($q) => $q->where('l.test_name', 'like', '%malaria%')->orWhere('l.test_name', 'like', '%palu%')->orWhere('l.test_name', 'like', '%TDR%')
+                ->orWhere('l.test_name', 'like', '%RDT%')->orWhere('l.test_name', 'like', '%goutte%')->orWhere('l.test_name', 'like', '%thick%'))
+            ->select('l.result_value', 'l.result_flag')->get();
+        $mal_pos = $mal->filter(fn ($l) => preg_match('/pos|\+|trophoz|present|présent/i', (string) $l->result_value.' '.$l->result_flag)
+            && ! preg_match('/neg|nég|absent/i', (string) $l->result_value))->count();
+
+        $act = [];
+        $line = function ($label, $value, $sub = false) use (&$act) {
+            $act[] = ['what' => $sub ? ['text' => '   '.$label, 'tone' => 'slate'] : $label, 'n' => $value];
+        };
+        $line(__('phealth.act_consultations'), $cons->count());
+        $line(__('phealth.act_emergencies'), $emerg);
+        $line(__('phealth.act_admissions'), $adm);
+        $line(__('phealth.act_discharges'), array_sum($dis->all()));
+        foreach (['recovered', 'improved', 'referred', 'against_advice', 'absconded', 'died'] as $o) {
+            $line(__('phealth.out_'.$o), (int) ($dis[$o] ?? 0), true);
+        }
+        if ($dis->has('')) {
+            $line(__('phealth.out_none'), (int) $dis[''], true);
+        }
+        $line(__('phealth.act_deaths'), $deaths);
+        $line(__('phealth.act_deliveries'), array_sum($deliv->all()));
+        foreach (['normal', 'cs', 'forceps', 'vacuum', 'breech'] as $t) {
+            if (! empty($deliv[$t])) {
+                $line(__('phealth.dl_'.$t), (int) $deliv[$t], true);
+            }
+        }
+        $line(__('phealth.act_anc'), $anc->count());
+        $line(__('phealth.act_anc1'), $anc->where('visit_number', 1)->count(), true);
+        $line(__('phealth.act_anc4'), $anc->where('visit_number', '>=', 4)->count(), true);
+        $line(__('phealth.act_referrals'), (int) ($docs['referral'] ?? 0));
+        $line(__('phealth.act_birth_decl'), (int) ($docs['birth_declaration'] ?? 0));
+        $line(__('phealth.act_death_cert'), (int) ($docs['death_certificate'] ?? 0));
+        $line(__('phealth.act_malaria_tests'), $mal->count());
+        $line(__('phealth.act_malaria_pos'), $mal_pos, true);
+
+        $uncoded = $cons->count() - $dx->pluck('consultation_id')->unique()->count();
+
+        return [
+            'notes' => [__('phealth.minsante_note', ['period' => self::periodLabel($f)])],
+            'tiles' => [
+                ['label' => __('phealth.act_consultations'), 'value' => $cons->count(), 'type' => 'number', 'tone' => 'green', 'icon' => 'stethoscope'],
+                ['label' => __('phealth.tile_new_cases'), 'value' => $dx->where('is_new_case', 1)->count(), 'type' => 'number', 'tone' => 'blue', 'icon' => 'report-medical'],
+                ['label' => __('phealth.tile_uncoded'), 'value' => max(0, $uncoded), 'type' => 'number', 'tone' => $uncoded > 0 ? 'amber' : 'slate', 'icon' => 'clipboard-list',
+                    'sub' => $cons->count() ? __('phealth.tile_uncoded_sub', ['pct' => self::pct(max(0, $uncoded), $cons->count())]) : null],
+                ['label' => __('phealth.act_deaths'), 'value' => $deaths, 'type' => 'number', 'tone' => $deaths ? 'red' : 'slate', 'icon' => 'heartbeat'],
+            ],
+            'charts' => [],
+            'tables' => [
+                ['id' => 'attendance', 'title' => __('phealth.t_attendance'), 'columns' => self::bandColumns('what', ''), 'rows' => $att_rows, 'empty' => __('clinic.rep_none_in_period')],
+                ['id' => 'morbidity', 'title' => __('phealth.t_morbidity'), 'note' => __('phealth.t_morbidity_note'), 'columns' => $morb_cols, 'rows' => $morb, 'empty' => __('phealth.no_codes_period')],
+                ['id' => 'activity', 'title' => __('phealth.t_activity'), 'columns' => [['key' => 'what', 'label' => ''], ['key' => 'n', 'label' => __('phealth.col_number'), 'type' => 'number']], 'rows' => $act, 'empty' => ''],
+                ['id' => 'codes', 'title' => __('phealth.t_codes'), 'columns' => [['key' => 'code', 'label' => 'ICD-10'], ['key' => 'title', 'label' => __('phealth.col_disease')],
+                    ['key' => 'new', 'label' => __('phealth.dx_new_case'), 'type' => 'number'], ['key' => 'old', 'label' => __('phealth.dx_follow_up'), 'type' => 'number'],
+                    ['key' => 'total', 'label' => __('phealth.total'), 'type' => 'number']], 'rows' => array_slice($codes, 0, self::MAX_ROWS), 'empty' => __('phealth.no_codes_period')],
+            ],
+        ];
+    }
+
+    /**
+     * The epidemiological week (Monday to Sunday) for the district: every notifiable disease (MAPE), zeros included,
+     * cases under 5 / 5 and over and deaths, then the list of cases (who, where, notified or not).
+     * A patient counts once per disease within 28 days.
+     */
+    public static function mape($b, $f)
+    {
+        [$from, $to] = self::between($f);
+        $look_from = $f['from']->copy()->subDays(ClinicIcd10::ACUTE_DAYS)->startOfDay()->toDateTimeString();
+        $rows = DB::table('consultation_diagnoses as d')->join('consultations as co', 'co.id', '=', 'd.consultation_id')->whereNull('co.deleted_at')
+            ->where('d.business_id', $b)->whereNotNull('d.mape')->whereBetween('d.diagnosed_at', [$look_from, $to])
+            ->orderBy('d.diagnosed_at')->select('d.id', 'd.contact_id', 'd.consultation_id', 'd.code', 'd.title', 'd.mape', 'd.certainty', 'd.diagnosed_at', 'd.notified_at')->get();
+        $first = [];
+        foreach ($rows as $r) {
+            $k = $r->contact_id.'|'.$r->mape;
+            if (! isset($first[$k])) {
+                $first[$k] = $r;
+            } elseif ($first[$k]->certainty === 'suspected' && $r->certainty === 'confirmed' && $r->diagnosed_at <= $to) {
+                $first[$k]->certainty = 'confirmed'; // confirmed later the same episode
+            }
+        }
+        $cases = array_values(array_filter($first, fn ($r) => $r->diagnosed_at >= $from && $r->diagnosed_at <= $to));
+        $people = self::people($b, array_map(fn ($r) => $r->contact_id, $cases));
+
+        // deaths in the week of a patient who is a case
+        $ids = array_map(fn ($r) => $r->contact_id, $cases);
+        $dead = [];
+        if ($ids) {
+            $dead = array_merge(
+                DB::table('admissions')->where('business_id', $b)->where('discharge_outcome', 'died')->whereBetween('discharge_date', [$from, $to])->whereIn('contact_id', $ids)->pluck('contact_id')->all(),
+                DB::table('morgue_records')->where('business_id', $b)->whereNull('deleted_at')->whereBetween('date_of_death', [$from, $to])->whereIn('contact_id', $ids)->pluck('contact_id')->all(),
+                DB::table('clinic_documents')->where('business_id', $b)->where('type', 'death_certificate')->whereNull('voided_at')->whereBetween('issued_at', [$from, $to])->whereIn('contact_id', $ids)->pluck('contact_id')->all()
+            );
+        }
+        $dead = array_flip($dead);
+
+        $table = [];
+        foreach (ClinicIcd10::MAPE as $key => $immediate) {
+            $table[$key] = ['disease' => __('phealth.mape_'.$key).($immediate ? ' *' : ''), 'u5' => 0, 'o5' => 0, 'unknown' => 0, 'total' => 0, 'suspected' => 0, 'deaths' => 0];
+        }
+        $list = [];
+        $to_notify = 0;
+        foreach ($cases as $r) {
+            $p = $people[$r->contact_id] ?? null;
+            $m = ClinicIcd10::ageMonths(optional($p)->date_of_birth, $r->diagnosed_at);
+            $age = $m === null ? 'unknown' : ($m < 60 ? 'u5' : 'o5');
+            $t = &$table[$r->mape];
+            $t[$age]++;
+            $t['total']++;
+            if ($r->certainty === 'suspected') {
+                $t['suspected']++;
+            }
+            if (isset($dead[$r->contact_id])) {
+                $t['deaths']++;
+            }
+            unset($t);
+            $immediate = ClinicIcd10::MAPE[$r->mape] ?? false;
+            if ($immediate && ! $r->notified_at) {
+                $to_notify++;
+            }
+            $list[] = [
+                'date' => self::d($r->diagnosed_at, true),
+                'patient' => ['text' => optional($p)->name ?: '-', 'url' => action([\App\Http\Controllers\ConsultationController::class, 'show'], [$r->consultation_id])],
+                'file' => optional($p)->file_number,
+                'age' => $m === null ? '-' : ($m < 24 ? __('phealth.age_months', ['n' => $m]) : __('phealth.age_years', ['n' => intdiv($m, 12)])),
+                'sex' => optional($p)->sex ?: '-',
+                'home' => trim(implode(', ', array_filter([optional($p)->address_line_1, optional($p)->city]))) ?: '-',
+                'disease' => __('phealth.mape_'.$r->mape),
+                'code' => $r->code,
+                'certainty' => $r->certainty === 'suspected' ? ['text' => __('phealth.dx_suspected'), 'tone' => 'amber'] : ['text' => __('phealth.dx_confirmed'), 'tone' => 'green'],
+                'notified' => $r->notified_at ? ['text' => self::d($r->notified_at, true), 'tone' => 'green']
+                    : ($immediate ? ['text' => __('phealth.mape_not_yet'), 'tone' => 'red', 'url' => action([\App\Http\Controllers\ConsultationController::class, 'show'], [$r->consultation_id])] : '-'),
+            ];
+        }
+        $diseases = count(array_filter($table, fn ($t) => $t['total'] > 0));
+
+        return [
+            'notes' => [__('phealth.mape_note', ['week' => self::periodLabel($f)])],
+            'tiles' => [
+                ['label' => __('phealth.tile_cases'), 'value' => count($cases), 'type' => 'number', 'tone' => count($cases) ? 'amber' : 'green', 'icon' => 'clipboard-heart'],
+                ['label' => __('phealth.tile_diseases'), 'value' => $diseases, 'type' => 'number', 'tone' => 'blue', 'icon' => 'report-medical'],
+                ['label' => __('phealth.tile_to_notify'), 'value' => $to_notify, 'type' => 'number', 'tone' => $to_notify ? 'red' : 'slate', 'icon' => 'ambulance',
+                    'sub' => $to_notify ? __('phealth.tile_to_notify_sub') : null],
+            ],
+            'charts' => [],
+            'tables' => [
+                ['id' => 'mape', 'title' => __('phealth.t_mape', ['week' => self::periodLabel($f)]), 'note' => __('phealth.t_mape_note'), 'rows' => array_values($table), 'empty' => '',
+                    'columns' => [['key' => 'disease', 'label' => __('phealth.col_disease')], ['key' => 'u5', 'label' => __('phealth.col_u5'), 'type' => 'number'],
+                        ['key' => 'o5', 'label' => __('phealth.col_o5'), 'type' => 'number'], ['key' => 'unknown', 'label' => __('phealth.band_unknown'), 'type' => 'number'],
+                        ['key' => 'total', 'label' => __('phealth.col_cases'), 'type' => 'number'], ['key' => 'suspected', 'label' => __('phealth.col_of_which_suspected'), 'type' => 'number'],
+                        ['key' => 'deaths', 'label' => __('phealth.col_deaths'), 'type' => 'number']]],
+                ['id' => 'cases', 'title' => __('phealth.t_cases'), 'rows' => $list, 'empty' => __('phealth.no_cases_week'),
+                    'columns' => [['key' => 'date', 'label' => __('lang_v1.date')], ['key' => 'patient', 'label' => __('clinic.rep_patient')], ['key' => 'file', 'label' => __('clinic.rep_file_no')],
+                        ['key' => 'age', 'label' => __('phealth.col_age')], ['key' => 'sex', 'label' => __('phealth.col_sex')], ['key' => 'home', 'label' => __('phealth.col_home')],
+                        ['key' => 'disease', 'label' => __('phealth.col_disease')], ['key' => 'code', 'label' => 'ICD-10'], ['key' => 'certainty', 'label' => __('phealth.dx_certainty')],
+                        ['key' => 'notified', 'label' => __('phealth.col_notified')]]],
+            ],
         ];
     }
 }

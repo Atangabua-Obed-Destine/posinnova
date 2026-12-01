@@ -170,6 +170,7 @@
                     <p style="white-space:pre-line;"><strong>@lang('clinic.cons_history_of_complaint'):</strong><br>{{ $c->history_of_complaint }}</p>
                 @endif
                 <p style="white-space:pre-line;"><strong>@lang('lang_v1.examination_notes'):</strong><br>{{ $c->examination_notes ?: '-' }}</p>
+                @include('consultation.partials.dx_show', ['dx_rows' => $dx_rows])
                 <p style="white-space:pre-line;"><strong>@lang('clinic.cons_provisional_diagnosis'):</strong><br>{{ $c->diagnosis ?: '-' }}</p>
                 @if ($c->differential_diagnosis)
                     <p style="white-space:pre-line;"><strong>@lang('clinic.cons_differential_diagnosis'):</strong><br>{{ $c->differential_diagnosis }}</p>
@@ -231,7 +232,8 @@
                     <tbody>
                         @foreach($c->prescriptions as $rx)
                             <tr>
-                                <td>{{ $rx->displayName() }}@if ($rx->isFreeText()) <br><small class="text-muted"><i class="fas fa-store-slash"></i> @lang('clinic.rx_not_in_stock_tag')</small>@endif</td>
+                                <td>{{ $rx->displayName() }}@if ($rx->isFreeText()) <br><small class="text-muted"><i class="fas fa-store-slash"></i> @lang('clinic.rx_not_in_stock_tag')</small>@endif
+                                    @if ($rx->allergy_reason)<br><small class="rx-alg-given" style="color:#b42318;font-weight:600"><i class="fas fa-exclamation-triangle"></i> {{ __('phealth.alg_given_anyway', ['reason' => $rx->allergy_reason]) }}</small>@endif</td>
                                 <td>{{ $rx->strength ?: '-' }}</td>
                                 <td>{{ $rx->route ?: '-' }}</td>
                                 <td>{{ $rx->dosage ?: '-' }}</td>

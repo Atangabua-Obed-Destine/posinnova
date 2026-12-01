@@ -114,6 +114,18 @@
                     {!! Form::text('discharge_date', old('discharge_date', \Carbon::now()->format('Y-m-d H:i')), ['class' => 'form-control', 'required', 'data-confirm-label' => __('lang_v1.discharge_date')]) !!}
                 </div>
             </div>
+            <div class="col-sm-6">
+                <div class="form-group">
+                    <label for="discharge_outcome">@lang('phealth.outcome_label'):*</label>
+                    <select name="discharge_outcome" id="discharge_outcome" class="form-control" required data-confirm-label="@lang('phealth.outcome_label')">
+                        <option value="">—</option>
+                        @foreach (['recovered', 'improved', 'referred', 'against_advice', 'absconded', 'died'] as $o)
+                            <option value="{{ $o }}" @selected(old('discharge_outcome') === $o)>@lang('phealth.out_' . $o)</option>
+                        @endforeach
+                    </select>
+                    <p class="help-block" style="margin-bottom:0">@lang('phealth.outcome_help')</p>
+                </div>
+            </div>
             <div class="col-sm-12">
                 <div class="form-group">
                     {!! Form::label('discharge_notes', __('lang_v1.discharge_notes') . ':') !!}
