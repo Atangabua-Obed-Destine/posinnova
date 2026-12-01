@@ -117,6 +117,8 @@ class WardController extends Controller
                 'department_id' => $request->input('department_id') ?: null,
                 'total_beds' => (int) $request->input('total_beds', 0),
                 'description' => $request->input('description') ?: null,
+                'daily_rate' => max(0, (float) $this->moduleUtil->num_uf($request->input('daily_rate', 0) ?: 0)),
+                'admission_fee' => max(0, (float) $this->moduleUtil->num_uf($request->input('admission_fee', 0) ?: 0)),
                 'is_active' => 1,
                 'created_by' => $request->session()->get('user.id'),
             ]);
@@ -178,8 +180,17 @@ class WardController extends Controller
                 'total_beds' => (int) $request->input('total_beds', 0),
                 'description' => $request->input('description') ?: null,
                 'is_active' => $request->has('is_active') ? 1 : 0,
+                'daily_rate' => max(0, (float) $this->moduleUtil->num_uf($request->input('daily_rate', 0) ?: 0)),
+                'admission_fee' => max(0, (float) $this->moduleUtil->num_uf($request->input('admission_fee', 0) ?: 0)),
             ]);
             $ward->save();
+
+            // PosInnova: a bed's own daily rate (empty = the ward's)
+            foreach ((array) $request->input('bed_rate', []) as $bed_id => $rate) {
+                $rate = trim((string) $rate);
+                \App\Bed::where('business_id', $business_id)->where('ward_id', $ward->id)->where('id', (int) $bed_id)
+                    ->update(['daily_rate' => $rate === '' ? null : max(0, (float) $this->moduleUtil->num_uf($rate))]);
+            }
 
             $this->syncBeds($ward, (int) $request->input('total_beds', 0), $request->input('bed_prefix'));
 

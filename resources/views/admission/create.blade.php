@@ -4,8 +4,11 @@
 @php
     // Build a ward -> available beds map for the cascading bed selector.
     $ward_beds = [];
+    $ward_money = [];
+    $adm_l = ['rate' => __('inpatient.rate_note', ['amount' => '__A__']), 'fee' => __('inpatient.admission_fee_note', ['amount' => '__A__'])];
     foreach ($wards as $w) {
-        $ward_beds[$w->id] = $w->beds->map(fn($b) => ['id' => $b->id, 'number' => $b->bed_number])->values();
+        $ward_beds[$w->id] = $w->beds->map(fn($b) => ['id' => $b->id, 'number' => $b->bed_number, 'rate' => $b->daily_rate !== null ? (float) $b->daily_rate : null])->values();
+        $ward_money[$w->id] = ['rate' => (float) $w->daily_rate, 'fee' => (float) $w->admission_fee];
     }
 @endphp
 
@@ -67,12 +70,25 @@
                         </select>
                     </div>
                 </div>
+                {{-- PosInnova inpatient billing: the deposit is money received now (into the register, held for the stay) --}}
+                <div class="col-sm-12" id="adm_money_note" style="display:none">
+                    <p class="tw-text-sm tw-font-semibold tw-text-gray-700 tw-mb-2"><span id="adm_rate_note"></span> <span id="adm_fee_note"></span></p>
+                </div>
+                @can('sell.payments')
                 <div class="col-sm-4">
                     <div class="form-group">
-                        {!! Form::label('deposit_amount', __('lang_v1.deposit') . ':') !!}
-                        {!! Form::text('deposit_amount', 0, ['class' => 'form-control input_number']) !!}
+                        {!! Form::label('deposit_amount', __('inpatient.deposit_at_admission') . ':') !!}
+                        {!! Form::text('deposit_amount', 0, ['class' => 'form-control input_number', 'inputmode' => 'decimal']) !!}
                     </div>
                 </div>
+                <div class="col-sm-4">
+                    <div class="form-group">
+                        {!! Form::label('deposit_method', __('inpatient.method') . ':') !!}
+                        {!! Form::select('deposit_method', $pay_methods, 'cash', ['class' => 'form-control', 'id' => 'deposit_method']) !!}
+                    </div>
+                </div>
+                <div class="col-sm-4"><p class="help-block" style="margin-top:6px">@lang('inpatient.deposit_help')</p></div>
+                @endcan
                 <div class="col-sm-12">
                     <div class="form-group">
                         {!! Form::label('reason_for_admission', __('lang_v1.reason_for_admission') . ':') !!}
@@ -121,6 +137,8 @@
 <script>
 $(document).ready(function () {
     var wardBeds = @json($ward_beds);
+    var wardMoney = @json($ward_money);
+    var admL = @json($adm_l);
 
     @if(!$preselected_patient)
     $('#admission_patient_id').select2({
@@ -145,6 +163,18 @@ $(document).ready(function () {
             });
         }
         $bed.trigger('change');
+        // PosInnova: what this ward costs (a day, and once on admission)
+        var m = wardMoney[wid];
+        $('#adm_rate_note').text(m && m.rate > 0 ? admL.rate.replace('__A__', __currency_trans_from_en(m.rate, true)) : '');
+        $('#adm_fee_note').text(m && m.fee > 0 ? '· ' + admL.fee.replace('__A__', __currency_trans_from_en(m.fee, true)) : '');
+        $('#adm_money_note').toggle(!!(m && (m.rate > 0 || m.fee > 0)));
+    });
+    $('#admission_bed_id').on('change', function () {
+        var wid = $('#admission_ward_id').val(), bid = $(this).val(), m = wardMoney[wid];
+        if (!m || !wardBeds[wid]) { return; }
+        var bed = $.grep(wardBeds[wid], function (b) { return String(b.id) === String(bid); })[0];
+        var rate = bed && bed.rate !== null ? bed.rate : m.rate;
+        $('#adm_rate_note').text(rate > 0 ? admL.rate.replace('__A__', __currency_trans_from_en(rate, true)) : '');
     });
 });
 </script>

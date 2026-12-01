@@ -617,7 +617,7 @@ class AdminSidebarMenu
                 }
 
                 // ---- Administration: clinic setup
-                if ($u->can('clinic_settings.manage') || $u->can('clinic_package.manage') || $u->can('lab_test.manage_catalogue') || ($hosp_on('wards') && $u->can('ward.manage'))) {
+                if ($u->can('clinic_settings.manage') || $u->can('clinic_package.manage') || $u->can('lab_test.manage_catalogue') || ($hosp_on('wards') && ($u->can('ward.manage') || $u->can('hospital_service.manage')))) {
                     $menu->dropdown(
                         __('clinic.menu_clinic_setup'),
                         function ($sub) use ($u, $hosp_on) {
@@ -644,6 +644,11 @@ class AdminSidebarMenu
                             if ($hosp_on('wards') && $u->can('ward.manage')) {
                                 $sub->url(action([\App\Http\Controllers\WardController::class, 'index']), __('lang_v1.wards'),
                                     ['icon' => '', 'active' => request()->segment(1) == 'wards']);
+                            }
+                            //PosInnova inpatient billing: the priced services charged on a stay
+                            if ($hosp_on('wards') && $u->can('hospital_service.manage')) {
+                                $sub->url(action([\App\Http\Controllers\HospitalServiceController::class, 'index']), __('inpatient.services_title'),
+                                    ['icon' => '', 'active' => request()->segment(1) == 'clinic' && request()->segment(2) == 'hospital-services']);
                             }
                         },
                         ['icon' => \App\Utils\ClinicIcons::svg('settings-heart')]

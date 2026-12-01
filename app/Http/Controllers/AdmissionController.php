@@ -9,7 +9,12 @@ use App\Contact;
 use App\User;
 use App\Ward;
 use App\WardTransfer;
+use App\HospitalService;
+use App\Utils\AdmissionBill;
+use App\Utils\AdmissionBillException;
+use App\Utils\ClinicSettings;
 use App\Utils\ModuleUtil;
+use Carbon\Carbon;
 use App\Utils\Util;
 use DB;
 use Illuminate\Http\Request;
@@ -143,7 +148,9 @@ class AdmissionController extends Controller
         }
         $visit_id = $request->input('visit_id');
 
-        return view('admission.create')->with(compact('wards', 'doctors', 'preselected_patient', 'visit_id'));
+        $pay_methods = $this->payMethods($business_id);
+
+        return view('admission.create')->with(compact('wards', 'doctors', 'preselected_patient', 'visit_id', 'pay_methods'));
     }
 
     public function store(Request $request)
@@ -202,7 +209,7 @@ class AdmissionController extends Controller
                 'admitting_doctor_id' => $request->input('admitting_doctor_id') ?: null,
                 'admission_date' => $request->filled('admission_date') ? $request->input('admission_date') : now(),
                 'reason_for_admission' => $request->input('reason_for_admission') ?: null,
-                'deposit_amount' => $request->filled('deposit_amount') ? $this->commonUtil->num_uf($request->input('deposit_amount')) : 0,
+                'deposit_amount' => 0, // PosInnova: the total of deposits really received (AdmissionBill::receive)
                 'status' => 'active',
                 'ref_no' => $ref_no,
             ]);
@@ -232,6 +239,29 @@ class AdmissionController extends Controller
 
             $output = ['success' => true, 'msg' => __('lang_v1.admission_created_success')];
 
+            // PosInnova inpatient billing: the ward's admission fee, any bed days already spent (an admission
+            // entered late), then the deposit as money really received (into the register, held as credit).
+            $uid = $request->session()->get('user.id');
+            $bill = new AdmissionBill();
+            try {
+                $bill->chargeAdmissionFee($admission, $uid);
+                $bill->catchUp($admission->fresh(), $uid);
+                $deposit = (float) $this->commonUtil->num_uf($request->input('deposit_amount') ?: 0);
+                if ($deposit > 0) {
+                    if (! auth()->user()->can('sell.payments')) {
+                        $output['msg'] .= ' '.__('messages.unauthorized_action');
+                    } else {
+                        $r = $bill->receive($admission->fresh(), $deposit, $request->input('deposit_method', 'cash'), null, $uid, 'deposit', $this->payExtra($request, 'deposit_'));
+                        $output['msg'] .= ' '.__('inpatient.deposit_taken', ['amount' => $this->commonUtil->num_f($deposit, true), 'ref' => $r['ref']]);
+                    }
+                }
+            } catch (AdmissionBillException $e) {
+                $output = ['success' => false, 'msg' => __('lang_v1.admission_created_success').' '.$e->getMessage()];
+            } catch (\Exception $e) {
+                \Log::emergency('Admission billing File:'.$e->getFile().'Line:'.$e->getLine().'Message:'.$e->getMessage());
+                $output = ['success' => false, 'msg' => __('lang_v1.admission_created_success').' '.__('messages.something_went_wrong')];
+            }
+
             return redirect()->action([\App\Http\Controllers\AdmissionController::class, 'show'], [$admission->id])->with('status', $output);
         } catch (\Exception $e) {
             DB::rollBack();
@@ -258,16 +288,20 @@ class AdmissionController extends Controller
             ->with(['patient.patientDetails', 'ward', 'bed', 'admittedBy', 'admittingDoctor', 'caretakers', 'transfers.fromWard', 'transfers.toWard'])
             ->findOrFail($id);
 
-        //Running bill: every hospital fee is a sell transaction on the patient.
-        //Show all of this patient's charges since admission (consultation, lab,
-        //imaging, ward dispense, etc.) — mirrors the customer-due model.
-        $charges = \App\Transaction::where('business_id', $business_id)
-            ->where('contact_id', $admission->contact_id)
-            ->where('type', 'sell')
-            ->where('status', 'final')
-            ->where('transaction_date', '>=', $admission->admission_date)
-            ->orderBy('transaction_date')
-            ->get();
+        //PosInnova inpatient billing: bed days up to now, then the stay's bill (App\Utils\AdmissionBill).
+        $bill = new AdmissionBill();
+        if ($admission->status === 'active') {
+            try {
+                $bill->catchUp($admission, auth()->id());
+                $admission->refresh();
+            } catch (\Exception $e) {
+                \Log::warning('Admission catch-up '.$admission->id.': '.$e->getMessage());
+            }
+        }
+        $statement = $bill->statement($admission);
+        $charges = collect();
+        $services = HospitalService::forBusiness($business_id)->where('is_active', 1)->where('price', '>', 0)->orderBy('name')->get();
+        $pay_methods = $this->payMethods($business_id);
 
         //Patient's total outstanding due (= customer due across all their charges).
         $info = app(\App\Utils\ContactUtil::class)->getContactInfo($business_id, $admission->contact_id);
@@ -277,12 +311,13 @@ class AdmissionController extends Controller
         if (! auth()->user()->can('patient.view_bill')) {
             $charges = collect();
             $patient_total_due = 0;
+            $statement = null;
         }
 
         //Nursing layer: vitals series + KPIs, MAR, notes, ordered drugs (Phase 12).
         $nursing = \App\Http\Controllers\NursingController::nursingData($admission);
 
-        return view('admission.show')->with(compact('admission', 'charges', 'patient_total_due', 'nursing'));
+        return view('admission.show')->with(compact('admission', 'charges', 'patient_total_due', 'nursing', 'statement', 'services', 'pay_methods'));
     }
 
     public function addCaretaker(Request $request, $id)
@@ -409,7 +444,19 @@ class AdmissionController extends Controller
         $info = app(\App\Utils\ContactUtil::class)->getContactInfo($business_id, $admission->contact_id);
         $patient_total_due = ($info->total_invoice ?? 0) - ($info->invoice_received ?? 0);
 
-        return view('admission.discharge')->with(compact('admission', 'patient_total_due'));
+        // PosInnova: the stay's bill as it will stand at discharge (the bed days up to now are added on confirm)
+        $bill = new AdmissionBill();
+        $bill->catchUp($admission, auth()->id());
+        $admission->refresh();
+        $statement = $bill->statement($admission);
+        $posted = \App\AdmissionBedDay::where('admission_id', $admission->id)->pluck('day_key')->map(fn ($d) => Carbon::parse($d)->toDateString())->all();
+        $to_add = array_values(array_diff($bill->dayKeys($admission, Carbon::now(), true), $posted));
+        $to_add_amount = round(count($to_add) * $bill->currentRate($admission), 4);
+        $owed_at_discharge = round($statement['balance'] + $to_add_amount, 4);
+        $needs_payment = (bool) ClinicSettings::get($business_id, 'discharge_needs_payment');
+        $pay_methods = $this->payMethods($business_id);
+
+        return view('admission.discharge')->with(compact('admission', 'patient_total_due', 'statement', 'to_add', 'to_add_amount', 'owed_at_discharge', 'needs_payment', 'pay_methods'));
     }
 
     public function discharge(Request $request, $id)
@@ -430,10 +477,79 @@ class AdmissionController extends Controller
 
             DB::beginTransaction();
 
+            // PosInnova inpatient billing: close the bill before the patient leaves.
+            $uid = $request->session()->get('user.id');
+            $when = $request->filled('discharge_date') ? Carbon::parse($request->input('discharge_date')) : Carbon::now();
+            if ($when->lt(Carbon::parse($admission->admission_date))) {
+                $when = Carbon::parse($admission->admission_date);
+            }
+            $last_billed = \App\AdmissionBedDay::where('admission_id', $admission->id)->max('day_key');
+            $min_date = $last_billed ? Carbon::parse($last_billed)->addDays(AdmissionBill::rule($business_id) === 'nights' ? 1 : 0)->startOfDay() : null;
+            if ($min_date && $when->copy()->startOfDay()->lt($min_date)) {
+                DB::rollBack();
+
+                return redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => __('inpatient.err_discharge_before', ['date' => $min_date->format('d/m/Y')])]);
+            }
+            $bill = new AdmissionBill();
+            $bill->catchUp($admission, $uid, $when);
+            $admission->refresh();
+
+            $pay = (float) $this->commonUtil->num_uf($request->input('pay_amount') ?: 0);
+            if ($pay > 0) {
+                if (! auth()->user()->can('sell.payments')) {
+                    DB::rollBack();
+                    abort(403, 'Unauthorized action.');
+                }
+                $bill->receive($admission, $pay, $request->input('pay_method', 'cash'), null, $uid, 'payment', $this->payExtra($request, 'pay_'));
+                $admission->refresh();
+            }
+
+            $owed = $bill->balance($admission);
+            if ($owed > 0.004 && ClinicSettings::get($business_id, 'discharge_needs_payment')) {
+                $reason = trim((string) $request->input('unpaid_reason'));
+                if (! $request->boolean('discharge_unpaid') || ! auth()->user()->can('admission.discharge_unpaid')) {
+                    DB::rollBack();
+
+                    return redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => __('inpatient.err_unpaid', ['amount' => $this->commonUtil->num_f($owed, true)])]);
+                }
+                if ($reason === '') {
+                    DB::rollBack();
+
+                    return redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => __('inpatient.err_reason')]);
+                }
+            }
+            if ($owed > 0.004) {
+                $admission->discharge_balance = $owed;
+                $admission->discharge_balance_reason = trim((string) $request->input('unpaid_reason')) ?: null;
+                $admission->discharge_balance_by = $uid;
+            }
+
+            // what is left of the deposit: given back now, or kept on the patient's account
+            $extra_msg = '';
+            if ((float) $admission->credit > 0.004) {
+                if ($request->input('credit_action') === 'refund') {
+                    if (! auth()->user()->can('sell.payments')) {
+                        DB::rollBack();
+                        abort(403, 'Unauthorized action.');
+                    }
+                    $p = $bill->refund($admission, (float) $admission->credit, $request->input('refund_method', 'cash'), null, $uid);
+                    $extra_msg = ' '.__('inpatient.refund_done', ['amount' => $this->commonUtil->num_f($p->amount, true), 'ref' => $p->payment_ref_no]);
+                } else {
+                    $kept = $bill->keepCreditOnAccount($admission);
+                    $extra_msg = ' '.__('inpatient.credit_kept', ['amount' => $this->commonUtil->num_f($kept, true)]);
+                }
+                $admission->refresh();
+            }
+
             $admission->status = 'discharged';
-            $admission->discharge_date = $request->filled('discharge_date') ? $request->input('discharge_date') : now();
+            $admission->discharge_date = $when;
             $admission->discharge_authorized_by = $request->session()->get('user.id');
             $admission->discharge_notes = $request->input('discharge_notes') ?: null;
+            if ($owed > 0.004) {
+                $admission->discharge_balance = $owed;
+                $admission->discharge_balance_reason = trim((string) $request->input('unpaid_reason')) ?: null;
+                $admission->discharge_balance_by = $uid;
+            }
             $admission->save();
 
             //Free the bed.
@@ -449,9 +565,15 @@ class AdmissionController extends Controller
 
             DB::commit();
 
-            $output = ['success' => true, 'msg' => __('lang_v1.discharge_success')];
+            $output = ['success' => true, 'msg' => __('lang_v1.discharge_success').$extra_msg];
 
             return redirect()->action([\App\Http\Controllers\AdmissionController::class, 'show'], [$id])->with('status', $output);
+        } catch (AdmissionBillException $e) {
+            DB::rollBack();
+
+            return redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => $e->getMessage()]);
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            throw $e;
         } catch (\Exception $e) {
             DB::rollBack();
             \Log::emergency('File:'.$e->getFile().'Line:'.$e->getLine().'Message:'.$e->getMessage());
@@ -461,5 +583,129 @@ class AdmissionController extends Controller
                 'msg' => __('messages.something_went_wrong'),
             ]);
         }
+    }
+
+    // ------------------------------------------------------------------ PosInnova inpatient billing
+
+    /** How money can be received (the business's payment methods, not "advance"). */
+    private function payMethods($business_id)
+    {
+        $types = $this->commonUtil->payment_types(null, false, $business_id);
+        unset($types['advance']);
+
+        return $types;
+    }
+
+    /** The optional details of a payment method (card / cheque / bank / custom transaction no), from fields prefixed $p. */
+    private function payExtra(Request $request, $p)
+    {
+        $out = [];
+        foreach (['card_number', 'card_transaction_number', 'cheque_number', 'bank_account_number', 'transaction_no'] as $k) {
+            if ($request->filled($p.$k)) {
+                $out[$k] = mb_substr((string) $request->input($p.$k), 0, 100);
+            }
+        }
+        for ($i = 1; $i < 8; $i++) {
+            if ($request->input($p.'method') === 'custom_pay_'.$i && $request->filled($p.'transaction_no')) {
+                $out['transaction_no_'.$i] = mb_substr((string) $request->input($p.'transaction_no'), 0, 100);
+            }
+        }
+
+        return $out;
+    }
+
+    private function billAdmission(Request $request, $id)
+    {
+        $this->checkHospitalEnabled();
+        $business_id = $request->session()->get('user.business_id');
+
+        return Admission::forBusiness($business_id)->findOrFail($id);
+    }
+
+    /** A deposit or payment for the stay (POST admissions/{id}/payment: amount, method, kind deposit|payment, note). */
+    public function takePayment(Request $request, $id)
+    {
+        if (! auth()->user()->can('sell.payments') || ! auth()->user()->can('admission.view')) {
+            abort(403, 'Unauthorized action.');
+        }
+        $admission = $this->billAdmission($request, $id);
+        $kind = $request->input('kind') === 'deposit' ? 'deposit' : 'payment';
+        try {
+            $amount = (float) $this->commonUtil->num_uf($request->input('amount') ?: 0);
+            $r = (new AdmissionBill())->receive($admission, $amount, $request->input('method', 'cash'), $request->input('note'), auth()->id(), $kind, $this->payExtra($request, ''));
+            $output = ['success' => true, 'msg' => __($kind === 'deposit' ? 'inpatient.deposit_taken' : 'inpatient.payment_taken', ['amount' => $this->commonUtil->num_f($amount, true), 'ref' => $r['ref']])];
+        } catch (AdmissionBillException $e) {
+            $output = ['success' => false, 'msg' => $e->getMessage()];
+        } catch (\Exception $e) {
+            \Log::emergency('Admission payment File:'.$e->getFile().'Line:'.$e->getLine().'Message:'.$e->getMessage());
+            $output = ['success' => false, 'msg' => __('messages.something_went_wrong')];
+        }
+
+        return redirect()->to(action([self::class, 'show'], [$id]).'#adm_bill')->with('status', $output);
+    }
+
+    /** A stay service (POST admissions/{id}/service: service_id, quantity, note). Nurses chart and charge in one go. */
+    public function addService(Request $request, $id)
+    {
+        if (! auth()->user()->can('admission.update') && ! auth()->user()->can('nursing.add_notes')) {
+            abort(403, 'Unauthorized action.');
+        }
+        $admission = $this->billAdmission($request, $id);
+        try {
+            $service = HospitalService::forBusiness($admission->business_id)->findOrFail($request->input('service_id'));
+            $qty = (float) $this->commonUtil->num_uf($request->input('quantity') ?: 1);
+            (new AdmissionBill())->chargeService($admission, $service, $qty, trim((string) $request->input('note')) ?: null, auth()->id());
+            $output = ['success' => true, 'msg' => __('inpatient.service_added', ['name' => $service->name])];
+        } catch (AdmissionBillException $e) {
+            $output = ['success' => false, 'msg' => $e->getMessage()];
+        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
+            $output = ['success' => false, 'msg' => __('inpatient.err_service')];
+        } catch (\Exception $e) {
+            \Log::emergency('Admission service File:'.$e->getFile().'Line:'.$e->getLine().'Message:'.$e->getMessage());
+            $output = ['success' => false, 'msg' => __('messages.something_went_wrong')];
+        }
+
+        return redirect()->to(action([self::class, 'show'], [$id]).'#adm_bill')->with('status', $output);
+    }
+
+    /** Gives held deposit back (POST admissions/{id}/refund: amount, method). */
+    public function refund(Request $request, $id)
+    {
+        if (! auth()->user()->can('sell.payments') || ! auth()->user()->can('admission.view')) {
+            abort(403, 'Unauthorized action.');
+        }
+        $admission = $this->billAdmission($request, $id);
+        try {
+            $amount = (float) $this->commonUtil->num_uf($request->input('amount') ?: 0);
+            $p = (new AdmissionBill())->refund($admission, $amount, $request->input('method', 'cash'), $request->input('note'), auth()->id());
+            $output = ['success' => true, 'msg' => __('inpatient.refund_done', ['amount' => $this->commonUtil->num_f($amount, true), 'ref' => $p->payment_ref_no])];
+        } catch (AdmissionBillException $e) {
+            $output = ['success' => false, 'msg' => $e->getMessage()];
+        } catch (\Exception $e) {
+            \Log::emergency('Admission refund File:'.$e->getFile().'Line:'.$e->getLine().'Message:'.$e->getMessage());
+            $output = ['success' => false, 'msg' => __('messages.something_went_wrong')];
+        }
+
+        return redirect()->to(action([self::class, 'show'], [$id]).'#adm_bill')->with('status', $output);
+    }
+
+    /** The printable hospital bill (GET admissions/{id}/bill): by category, insurer part, money received, balance. */
+    public function printBill(Request $request, $id)
+    {
+        if (! auth()->user()->can('patient.view_bill')) {
+            abort(403, 'Unauthorized action.');
+        }
+        $admission = $this->billAdmission($request, $id);
+        $admission->load(['patient.patientDetails', 'ward', 'bed']);
+        $bill = new AdmissionBill();
+        if ($admission->status === 'active') {
+            $bill->catchUp($admission, auth()->id());
+            $admission->refresh();
+        }
+        $statement = $bill->statement($admission);
+        $business = \App\Business::find($admission->business_id);
+        $insurer = \App\Utils\ClinicInsurance::coverFor($admission->business_id, $admission->contact_id);
+
+        return view('admission.bill')->with(compact('admission', 'statement', 'business', 'insurer'));
     }
 }

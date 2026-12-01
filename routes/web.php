@@ -748,6 +748,11 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::post('admissions/{id}/discharge', [\App\Http\Controllers\AdmissionController::class, 'discharge']);
     Route::post('admissions/{id}/caretaker', [\App\Http\Controllers\AdmissionController::class, 'addCaretaker']);
     Route::post('admissions/{id}/transfer-ward', [\App\Http\Controllers\AdmissionController::class, 'transferWard']);
+    // PosInnova inpatient billing
+    Route::post('admissions/{id}/payment', [\App\Http\Controllers\AdmissionController::class, 'takePayment']);
+    Route::post('admissions/{id}/service', [\App\Http\Controllers\AdmissionController::class, 'addService']);
+    Route::post('admissions/{id}/refund', [\App\Http\Controllers\AdmissionController::class, 'refund']);
+    Route::get('admissions/{id}/bill', [\App\Http\Controllers\AdmissionController::class, 'printBill']);
     Route::resource('admissions', \App\Http\Controllers\AdmissionController::class)->only(['index', 'create', 'store', 'show']);
 
     //Nursing (tied to an admission)
@@ -817,6 +822,10 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::get('clinic/settings', [\App\Http\Controllers\ClinicSettingsController::class, 'index']);
     Route::post('clinic/settings', [\App\Http\Controllers\ClinicSettingsController::class, 'update']);
     //PosInnova clinic phase 2: consultation packages and the doctor's queue
+    // PosInnova inpatient billing: stay services (injections, dressings...)
+    Route::get('clinic/hospital-services', [\App\Http\Controllers\HospitalServiceController::class, 'index']);
+    Route::post('clinic/hospital-services', [\App\Http\Controllers\HospitalServiceController::class, 'store']);
+    Route::put('clinic/hospital-services/{id}', [\App\Http\Controllers\HospitalServiceController::class, 'update']);
     Route::get('clinic/packages', [\App\Http\Controllers\ClinicPackageController::class, 'index']);
     Route::get('clinic/packages/create', [\App\Http\Controllers\ClinicPackageController::class, 'create']);
     Route::post('clinic/packages', [\App\Http\Controllers\ClinicPackageController::class, 'store']);

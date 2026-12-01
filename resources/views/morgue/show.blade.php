@@ -53,6 +53,13 @@
                         <tr><th>@lang('lang_v1.total_charged')</th><td><span class="display_currency" data-currency_symbol="true">{{ $r->total_fee_charged }}</span></td></tr>
                         <tr><th>@lang('lang_v1.released_to')</th><td>{{ $r->released_to }}</td></tr>
                         <tr><th>@lang('lang_v1.released_at')</th><td>{{ @format_datetime($r->released_at) }}</td></tr>
+                        {{-- PosInnova: the fees are an invoice --}}
+                        @if($r->transaction_id && ($mtx = \App\Transaction::find($r->transaction_id)))
+                            <tr><th>@lang('inpatient.invoice')</th><td>{{ $mtx->invoice_no }} · @if(\App\Utils\MorgueBill::due($r) > 0.004)<span class="label label-warning">@lang('inpatient.due'): @format_currency(\App\Utils\MorgueBill::due($r))</span>@else<span class="label label-success">@lang('inpatient.paid')</span>@endif</td></tr>
+                        @endif
+                        @if((float) $r->release_balance > 0)
+                            <tr><th></th><td class="text-warning">{{ __('inpatient.released_with_balance', ['amount' => '']) }}@format_currency($r->release_balance) · {{ $r->release_balance_reason }}</td></tr>
+                        @endif
                     @endif
                 </table>
             @endcomponent
@@ -63,13 +70,49 @@
                     @if($r->legal_hold)
                         <div class="alert alert-danger"><i class="fas fa-gavel"></i> @lang('lang_v1.legal_hold_blocks_release')</div>
                     @else
-                        {!! Form::open(['url' => action([\App\Http\Controllers\MorgueController::class, 'release'], [$r->id]), 'method' => 'post']) !!}
+                        {!! Form::open(['url' => action([\App\Http\Controllers\MorgueController::class, 'release'], [$r->id]), 'method' => 'post', 'data-record-confirm' => 'default']) !!}
                         <div class="row">
                             <div class="col-sm-6"><div class="form-group">{!! Form::label('released_to', __('lang_v1.released_to') . ':*') !!}{!! Form::text('released_to', null, ['class' => 'form-control', 'required', 'placeholder' => __('lang_v1.released_to_placeholder')]) !!}</div></div>
                             <div class="col-sm-6"><div class="form-group">{!! Form::label('released_at', __('lang_v1.released_at') . ':') !!}{!! Form::text('released_at', \Carbon::now()->format('Y-m-d H:i'), ['class' => 'form-control']) !!}</div></div>
                             <div class="col-sm-12"><div class="form-group">{!! Form::label('release_authorized_by', __('lang_v1.release_authorized_by') . ':') !!}{!! Form::text('release_authorized_by', null, ['class' => 'form-control']) !!}</div></div>
                         </div>
-                        <p class="help-block">@lang('lang_v1.release_fee_note', ['amount' => ''])<span class="display_currency" data-currency_symbol="true">{{ $r->computed_fee }}</span></p>
+                        @php
+                            $mfee = \App\Utils\MorgueBill::fee($r);
+                            $mpm = app(\App\Utils\Util::class)->payment_types(null, false, $r->business_id);
+                            unset($mpm['advance']);
+                        @endphp
+                        <p><strong>@format_currency($mfee['total'])</strong> <small class="text-muted">({{ $mfee['days'] }} × @format_currency($r->daily_storage_fee) + @format_currency($r->preparation_fee))</small></p>
+                        @if($mfee['total'] > 0 && auth()->user()->can('sell.payments'))
+                            <div class="row">
+                                <div class="col-sm-4"><div class="form-group">
+                                    <label for="m_pay_amount">@lang('inpatient.release_pay')</label>
+                                    <input type="text" class="form-control input_number" id="m_pay_amount" name="pay_amount" inputmode="decimal" value="{{ old('pay_amount') }}" data-confirm-amount data-confirm-label="@lang('inpatient.release_pay')">
+                                    <button type="button" class="btn btn-link btn-xs" style="padding-left:0" onclick="document.getElementById('m_pay_amount').value='{{ (float) $mfee['total'] }}'">@lang('inpatient.pay_all', ['amount' => '']) @format_currency($mfee['total'])</button>
+                                </div></div>
+                                <div class="col-sm-4"><div class="form-group">
+                                    <label for="m_pay_method">@lang('inpatient.method')</label>
+                                    <select class="form-control" id="m_pay_method" name="pay_method" data-confirm-label="@lang('inpatient.method')">
+                                        @foreach($mpm as $k => $v)<option value="{{ $k }}" @if($k === 'cash') selected @endif>{{ $v }}</option>@endforeach
+                                    </select>
+                                </div></div>
+                                <div class="col-sm-4"><div class="form-group">
+                                    <label for="m_pay_txn">@lang('inpatient.ref')</label>
+                                    <input type="text" class="form-control" id="m_pay_txn" name="pay_transaction_no" maxlength="100">
+                                </div></div>
+                            </div>
+                        @endif
+                        @if($mfee['total'] > 0 && \App\Utils\ClinicSettings::get($r->business_id, 'morgue_release_needs_payment'))
+                            <div style="background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;padding:10px 12px;margin:8px 0 12px">
+                                <label style="display:flex;gap:8px;align-items:center;margin:0;min-height:36px">
+                                    <input type="checkbox" name="release_unpaid" value="1" id="release_unpaid" @if(! auth()->user()->can('morgue.release_unpaid')) disabled @endif @if(old('release_unpaid')) checked @endif>
+                                    @lang('inpatient.release_unpaid')
+                                </label>
+                                <div class="form-group" style="margin:8px 0 0">
+                                    <label for="m_unpaid_reason">@lang('inpatient.discharge_unpaid_reason')</label>
+                                    <input type="text" class="form-control" id="m_unpaid_reason" name="unpaid_reason" maxlength="250" value="{{ old('unpaid_reason') }}">
+                                </div>
+                            </div>
+                        @endif
                         <button type="submit" class="tw-dw-btn tw-bg-green-600 tw-text-white tw-border-none tw-font-bold">@lang('lang_v1.confirm_release')</button>
                         {!! Form::close() !!}
                     @endif

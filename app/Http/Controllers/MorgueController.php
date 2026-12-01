@@ -321,14 +321,40 @@ class MorgueController extends Controller
             DB::beginTransaction();
 
             $released_at = $request->filled('released_at') ? \Carbon::parse($request->input('released_at')) : now();
-            $days = max(1, $record->received_at->diffInDays($released_at));
-            $total_fee = ($days * $record->daily_storage_fee) + $record->preparation_fee;
+
+            // PosInnova: the fees are a real invoice now (they used to be computed and never billed), paid here
+            // or left owing only by someone allowed to, with a reason (Clinic settings: morgue_release_needs_payment).
+            $uid = auth()->id();
+            \App\Utils\MorgueBill::bill($record, $released_at, $uid);
+            $record->refresh();
+            $pay = (float) $this->commonUtil->num_uf($request->input('pay_amount') ?: 0);
+            if ($pay > 0) {
+                if (! auth()->user()->can('sell.payments')) {
+                    DB::rollBack();
+                    abort(403, 'Unauthorized action.');
+                }
+                $extra = $request->filled('pay_transaction_no') ? ['transaction_no' => mb_substr($request->input('pay_transaction_no'), 0, 100)] : [];
+                \App\Utils\MorgueBill::pay($record, $pay, $request->input('pay_method', 'cash'), $uid, $extra);
+            }
+            $owed = \App\Utils\MorgueBill::due($record);
+            if ($owed > 0.004 && \App\Utils\ClinicSettings::get($business_id, 'morgue_release_needs_payment')) {
+                $reason = trim((string) $request->input('unpaid_reason'));
+                if (! $request->boolean('release_unpaid') || ! auth()->user()->can('morgue.release_unpaid') || $reason === '') {
+                    DB::rollBack();
+
+                    return redirect()->back()->withInput()->with('status', ['success' => false,
+                        'msg' => $reason === '' && $request->boolean('release_unpaid') ? __('inpatient.err_reason') : __('inpatient.err_morgue_unpaid', ['amount' => $this->commonUtil->num_f($owed, true)])]);
+                }
+            }
+            if ($owed > 0.004) {
+                $record->release_balance = $owed;
+                $record->release_balance_reason = trim((string) $request->input('unpaid_reason')) ?: null;
+            }
 
             $record->status = 'released';
             $record->released_at = $released_at;
             $record->released_to = $request->input('released_to');
             $record->release_authorized_by = $request->input('release_authorized_by') ?: optional(auth()->user())->user_full_name;
-            $record->total_fee_charged = $total_fee;
             $record->save();
 
             //Free the slot.
@@ -341,6 +367,8 @@ class MorgueController extends Controller
             $output = ['success' => true, 'msg' => __('lang_v1.body_released_success')];
 
             return redirect()->action([\App\Http\Controllers\MorgueController::class, 'show'], [$id])->with('status', $output);
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            throw $e;
         } catch (\Exception $e) {
             DB::rollBack();
             \Log::emergency('File:'.$e->getFile().'Line:'.$e->getLine().'Message:'.$e->getMessage());

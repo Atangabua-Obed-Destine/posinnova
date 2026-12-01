@@ -300,79 +300,12 @@
             </div>
 
             <div class="tab-pane" id="adm_bill">
-                @php
-                    $total_amount = $charges->sum('final_total');
-                    $deposit = $a->deposit_amount;
-                    $balance = $total_amount - $deposit;
-                @endphp
-
-                {{-- Patient's overall outstanding due (across all charges, not just this admission) + Pay --}}
-                <div class="tw-flex tw-flex-wrap tw-items-center tw-justify-between tw-gap-3 tw-mb-3 tw-p-3 tw-rounded-lg tw-bg-gray-50 tw-ring-1 tw-ring-gray-200">
-                    <div>
-                        <span class="tw-text-sm tw-text-gray-500">@lang('lang_v1.patient_total_due')</span>
-                        <div class="tw-text-xl tw-font-bold {{ $patient_total_due > 0 ? 'tw-text-red-600' : 'tw-text-green-600' }}">
-                            <span class="display_currency" data-currency_symbol="true">{{ $patient_total_due }}</span>
-                        </div>
-                    </div>
-                    @if(auth()->user()->can('sell.payments') && $patient_total_due > 0)
-                        <a href="{{ action([\App\Http\Controllers\TransactionPaymentController::class, 'getPayContactDue'], [$a->contact_id]) }}?type=sell"
-                            class="pay_sale_due tw-dw-btn tw-dw-btn-sm tw-bg-green-600 tw-text-white tw-border-none">
-                            <i class="fas fa-money-bill-alt"></i> @lang('lang_v1.collect_payment')
-                        </a>
-                    @endif
-                </div>
-                <div class="table-responsive">
-                    <table class="table table-bordered table-striped">
-                        <thead>
-                            <tr>
-                                <th>@lang('lang_v1.date')</th>
-                                <th>@lang('sale.invoice_no')</th>
-                                <th>@lang('lang_v1.description')</th>
-                                <th class="text-right">@lang('lang_v1.amount')</th>
-                                <th>@lang('lang_v1.status')</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @forelse($charges as $charge)
-                                <tr>
-                                    <td>{{ @format_date($charge->transaction_date) }}</td>
-                                    <td>{{ $charge->invoice_no }}</td>
-                                    <td>{{ $charge->additional_notes ?: '-' }}</td>
-                                    <td class="text-right"><span class="display_currency" data-currency_symbol="true">{{ $charge->final_total }}</span></td>
-                                    <td>
-                                        @if($charge->payment_status == 'paid')
-                                            <span class="label label-success">@lang('lang_v1.paid')</span>
-                                        @elseif($charge->payment_status == 'partial')
-                                            <span class="label label-info">@lang('lang_v1.partial')</span>
-                                        @else
-                                            <span class="label label-warning">@lang('lang_v1.due')</span>
-                                        @endif
-                                    </td>
-                                </tr>
-                            @empty
-                                <tr><td colspan="5" class="text-center text-muted">@lang('lang_v1.no_charges_yet')</td></tr>
-                            @endforelse
-                        </tbody>
-                        <tfoot>
-                            <tr>
-                                <th colspan="3" class="text-right">@lang('lang_v1.total_charges')</th>
-                                <th class="text-right"><span class="display_currency" data-currency_symbol="true">{{ $total_amount }}</span></th>
-                                <th></th>
-                            </tr>
-                            <tr>
-                                <th colspan="3" class="text-right">@lang('lang_v1.deposit_paid')</th>
-                                <th class="text-right">- <span class="display_currency" data-currency_symbol="true">{{ $deposit }}</span></th>
-                                <th></th>
-                            </tr>
-                            <tr>
-                                <th colspan="3" class="text-right">@lang('lang_v1.balance_due')</th>
-                                <th class="text-right"><strong><span class="display_currency" data-currency_symbol="true">{{ $balance }}</span></strong></th>
-                                <th></th>
-                            </tr>
-                        </tfoot>
-                    </table>
-                </div>
-                <p class="help-block">@lang('lang_v1.running_bill_note')</p>
+                {{-- PosInnova inpatient billing: App\Utils\AdmissionBill --}}
+                @if($statement !== null)
+                    @include('admission.partials.bill', ['a' => $admission])
+                @else
+                    <p class="text-muted text-center" style="padding:20px 0;">@lang('messages.unauthorized_action')</p>
+                @endif
             </div>
         </div>
     </div>
@@ -418,6 +351,25 @@
 @endsection
 
 @section('javascript')
+<script>
+    // PosInnova inpatient billing
+    $(function () {
+        if (location.hash === '#adm_bill') { $('a[href="#adm_bill"]').tab('show'); }
+        $('#ib_pay_modal').on('show.bs.modal', function (e) {
+            var kind = $(e.relatedTarget).data('kind') || 'payment', $t = $('#ib_pay_title');
+            $('#ib_pay_kind').val(kind);
+            $t.text($t.data('t-' + kind));
+            if (kind === 'deposit') { $('#ib_pay_amount').val(''); }
+        });
+        var ibTotal = function () {
+            var p = parseFloat($('#ib_service_id option:selected').data('price')) || 0, q = parseFloat($('#ib_service_qty').val()) || 0;
+            $('#ib_service_amount').val(p * q);
+            $('#ib_service_total').text(__currency_trans_from_en(p * q, true));
+        };
+        $(document).on('change input', '#ib_service_id, #ib_service_qty', ibTotal);
+        ibTotal();
+    });
+</script>
     <script src="{{ asset('js/payment.js?v=' . $asset_v) }}"></script>
     <script>
         $(document).ready(function () {

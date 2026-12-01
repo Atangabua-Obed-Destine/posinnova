@@ -988,6 +988,22 @@ class SellPosController extends Controller
                     }
                 }
 
+                //PosInnova hospital: medicines dispensed to an admitted patient (the till opened from the
+                //admission, ?admission_id=) go on that stay's bill. The field was sent but never read: the
+                //sale stayed off the bill. Only this business's stay in progress, for the same patient.
+                $ward_admission_id = $request->input('ward_dispense_admission_id');
+                if (! empty($ward_admission_id)) {
+                    $ward_admission = \App\Admission::forBusiness($business_id)->where('status', 'active')
+                        ->where('contact_id', $transaction->contact_id)->find($ward_admission_id);
+                    if ($ward_admission) {
+                        $transaction->admission_id = $ward_admission->id;
+                        if (empty($transaction->visit_id) && $ward_admission->visit_id) {
+                            $transaction->visit_id = $ward_admission->visit_id;
+                        }
+                        $transaction->save();
+                    }
+                }
+
                 //PosInnova online channels: the salesperson rang an E-Ride order up on this sale.
                 //Recorded with the sale (one order, one sale); E-Ride is told after the commit.
                 //PosInnova hotel: a room charge goes on the stay's bill (before E-Ride hears "rung up").

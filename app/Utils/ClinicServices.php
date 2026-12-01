@@ -38,6 +38,9 @@ class ClinicServices
         'deposit' => 'SVC-DEPOSIT',
         'insurance' => 'SVC-INSURER',
         'report' => 'SVC-REPORT',
+        'bed' => 'SVC-BED',
+        'admission' => 'SVC-ADMISSION',
+        'nursing' => 'SVC-NURSING',
         'other' => 'SVC-OTHER',
     ];
 
@@ -90,6 +93,39 @@ class ClinicServices
             $package->product_id = $variation->product_id;
             $package->variation_id = $variation->id;
             $package->save();
+        }
+
+        return $variation;
+    }
+
+    /**
+     * The service variation behind a hospital stay service (an injection, a dressing...), created or
+     * renamed/repriced as needed, like a package's. Stores product_id / variation_id on the service.
+     */
+    public static function forHospitalService(\App\HospitalService $service, $user_id)
+    {
+        $variation = null;
+        if (! empty($service->variation_id)) {
+            $variation = Variation::where('id', $service->variation_id)
+                ->whereHas('product', function ($q) use ($service) {
+                    $q->where('business_id', $service->business_id);
+                })->first();
+        }
+        if ($variation) {
+            $product = $variation->product;
+            $product->name = $service->name;
+            $product->is_inactive = $service->is_active ? 0 : 1;
+            $product->save();
+            $variation->default_sell_price = $service->price;
+            $variation->sell_price_inc_tax = $service->price;
+            $variation->save();
+        } else {
+            $variation = self::make($service->business_id, $service->name, 'SVC-HS-'.$service->id, $service->price, $user_id, null);
+        }
+        if ($service->product_id != $variation->product_id || $service->variation_id != $variation->id) {
+            $service->product_id = $variation->product_id;
+            $service->variation_id = $variation->id;
+            $service->save();
         }
 
         return $variation;

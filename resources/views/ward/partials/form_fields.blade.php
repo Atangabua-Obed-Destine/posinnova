@@ -33,6 +33,20 @@
                 {!! Form::text('bed_prefix', null, ['class' => 'form-control', 'maxlength' => 10, 'placeholder' => 'e.g. M, F']) !!}
             </div>
         </div>
+        {{-- PosInnova inpatient billing (App\Utils\AdmissionBill) --}}
+        <div class="col-sm-3">
+            <div class="form-group">
+                {!! Form::label('daily_rate', __('inpatient.ward_daily_rate') . ':') !!}
+                {!! Form::text('daily_rate', isset($ward) ? (float) $ward->daily_rate : 0, ['class' => 'form-control input_number', 'id' => 'ward_daily_rate', 'inputmode' => 'decimal']) !!}
+            </div>
+        </div>
+        <div class="col-sm-3">
+            <div class="form-group">
+                {!! Form::label('admission_fee', __('inpatient.ward_admission_fee') . ':') !!}
+                {!! Form::text('admission_fee', isset($ward) ? (float) $ward->admission_fee : 0, ['class' => 'form-control input_number', 'id' => 'ward_admission_fee', 'inputmode' => 'decimal']) !!}
+            </div>
+        </div>
+        <div class="col-sm-6"><p class="help-block" style="margin-top:28px">@lang('inpatient.ward_rate_help')</p></div>
         <div class="col-sm-12">
             <div class="form-group">
                 {!! Form::label('description', __('lang_v1.description') . ':') !!}

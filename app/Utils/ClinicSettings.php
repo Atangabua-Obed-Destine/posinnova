@@ -53,6 +53,10 @@ class ClinicSettings
         'portal_consultation_detail' => 'diagnosis', // 'diagnosis' only, or 'full' notes
         // Printing: the prescription is free; the full consultation report costs this (0 = free)
         'report_fee' => 0,
+        // Inpatient billing (App\Utils\AdmissionBill)
+        'bed_day_rule' => 'nights',        // 'nights': each night spent (a same-day stay counts one) | 'days': each calendar day begun
+        'discharge_needs_payment' => true, // discharge only when the stay is paid, or by someone allowed to leave a balance (with a reason)
+        'morgue_release_needs_payment' => true, // the same for releasing a body
     ];
 
     const SECTIONS = ['wards', 'theatre', 'maternity', 'morgue', 'imaging', 'departments'];
@@ -137,6 +141,11 @@ class ClinicSettings
         $s['portal_idle_minutes'] = max(5, min(240, (int) ($input['portal_idle_minutes'] ?? 30)));
         $s['portal_consultation_detail'] = ($input['portal_consultation_detail'] ?? '') === 'full' ? 'full' : 'diagnosis';
         $s['report_fee'] = max(0, round((float) ($input['report_fee'] ?? 0), 4));
+        // inpatient billing: kept as stored when this save does not carry them
+        $s['bed_day_rule'] = array_key_exists('bed_day_rule', $input) ? (($input['bed_day_rule'] ?? '') === 'days' ? 'days' : 'nights') : self::get($business_id, 'bed_day_rule');
+        foreach (['discharge_needs_payment', 'morgue_release_needs_payment'] as $k) {
+            $s[$k] = array_key_exists($k, $input) ? ! empty($input[$k]) : (bool) self::get($business_id, $k);
+        }
 
         Business::where('id', $business_id)->update(['hospital_settings' => json_encode($s)]);
         unset(self::$cache[$business_id]);

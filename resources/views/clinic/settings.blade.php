@@ -92,6 +92,28 @@
                     </div>
                 @endif
             @endcomponent
+
+            {{-- PosInnova inpatient billing (App\Utils\AdmissionBill) --}}
+            @if (! empty($s['sections']['wards']) || ! empty($s['sections']['morgue']))
+                @component('components.widget', ['class' => 'box-solid', 'title' => __('inpatient.set_title')])
+                    @if (! empty($s['sections']['wards']))
+                        <div class="form-group">
+                            <label>@lang('inpatient.set_rule')</label>
+                            <div class="radio"><label>{!! Form::radio('bed_day_rule', 'nights', ($s['bed_day_rule'] ?? 'nights') !== 'days') !!} @lang('inpatient.set_rule_nights')</label></div>
+                            <div class="radio"><label>{!! Form::radio('bed_day_rule', 'days', ($s['bed_day_rule'] ?? 'nights') === 'days') !!} @lang('inpatient.set_rule_days')</label></div>
+                        </div>
+                        <input type="hidden" name="discharge_needs_payment" value="0">
+                        <div class="checkbox"><label>{!! Form::checkbox('discharge_needs_payment', 1, ! empty($s['discharge_needs_payment'])) !!} @lang('inpatient.set_discharge_pay')</label></div>
+                    @endif
+                    @if (! empty($s['sections']['morgue']))
+                        <input type="hidden" name="morgue_release_needs_payment" value="0">
+                        <div class="checkbox"><label>{!! Form::checkbox('morgue_release_needs_payment', 1, ! empty($s['morgue_release_needs_payment'])) !!} @lang('inpatient.set_morgue_pay')</label></div>
+                    @endif
+                    @can('hospital_service.manage')
+                        <p style="margin:10px 0 0"><a href="{{ action([\App\Http\Controllers\HospitalServiceController::class, 'index']) }}"><i class="fas fa-syringe" aria-hidden="true"></i> @lang('inpatient.services_title')</a></p>
+                    @endcan
+                @endcomponent
+            @endif
         </div>
 
         <div class="col-md-6">

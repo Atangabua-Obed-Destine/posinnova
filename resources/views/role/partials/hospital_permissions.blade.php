@@ -29,10 +29,10 @@
         'billing' => [null, ['patient.view_bill', 'visit.override_pay_first', 'hospital_charge.void', 'clinic_plan.manage', 'clinic_insurance.manage']],
         'dispensary' => [null, ['prescription.dispense']],
         'admin' => [null, ['clinic_settings.manage', 'clinic_package.manage']],
-        'wards' => ['wards', ['admission.view', 'admission.create', 'admission.update', 'admission.discharge', 'ward.manage', 'ward_transfer.create', 'ward_dispense.create', 'nursing.chart_vitals', 'nursing.record_medication', 'nursing.add_notes']],
+        'wards' => ['wards', ['admission.view', 'admission.create', 'admission.update', 'admission.discharge', 'admission.discharge_unpaid', 'ward.manage', 'hospital_service.manage', 'ward_transfer.create', 'ward_dispense.create', 'nursing.chart_vitals', 'nursing.record_medication', 'nursing.add_notes']],
         'theatre' => ['theatre', ['theatre.view', 'theatre.book', 'theatre.record_procedure', 'theatre.manage_catalogue']],
         'maternity' => ['maternity', ['antenatal.view', 'antenatal.create', 'antenatal.update', 'delivery.record']],
-        'morgue' => ['morgue', ['morgue.view', 'morgue.receive', 'morgue.record_visit', 'morgue.release', 'morgue.manage_slots']],
+        'morgue' => ['morgue', ['morgue.view', 'morgue.receive', 'morgue.record_visit', 'morgue.release', 'morgue.release_unpaid', 'morgue.manage_slots']],
         'departments' => ['departments', ['department.view', 'department.create', 'department.update', 'department.delete', 'department_issue.access', 'department_issue.create', 'department_issue.delete', 'department_issue.view_report']],
         'reports' => [null, array_values(array_filter([
             'clinic_report.all_doctors', 'clinic_report.finance', 'clinic_report.attendance',
