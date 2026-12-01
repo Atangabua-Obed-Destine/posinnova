@@ -5574,6 +5574,7 @@ function pos_send_sale(data, url) {
     window.is_pos_submitting = true;
     disable_pos_form_actions();
     window.pi_last_sale = { data: data, url: url, key: String($('input#idempotency_key').val() || '') };
+    $(document).trigger('pi:sale-sending'); //the phone till follows the sale (public/js/pos-phone.js)
 
     $.ajax({
         method: 'POST',
@@ -5594,6 +5595,7 @@ function pos_send_sale(data, url) {
             window.is_pos_submitting = false;
             enable_pos_form_actions();
             toastr.error(pi_net_reason(xhr, status));
+            $(document).trigger('pi:sale-failed');
         },
     });
 }
@@ -5601,6 +5603,7 @@ function pos_send_sale(data, url) {
 function pos_sale_succeeded(result) {
     if (result.success != 1) {
         toastr.error(result.msg);
+        $(document).trigger('pi:sale-failed');
         return;
     }
 
@@ -5618,6 +5621,7 @@ function pos_sale_succeeded(result) {
                 'warning',
                 [{ label: pi_net_l('close', 'Close'), fn: pi_banner_close }]
             );
+            $(document).trigger('pi:sale-failed');
             return;
         }
     }
@@ -5627,6 +5631,7 @@ function pos_sale_succeeded(result) {
     }
     //PosInnova: read the totals before the form is cleared
     pos_display_announce_sale(result);
+    $(document).trigger('pi:sale-recorded', [result]);
     $('#modal_payment').modal('hide');
     if (window.pi_resending && result.duplicate_submission) {
         toastr.success(pi_net_l('sale_went_through', 'The sale went through: invoice :invoice.').replace(':invoice', result.invoice_no || ''), '', { timeOut: 8000 });
@@ -5653,6 +5658,7 @@ function pi_sale_check(kind) {
     $('#pos-save').attr('disabled', 'true');
     $('div.pos-form-actions').find('button').attr('disabled', 'true');
     $('body').addClass('pi-sale-checking');
+    $(document).trigger('pi:sale-checking', [kind]);
 
     var unlock = function() {
         window.is_pos_submitting = false;
@@ -5665,6 +5671,7 @@ function pi_sale_check(kind) {
         fn: function() {
             stopped = true;
             unlock();
+            $(document).trigger('pi:sale-failed');
             pi_banner(pi_net_l('not_confirmed', 'Not confirmed yet. Paying again is safe.'), 'warning',
                 [{ label: pi_net_l('close', 'Close'), fn: pi_banner_close }]);
         },
@@ -5700,6 +5707,7 @@ function pi_sale_check(kind) {
                     unlock();
                     pi_banner(pi_net_l('not_sent', 'The sale was NOT recorded. Try again.'), 'danger',
                         [{ label: pi_net_l('close', 'Close'), fn: pi_banner_close }]);
+                    $(document).trigger('pi:sale-failed', ['not_sent']);
                 }
             })
             .fail(function(xhr, status) {
@@ -5709,6 +5717,7 @@ function pi_sale_check(kind) {
                 if (xhr && (xhr.status === 419 || xhr.status === 401 || status === 'parsererror')) {
                     //signed out: we cannot ask. Keep the cart; paying again after signing in is safe.
                     unlock();
+                    $(document).trigger('pi:sale-failed');
                     pi_banner(pi_net_reason(xhr, status) + ' ' + pi_net_l('not_confirmed', ''), 'warning',
                         [{ label: pi_net_l('close', 'Close'), fn: pi_banner_close }]);
                     return;

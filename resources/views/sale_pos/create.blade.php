@@ -3,6 +3,17 @@
 @section('title', __('sale.pos_sale'))
 
 @section('content')
+    {{-- PosInnova phone till: decided before the page draws, so the computer till never flashes up on a phone --}}
+    <link rel="stylesheet" href="{{ asset('css/pos-phone.css?v=' . $asset_v) }}">
+    <script>
+        (function () {
+            try {
+                var narrow = window.innerWidth < 768;
+                document.documentElement.classList.toggle('pi-ph-narrow', narrow);
+                if (narrow && localStorage.getItem('pi_ph_off') !== '1') { document.documentElement.classList.add('pi-ph-on'); }
+            } catch (e) {}
+        })();
+    </script>
     <section class="content no-print">
         <input type="hidden" id="amount_rounding_method" value="{{ $pos_settings['amount_rounding_method'] ?? '' }}">
         @if (!empty($pos_settings['allow_overselling']))
@@ -176,6 +187,7 @@
 @section('javascript')
     <script>window.PI_NET_L = @json(__('posnet'));</script>
     <script src="{{ asset('js/pos.js?v=' . $asset_v) }}"></script>
+    @include('sale_pos.partials.phone_till')
     <script src="{{ asset('js/printer.js?v=' . $asset_v) }}"></script>
     <script src="{{ asset('js/product.js?v=' . $asset_v) }}"></script>
     <script src="{{ asset('js/opening_stock.js?v=' . $asset_v) }}"></script>

@@ -13,7 +13,7 @@
 	@endif
 @endforeach
 
-<tr class="product_row" data-row_index="{{$row_count}}" @if(!empty($so_line)) data-so_id="{{$so_line->transaction_id}}" @endif>
+<tr class="product_row" data-row_index="{{$row_count}}" data-pi-name="{{ $product->product_name }}@if(($product->type ?? '') == 'variable' && !empty($product->variation_name)) - {{ $product->variation_name }}@endif" data-pi-sku="{{ $product->sub_sku }}" @if(!empty($so_line)) data-so_id="{{$so_line->transaction_id}}" @endif>
 	@if(!empty($is_serial_no))
 		<td class="serial_no" ></td>
 	@endif
