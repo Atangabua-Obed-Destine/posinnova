@@ -16,7 +16,8 @@ class ClinicActivityController extends Controller
     {
         $data = Activity::build(auth()->user(), session('user.business_id'));
 
-        return response()->json($data ? ['on' => true] + $data : ['on' => false])
+        // nothing live for this user (only "Add a product" in the bubble): ask again in a minute
+        return response()->json($data ? ['on' => true] + $data : ['on' => false, 'poll' => 60])
             ->header('Cache-Control', 'no-store');
     }
 }

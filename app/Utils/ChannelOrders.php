@@ -40,23 +40,45 @@ class ChannelOrders
         if ($fresh === null && $cached_only) {
             return null;   // drawing a page: never wait for E-Ride (the activity widget asks a moment later)
         }
+        if ($fresh === null && ! Cache::add($key.':asking', 1, 12)) {
+            // PosInnova: another till is asking E-Ride right now: use the last answer instead of
+            // every open till calling E-Ride at the same moment (and each waiting up to 10 s).
+            $fresh = Cache::get($key.':last', ['orders' => [], 'cancelled' => []]);
+        }
         if ($fresh === null) {
             try {
                 // A rung-up that is still waiting to go out leaves first, so the order stops showing.
                 ChannelSync::flushOutbox($link);
                 $fresh = (new ChannelClient($link))->get('orders/pending', [], 10);
                 Cache::put($key, $fresh, self::CACHE_SECONDS);
+                Cache::put($key.':last', $fresh, 3600);
                 ChannelSync::ok($link);
             } catch (ChannelException $e) {
                 ChannelSync::fail($link, $e);
                 $error = $e->isRevoked() ? 'revoked' : 'offline';
                 $fresh = ['orders' => [], 'cancelled' => []];
                 Cache::put($key, $fresh, self::CACHE_SECONDS);
+            } finally {
+                Cache::forget($key.':asking');
             }
         }
 
         $orders = [];
-        $local = ChannelOrder::where('link_id', $link->id)->get()->keyBy('order_id');
+        // PosInnova: only this answer's orders and the cancellations not seen yet (it read every order ever, every few seconds)
+        $ids = [];
+        foreach (array_merge((array) ($fresh['orders'] ?? []), (array) ($fresh['cancelled'] ?? [])) as $o) {
+            if (! empty($o['order_id'])) {
+                $ids[] = (string) $o['order_id'];
+            }
+        }
+        $local = ChannelOrder::where('link_id', $link->id)
+            ->where(function ($q) use ($ids) {
+                $q->whereIn('order_id', $ids ?: ['-'])
+                    ->orWhere(function ($q) {
+                        $q->where('status', 'cancelled')->whereNull('cancel_seen_at');
+                    });
+            })
+            ->get()->keyBy('order_id');
         foreach ((array) ($fresh['orders'] ?? []) as $o) {
             $id = (string) ($o['order_id'] ?? '');
             if ($id === '') {

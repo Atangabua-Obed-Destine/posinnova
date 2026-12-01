@@ -226,12 +226,18 @@ class ChannelHotel
         if ($fresh === null && $cached_only) {
             return null;   // drawing a page: never wait for E-Ride (the activity widget asks a moment later)
         }
+        if ($fresh === null && ! Cache::add($key.':asking', 1, 12)) {
+            // PosInnova: another screen is asking E-Ride right now: use the last answer (nothing to release twice)
+            $fresh = Cache::get($key.':last', ['inquiries' => [], 'to_release' => []]);
+            $fresh['to_release'] = [];
+        }
         if ($fresh === null) {
             try {
                 $client = new ChannelClient($link);
                 ChannelSync::flushOutbox($link, $client);
                 $fresh = $client->get('inquiries/pending', [], 10);
                 Cache::put($key, $fresh, 15);
+                Cache::put($key.':last', $fresh, 3600);
                 self::releases($link, $client, $fresh);
                 ChannelSync::ok($link);
             } catch (ChannelException $e) {
@@ -239,6 +245,8 @@ class ChannelHotel
                 $error = $e->isRevoked() ? 'revoked' : 'offline';
                 $fresh = ['inquiries' => [], 'to_release' => []];
                 Cache::put($key, $fresh, 15);
+            } finally {
+                Cache::forget($key.':asking');
             }
         }
         $types = HotelRoomType::where('business_id', $link->business_id)->where('is_active', 1)->orderBy('sort_order')->orderBy('id')->get(['id', 'name', 'capacity']);

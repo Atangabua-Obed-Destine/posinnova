@@ -2,6 +2,8 @@
 
 // PosInnova : ce que dit la caisse quand la connexion est faible ou coupée (public/js/pos.js).
 return [
+    'offline_bar' => 'Pas de connexion : votre panier est gardé. Continuez quand la connexion revient.',
+    'online_bar' => 'Connexion revenue : vous pouvez continuer.',
     'offline' => 'Pas de connexion. Vérifiez vos données mobiles ou le Wi-Fi.',
     'slow' => 'La connexion est trop lente : le serveur n\'a pas répondu à temps.',
     'session' => 'Vous avez été déconnecté. Reconnectez-vous : votre panier est gardé sur cet appareil.',

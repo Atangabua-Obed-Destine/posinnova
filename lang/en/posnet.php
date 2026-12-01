@@ -2,6 +2,8 @@
 
 // PosInnova: what the till says when the connection is weak or drops (public/js/pos.js, "never hang").
 return [
+    'offline_bar' => 'No connection: your cart is kept. Carry on when the connection is back.',
+    'online_bar' => 'Back online: you can carry on.',
     'offline' => 'No connection. Check your mobile data or Wi-Fi.',
     'slow' => 'The connection is too slow: the server did not answer in time.',
     'session' => 'You were signed out. Sign in again: your cart is kept on this device.',

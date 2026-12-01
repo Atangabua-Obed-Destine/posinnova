@@ -552,10 +552,13 @@
             titleFlash(n);
         }
 
-        var inflight = false, lastPoll = 0;
+        // PosInnova: the server says how often (5 s for live work, 30 s for reminders only); a failed or
+        // stalled request waits longer each time (up to a minute) instead of asking every few seconds.
+        var inflight = false, lastPoll = 0, every = POLL_MS, fails = 0;
+        function gap() { return fails ? Math.min(every * Math.pow(2, fails), 60000) : every; }
         function poll(force) {
             if (document.hidden || inflight) { return; }
-            if (! force && Date.now() - lastPoll < 2000) { return; }
+            if (! force && Date.now() - lastPoll < gap()) { return; }
             inflight = true; lastPoll = Date.now();
             var x = new XMLHttpRequest();
             x.open('GET', URL_LIST);
@@ -563,13 +566,18 @@
             x.setRequestHeader('Accept', 'application/json');
             x.onload = function () {
                 inflight = false;
-                if (x.status !== 200) { return; }
-                try { render(JSON.parse(x.responseText)); } catch (e) { /* not JSON: signed out */ }
+                if (x.status !== 200) { fails++; return; }
+                try {
+                    var data = JSON.parse(x.responseText);
+                    fails = 0;
+                    if (data && data.poll) { every = Math.max(3000, data.poll * 1000); }
+                    render(data);
+                } catch (e) { fails++; /* not JSON: signed out */ }
             };
-            x.onerror = function () { inflight = false; };
+            x.onerror = function () { inflight = false; fails++; };
             // PosInnova: a stalled request used to keep "inflight" set forever, silently ending the alerts.
             x.timeout = 20000;
-            x.ontimeout = function () { inflight = false; };
+            x.ontimeout = function () { inflight = false; fails++; };
             x.send();
         }
         window.piActivityRefresh = function () { poll(true); };
@@ -579,7 +587,8 @@
 
         place();
         render(D);
-        setInterval(poll, POLL_MS);
+        if (D && D.poll) { every = Math.max(3000, D.poll * 1000); }
+        setInterval(poll, 1000); // checks every second; asks only when gap() has passed
         document.addEventListener('visibilitychange', function () { if (! document.hidden) { poll(true); } });
         window.addEventListener('focus', function () { poll(); });
     })();

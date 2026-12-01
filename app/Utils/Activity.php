@@ -59,6 +59,10 @@ class Activity
         }
         $needs = count(array_filter($items, fn ($i) => $i['group'] === 'now'));
 
-        return ['items' => $items, 'needs' => $needs, 'total' => count($items)];
+        // PosInnova: how soon the widget asks again. Every 5 s only for live work (E-Ride orders and
+        // hotel requests, the clinic's queues and bookings); reminders alone change slowly: 30 s.
+        $poll = ($src['channel'] || $src['clinic']) ? 5 : 30;
+
+        return ['items' => $items, 'needs' => $needs, 'total' => count($items), 'poll' => $poll];
     }
 }

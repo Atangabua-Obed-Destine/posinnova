@@ -5785,3 +5785,41 @@ function pi_banner_text(text) {
 function pi_banner_close() {
     $('#pi_sale_banner').remove();
 }
+
+
+/* --------------------------------------------------------------------------
+   PosInnova: no connection = say so, keep the cart, carry on when it is back.
+   The till does not sell offline (decided 2026-12-01): while the connection is
+   down a bar says the cart is kept; when it comes back the bar says so and
+   goes. It shows on the browser's own offline signal and on any request that
+   failed for lack of connection (Wi-Fi that is up but has no internet), and
+   any request that then succeeds clears it.
+   -------------------------------------------------------------------------- */
+var pi_net_down = false;
+function pi_net_bar(state) {
+    var $b = $('#pi_net_bar');
+    if (!$b.length) {
+        $b = $('<div id="pi_net_bar" role="status" aria-live="polite"></div>').appendTo('body');
+        $('head').append('<style>#pi_net_bar{position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:1066;width:min(560px,calc(100vw - 16px));' +
+            'box-sizing:border-box;padding:10px 14px;border-radius:10px;font-size:14.5px;font-weight:600;line-height:1.35;box-shadow:0 8px 24px rgba(0,0,0,.25);display:none}' +
+            '#pi_net_bar.off{display:block;background:#7f1d1d;color:#fff}#pi_net_bar.on{display:block;background:#14532d;color:#fff}</style>');
+    }
+    if (state === 'off') {
+        clearTimeout(window.__piNetBarTimer);
+        pi_net_down = true;
+        $b.removeClass('on').addClass('off').text(pi_net_l('offline_bar', 'No connection: your cart is kept. Carry on when the connection is back.'));
+    } else if (state === 'on') {
+        if (!pi_net_down) { return; } //already said; its timer still runs
+        clearTimeout(window.__piNetBarTimer);
+        pi_net_down = false;
+        $b.removeClass('off').addClass('on').text(pi_net_l('online_bar', 'Back online: you can carry on.'));
+        window.__piNetBarTimer = setTimeout(function () { $b.removeClass('on off'); }, 4000);
+    }
+}
+window.addEventListener('offline', function () { pi_net_bar('off'); });
+window.addEventListener('online', function () { pi_net_bar('on'); });
+$(document).ajaxError(function (e, xhr, settings, err) {
+    if (xhr && xhr.status === 0 && err !== 'abort' && xhr.statusText !== 'abort') { pi_net_bar('off'); }
+});
+$(document).ajaxSuccess(function () { if (pi_net_down && navigator.onLine !== false) { pi_net_bar('on'); } });
+$(function () { if (navigator.onLine === false) { pi_net_bar('off'); } });
