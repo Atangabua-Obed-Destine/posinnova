@@ -395,7 +395,10 @@ class ProductController extends Controller
         $sub_categories = [];
         if (! empty(request()->input('d'))) {
             $duplicate_product = Product::where('business_id', $business_id)->find(request()->input('d'));
-            $duplicate_product->name .= ' (copy)';
+            // PosInnova: deleted since, or another business's: an empty form, not an error page
+            if ($duplicate_product) {
+                $duplicate_product->name .= ' (copy)';
+            }
 
             if (! empty($duplicate_product->category_id)) {
                 $sub_categories = Category::where('business_id', $business_id)
@@ -423,6 +426,106 @@ class ProductController extends Controller
 
         return view('product.create')
             ->with(compact('categories', 'brands', 'units', 'taxes', 'barcode_types', 'default_profit_percent', 'tax_attributes', 'barcode_default', 'business_locations', 'duplicate_product', 'sub_categories', 'rack_details', 'selling_price_group_count', 'module_form_parts', 'product_types', 'common_settings', 'warranties', 'pos_module_data'));
+    }
+
+    /**
+     * PosInnova: what the product form sent, checked on the server: a name and a unit of this business, and every
+     * other id (brand, category, tax, warranty, units, locations) this business's own — a foreign or unknown id
+     * is dropped. Throws ProductFormException with a message for the user.
+     */
+    private function cleanProductInput(Request $request, $business_id, array $details, $keep_unit_id = null)
+    {
+        if (array_key_exists('name', $details)) {
+            $details['name'] = trim((string) $details['name']);
+            if ($details['name'] === '') {
+                throw new \App\Exceptions\ProductFormException(__('lang_v1.pi_product_needs_name'));
+            }
+        }
+        $owned = function ($table, $id, $extra = null) use ($business_id) {
+            if (empty($id)) {
+                return null;
+            }
+            $q = DB::table($table)->where('business_id', $business_id)->where('id', $id);
+            if ($extra) {
+                $extra($q);
+            }
+
+            return $q->exists() ? $id : null;
+        };
+
+        $unit_id = $keep_unit_id ?: $owned('units', $details['unit_id'] ?? null, fn ($q) => $q->whereNull('deleted_at'));
+        if (empty($unit_id)) {
+            throw new \App\Exceptions\ProductFormException(__('lang_v1.pi_product_needs_unit'));
+        }
+        $details['unit_id'] = $unit_id;
+        foreach (['brand_id' => 'brands', 'category_id' => 'categories', 'tax' => 'tax_rates'] as $field => $table) {
+            if (array_key_exists($field, $details)) {
+                $details[$field] = $owned($table, $details[$field]);
+            }
+        }
+        if (! empty($details['sub_unit_ids'])) {
+            $details['sub_unit_ids'] = Unit::where('business_id', $business_id)->where('base_unit_id', $unit_id)
+                ->whereIn('id', array_map('intval', (array) $details['sub_unit_ids']))->pluck('id')->map(fn ($v) => (string) $v)->values()->all() ?: null;
+        }
+
+        return $details;
+    }
+
+    /** PosInnova: an id from the form kept only when it is this business's own (null otherwise). */
+    private function ownId($business_id, $table, $id)
+    {
+        return (! empty($id) && DB::table($table)->where('business_id', $business_id)->where('id', $id)->exists()) ? $id : null;
+    }
+
+    /** PosInnova: the locations sent, kept only when they are this business's own. */
+    private function ownLocations($business_id, $ids)
+    {
+        return empty($ids) ? [] : BusinessLocation::where('business_id', $business_id)->whereIn('id', (array) $ids)->pluck('id')->all();
+    }
+
+    /** PosInnova: combo parts sent, kept only when the variation is this business's own; quantities as numbers. */
+    private function comboVariations(Request $request, $business_id)
+    {
+        $out = [];
+        $ids = (array) $request->input('composition_variation_id', []);
+        $own = Variation::join('products', 'products.id', '=', 'variations.product_id')->where('products.business_id', $business_id)
+            ->whereIn('variations.id', $ids)->pluck('variations.id')->all();
+        $quantity = (array) $request->input('quantity', []);
+        $unit = (array) $request->input('unit', []);
+        foreach ($ids as $key => $value) {
+            if (! in_array($value, $own)) {
+                continue;
+            }
+            $out[] = [
+                'variation_id' => $value,
+                'quantity' => $this->productUtil->num_uf($quantity[$key] ?? 0),
+                'unit_id' => $this->ownId($business_id, 'units', $unit[$key] ?? null),
+            ];
+        }
+
+        return $out;
+    }
+
+    /** PosInnova: has the product stock or any line in a purchase, sale, transfer or adjustment? (its unit is then fixed) */
+    private function productHasHistory($product_id)
+    {
+        return DB::table('purchase_lines')->where('product_id', $product_id)->exists()
+            || DB::table('transaction_sell_lines')->where('product_id', $product_id)->exists()
+            || DB::table('stock_adjustment_lines')->where('product_id', $product_id)->exists()
+            || DB::table('variation_location_details')->where('product_id', $product_id)->where('qty_available', '!=', 0)->exists();
+    }
+
+    /** PosInnova: the product form's answer when it cannot be saved: back to the form, what was typed kept. */
+    private function productFormFailed(\Exception $e)
+    {
+        if ($e instanceof \App\Exceptions\ProductFormException) {
+            $msg = $e->getMessage();
+        } else {
+            \Log::emergency('File:'.$e->getFile().'Line:'.$e->getLine().'Message:'.$e->getMessage());
+            $msg = __('messages.something_went_wrong');
+        }
+
+        return redirect()->back()->withInput()->with('status', ['success' => 0, 'msg' => $msg]);
     }
 
     private function product_types()
@@ -455,6 +558,18 @@ class ProductController extends Controller
             }
 
             $product_details = $request->only($form_fields);
+            // PosInnova: checked on the server too (name, unit, this business's own ids, a known type)
+            $product_details = $this->cleanProductInput($request, $business_id, $product_details);
+            if (! in_array($product_details['type'] ?? '', array_keys($this->product_types()), true)) {
+                $product_details['type'] = 'single';
+            }
+            if ($product_details['type'] == 'variable') {
+                $visible = collect((array) $request->input('product_variation', []))->sum(fn ($pv) => collect((array) ($pv['variations'] ?? []))
+                    ->filter(fn ($v) => empty($v['is_hidden']) && trim((string) ($v['value'] ?? '')) !== '')->count());
+                if ($visible == 0) {
+                    throw new \App\Exceptions\ProductFormException(__('lang_v1.pi_variable_needs_variation'));
+                }
+            }
             $product_details['business_id'] = $business_id;
             $product_details['created_by'] = $request->session()->get('user.id');
 
@@ -462,11 +577,11 @@ class ProductController extends Controller
             $product_details['not_for_selling'] = (! empty($request->input('not_for_selling')) && $request->input('not_for_selling') == 1) ? 1 : 0;
 
             if (! empty($request->input('sub_category_id'))) {
-                $product_details['sub_category_id'] = $request->input('sub_category_id');
+                $product_details['sub_category_id'] = $this->ownId($business_id, 'categories', $request->input('sub_category_id'));
             }
 
             if (! empty($request->input('secondary_unit_id'))) {
-                $product_details['secondary_unit_id'] = $request->input('secondary_unit_id');
+                $product_details['secondary_unit_id'] = $this->ownId($business_id, 'units', $request->input('secondary_unit_id'));
             }
 
             if (empty($product_details['sku'])) {
@@ -491,7 +606,7 @@ class ProductController extends Controller
             $product_details['image'] = $this->productUtil->uploadFile($request, 'image', config('constants.product_img_path'), 'image');
             $common_settings = session()->get('business.common_settings');
 
-            $product_details['warranty_id'] = ! empty($request->input('warranty_id')) ? $request->input('warranty_id') : null;
+            $product_details['warranty_id'] = $this->ownId($business_id, 'warranties', $request->input('warranty_id'));
 
             DB::beginTransaction();
 
@@ -506,7 +621,7 @@ class ProductController extends Controller
             }
 
             //Add product locations
-            $product_locations = $request->input('product_locations');
+            $product_locations = $this->ownLocations($business_id, $request->input('product_locations'));
             if (! empty($product_locations)) {
                 $product->product_locations()->sync($product_locations);
             }
@@ -526,21 +641,8 @@ class ProductController extends Controller
                 }
             } elseif ($product->type == 'combo') {
 
-                //Create combo_variations array by combining variation_id and quantity.
-                $combo_variations = [];
-                if (! empty($request->input('composition_variation_id'))) {
-                    $composition_variation_id = $request->input('composition_variation_id');
-                    $quantity = $request->input('quantity');
-                    $unit = $request->input('unit');
-
-                    foreach ($composition_variation_id as $key => $value) {
-                        $combo_variations[] = [
-                            'variation_id' => $value,
-                            'quantity' => $this->productUtil->num_uf($quantity[$key]),
-                            'unit_id' => $unit[$key],
-                        ];
-                    }
-                }
+                //Create combo_variations array by combining variation_id and quantity (PosInnova: this business's own parts only).
+                $combo_variations = $this->comboVariations($request, $business_id);
 
                 $this->productUtil->createSingleProductVariation($product->id, $product->sku, $request->input('item_level_purchase_price_total'), $request->input('purchase_price_inc_tax'), $request->input('profit_percent'), $request->input('selling_price'), $request->input('selling_price_inc_tax'), $combo_variations);
             }
@@ -563,14 +665,12 @@ class ProductController extends Controller
                 'msg' => __('product.product_added_success'),
             ];
         } catch (\Exception $e) {
-            DB::rollBack();
-            \Log::emergency('File:'.$e->getFile().'Line:'.$e->getLine().'Message:'.$e->getMessage());
+            if (DB::transactionLevel() > 0) {
+                DB::rollBack();
+            }
 
-            $output = ['success' => 0,
-                'msg' => __('messages.something_went_wrong'),
-            ];
-
-            return redirect('products')->with('status', $output);
+            // PosInnova: back to the form with what was typed, and a message the user can act on
+            return $this->productFormFailed($e);
         }
 
         if ($request->input('submit_type') == 'submit_n_add_opening_stock') {
@@ -664,9 +764,11 @@ class ProductController extends Controller
         $pos_module_data = $this->moduleUtil->getModuleData('get_product_screen_top_view');
 
         $alert_quantity = ! is_null($product->alert_quantity) ? $this->productUtil->num_f($product->alert_quantity, false, null, true) : null;
+        // PosInnova: with stock or history the unit cannot change any more
+        $unit_locked = $this->productHasHistory($product->id);
 
         return view('product.edit')
-                ->with(compact('categories', 'brands', 'units', 'sub_units', 'taxes', 'tax_attributes', 'barcode_types', 'product', 'sub_categories', 'default_profit_percent', 'business_locations', 'rack_details', 'selling_price_group_count', 'module_form_parts', 'product_types', 'common_settings', 'warranties', 'pos_module_data', 'alert_quantity'));
+                ->with(compact('categories', 'brands', 'units', 'sub_units', 'taxes', 'tax_attributes', 'barcode_types', 'product', 'sub_categories', 'default_profit_percent', 'business_locations', 'rack_details', 'selling_price_group_count', 'module_form_parts', 'product_types', 'common_settings', 'warranties', 'pos_module_data', 'alert_quantity', 'unit_locked'));
     }
 
     /**
@@ -686,12 +788,25 @@ class ProductController extends Controller
             $business_id = $request->session()->get('user.business_id');
             $product_details = $request->only(['name', 'brand_id', 'unit_id', 'category_id', 'tax', 'barcode_type', 'sku', 'alert_quantity', 'tax_type', 'weight', 'product_description', 'sub_unit_ids', 'preparation_time_in_minutes', 'product_custom_field1', 'product_custom_field2', 'product_custom_field3', 'product_custom_field4', 'product_custom_field5', 'product_custom_field6', 'product_custom_field7', 'product_custom_field8', 'product_custom_field9', 'product_custom_field10', 'product_custom_field11', 'product_custom_field12', 'product_custom_field13', 'product_custom_field14', 'product_custom_field15', 'product_custom_field16', 'product_custom_field17', 'product_custom_field18', 'product_custom_field19', 'product_custom_field20',]);
 
-            DB::beginTransaction();
-
             $product = Product::where('business_id', $business_id)
                                 ->where('id', $id)
                                 ->with(['product_variations'])
-                                ->first();
+                                ->firstOrFail();
+
+            // PosInnova: checked on the server too. A product with stock or history keeps its unit (changing
+            // Pieces to Boxes would silently change what every quantity means) and keeps managing its stock
+            // while it has some.
+            $has_history = $this->productHasHistory($product->id);
+            if ($has_history && ! empty($product_details['unit_id']) && (int) $product_details['unit_id'] !== (int) $product->unit_id) {
+                throw new \App\Exceptions\ProductFormException(__('lang_v1.pi_unit_locked'));
+            }
+            $product_details = $this->cleanProductInput($request, $business_id, $product_details, $has_history ? $product->unit_id : null);
+            if ($product->enable_stock && empty($request->input('enable_stock'))
+                && DB::table('variation_location_details')->where('product_id', $product->id)->where('qty_available', '!=', 0)->exists()) {
+                throw new \App\Exceptions\ProductFormException(__('lang_v1.pi_stock_locked'));
+            }
+
+            DB::beginTransaction();
 
             $module_form_fields = $this->moduleUtil->getModuleFormField('product_form_fields');
             if (! empty($module_form_fields)) {
@@ -706,7 +821,8 @@ class ProductController extends Controller
             $product->category_id = $product_details['category_id'];
             $product->tax = $product_details['tax'];
             $product->barcode_type = $product_details['barcode_type'];
-            $product->sku = $product_details['sku'];
+            // PosInnova: emptied = a new one, as the box says ("leave empty to auto-generate")
+            $product->sku = trim((string) ($product_details['sku'] ?? '')) !== '' ? trim($product_details['sku']) : $this->productUtil->generateProductSku($product->id);
             $product->alert_quantity = ! empty($product_details['alert_quantity']) ? $this->productUtil->num_uf($product_details['alert_quantity']) : $product_details['alert_quantity'];
             $product->tax_type = $product_details['tax_type'];
             $product->weight = $product_details['weight'];
@@ -734,8 +850,8 @@ class ProductController extends Controller
             $product->product_description = $product_details['product_description'];
             $product->sub_unit_ids = ! empty($product_details['sub_unit_ids']) ? $product_details['sub_unit_ids'] : null;
             $product->preparation_time_in_minutes = $product_details['preparation_time_in_minutes'];
-            $product->warranty_id = ! empty($request->input('warranty_id')) ? $request->input('warranty_id') : null;
-            $product->secondary_unit_id = ! empty($request->input('secondary_unit_id')) ? $request->input('secondary_unit_id') : null;
+            $product->warranty_id = $this->ownId($business_id, 'warranties', $request->input('warranty_id'));
+            $product->secondary_unit_id = $this->ownId($business_id, 'units', $request->input('secondary_unit_id'));
 
             if (! empty($request->input('enable_stock')) && $request->input('enable_stock') == 1) {
                 $product->enable_stock = 1;
@@ -745,11 +861,7 @@ class ProductController extends Controller
 
             $product->not_for_selling = (! empty($request->input('not_for_selling')) && $request->input('not_for_selling') == 1) ? 1 : 0;
 
-            if (! empty($request->input('sub_category_id'))) {
-                $product->sub_category_id = $request->input('sub_category_id');
-            } else {
-                $product->sub_category_id = null;
-            }
+            $product->sub_category_id = $this->ownId($business_id, 'categories', $request->input('sub_category_id'));
 
             $expiry_enabled = $request->session()->get('business.enable_product_expiry');
             if (! empty($expiry_enabled)) {
@@ -770,11 +882,12 @@ class ProductController extends Controller
 
             //upload document
             $file_name = $this->productUtil->uploadFile($request, 'image', config('constants.product_img_path'), 'image');
+            $old_image_path = null;
             if (! empty($file_name)) {
 
-                //If previous image found then remove
+                // PosInnova: the previous image goes only once the product is saved (a failed save keeps it)
                 if (! empty($product->image_path) && file_exists($product->image_path)) {
-                    unlink($product->image_path);
+                    $old_image_path = $product->image_path;
                 }
 
                 $product->image = $file_name;
@@ -790,8 +903,7 @@ class ProductController extends Controller
             event(new ProductsCreatedOrModified($product, 'updated'));
 
             //Add product locations
-            $product_locations = ! empty($request->input('product_locations')) ?
-                                $request->input('product_locations') : [];
+            $product_locations = $this->ownLocations($business_id, $request->input('product_locations'));
 
             $permitted_locations = auth()->user()->permitted_locations();
             //If not assigned location exists don't remove it
@@ -809,7 +921,9 @@ class ProductController extends Controller
 
             if ($product->type == 'single') {
                 $single_data = $request->only(['single_variation_id', 'single_dpp', 'single_dpp_inc_tax', 'single_dsp_inc_tax', 'profit_percent', 'single_dsp']);
-                $variation = Variation::find($single_data['single_variation_id']);
+                // PosInnova: this product's own variation, whatever id the form carries
+                $variation = Variation::where('product_id', $product->id)->find($single_data['single_variation_id'] ?? 0)
+                    ?: Variation::where('product_id', $product->id)->firstOrFail();
 
                 $variation->sub_sku = $product->sku;
                 $variation->default_purchase_price = $this->productUtil->num_uf($single_data['single_dpp']);
@@ -838,32 +952,23 @@ class ProductController extends Controller
                     $this->productUtil->createVariableProductVariations($product->id, $input_variations, $request->input('sku_type'));
                 }
 
-                // PosInnova: per-variation per-unit selling-price overrides.
+                // PosInnova: per-variation per-unit selling-price overrides (this product's own variations only).
                 $unit_prices_var = $request->input('unit_prices_var');
                 if (is_array($unit_prices_var)) {
+                    $own_variations = Variation::where('product_id', $product->id)->pluck('id')->all();
                     foreach ($unit_prices_var as $variation_id => $prices) {
-                        $this->productUtil->saveVariationUnitPrices($variation_id, $prices);
+                        if (in_array((int) $variation_id, array_map('intval', $own_variations), true)) {
+                            $this->productUtil->saveVariationUnitPrices($variation_id, $prices);
+                        }
                     }
                 }
             } elseif ($product->type == 'combo') {
 
-                //Create combo_variations array by combining variation_id and quantity.
-                $combo_variations = [];
-                if (! empty($request->input('composition_variation_id'))) {
-                    $composition_variation_id = $request->input('composition_variation_id');
-                    $quantity = $request->input('quantity');
-                    $unit = $request->input('unit');
+                // PosInnova: this business's own parts, quantities read as numbers ("1,000" was stored as 1)
+                $combo_variations = $this->comboVariations($request, $business_id);
 
-                    foreach ($composition_variation_id as $key => $value) {
-                        $combo_variations[] = [
-                            'variation_id' => $value,
-                            'quantity' => $quantity[$key],
-                            'unit_id' => $unit[$key],
-                        ];
-                    }
-                }
-
-                $variation = Variation::find($request->input('combo_variation_id'));
+                $variation = Variation::where('product_id', $product->id)->find($request->input('combo_variation_id') ?? 0)
+                    ?: Variation::where('product_id', $product->id)->firstOrFail();
                 $variation->sub_sku = $product->sku;
                 $variation->default_purchase_price = $this->productUtil->num_uf($request->input('item_level_purchase_price_total'));
                 $variation->dpp_inc_tax = $this->productUtil->num_uf($request->input('purchase_price_inc_tax'));
@@ -893,16 +998,24 @@ class ProductController extends Controller
             Media::uploadMedia($product->business_id, $product, $request, 'product_brochure', true);
 
             DB::commit();
+            if (! empty($old_image_path) && file_exists($old_image_path)) {
+                @unlink($old_image_path);
+            }
             $output = ['success' => 1,
                 'msg' => __('product.product_updated_success'),
             ];
+        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
+            if (DB::transactionLevel() > 0) {
+                DB::rollBack();
+            }
+            abort(404);
         } catch (\Exception $e) {
-            DB::rollBack();
-            \Log::emergency('File:'.$e->getFile().'Line:'.$e->getLine().'Message:'.$e->getMessage());
+            if (DB::transactionLevel() > 0) {
+                DB::rollBack();
+            }
 
-            $output = ['success' => 0,
-                'msg' => $e->getMessage(),
-            ];
+            // PosInnova: back to the form with what was typed; a technical error is not shown to the user
+            return $this->productFormFailed($e);
         }
 
         if ($request->input('submit_type') == 'update_n_edit_opening_stock') {
@@ -1556,11 +1669,16 @@ class ProductController extends Controller
     public function validateVaritionSkus(Request $request)
     {
         $business_id = $request->session()->get('user.business_id');
-        $all_skus = $request->input('skus');
+        // PosInnova: a blank SKU means "generate one" - never a duplicate (it matched any product left without SKU)
+        $all_skus = collect((array) $request->input('skus', []))
+            ->filter(fn ($v) => is_array($v) && trim((string) ($v['sku'] ?? '')) !== '')->values()->all();
+        if (empty($all_skus)) {
+            return ['success' => 1];
+        }
 
         $skus = [];
         foreach ($all_skus as $key => $value) {
-            $skus[] = $value['sku'];
+            $skus[] = trim($value['sku']);
         }
 
         //check product table is sku present
@@ -2492,6 +2610,11 @@ class ProductController extends Controller
 
         // Pre-fill from saved overrides when editing.
         $variation_id = $request->input('variation_id');
+        // PosInnova: only a variation of this business
+        if (! empty($variation_id) && ! Variation::join('products', 'products.id', '=', 'variations.product_id')
+                ->where('products.business_id', $business_id)->where('variations.id', $variation_id)->exists()) {
+            $variation_id = null;
+        }
         if (!empty($variation_id)) {
             $saved = \App\VariationUnitPrice::where('variation_id', $variation_id)
                 ->whereIn('unit_id', array_keys($unit_prices_data))

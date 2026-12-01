@@ -19,7 +19,7 @@
     $is_image_required = !empty($common_settings['is_product_image_required']);
     @endphp
     {!! Form::open(['url' => action([\App\Http\Controllers\ProductController::class, 'store']), 'method' => 'post',
-    'id' => 'product_add_form','class' => 'product_form ' . $form_class, 'files' => true ]) !!}
+    'id' => 'product_add_form','class' => 'product_form ' . $form_class, 'files' => true, 'data-msg-no-variation' => __('lang_v1.pi_variable_needs_variation') ]) !!}
     @component('components.widget', ['class' => 'box-primary'])
     <div class="row">
         <div class="col-sm-4">

@@ -233,6 +233,19 @@ $(document).ready(function() {
 
         var submit_type  = $(this).attr('value');
 
+        // PosInnova: a variable product needs at least one variation shown (a template's values stay hidden
+        // until picked in the box under it) - else it was saved with none and could not be sold
+        if ($('select#type').val() == 'variable' && $('form#product_add_form').length) {
+            var shown = $('#product_form_part table.variation_value_table tbody tr').filter(function() {
+                var hidden = $(this).find('.is_variation_value_hidden').val() == '1' || $(this).hasClass('hide');
+                return !hidden && $.trim($(this).find('input.variation_value_name, input[name$="[value]"]').first().val() || '') !== '';
+            }).length;
+            if (shown === 0) {
+                toastr.error($('form#product_add_form').data('msg-no-variation'));
+                return false;
+            }
+        }
+
         $('#product_form_part').find('.input_sub_sku').each( function(){
             var element = $(this);
             var row_variation_id = '';

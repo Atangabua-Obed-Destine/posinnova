@@ -88,17 +88,33 @@ class ProductUtil extends Util
 
         $unit_prices = is_array($unit_prices) ? $unit_prices : [];
 
+        // The form shows one column (exc. tax for an exclusive product, inc. tax for an inclusive one); the till
+        // reads exc. tax and the E-Ride catalogue inc. tax, so the other is always worked out from the tax rate.
+        $variation = Variation::with(['product.product_tax'])->find($variation_id);
+        $vproduct = $variation ? $variation->product : null;
+        $tax_rate = ($vproduct && $vproduct->product_tax) ? (float) $vproduct->product_tax->amount : 0;
+        $inclusive = $vproduct && $vproduct->tax_type === 'inclusive';
+
         foreach ($unit_prices as $unit_id => $prices) {
             $unit_id = (int) $unit_id;
             if ($unit_id <= 0) {
                 continue;
             }
 
-            $exc_raw = $prices['exc'] ?? '';
-            $inc_raw = $prices['inc'] ?? '';
+            $exc_raw = is_array($prices) ? ($prices['exc'] ?? '') : '';
+            $inc_raw = is_array($prices) ? ($prices['inc'] ?? '') : '';
 
             $exc = ($exc_raw === '' || $exc_raw === null) ? null : $this->num_uf($exc_raw);
             $inc = ($inc_raw === '' || $inc_raw === null) ? null : $this->num_uf($inc_raw);
+            if ($inclusive && $inc !== null) {
+                $exc = $this->calc_percentage_base($inc, $tax_rate);
+            } elseif (! $inclusive && $exc !== null) {
+                $inc = $this->calc_percentage($exc, $tax_rate, $exc);
+            } elseif ($exc !== null) {
+                $inc = $this->calc_percentage($exc, $tax_rate, $exc);
+            } elseif ($inc !== null) {
+                $exc = $this->calc_percentage_base($inc, $tax_rate);
+            }
 
             // Both blank -> remove any existing override for this unit.
             if ($exc === null && $inc === null) {
@@ -130,20 +146,21 @@ class ProductUtil extends Util
         if (! is_object($product)) {
             $product = Product::find($product);
         }
-
-
-
+        // PosInnova: templates are the product's business's own (the form never sends business_id)
+        $business_id = $business_id ?: $product->business_id;
 
         //create product variations
         foreach ($input_variations as $key => $value) {
             $images = [];
+            $variation_template = null;
             $variation_template_name = ! empty($value['name']) ? $value['name'] : null;
             $variation_template_id = ! empty($value['variation_template_id']) ? $value['variation_template_id'] : null;
 
             if (empty($variation_template_id)) {
                 if ($variation_template_name != 'DUMMY') {
+                    // PosInnova: the typed name is a bound value, never pasted into the SQL
                     $variation_template = VariationTemplate::where('business_id', $business_id)
-                                                        ->whereRaw('LOWER(name)="'.strtolower($variation_template_name).'"')
+                                                        ->whereRaw('LOWER(name) = ?', [mb_strtolower((string) $variation_template_name)])
                                                         ->with(['values'])
                                                         ->first();
                     if (empty($variation_template)) {
@@ -155,7 +172,7 @@ class ProductUtil extends Util
                     $variation_template_id = $variation_template->id;
                 }
             } else {
-                $variation_template = VariationTemplate::with(['values'])->find($value['variation_template_id']);
+                $variation_template = VariationTemplate::with(['values'])->where('business_id', $business_id)->findOrFail($value['variation_template_id']);
                 $variation_template_id = $variation_template->id;
                 $variation_template_name = $variation_template->name;
             }
@@ -186,15 +203,15 @@ class ProductUtil extends Util
                     $variation_value_id = ! empty($v['variation_value_id']) ? $v['variation_value_id'] : null;
                     $variation_value_name = ! empty($v['value']) ? $v['value'] : null;
 
-                    if (! empty($variation_value_id)) {
-                        $variation_value = $variation_template->values->filter(function ($item) use ($variation_value_id) {
-                            return $item->id == $variation_value_id;
-                        })->first();
+                    $variation_value = (! empty($variation_value_id) && ! empty($variation_template))
+                        ? $variation_template->values->first(fn ($item) => $item->id == $variation_value_id)
+                        : null;
+                    if (! empty($variation_value)) {
                         $variation_value_name = $variation_value->name;
                     } else {
                         if (! empty($variation_template)) {
                             $variation_value = VariationValueTemplate::where('variation_template_id', $variation_template->id)
-                                ->whereRaw('LOWER(name)="'.$variation_value_name.'"')
+                                ->whereRaw('LOWER(name) = ?', [mb_strtolower((string) $variation_value_name)])
                                 ->first();
                             if (empty($variation_value)) {
                                 $variation_value = VariationValueTemplate::create([
@@ -251,9 +268,12 @@ class ProductUtil extends Util
         $variations_ids = [];
 
         foreach ($input_variations_edit as $key => $value) {
+            // PosInnova: only this product's own variation rows (ids come from the form)
+            $product_variation = ProductVariation::where('product_id', $product->id)->find($key);
+            if (! $product_variation) {
+                continue;
+            }
             $product_variation_ids[] = $key;
-
-            $product_variation = ProductVariation::find($key);
             $product_variation->name = $value['name'];
             $product_variation->save();
 
@@ -273,7 +293,11 @@ class ProductUtil extends Util
                     }
                     $variation = Variation::where('id', $k)
                             ->where('product_variation_id', $key)
+                            ->where('product_id', $product->id)
                             ->first();
+                    if (! $variation) {
+                        continue;
+                    }
 
                     $variation->update($data);
 
@@ -298,7 +322,7 @@ class ProductUtil extends Util
 
                     if (! empty($product_variation->variation_template_id)) {
                         $variation_value = VariationValueTemplate::where('variation_template_id', $product_variation->variation_template_id)
-                                ->whereRaw('LOWER(name)="'.$v['value'].'"')
+                                ->whereRaw('LOWER(name) = ?', [mb_strtolower((string) $v['value'])])
                                 ->first();
                         if (empty($variation_value)) {
                             $variation_value = VariationValueTemplate::create([
@@ -341,41 +365,20 @@ class ProductUtil extends Util
                 ->pluck('id');
 
         foreach ($removed_variations as $removed_variation_id) {
-            //Check if purchase or sell exist for the deletable variation
-            $count_purchase = PurchaseLine::join(
-                'transactions as T',
-                'purchase_lines.transaction_id',
-                '=',
-                'T.id'
-                )
-                  ->where('T.type', 'purchase')
-                  ->where('T.status', 'received')
-                  ->where('T.business_id', $product->business_id)
-                  ->where('purchase_lines.product_id', $product->id)
-                  ->where('purchase_lines.variation_id', $removed_variation_id)
-                  ->count();
+            // PosInnova: a variation can only go when nothing refers to it: no stock anywhere and no line in any
+            // purchase, opening stock, sale (draft, quotation...), transfer or stock adjustment. Before, only received
+            // purchases and final sales were checked, so a variation with opening stock was deleted with its stock.
+            $in_use = PurchaseLine::where('variation_id', $removed_variation_id)->exists()
+                || TransactionSellLine::where('variation_id', $removed_variation_id)->exists()
+                || DB::table('stock_adjustment_lines')->where('variation_id', $removed_variation_id)->exists()
+                || DB::table('variation_location_details')->where('variation_id', $removed_variation_id)->where('qty_available', '!=', 0)->exists();
 
-            $count_sell = TransactionSellLine::join(
-                'transactions as T',
-                'transaction_sell_lines.transaction_id',
-                '=',
-                'T.id'
-                )
-                  ->where('T.type', 'sell')
-                  ->where('T.status', 'final')
-                  ->where('T.business_id', $product->business_id)
-                  ->where('transaction_sell_lines.product_id', $product->id)
-                  ->where('transaction_sell_lines.variation_id', $removed_variation_id)
-                  ->count();
-
-            $is_variation_delatable = $count_purchase > 0 || $count_sell > 0 ? false : true;
-
-            //if purchase sell dont exists delete the variation
-            if ($is_variation_delatable) {
+            if (! $in_use) {
                 Variation::where('id', $removed_variation_id)
                     ->delete();
             } else {
-                throw new \Exception(__('lang_v1.purchase_already_exist'));
+                $name = Variation::where('id', $removed_variation_id)->value('name');
+                throw new \App\Exceptions\ProductFormException(__('lang_v1.pi_variation_in_use', ['name' => $name]));
             }
         }
 

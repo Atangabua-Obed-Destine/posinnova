@@ -61,11 +61,14 @@
               <div class="form-group">
                 {!! Form::label('unit_id', __('product.unit') . ':*') !!}
                 <div class="input-group">
-                  {!! Form::select('unit_id', $units, $product->unit_id, ['placeholder' => __('messages.please_select'), 'class' => 'form-control select2', 'required']); !!}
+                  {!! Form::select('unit_id', $units, $product->unit_id, array_merge(['placeholder' => __('messages.please_select'), 'class' => 'form-control select2', 'required'], !empty($unit_locked) ? ['disabled' => 'disabled'] : [])); !!}
                   <span class="input-group-btn">
                     <button type="button" @if(!auth()->user()->can('unit.create')) disabled @endif class="btn btn-default bg-white btn-flat quick_add_unit btn-modal" data-href="{{action([\App\Http\Controllers\UnitController::class, 'create'], ['quick_add' => true])}}" title="@lang('unit.add_unit')" data-container=".view_modal"><i class="fa fa-plus-circle text-primary fa-lg"></i></button>
                   </span>
                 </div>
+                @if(!empty($unit_locked))
+                  <p class="help-block" id="unit_locked_note"><i class="fas fa-lock"></i> @lang('lang_v1.pi_unit_locked_note')</p>
+                @endif
               </div>
             </div>
 

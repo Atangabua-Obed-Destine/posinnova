@@ -2754,4 +2754,13 @@ return [
     'ls_n_new' => ':n nouvelles',
     'ls_sound_on' => 'Son activé (cliquer pour couper)',
     'ls_sound_off' => 'Son coupé (cliquer pour activer)',
+
+    // PosInnova : les vérifications du formulaire produit (ProductController / ProductUtil)
+    'pi_product_needs_name' => "Donnez un nom au produit.",
+    'pi_product_needs_unit' => "Choisissez l'unité dans laquelle le produit est compté (Pièces, Comprimés, Flacons...).",
+    'pi_variable_needs_variation' => "Ajoutez au moins une variante : choisissez les valeurs dans la case sous la variante (ex. les couleurs), ou ajoutez une ligne avec « + » et saisissez-la.",
+    'pi_variation_in_use' => "« :name » ne peut pas être retirée : elle a encore du stock ou figure dans un achat, une vente, un transfert ou un ajustement de stock. Ramenez d'abord son stock à 0, ou gardez-la.",
+    'pi_unit_locked' => "Ce produit a déjà du stock ou des ventes dans son unité, son unité ne peut donc plus changer (chaque quantité changerait de sens). Créez un nouveau produit, ou ajoutez l'autre unité comme sous-unité.",
+    'pi_unit_locked_note' => "Verrouillée : ce produit a déjà du stock ou des ventes dans cette unité. Utilisez les sous-unités pour d'autres façons de le vendre.",
+    'pi_stock_locked' => "Ce produit a encore du stock, « Gérer le stock » ne peut donc pas être désactivé. Ramenez d'abord son stock à 0 (ajustement de stock).",
 ];

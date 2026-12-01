@@ -2590,4 +2590,13 @@ return [
     'ls_n_new' => ':n new',
     'ls_sound_on' => 'Sound on (click to mute)',
     'ls_sound_off' => 'Sound off (click to turn on)',
+
+    // PosInnova: the product form's own checks (ProductController / ProductUtil)
+    'pi_product_needs_name' => 'Give the product a name.',
+    'pi_product_needs_unit' => 'Choose the unit the product is counted in (Pieces, Tablets, Bottles...).',
+    'pi_variable_needs_variation' => 'Add at least one variation: pick the values in the box under the variation (e.g. the colours), or add a row with "+" and type it.',
+    'pi_variation_in_use' => '":name" cannot be removed: it still has stock or appears in a purchase, sale, transfer or stock adjustment. Bring its stock to 0 first, or keep it.',
+    'pi_unit_locked' => 'This product already has stock or sales in its unit, so its unit cannot change (every quantity would change meaning). Create a new product, or add the other unit as a sub-unit.',
+    'pi_unit_locked_note' => 'Locked: this product already has stock or sales in this unit. Use sub-units for other ways of selling it.',
+    'pi_stock_locked' => 'This product still has stock, so "Manage stock" cannot be switched off. Bring its stock to 0 first (stock adjustment).',
 ];
