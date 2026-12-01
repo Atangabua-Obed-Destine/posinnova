@@ -25,18 +25,22 @@ class ClinicPublicController extends Controller
     private function clinic($slug)
     {
         $business = Business::where('slug', $slug)->first();
-        if (! $business) {
-            abort(404);
-        }
-        $raw = $business->enabled_modules;
-        $mods = is_array($raw) ? $raw : (json_decode((string) $raw, true) ?: []);
-        if (! in_array('hospital', $mods, true)
-            || ! ClinicSettings::get($business->id, 'public_page_enabled')
-            || ! ClinicAppointments::enabled($business->id)) {
+        if (! $business || ! self::available($business)) {
             abort(404);
         }
 
         return $business;
+    }
+
+    /** Is this clinic's public page switched on (hospital module, page enabled, appointments on)? */
+    public static function available(Business $business)
+    {
+        $raw = $business->enabled_modules;
+        $mods = is_array($raw) ? $raw : (json_decode((string) $raw, true) ?: []);
+
+        return in_array('hospital', $mods, true)
+            && ClinicSettings::get($business->id, 'public_page_enabled')
+            && ClinicAppointments::enabled($business->id);
     }
 
     /** Which doctors to show: the chosen set, else all with hours. */

@@ -80,7 +80,13 @@ include_once 'install_r.php';
 Route::middleware(['setData'])->group(function () {
     Route::get('/', function () {
         // a business's own sub-address: its sign-in page (or the app when signed in)
-        if (\App\Utils\BusinessHost::business(request())) {
+        if ($host = \App\Utils\BusinessHost::business(request())) {
+            // its own domain name, a clinic with its public page on: visitors see the booking page
+            if (! auth()->check() && \App\Utils\BusinessHost::onCustomDomain(request())
+                && ($b = \App\Business::find($host['id'])) && \App\Http\Controllers\ClinicPublicController::available($b)) {
+                return app(\App\Http\Controllers\ClinicPublicController::class)->show(request(), $host['slug']);
+            }
+
             return redirect(auth()->check() ? '/home' : '/login');
         }
         // an installation with a default business (DEFAULT_BUSINESS in .env) opens that business's sign-in page
@@ -337,6 +343,9 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
         Route::get('/superadmin/ai-assistant', [\App\Http\Controllers\AiAssistantController::class, 'settings']);
         Route::post('/superadmin/ai-assistant', [\App\Http\Controllers\AiAssistantController::class, 'saveSettings']);
         Route::post('/superadmin/ai-assistant/test', [\App\Http\Controllers\AiAssistantController::class, 'test']);
+        // a business's own domain name instead of its sub-address
+        Route::get('/superadmin/domains', [\App\Http\Controllers\BusinessDomainController::class, 'index']);
+        Route::post('/superadmin/domains/{id}', [\App\Http\Controllers\BusinessDomainController::class, 'save'])->whereNumber('id');
     });
     Route::get('/reports/month-end', [\App\Http\Controllers\BusinessReviewController::class, 'monthEnd']);
     Route::post('/reports/month-end/pdf', [\App\Http\Controllers\BusinessReviewController::class, 'monthEndPdf']);

@@ -59,6 +59,9 @@ return [
     // Each business at its own sub-address, {web name}.{this domain} (e.g. gents-clinic.pos.innovakickstarter.com):
     // its sign-in page, and installed as its own app. Empty (local installations): off, nothing changes.
     'business_subdomains' => env('BUSINESS_SUBDOMAINS', ''),
+    // The server's public IP address, shown to a business that brings its own domain name (its DNS points
+    // there). Empty: looked up from BUSINESS_SUBDOMAINS.
+    'server_ip' => env('SERVER_IP', ''),
     'app_title' => env('APP_TITLE'),
 
     'google_recaptcha_key' => env('GOOGLE_RECAPTCHA_KEY'),

@@ -76,10 +76,14 @@ class PortalClinic
 
     /**
      * The short portal address, /p/{slug}, always on the main address (the portal lives there,
-     * also when the page asking is on a business's own sub-address).
+     * also when the page asking is on a business's own sub-address); on the clinic's own domain name, there.
      */
     public static function shortUrl($slug)
     {
+        if (! app()->runningInConsole() && BusinessHost::customSlugOf(request()) === $slug) {
+            return url('p/'.$slug);
+        }
+
         return BusinessHost::base() !== '' ? BusinessHost::mainUrl('p/'.$slug) : url('p/'.$slug);
     }
 

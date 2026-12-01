@@ -2049,6 +2049,7 @@ return [
     'pub_doctors_heading' => 'Nos médecins',
     'pub_contact' => 'Contacter la clinique',
     'pub_whatsapp' => 'WhatsApp',
+    'pub_staff_login' => 'Connexion du personnel',
     'pub_portal_btn' => 'Portail patient',
     'pub_find_us' => 'Nous trouver',
     'pub_directions' => 'Itinéraire',

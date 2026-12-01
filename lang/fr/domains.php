@@ -1,0 +1,48 @@
+<?php
+
+// PosInnova : le nom de domaine propre d'une entreprise (App\Http\Controllers\BusinessDomainController, superadmin).
+return [
+    "menu" => "Domaines des entreprises",
+    "title" => "Domaines des entreprises",
+    "lead" => "Une entreprise qui a acheté son propre nom de domaine s'ouvre là, au lieu de sa sous-adresse",
+    "off" => "Les domaines propres demandent les sous-adresses d'entreprise (BUSINESS_SUBDOMAINS) sur cette installation.",
+    "how" => "Comment ça marche : saisissez le domaine de l'entreprise et enregistrez, puis donnez-lui les enregistrements DNS affichés (elle les ajoute là où elle a acheté le domaine). Dès que le domaine pointe vers ce serveur, le serveur obtient tout seul son certificat HTTPS (en 10 minutes environ) et l'entreprise s'ouvre là : sa page de connexion et son application, et pour une clinique avec sa page publique activée, la page de rendez-vous et le portail patient. Sa sous-adresse et les anciens liens mènent au domaine.",
+    "business" => "Entreprise",
+    "now_at" => "S'ouvre à",
+    "domain" => "Domaine propre",
+    "placeholder" => "ex. pharmacieespoir.com",
+    "save" => "Enregistrer",
+    "remove" => "Retirer",
+    "remove_confirm" => "Retirer ce domaine ? L'entreprise revient à sa sous-adresse.",
+    "inactive" => "désactivée",
+    "no_domain" => "Pas de domaine propre",
+
+    "st_live" => "Connecté",
+    "st_dns" => "En attente du DNS",
+    "st_cert" => "DNS prêt — obtention du certificat",
+    "st_failed" => "Le certificat n'a pas pu être obtenu",
+    "st_live_help" => "L'entreprise s'ouvre à son domaine.",
+    "st_dns_help" => "Le domaine ne pointe pas encore vers ce serveur. Un changement DNS peut prendre de quelques minutes à quelques heures.",
+    "st_cert_help" => "Le serveur le connecte en 10 minutes environ. Rechargez cette page pour vérifier.",
+    "st_failed_help" => "Le serveur réessaie toutes les heures. Vérifiez les enregistrements DNS ci-dessous.",
+
+    "records" => "Enregistrements DNS à donner à l'entreprise",
+    "records_help" => "Dans les réglages DNS là où le domaine a été acheté (Namecheap, GoDaddy, …). Supprimez tout autre enregistrement A ou AAAA sur le même hôte, sinon le domaine n'atteindra pas ce serveur.",
+    "r_type" => "Type",
+    "r_host" => "Hôte / Nom",
+    "r_value" => "Valeur / Pointe vers",
+    "r_now" => "Maintenant",
+    "r_ok" => "pointe ici",
+    "r_elsewhere" => "pointe vers :ips",
+    "r_none" => "pas encore trouvé",
+    "r_optional" => "recommandé (www.)",
+    "open" => "Ouvrir",
+    "copy" => "Copier",
+    "server_ip" => "Ce serveur : :ip",
+
+    "saved" => ":domain enregistré pour :name. Donnez-lui les enregistrements DNS ci-dessous.",
+    "removed" => "Le domaine propre de :name a été retiré ; elle s'ouvre de nouveau à sa sous-adresse.",
+    "err_invalid" => "Ce n'est pas un nom de domaine. Saisissez-le comme pharmacieespoir.com ou pos.sonsite.com.",
+    "err_ours" => "C'est une des adresses de cette plateforme.",
+    "err_taken" => "Une autre entreprise utilise déjà ce domaine.",
+];

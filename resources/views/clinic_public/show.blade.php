@@ -433,7 +433,7 @@
         </div>
     </main>
 
-    <footer>{{ $business->name }} · {{ __('clinic.pub_powered') }}</footer>
+    <footer>{{ $business->name }} · {{ __('clinic.pub_powered') }}@if (\App\Utils\BusinessHost::onCustomDomain(request())) · <a href="{{ url('login') }}" id="pub_staff_login" style="color:inherit;">{{ __('clinic.pub_staff_login') }}</a>@endif</footer>
 
     <script>
     (function () {

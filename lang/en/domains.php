@@ -1,0 +1,48 @@
+<?php
+
+// PosInnova: a business's own domain name (App\Http\Controllers\BusinessDomainController, superadmin).
+return [
+    'menu' => 'Business domains',
+    'title' => 'Business domains',
+    'lead' => 'A business that bought its own domain name opens there instead of its sub-address',
+    'off' => 'Own domains need business sub-addresses (BUSINESS_SUBDOMAINS) on this installation.',
+    'how' => 'How it works: type the business\'s domain and save, then give the business the DNS records shown (they add them where they bought the domain). As soon as the domain points to this server, the server gets its HTTPS certificate by itself (within about 10 minutes) and the business opens there: its sign-in page and app, and for a clinic with its public page on, the booking page and patient portal. Its sub-address and old links lead to the domain.',
+    'business' => 'Business',
+    'now_at' => 'Opens at',
+    'domain' => 'Own domain',
+    'placeholder' => 'e.g. pharmacieespoir.com',
+    'save' => 'Save',
+    'remove' => 'Remove',
+    'remove_confirm' => 'Remove this domain? The business goes back to its sub-address.',
+    'inactive' => 'switched off',
+    'no_domain' => 'No own domain',
+
+    'st_live' => 'Connected',
+    'st_dns' => 'Waiting for the DNS',
+    'st_cert' => 'DNS ready — getting the certificate',
+    'st_failed' => 'The certificate could not be obtained',
+    'st_live_help' => 'The business opens at its domain.',
+    'st_dns_help' => 'The domain does not point to this server yet. DNS changes can take from a few minutes to a few hours.',
+    'st_cert_help' => 'The server connects it within about 10 minutes. Reload this page to check.',
+    'st_failed_help' => 'The server tries again every hour. Check the DNS records below.',
+
+    'records' => 'DNS records to give the business',
+    'records_help' => 'In the DNS settings where the domain was bought (Namecheap, GoDaddy, …). Remove any other A or AAAA record on the same host, or the domain will not reach this server.',
+    'r_type' => 'Type',
+    'r_host' => 'Host / Name',
+    'r_value' => 'Value / Points to',
+    'r_now' => 'Now',
+    'r_ok' => 'points here',
+    'r_elsewhere' => 'points to :ips',
+    'r_none' => 'not found yet',
+    'r_optional' => 'recommended (www.)',
+    'open' => 'Open',
+    'copy' => 'Copy',
+    'server_ip' => 'This server: :ip',
+
+    'saved' => ':domain saved for :name. Give them the DNS records below.',
+    'removed' => 'The own domain of :name was removed; it opens at its sub-address again.',
+    'err_invalid' => 'That is not a domain name. Type it like pharmacieespoir.com or pos.theirsite.com.',
+    'err_ours' => 'That is one of this platform\'s own addresses.',
+    'err_taken' => 'Another business already uses that domain.',
+];

@@ -43,17 +43,208 @@ class BusinessHost
         return $sub !== '' && $sub !== 'www' && ! str_contains($sub, '.') ? $sub : null;
     }
 
-    /** The business of this request's sub-address (LoginBusiness's view of it), or null. */
+    /** The business of this request's sub-address or own domain (LoginBusiness's view of it), or null. */
     public static function business(Request $request)
     {
         if ($request->attributes->has('host_business')) {
             return $request->attributes->get('host_business');
         }
-        $slug = self::slugOf($request);
+        $slug = self::slugOf($request) ?: self::customSlugOf($request);
         $biz = $slug ? LoginBusiness::bySlug($slug) : null;
         $request->attributes->set('host_business', $biz);
 
         return $biz;
+    }
+
+    // ------------------------------------------------------------------ a business's own domain name
+
+    const DOMAINS_COVERED = 'app/domains_covered.txt';
+
+    const DOMAINS_STATE = 'app/domains_state.txt';
+
+    /** Is this request's host the platform's own (main address, a sub-address, or none configured)? */
+    private static function platformHost($host)
+    {
+        $base = self::base();
+
+        return $base === '' || $host === $base || str_ends_with($host, '.'.$base);
+    }
+
+    /** The web name of the business whose own domain this request came to (or its www. form), else null. */
+    public static function customSlugOf(Request $request)
+    {
+        $host = strtolower($request->getHost());
+        if (self::platformHost($host)) {
+            return null;
+        }
+        if ($request->attributes->has('host_custom_slug')) {
+            return $request->attributes->get('host_custom_slug');
+        }
+        $bare = str_starts_with($host, 'www.') ? substr($host, 4) : $host;
+        try {
+            $b = Business::whereIn('custom_domain', array_unique([$host, $bare]))->where('is_active', 1)->first(['slug', 'custom_domain']);
+        } catch (\Throwable $e) {
+            return null;   // before the migration
+        }
+        $slug = $b && $b->slug ? $b->slug : null;
+        $request->attributes->set('host_custom_slug', $slug);
+
+        return $slug;
+    }
+
+    /**
+     * Did this request come to a business's own domain (not the platform's addresses)? Only reads the domain:
+     * safe to call while the business itself is being looked up (LoginBusiness::bySlug -> PortalClinic::shortUrl).
+     */
+    public static function onCustomDomain(Request $request)
+    {
+        return self::customSlugOf($request) !== null;
+    }
+
+    /** The own domain set for a business (by web name), or null. */
+    public static function domainOf($slug)
+    {
+        if (! $slug || self::base() === '') {
+            return null;
+        }
+        if (! array_key_exists($slug, self::$domains)) {
+            try {
+                self::$domains[$slug] = Business::where('slug', $slug)->value('custom_domain') ?: null;
+            } catch (\Throwable $e) {
+                self::$domains[$slug] = null;
+            }
+        }
+
+        return self::$domains[$slug];
+    }
+
+    /** Forget the domains read so far (after the superadmin changes one). */
+    public static function forgetDomains()
+    {
+        self::$domains = [];
+    }
+
+    private static $domains = [];
+
+    /** Is the server's certificate ready for this domain (storage/app/domains_covered.txt; no file = ready)? */
+    public static function domainCovered($domain)
+    {
+        $file = storage_path(self::DOMAINS_COVERED);
+        if (! is_file($file)) {
+            return true;
+        }
+
+        return in_array(strtolower($domain), array_filter(array_map('trim', file($file) ?: [])), true);
+    }
+
+    /** https://{own domain}{path} when the business has its own domain and it is ready, else null. */
+    public static function domainUrl($slug, $path = '/')
+    {
+        $d = self::domainOf($slug);
+        if (! $d || ! self::domainCovered($d)) {
+            return null;
+        }
+        $app = parse_url((string) config('app.url'));
+        $scheme = $app['scheme'] ?? 'https';
+        // a developer's PC (*.localhost test names) keeps the app's port
+        $port = isset($app['port']) && str_ends_with($d, '.localhost') ? ':'.$app['port'] : '';
+
+        return $scheme.'://'.$d.$port.'/'.ltrim($path, '/');
+    }
+
+    /**
+     * "Pharmacie-Espoir.com/", "https://www.pharmacieespoir.com" -> "pharmacieespoir.com" (the www. form
+     * follows by itself). Returns [domain, null] or [null, error key in lang/domains.php].
+     */
+    public static function normalizeDomain($input)
+    {
+        $d = strtolower(trim((string) $input));
+        $d = preg_replace('#^[a-z]+://#', '', $d);
+        $d = preg_replace('#[/?\#].*$#', '', $d);
+        $d = preg_replace('#:\d+$#', '', $d);
+        $d = rtrim($d, '.');
+        if (str_starts_with($d, 'www.')) {
+            $d = substr($d, 4);
+        }
+        if ($d === '') {
+            return [null, null];
+        }
+        if (strlen($d) > 190 || filter_var($d, FILTER_VALIDATE_IP)
+            || ! preg_match('/^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/', $d)) {
+            return [null, 'err_invalid'];
+        }
+        $base = self::base();
+        $app = strtolower((string) parse_url((string) config('app.url'), PHP_URL_HOST));
+        if (($base !== '' && ($d === $base || str_ends_with($d, '.'.$base))) || ($app !== '' && $d === $app)) {
+            return [null, 'err_ours'];
+        }
+        if ((str_ends_with($d, '.localhost') || $d === 'localhost') && ! app()->environment('local', 'testing')) {
+            return [null, 'err_invalid'];
+        }
+
+        return [$d, null];
+    }
+
+    /** The names a domain is served under: itself, and www. for a bare domain (pharmacieespoir.com, espoir.co.cm). */
+    public static function namesFor($domain)
+    {
+        $labels = explode('.', $domain);
+        $n = count($labels);
+        $bare = $n === 2 || ($n === 3 && strlen($labels[2]) === 2 && in_array($labels[1], ['co', 'com', 'net', 'org', 'gov', 'edu', 'ac'], true));
+
+        return $bare ? [$domain, 'www.'.$domain] : [$domain];
+    }
+
+    /** Every business's own domain, one line each "domain [www.domain]" (for innova:domains / the server script). */
+    public static function wantedDomains()
+    {
+        if (self::base() === '') {
+            return [];
+        }
+
+        return Business::where('is_active', 1)->whereNotNull('custom_domain')->where('custom_domain', '!=', '')->orderBy('id')
+            ->pluck('custom_domain')->map(fn ($d) => implode(' ', self::namesFor($d)))->values()->all();
+    }
+
+    /** What the server script last found for each domain: [domain => [state, note, time]] (live, dns, failed). */
+    public static function domainStates()
+    {
+        $file = storage_path(self::DOMAINS_STATE);
+        $out = [];
+        foreach (is_file($file) ? (file($file) ?: []) : [] as $line) {
+            $p = explode("\t", rtrim($line, "\r\n"), 4);
+            if (count($p) >= 3) {
+                $out[$p[0]] = ['state' => $p[1], 'time' => $p[2], 'note' => $p[3] ?? ''];
+            }
+        }
+
+        return $out;
+    }
+
+    /** The server's public IP address (what a domain's DNS must point to). */
+    public static function serverIp()
+    {
+        $ip = trim((string) config('constants.server_ip', ''));
+        if ($ip === '' && str_ends_with(self::base(), 'localhost')) {
+            return '127.0.0.1';   // a developer's PC
+        }
+        if ($ip === '' && self::base() !== '') {
+            $r = @gethostbyname(self::base());
+            $ip = filter_var($r, FILTER_VALIDATE_IP) ? $r : '';
+        }
+
+        return $ip;
+    }
+
+    /** Where a name points now (IPv4 addresses), [] when it does not resolve. */
+    public static function resolve($name)
+    {
+        if (str_ends_with($name, '.localhost')) {
+            return ['127.0.0.1'];
+        }
+        $ips = @gethostbynamel($name.'.');
+
+        return $ips ?: [];
     }
 
     /** Is the server's certificate ready for this business's sub-address? */
@@ -71,9 +262,15 @@ class BusinessHost
         return in_array(strtolower($slug.'.'.self::base()), $names, true);
     }
 
-    /** https://{slug}.{base}{path}, or null when sub-addresses are off or not ready for it. */
+    /**
+     * The business's own address: its own domain when it has one ready, else https://{slug}.{base}{path};
+     * null when sub-addresses are off or not ready for it.
+     */
     public static function url($slug, $path = '/')
     {
+        if ($own = self::domainUrl($slug, $path)) {
+            return $own;
+        }
         $base = self::base();
         if ($base === '' || ! $slug || ! self::covered($slug)) {
             return null;

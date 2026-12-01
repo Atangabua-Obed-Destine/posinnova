@@ -2048,6 +2048,7 @@ return [
     'pub_doctors_heading' => 'Our doctors',
     'pub_contact' => 'Contact the clinic',
     'pub_whatsapp' => 'WhatsApp',
+    'pub_staff_login' => 'Staff sign in',
     'pub_portal_btn' => 'Patient portal',
     'pub_find_us' => 'Find us',
     'pub_directions' => 'Get directions',
