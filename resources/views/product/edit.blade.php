@@ -76,7 +76,7 @@
               <div class="form-group">
                 {!! Form::label('sub_unit_ids', __('lang_v1.related_sub_units') . ':') !!} @show_tooltip(__('lang_v1.sub_units_tooltip'))
 
-                <select name="sub_unit_ids[]" class="form-control select2" multiple id="sub_unit_ids">
+                <select name="sub_unit_ids[]" class="form-control select2" multiple id="sub_unit_ids" data-msg-base-missing="{{ __('lang_v1.pi_base_unit_not_ticked') }}">
                   @foreach($sub_units as $sub_unit_id => $sub_unit_value)
                     <option value="{{$sub_unit_id}}" 
                       @if(is_array($product->sub_unit_ids) &&in_array($sub_unit_id, $product->sub_unit_ids))   selected 

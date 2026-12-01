@@ -1076,7 +1076,7 @@ return [
     'bulk_edit_products' => 'Bulk Edit Products',
     'search_product_to_edit' => 'Search product to edit',
     'related_sub_units' => 'Related Sub Units',
-    'sub_units_tooltip' => 'Based on selected Unit it will show sub units for it. Select the sub-unit applicable. Leave blank if all sub-units are applicable for the product.',
+    'sub_units_tooltip' => 'Tick every unit this product is sold in, its own unit included (for example Tablets, card-10, box-100). Each one can have its own selling price below. Leave blank to sell it only in its own unit.',
     'per_unit_selling_prices' => 'Per-Unit Selling Prices',
     'per_unit_selling_prices_tooltip' => 'Set a different selling price for each unit / pack size of this product. Useful for items like beverages where a Carton of 12 sells at a different per-bottle rate than a single Bottle.',
     'per_unit_selling_prices_help' => 'Leave a price blank to let the system auto-calculate it from the base selling price × the unit multiplier. Filled-in prices override the calculation at POS / Sell screens automatically when the cashier picks that unit.',
@@ -2598,5 +2598,6 @@ return [
     'pi_variation_in_use' => '":name" cannot be removed: it still has stock or appears in a purchase, sale, transfer or stock adjustment. Bring its stock to 0 first, or keep it.',
     'pi_unit_locked' => 'This product already has stock or sales in its unit, so its unit cannot change (every quantity would change meaning). Create a new product, or add the other unit as a sub-unit.',
     'pi_unit_locked_note' => 'Locked: this product already has stock or sales in this unit. Use sub-units for other ways of selling it.',
+    'pi_base_unit_not_ticked' => ':unit is not ticked: this product will not be sold, counted or bought by the :unit, only in the units ticked.',
     'pi_stock_locked' => 'This product still has stock, so "Manage stock" cannot be switched off. Bring its stock to 0 first (stock adjustment).',
 ];

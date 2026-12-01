@@ -814,7 +814,9 @@ $(document).ready(function() {
                 .data('multiplier')
         );
 
-        var unit_sp = base_unit_selling_price * multiplier;
+        //PosInnova: a pack with its own selling price (Products > per-unit prices) shows that price
+        var pack_sp = parseFloat($(this).find(':selected').data('sell_price')) || 0;
+        var unit_sp = pack_sp > 0 ? pack_sp : base_unit_selling_price * multiplier;
         var unit_cost = base_unit_cost * multiplier;
 
         var sp_element = tr.find('input.default_sell_price');

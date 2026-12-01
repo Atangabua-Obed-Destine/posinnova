@@ -2527,6 +2527,7 @@ function pos_add_product_row_from_data(result) {
                         enable_sr_no !== '1' &&
                         !modifiers_exist &&
                         row_loc_matches &&
+                        pos_row_in_starting_unit($(this)) &&
                         !is_added
                     ) {
                         add_new_row = false;
@@ -2557,6 +2558,14 @@ function pos_add_product_row_from_data(result) {
                 .select();
         }
     }
+}
+
+//PosInnova: adding a product already on the sale counts up its line only while that line is
+//in the unit a new line starts in. A line switched to another unit (a card, a box) is left
+//alone and a new line is started, so one sale can hold tablets and cards of the same medicine.
+function pos_row_in_starting_unit($tr) {
+    var $su = $tr.find('select.sub_unit');
+    return !$su.length || $su[0].selectedIndex <= 0;
 }
 
 function pos_product_row(variation_id = null, purchase_line_id = null, weighing_scale_barcode = null, quantity = 1) {
@@ -2603,6 +2612,7 @@ function pos_product_row(variation_id = null, purchase_line_id = null, weighing_
                     enable_sr_no !== '1' &&
                     !modifiers_exist &&
                     row_loc_matches &&
+                    pos_row_in_starting_unit($(this)) &&
                     !is_added
                 ) {
                     add_via_ajax = false;

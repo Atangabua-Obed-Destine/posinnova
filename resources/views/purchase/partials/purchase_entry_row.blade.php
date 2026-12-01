@@ -77,7 +77,7 @@
                 <br>
                 <select name="purchases[{{$row_count}}][sub_unit_id]" class="form-control input-sm sub_unit">
                     @foreach($sub_units as $key => $value)
-                        <option value="{{$key}}" data-multiplier="{{$value['multiplier']}}">
+                        <option value="{{$key}}" data-multiplier="{{$value['multiplier']}}" data-sell_price="{{ $all_unit_prices_data[$variation->id][$key]['inc'] ?? '' }}">
                             {{$value['name']}}
                         </option>
                     @endforeach

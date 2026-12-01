@@ -389,7 +389,7 @@
 
 		<input type="hidden" class="base_unit_multiplier" name="products[{{$row_count}}][base_unit_multiplier]" value="{{$multiplier}}">
 
-		<input type="hidden" class="hidden_base_unit_sell_price" value="{{$product->default_sell_price / $multiplier}}">
+		<input type="hidden" class="hidden_base_unit_sell_price" value="{{ isset($product->pi_base_unit_price) ? $product->pi_base_unit_price : $product->default_sell_price / $multiplier }}">
 		
 		{{-- PosInnova combo (kit): show the contained products + a batch (lot/expiry) picker per item --}}
 		@if($product->product_type == 'combo'&& !empty($product->combo_products))

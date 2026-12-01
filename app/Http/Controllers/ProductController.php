@@ -464,8 +464,10 @@ class ProductController extends Controller
             }
         }
         if (! empty($details['sub_unit_ids'])) {
-            $details['sub_unit_ids'] = Unit::where('business_id', $business_id)->where('base_unit_id', $unit_id)
-                ->whereIn('id', array_map('intval', (array) $details['sub_unit_ids']))->pluck('id')->map(fn ($v) => (string) $v)->values()->all() ?: null;
+            // the units this product is sold in: the unit itself (it is in the list too) and its own sub-units
+            $details['sub_unit_ids'] = Unit::where('business_id', $business_id)
+                ->where(fn ($q) => $q->where('id', $unit_id)->orWhere('base_unit_id', $unit_id))
+                ->whereIn('id', array_map('intval', (array) $details['sub_unit_ids']))->orderBy('id')->pluck('id')->map(fn ($v) => (string) $v)->values()->all() ?: null;
         }
 
         return $details;

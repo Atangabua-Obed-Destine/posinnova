@@ -924,8 +924,10 @@ $(document).ready(function() {
         update_base_unit_hint();
     });
     $(document).on('change', '#sub_unit_ids', function() {
+        pi_check_base_unit(true);
         refresh_per_unit_prices_table();
     });
+    pi_check_base_unit(false);
     // PosInnova: live update of Auto: <amount> placeholders when base price changes.
     $(document).on('keyup change', '#single_dsp, #single_dsp_inc_tax', function() {
         update_per_unit_price_placeholders();
@@ -2281,8 +2283,47 @@ function get_sub_units() {
                 if (result) {
                     $('#sub_unit_ids').html(result);
                 }
+                pi_sub_units_prev = [];
+                pi_check_base_unit(false);
             },
         });
+    }
+}
+
+/**
+ * PosInnova: the units a product is sold in. Picking a first pack size (card-10, box-100...) also
+ * ticks the product's own unit (Tablets), so it can still be sold, counted and bought one by one;
+ * left unticked on purpose, a note says so.
+ */
+var pi_sub_units_prev = null;
+function pi_check_base_unit(autoadd) {
+    var $s = $('#sub_unit_ids');
+    if (!$s.length) {
+        return;
+    }
+    var base = String($('#unit_id').val() || '');
+    var vals = ($s.val() || []).map(String);
+    if (pi_sub_units_prev === null && !autoadd) {
+        pi_sub_units_prev = vals;
+    }
+    if (autoadd && base && vals.length && vals.indexOf(base) === -1
+        && (!pi_sub_units_prev || pi_sub_units_prev.length === 0)
+        && $s.find('option[value="' + base + '"]').length) {
+        vals.unshift(base);
+        $s.val(vals).trigger('change.select2');
+    }
+    pi_sub_units_prev = vals;
+    var msg = $s.data('msg-base-missing');
+    var $note = $('#pi_base_unit_note');
+    if (msg && base && vals.length && vals.indexOf(base) === -1) {
+        if (!$note.length) {
+            $note = $('<p id="pi_base_unit_note" class="help-block text-warning" style="margin-bottom:0;"></p>');
+            $s.closest('.form-group').append($note);
+        }
+        var name = $.trim($s.find('option[value="' + base + '"]').text() || $('#unit_id option:selected').text());
+        $note.text(msg.replace(/:unit/g, name)).show();
+    } else {
+        $note.hide();
     }
 }
 

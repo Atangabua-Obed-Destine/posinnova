@@ -94,10 +94,12 @@ class ProductUtil extends Util
         $vproduct = $variation ? $variation->product : null;
         $tax_rate = ($vproduct && $vproduct->product_tax) ? (float) $vproduct->product_tax->amount : 0;
         $inclusive = $vproduct && $vproduct->tax_type === 'inclusive';
+        // only the units this product is sold in (its unit and its chosen sub-units)
+        $own_units = $vproduct ? array_map('intval', array_merge([(int) $vproduct->unit_id], is_array($vproduct->sub_unit_ids) ? $vproduct->sub_unit_ids : [])) : [];
 
         foreach ($unit_prices as $unit_id => $prices) {
             $unit_id = (int) $unit_id;
-            if ($unit_id <= 0) {
+            if ($unit_id <= 0 || ! in_array($unit_id, $own_units, true)) {
                 continue;
             }
 
@@ -1397,39 +1399,36 @@ class ProductUtil extends Util
 
             //Edit product price
             if ($enable_product_editing == 1 && ($transaction->type == 'purchase' || $transaction->type == 'production_purchase')) {
-                // PosInnova: when the purchase was entered in a SUB-UNIT (multiplier > 1),
-                // save the entered selling price as a per-unit override for that sub-unit
-                // INSTEAD of dividing it back to the base unit and clobbering default_sell_price.
-                // Cost (default_purchase_price) is still tracked on the purchase line itself.
+                // PosInnova: a line bought in a pack (multiplier > 1): its selling price column is the price
+                // of that pack (inc. tax, as for the single unit). Typed there, it becomes the pack's own price
+                // (Products > per-unit prices); the single unit's selling price is left as it is. The cost per
+                // single unit still follows the purchase (the purchase price divided by the pack size).
+                $skip_unit_id = null;
                 if ($multiplier > 1 && !empty($data['sub_unit_id'])) {
-                    if (isset($data['default_sell_price'])) {
+                    $variation_now = Variation::where('id', $purchase_line->variation_id)->with(['product.product_tax'])->first();
+                    if (isset($data['default_sell_price']) && $variation_now) {
                         $entered_sell = $this->num_uf($data['default_sell_price'], $currency_details);
-
-                        // Determine tax rate to derive exc/inc pair.
-                        $tax_rate = 0;
-                        $variation_for_tax = Variation::where('id', $purchase_line->variation_id)
-                            ->with(['product.product_tax'])->first();
-                        if (!empty($variation_for_tax->product->product_tax->amount)) {
-                            $tax_rate = $variation_for_tax->product->product_tax->amount;
+                        $tax_rate = ! empty($variation_now->product->product_tax->amount) ? (float) $variation_now->product->product_tax->amount : 0;
+                        $current = \App\VariationUnitPrice::where('variation_id', $purchase_line->variation_id)
+                            ->where('unit_id', (int) $data['sub_unit_id'])->first();
+                        // what the column showed: the pack's own price, else the single-unit price x the pack size
+                        $shown = ($current && (float) $current->price_inc_tax > 0)
+                            ? (float) $current->price_inc_tax
+                            : (float) $variation_now->sell_price_inc_tax * $multiplier;
+                        if ($entered_sell > 0 && abs($entered_sell - $shown) > 0.004) {
+                            \App\VariationUnitPrice::updateOrCreate(
+                                ['variation_id' => $purchase_line->variation_id, 'unit_id' => (int) $data['sub_unit_id']],
+                                ['price_exc_tax' => $this->calc_percentage_base($entered_sell, $tax_rate), 'price_inc_tax' => $entered_sell]
+                            );
+                            // the price typed in the column wins over the (unchanged) per-unit table below
+                            $skip_unit_id = (int) $data['sub_unit_id'];
                         }
-
-                        // Treat the user's input as inc-of-tax if the product is inclusive,
-                        // else as exc-of-tax. Then compute the other one.
-                        $is_inclusive = optional($variation_for_tax->product)->tax_type == 'inclusive';
-                        if ($is_inclusive) {
-                            $inc = $entered_sell;
-                            $exc = $this->calc_percentage_base($inc, $tax_rate);
-                        } else {
-                            $exc = $entered_sell;
-                            $inc = $this->calc_percentage($exc, $tax_rate, $exc);
-                        }
-
-                        \App\VariationUnitPrice::updateOrCreate(
-                            ['variation_id' => $purchase_line->variation_id, 'unit_id' => (int) $data['sub_unit_id']],
-                            ['price_exc_tax' => $exc, 'price_inc_tax' => $inc]
-                        );
                     }
-                    // Skip updateProductFromPurchase so base default prices are not overwritten.
+                    $this->updateProductFromPurchase([
+                        'variation_id' => $purchase_line->variation_id,
+                        'pp_without_discount' => ($this->num_uf($data['pp_without_discount'], $currency_details) * $exchange_rate) / $multiplier,
+                        'purchase_price' => $purchase_line->purchase_price,
+                    ]);
                 } else {
                     if (isset($data['default_sell_price'])) {
                         $variation_data['sell_price_inc_tax'] = ($this->num_uf($data['default_sell_price'], $currency_details)) / $multiplier;
@@ -1441,40 +1440,14 @@ class ProductUtil extends Util
                     $this->updateProductFromPurchase($variation_data);
                 }
 
-                // PosInnova: Explicitly process the new unit_prices array if provided from the new UI
+                // PosInnova: the per-unit price table of the line (same rules as the product form: the column
+                // shown for the product's tax type counts, the other is worked out from the tax rate).
                 if (!empty($data['unit_prices']) && is_array($data['unit_prices'])) {
-                    $tax_rate = 0;
-                    $variation_for_tax = Variation::where('id', $purchase_line->variation_id)
-                        ->with(['product.product_tax'])->first();
-                    if (!empty($variation_for_tax->product->product_tax->amount)) {
-                        $tax_rate = $variation_for_tax->product->product_tax->amount;
+                    $table = $data['unit_prices'];
+                    if ($skip_unit_id) {
+                        unset($table[$skip_unit_id]);
                     }
-
-                    foreach ($data['unit_prices'] as $u_id => $prices) {
-                        $exc_raw = $prices['exc'] ?? null;
-                        $inc_raw = $prices['inc'] ?? null;
-                        
-                        $exc = ($exc_raw !== null && $exc_raw !== '') ? $this->num_uf($exc_raw) : null;
-                        $inc = ($inc_raw !== null && $inc_raw !== '') ? $this->num_uf($inc_raw) : null;
-
-                        if ($exc !== null || $inc !== null) {
-                            if ($exc !== null && $inc === null) {
-                                $inc = $this->calc_percentage($exc, $tax_rate, $exc);
-                            } elseif ($inc !== null && $exc === null) {
-                                $exc = $this->calc_percentage_base($inc, $tax_rate);
-                            }
-
-                            \App\VariationUnitPrice::updateOrCreate(
-                                ['variation_id' => $purchase_line->variation_id, 'unit_id' => (int) $u_id],
-                                ['price_exc_tax' => $exc, 'price_inc_tax' => $inc]
-                            );
-                        } else {
-                            // If both are empty/null, clear the override (revert to auto calculation)
-                            \App\VariationUnitPrice::where('variation_id', $purchase_line->variation_id)
-                                ->where('unit_id', (int) $u_id)
-                                ->get()->each->delete(); // one by one: the activity log records it
-                        }
-                    }
+                    $this->saveVariationUnitPrices($purchase_line->variation_id, $table);
                 }
             }
 
@@ -1657,6 +1630,29 @@ class ProductUtil extends Util
     }
 
     /**
+     * PosInnova: adds each unit's own selling price (Products > per-unit prices) to a
+     * getSubUnits() list: custom_price_exc_tax / custom_price_inc_tax, 0 = none set
+     * (the till then uses the single-unit price x the unit's size).
+     */
+    public function withUnitPrices($sub_units, $variation_id)
+    {
+        if (empty($sub_units) || empty($variation_id)) {
+            return $sub_units;
+        }
+        $overrides = \App\VariationUnitPrice::where('variation_id', $variation_id)
+            ->whereIn('unit_id', array_keys($sub_units))
+            ->get()
+            ->keyBy('unit_id');
+        foreach ($sub_units as $uid => &$su) {
+            $su['custom_price_exc_tax'] = isset($overrides[$uid]) ? (float) $overrides[$uid]->price_exc_tax : 0;
+            $su['custom_price_inc_tax'] = isset($overrides[$uid]) ? (float) $overrides[$uid]->price_inc_tax : 0;
+        }
+        unset($su);
+
+        return $sub_units;
+    }
+
+    /**
      * Recalculates sell line data according to subunit data
      *
      * @param  int  $unit_id
@@ -1686,7 +1682,15 @@ class ProductUtil extends Util
 
         // Always expose available sub-units so the unit dropdown appears on the
         // edit screen even when the original sale was made in the base unit.
-        $sell_line->unit_details = $unit_details;
+        // PosInnova: with each unit's own price, so switching a line's unit while
+        // editing gives the same price as on a new sale.
+        $sell_line->unit_details = $this->withUnitPrices($unit_details, $sell_line->variation_id);
+
+        // PosInnova: a line sold in a pack (box, card) switched back to the single unit
+        // costs the product's single-unit price, not the pack price divided by its size.
+        if (! empty($sub_unit) && (float) $sub_unit['multiplier'] != 1.0) {
+            $sell_line->pi_base_unit_price = (float) Variation::where('id', $sell_line->variation_id)->value('default_sell_price');
+        }
 
         return $sell_line;
     }
@@ -2849,22 +2853,7 @@ class ProductUtil extends Util
         $sub_units = $this->getSubUnits($business_id, $product->unit_id, false, $product->product_id);
 
         // PosInnova: augment sub_units with per-unit price overrides for this variation.
-        if (!empty($sub_units)) {
-            $overrides = \App\VariationUnitPrice::where('variation_id', $variation_id)
-                ->whereIn('unit_id', array_keys($sub_units))
-                ->get()
-                ->keyBy('unit_id');
-            foreach ($sub_units as $uid => &$su) {
-                if (isset($overrides[$uid])) {
-                    $su['custom_price_exc_tax'] = (float) $overrides[$uid]->price_exc_tax;
-                    $su['custom_price_inc_tax'] = (float) $overrides[$uid]->price_inc_tax;
-                } else {
-                    $su['custom_price_exc_tax'] = 0;
-                    $su['custom_price_inc_tax'] = 0;
-                }
-            }
-            unset($su);
-        }
+        $sub_units = $this->withUnitPrices($sub_units, $variation_id);
 
         //Get customer group and change the price accordingly
         $customer_id = request()->get('customer_id', null);

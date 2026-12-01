@@ -777,7 +777,7 @@ return [
     'bulk_edit_products' => 'Bulk Edit Products',
     'search_product_to_edit' => 'Rechercher un produit à éditer',
     'related_sub_units' => 'Sous-unités connexes',
-    'sub_units_tooltip' => "Sur la base de l'unité sélectionnée, il affichera les sous-unités correspondantes. Sélectionnez la sous-unité applicable. Laissez ce champ vide si toutes les sous-unités s'appliquent au produit.",
+    'sub_units_tooltip' => "Cochez chaque unité dans laquelle ce produit est vendu, y compris sa propre unité (par exemple Comprimés, plaquette-10, boîte-100). Chacune peut avoir son propre prix de vente plus bas. Laissez vide pour le vendre seulement dans sa propre unité.",
     'per_unit_selling_prices' => 'Prix de vente par unité',
     'per_unit_selling_prices_tooltip' => "Définissez un prix de vente différent pour chaque unité / taille de pack de ce produit. Utile pour les boissons où un carton de 12 se vend à un prix unitaire différent d'une bouteille seule.",
     'per_unit_selling_prices_help' => "Laissez un prix vide pour que le système le calcule automatiquement à partir du prix de vente de base × le multiplicateur de l'unité. Les prix remplis remplacent automatiquement le calcul lors de la vente / POS lorsque le caissier choisit cette unité.",
@@ -2762,5 +2762,6 @@ return [
     'pi_variation_in_use' => "« :name » ne peut pas être retirée : elle a encore du stock ou figure dans un achat, une vente, un transfert ou un ajustement de stock. Ramenez d'abord son stock à 0, ou gardez-la.",
     'pi_unit_locked' => "Ce produit a déjà du stock ou des ventes dans son unité, son unité ne peut donc plus changer (chaque quantité changerait de sens). Créez un nouveau produit, ou ajoutez l'autre unité comme sous-unité.",
     'pi_unit_locked_note' => "Verrouillée : ce produit a déjà du stock ou des ventes dans cette unité. Utilisez les sous-unités pour d'autres façons de le vendre.",
+    'pi_base_unit_not_ticked' => ":unit n'est pas cochée : ce produit ne sera ni vendu, ni compté, ni acheté à l'unité « :unit », seulement dans les unités cochées.",
     'pi_stock_locked' => "Ce produit a encore du stock, « Gérer le stock » ne peut donc pas être désactivé. Ramenez d'abord son stock à 0 (ajustement de stock).",
 ];

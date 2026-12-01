@@ -47,6 +47,8 @@
             //PosInnova: per-line destination location. Defaults to the purchase's transaction location if NULL.
             $row_target_location_id = !empty($purchase_line->location_id) ? $purchase_line->location_id : $purchase->location_id;
             $row_target_location_name = $business_locations[$row_target_location_id] ?? null;
+            // PosInnova: each pack's own selling price (inc. tax), as the selling price column shows it
+            $pi_unit_prices = \App\VariationUnitPrice::where('variation_id', $purchase_line->variation_id)->pluck('price_inc_tax', 'unit_id')->all();
         @endphp
         <tr @if(!empty($purchase_line->purchase_order_line) && !empty($common_settings['enable_purchase_order'])) data-purchase_order_id="{{$purchase_line->purchase_order_line->transaction_id}}" @endif  @if(!empty($purchase_line->purchase_requisition_line) && !empty($common_settings['enable_purchase_requisition'])) data-purchase_requisition_id="{{$purchase_line->purchase_requisition_line->transaction_id}}" @endif data-variation_id="{{$purchase_line->variation_id}}" data-target_location_id="{{ $row_target_location_id }}">
             <td><span class="sr_number"></span></td>
@@ -114,6 +116,7 @@
                         @foreach($purchase_line->sub_units_options as $sub_units_key => $sub_units_value)
                             <option value="{{$sub_units_key}}" 
                                 data-multiplier="{{$sub_units_value['multiplier']}}"
+                                data-sell_price="{{ $pi_unit_prices[$sub_units_key] ?? '' }}"
                                 @if($sub_units_key == $purchase_line->sub_unit_id) selected @endif>
                                 {{$sub_units_value['name']}}
                             </option>
@@ -195,6 +198,10 @@
                     $sp = $purchase_line->variations->sell_price_inc_tax;
                     if(!empty($purchase_line->sub_unit->base_unit_multiplier)) {
                         $sp = $sp * $purchase_line->sub_unit->base_unit_multiplier;
+                    }
+                    // PosInnova: a line bought in a pack shows that pack's own selling price when one is set
+                    if (!empty($purchase_line->sub_unit_id) && (float) ($pi_unit_prices[$purchase_line->sub_unit_id] ?? 0) > 0) {
+                        $sp = (float) $pi_unit_prices[$purchase_line->sub_unit_id];
                     }
                     if($pp == 0){
                         $profit_percent = 100;
