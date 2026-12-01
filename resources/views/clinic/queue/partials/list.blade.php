@@ -6,10 +6,15 @@
 @component('components.widget', ['class' => 'box-primary', 'title' => __('clinic.waiting_now') . ' (' . $active->count() . ')'])
     @forelse ($active as $v)
         @php $pd = optional($v->patient)->patientDetails; @endphp
-        <div class="dq-row {{ $v->queue_status == 'with_doctor' ? 'is-with' : '' }}" data-visit="{{ $v->id }}">
+        @php $em = $v->type === 'emergency' ? (int) ($v->triage_level ?: 4) : 0; @endphp
+        <div class="dq-row {{ $v->queue_status == 'with_doctor' ? 'is-with' : '' }}" data-visit="{{ $v->id }}" @if($em) data-emergency="{{ $em }}" style="border-left:6px solid {{ \App\Utils\ClinicEmergency::COLOURS[$em] }};background:{{ \App\Utils\ClinicEmergency::BG[$em] }};" @endif>
             <div class="dq-no">{{ $v->queue_no }}</div>
             <div class="dq-main">
-                <div class="dq-name">{{ optional($v->patient)->name }}
+                <div class="dq-name">
+                    {{-- PosInnova emergency: the triage colour, the complaint --}}
+                    @if($em)<span class="label" style="background:{{ \App\Utils\ClinicEmergency::COLOURS[$em] }};margin-right:4px;">{{ __('emergency.tag', ['colour' => mb_strtoupper(\App\Utils\ClinicEmergency::label($em))]) }}</span>@endif
+                    {{ optional($v->patient)->name }}
+                    @if($em && $v->chief_complaint)<small style="color:#7a271a;font-weight:600;">· {{ $v->chief_complaint }}</small>@endif
                     @if (optional($pd)->file_number)<small class="text-muted">· {{ $pd->file_number }}</small>@endif
                     @if ($v->appointment)<span class="label label-info" style="margin-left:4px;"><i class="fas fa-calendar-check"></i> {{ __('clinic.appt_booked_at', ['time' => $v->appointment->start]) }}</span>@endif
                 </div>

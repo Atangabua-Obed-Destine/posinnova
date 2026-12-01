@@ -7,6 +7,26 @@
 
 @section('content')
 <section class="content">
+    {{-- PosInnova emergency (App\Utils\ClinicEmergency) --}}
+    @if($visit->type === 'emergency')
+        @php $eml = (int) ($visit->triage_level ?: 4); @endphp
+        <div class="em-visit" style="border-left:8px solid {{ \App\Utils\ClinicEmergency::COLOURS[$eml] }};background:{{ \App\Utils\ClinicEmergency::BG[$eml] }};border-radius:12px;padding:12px 14px;margin-bottom:12px;display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center">
+            <span class="label" style="background:{{ \App\Utils\ClinicEmergency::COLOURS[$eml] }};font-size:14px">{{ __('emergency.tag', ['colour' => mb_strtoupper(\App\Utils\ClinicEmergency::label($eml))]) }}</span>
+            @if($visit->chief_complaint)<strong>{{ $visit->chief_complaint }}</strong>@endif
+            @if($visit->arrival_mode)<span>{{ __('emergency.arrival') }}: {{ __('emergency.arrival_' . $visit->arrival_mode) }}</span>@endif
+            <span>@lang('emergency.pay_later')</span>
+            @if($visit->status === 'open' && (auth()->user()->can('emergency.register') || auth()->user()->can('visit.receive_patients')))
+                <form method="POST" action="{{ action([\App\Http\Controllers\ClinicEmergencyController::class, 'retriage'], [$visit->id]) }}" style="display:flex;gap:6px;align-items:center;margin:0">
+                    @csrf
+                    <label for="em_rt" style="margin:0">@lang('emergency.retriage')</label>
+                    <select name="triage_level" id="em_rt" class="form-control input-sm" style="width:auto">
+                        @foreach(\App\Utils\ClinicEmergency::LEVELS as $o)<option value="{{ $o }}" @if($o === $eml) selected @endif>{{ \App\Utils\ClinicEmergency::label($o) }}</option>@endforeach
+                    </select>
+                    <button type="submit" class="btn btn-default btn-sm">OK</button>
+                </form>
+            @endif
+        </div>
+    @endif
 
     <div class="tw-bg-white tw-shadow-sm tw-rounded-xl tw-ring-1 tw-ring-gray-200 tw-p-4 sm:tw-p-5 tw-mb-4">
         <div class="tw-flex tw-flex-wrap tw-items-center tw-justify-between tw-gap-4">
@@ -238,7 +258,11 @@
 
 <div class="modal fade payment_modal" tabindex="-1" role="dialog"></div>
 <div class="modal fade edit_payment_modal" tabindex="-1" role="dialog"></div>
-<section class="invoice print_section" id="receipt_section"></section>
+<section class="invoice print_section" id="receipt_section">    {{-- PosInnova hospital: certificates and letters (App\Utils\ClinicDocuments) --}}
+    @if(auth()->user()->can('clinic_document.issue') || auth()->user()->can('patient.view'))
+        @include('clinic.documents.partials.list', ['doc_source' => 'visit', 'doc_ids' => ['contact_id' => $visit->contact_id, 'visit_id' => $visit->id]])
+    @endif
+</section>
 @endsection
 
 @section('javascript')

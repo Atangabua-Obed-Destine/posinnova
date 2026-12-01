@@ -513,6 +513,11 @@ class PatientController extends Controller
             }
             $details->setWhatsappConsent($request->boolean('whatsapp_opt_in'));
             $details->whatsapp_language = in_array($request->input('whatsapp_language'), ['en', 'fr']) ? $request->input('whatsapp_language') : null;
+            // PosInnova emergency: an unidentified patient now has a real name and details
+            if ($details->is_unidentified && $request->boolean('identified')) {
+                $details->is_unidentified = 0;
+                $details->identified_at = now();
+            }
             $details->save();
 
             $this->contactUtil->activityLog($contact, 'edited');

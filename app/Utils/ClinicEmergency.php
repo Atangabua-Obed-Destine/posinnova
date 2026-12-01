@@ -1,0 +1,163 @@
+<?php
+
+namespace App\Utils;
+
+use App\Contact;
+use App\PatientDetail;
+use App\Visit;
+use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * PosInnova hospital: emergency arrivals.
+ *
+ * An emergency is a visit of type 'emergency' with a triage level (1 red immediate, 2 orange very urgent,
+ * 3 yellow urgent, 4 green standard). It is treated first and paid after: its fee is billed at once, and the
+ * clinic's pay-first rule never holds it back (ClinicQueue::payGateBlocks). It goes to the top of the doctor
+ * queue by colour (ClinicQueue::orderKey); one without a doctor is in every doctor's queue, and the doctor who
+ * calls it in takes it. A patient who cannot be identified gets a file at once (is_unidentified) and is
+ * identified later on the patient file.
+ */
+class ClinicEmergency
+{
+    const LEVELS = [1, 2, 3, 4];
+
+    const COLOURS = [1 => '#b42318', 2 => '#c4320a', 3 => '#a15c07', 4 => '#067647'];
+
+    const BG = [1 => '#fee4e2', 2 => '#ffead5', 3 => '#fef0c7', 4 => '#dcfae6'];
+
+    const ARRIVALS = ['walk_in', 'ambulance', 'police', 'referred', 'other'];
+
+    public static function label($level)
+    {
+        return in_array((int) $level, self::LEVELS, true) ? __('emergency.triage_short_'.(int) $level) : '';
+    }
+
+    public static function isEmergency($visit)
+    {
+        return $visit && $visit->type === 'emergency';
+    }
+
+    /** The emergency fee: the clinic's setting, else the doctor's (or the clinic's) consultation price. */
+    public static function fee($business_id, $doctor_id)
+    {
+        $set = (float) ClinicSettings::get($business_id, 'emergency_fee');
+
+        return $set > 0 ? $set : (float) ClinicFees::price($business_id, $doctor_id, null);
+    }
+
+    /**
+     * Registers an arrival. $in: contact_id | unknown (sex M/F/U, age, description); triage_level, complaint,
+     * arrival_mode, doctor_id, location_id, vitals_* .
+     *
+     * @return Visit
+     */
+    public static function register($business_id, array $in, $user_id)
+    {
+        $level = (int) ($in['triage_level'] ?? 0);
+        if (! in_array($level, self::LEVELS, true)) {
+            throw new AdmissionBillException(__('emergency.err_triage'));
+        }
+
+        return DB::transaction(function () use ($business_id, $in, $user_id, $level) {
+            $patient = null;
+            if (! empty($in['unknown'])) {
+                $sex = in_array($in['sex'] ?? '', ['M', 'F'], true) ? $in['sex'] : null;
+                if (! $sex && ($in['sex'] ?? '') !== 'U') {
+                    throw new AdmissionBillException(__('emergency.err_unknown'));
+                }
+                $patient = self::unidentifiedPatient($business_id, $sex, $in['age'] ?? null, $in['description'] ?? null, $user_id);
+            } elseif (! empty($in['contact_id'])) {
+                $patient = Contact::where('business_id', $business_id)->onlyPatients()->find($in['contact_id']);
+            }
+            if (! $patient) {
+                throw new AdmissionBillException(__('emergency.err_patient'));
+            }
+
+            $doctors = ClinicQueue::doctors($business_id);
+            $doctor_id = ! empty($in['doctor_id']) && isset($doctors[(int) $in['doctor_id']]) ? (int) $in['doctor_id'] : null;
+            $today = Carbon::today()->toDateString();
+            $fields = [
+                'type' => 'emergency',
+                'triage_level' => $level, 'triage_at' => now(), 'triage_by' => $user_id,
+                'chief_complaint' => mb_substr(trim((string) ($in['complaint'] ?? '')), 0, 250) ?: null,
+                'arrival_mode' => in_array($in['arrival_mode'] ?? '', self::ARRIVALS, true) ? $in['arrival_mode'] : null,
+                // treated first, paid after
+                'pay_override_by' => $user_id, 'pay_override_at' => now(),
+            ];
+            foreach (Visit::VITALS as $k) {
+                if (isset($in[$k]) && $in[$k] !== '' && is_numeric(str_replace(',', '.', $in[$k]))) {
+                    $fields[$k] = (float) str_replace(',', '.', $in[$k]);
+                }
+            }
+            if (count(array_intersect_key($fields, array_flip(Visit::VITALS)))) {
+                $fields['vitals_taken_by'] = $user_id;
+                $fields['vitals_taken_at'] = now();
+            }
+
+            // already checked in today (in the waiting room): it becomes the emergency, not a second visit
+            $visit = ClinicQueue::activeCheckIn($business_id, $patient->id, $today);
+            if ($visit) {
+                if ($doctor_id) {
+                    $fields['doctor_id'] = $doctor_id;
+                }
+                $visit->fill($fields);
+                $visit->save();
+
+                return $visit;
+            }
+
+            $location_id = ! empty($in['location_id']) ? (int) $in['location_id'] : \App\BusinessLocation::where('business_id', $business_id)->orderBy('id')->value('id');
+            $util = new Util();
+            $ref_count = $util->setAndGetReferenceCount('visit', $business_id);
+            $visit = Visit::create($fields + [
+                'business_id' => $business_id, 'contact_id' => $patient->id, 'location_id' => $location_id,
+                'doctor_id' => $doctor_id, 'queue_no' => ClinicQueue::nextQueueNo($business_id, $today),
+                'queue_status' => 'waiting', 'checked_in_at' => now(), 'status' => 'open', 'visit_date' => $today,
+                'ref_no' => $util->generateReferenceNumber('visit', $ref_count, $business_id, 'VIS-'), 'opened_by' => $user_id,
+            ]);
+
+            $fee = self::fee($business_id, $doctor_id);
+            if ($fee > 0 && $location_id) {
+                $doctor_name = $doctor_id ? ($doctors[$doctor_id] ?? null) : null;
+                $tx = (new HospitalBillingUtil())->chargePatientFee([
+                    'business_id' => $business_id, 'contact_id' => $patient->id, 'amount' => $fee,
+                    'charge_type' => 'consultation',
+                    'description' => implode(' · ', array_filter([__('emergency.fee_line'), $doctor_name, $visit->ref_no])),
+                    'location_id' => $location_id, 'visit_id' => $visit->id, 'created_by' => $user_id, 'reference_type' => 'visit',
+                ]);
+                if ($tx) {
+                    $visit->fee_transaction_id = $tx->id;
+                    $visit->save();
+                }
+            }
+
+            return $visit;
+        });
+    }
+
+    /** A patient who cannot be identified: a file now ("Unidentified male, about 30"), identified later. */
+    public static function unidentifiedPatient($business_id, $sex, $age, $description, $user_id)
+    {
+        $sex_label = mb_strtolower(__('emergency.sex_'.strtolower($sex ?: 'U')));
+        $age = is_numeric($age) ? max(0, min(120, (int) $age)) : null;
+        $name = $age !== null ? __('emergency.unknown_name', ['sex' => $sex_label, 'age' => $age]) : __('emergency.unknown_name_noage', ['sex' => $sex_label]);
+        $name = mb_strtoupper(mb_substr($name, 0, 1)).mb_substr($name, 1);
+        $out = (new ContactUtil())->createNewContact([
+            'type' => 'customer', 'is_patient' => 1, 'contact_type' => 'individual', 'business_id' => $business_id,
+            'created_by' => $user_id, 'name' => $name, 'first_name' => $name, 'mobile' => '-',
+        ]);
+        $contact = $out['data'];
+        PatientDetail::create([
+            'contact_id' => $contact->id, 'business_id' => $business_id,
+            'file_number' => PatientDetail::generateFileNumber($business_id),
+            'sex' => $sex ?: null,
+            'date_of_birth' => $age !== null ? Carbon::today()->subYears($age)->startOfYear()->toDateString() : null,
+            'dob_estimated' => $age !== null ? 1 : 0,
+            'is_unidentified' => 1,
+            'unidentified_note' => $description ? mb_substr(trim($description), 0, 250) : null,
+        ]);
+
+        return $contact;
+    }
+}

@@ -346,6 +346,10 @@
     {{-- Pay-due modal (reuse customer payment flow) --}}
     <div class="modal fade pay_contact_due_modal" tabindex="-1" role="dialog" aria-labelledby="gridSystemModalLabel"></div>
 
+    {{-- PosInnova hospital: certificates and letters (App\Utils\ClinicDocuments) --}}
+    @if(auth()->user()->can('clinic_document.issue') || auth()->user()->can('patient.view'))
+        @include('clinic.documents.partials.list', ['doc_source' => 'admission', 'doc_ids' => ['contact_id' => $admission->contact_id, 'visit_id' => $admission->visit_id, 'admission_id' => $admission->id]])
+    @endif
 </section>
 @include('clinic.partials.points_js')
 @endsection

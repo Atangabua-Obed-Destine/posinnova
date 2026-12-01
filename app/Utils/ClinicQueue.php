@@ -121,6 +121,10 @@ class ClinicQueue
         if (! ClinicSettings::get($visit->business_id, 'pay_first')) {
             return false;
         }
+        // PosInnova emergency: treated first, paid after
+        if ($visit->type === 'emergency') {
+            return false;
+        }
         if (! empty($visit->pay_override_at)) {
             return false;
         }
@@ -156,6 +160,10 @@ class ClinicQueue
         if ($v->queue_status == 'with_doctor') {
             return sprintf('0-%06d', $v->queue_no);
         }
+        // PosInnova emergency: by triage colour (1 red first), then by arrival
+        if ($v->type === 'emergency') {
+            return sprintf('0E%d-%06d', (int) ($v->triage_level ?: 4), $v->queue_no);
+        }
         if ($booked_first && $v->appointment) {
             return '1-'.$v->appointment->start.'-'.sprintf('%06d', $v->queue_no);
         }
@@ -175,7 +183,12 @@ class ClinicQueue
             ->whereDate('visit_date', \Carbon::today()->toDateString())
             ->whereNotNull('queue_no')
             ->where('status', 'open')
-            ->where('doctor_id', $user_id)
+            ->where(function ($q) use ($user_id) {
+                $q->where('doctor_id', $user_id)
+                    ->orWhere(function ($q) {
+                        $q->where('type', 'emergency')->whereNull('doctor_id');
+                    });
+            })
             ->whereIn('queue_status', ['waiting', 'with_doctor'])
             ->with(['patient', 'appointment', 'feeTransaction'])
             ->get();
@@ -187,7 +200,10 @@ class ClinicQueue
         $with = [];
         foreach ($visits as $v) {
             if ($v->queue_status == 'with_doctor') {
-                $with[] = optional($v->patient)->name;
+                // an emergency another doctor took is not this doctor's
+                if ((int) $v->doctor_id === (int) $user_id) {
+                    $with[] = optional($v->patient)->name;
+                }
 
                 continue;
             }
@@ -197,8 +213,10 @@ class ClinicQueue
                 continue;
             }
             $since = $v->created_at ? \Carbon::parse($v->created_at) : null;
-            $waiting[] = ['id' => $v->id, 'queue_no' => $v->queue_no, 'name' => optional($v->patient)->name,
-                'minutes' => $since ? max(0, (int) $since->diffInMinutes(now())) : 0];
+            $tag = $v->type === 'emergency' ? __('emergency.tag', ['colour' => mb_strtoupper(ClinicEmergency::label($v->triage_level))]).' · ' : '';
+            $waiting[] = ['id' => $v->id, 'queue_no' => $v->queue_no, 'name' => $tag.optional($v->patient)->name,
+                'minutes' => $since ? max(0, (int) $since->diffInMinutes(now())) : 0,
+                'emergency' => $v->type === 'emergency' ? (int) $v->triage_level : 0];
         }
 
         return ['waiting' => $waiting, 'unpaid' => $unpaid, 'with_doctor' => $with];

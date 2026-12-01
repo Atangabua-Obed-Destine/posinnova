@@ -21,14 +21,14 @@
         return \App\Utils\ClinicSettings::sectionOn($hp_business_id, $section);
     };
     $hp_groups = [
-        'reception' => [null, ['patient.view', 'patient.create', 'patient.update', 'patient.delete', 'patient.reset_portal_pin', 'visit.view', 'visit.create', 'visit.record_vitals', 'visit.close']],
-        'doctor' => [null, ['visit.receive_patients', 'consultation.create', 'consultation.view_own', 'consultation.view_all', 'consultation.prescribe', 'consultation.finalize', 'clinic_report.my_practice', 'appointment.manage_own', 'clinic_schedule.manage_own', 'clinic_fee.manage_own']],
+        'reception' => [null, ['patient.view', 'patient.create', 'patient.update', 'patient.delete', 'patient.reset_portal_pin', 'visit.view', 'visit.create', 'visit.record_vitals', 'visit.close', 'emergency.register']],
+        'doctor' => [null, ['visit.receive_patients', 'consultation.create', 'consultation.view_own', 'consultation.view_all', 'consultation.prescribe', 'consultation.finalize', 'clinic_report.my_practice', 'appointment.manage_own', 'clinic_schedule.manage_own', 'clinic_fee.manage_own', 'clinic_document.issue']],
         'lab' => [null, ['lab_test.manage_catalogue', 'lab_request.view', 'lab_request.create', 'lab_result.enter', 'lab_result.view', 'lab_result.validate', 'lab_result.amend']],
         'imaging' => ['imaging', ['imaging.manage_catalogue', 'imaging_request.view', 'imaging_request.create', 'imaging_result.enter', 'imaging_result.view']],
         'appointments' => [null, ['appointment.view', 'appointment.manage', 'clinic_schedule.manage']],
         'billing' => [null, ['patient.view_bill', 'visit.override_pay_first', 'hospital_charge.void', 'clinic_plan.manage', 'clinic_insurance.manage']],
         'dispensary' => [null, ['prescription.dispense']],
-        'admin' => [null, ['clinic_settings.manage', 'clinic_package.manage']],
+        'admin' => [null, ['clinic_settings.manage', 'clinic_package.manage', 'clinic_document.void']],
         'wards' => ['wards', ['admission.view', 'admission.create', 'admission.update', 'admission.discharge', 'admission.discharge_unpaid', 'ward.manage', 'hospital_service.manage', 'ward_transfer.create', 'ward_dispense.create', 'nursing.chart_vitals', 'nursing.record_medication', 'nursing.add_notes']],
         'theatre' => ['theatre', ['theatre.view', 'theatre.book', 'theatre.record_procedure', 'theatre.manage_catalogue']],
         'maternity' => ['maternity', ['antenatal.view', 'antenatal.create', 'antenatal.update', 'delivery.record']],

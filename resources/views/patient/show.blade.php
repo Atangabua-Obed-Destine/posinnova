@@ -10,6 +10,15 @@
 
 @section('content')
 <section class="content">
+    {{-- PosInnova emergency: not identified yet --}}
+    @if(optional($pd)->is_unidentified)
+        <div class="alert alert-warning" role="status" style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;justify-content:space-between">
+            <span><strong>@lang('emergency.unidentified')</strong>@if($pd->unidentified_note) · {{ $pd->unidentified_note }}@endif</span>
+            @can('patient.update')
+                <a href="{{ action([\App\Http\Controllers\PatientController::class, 'edit'], [$contact->id]) }}" class="tw-dw-btn tw-dw-btn-sm tw-bg-white tw-text-black tw-border-none">@lang('emergency.identify')</a>
+            @endcan
+        </div>
+    @endif
 
     @if (session('patient_created'))
         @php $pc = session('patient_created'); @endphp
@@ -463,6 +472,10 @@
     <div class="modal fade payment_modal" tabindex="-1" role="dialog" aria-labelledby="gridSystemModalLabel"></div>
     <div class="modal fade pay_contact_due_modal" tabindex="-1" role="dialog" aria-labelledby="gridSystemModalLabel"></div>
 
+    {{-- PosInnova hospital: certificates and letters (App\Utils\ClinicDocuments) --}}
+    @if(auth()->user()->can('clinic_document.issue') || auth()->user()->can('patient.view'))
+        @include('clinic.documents.partials.list', ['doc_source' => 'patient', 'doc_ids' => ['contact_id' => $contact->id]])
+    @endif
 </section>
 @endsection
 

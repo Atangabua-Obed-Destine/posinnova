@@ -98,8 +98,13 @@ class ClinicSettingsController extends Controller
             'appointments_approval', 'appointments_daily_cap', 'appointments_whatsapp_bot', 'whatsapp_country_code',
             'public_page_enabled', 'public_tagline', 'public_description', 'public_map_lat', 'public_map_lng', 'public_doctors',
             'sections', 'portal_enabled', 'portal_idle_minutes', 'portal_consultation_detail',
+            // inpatient billing (only when the form shows them: missing keys keep what is stored)
+            'bed_day_rule', 'discharge_needs_payment', 'morgue_release_needs_payment',
         ]);
         $input['report_fee'] = $this->num_uf($request->input('report_fee'));
+        if ($request->has('emergency_fee')) {
+            $input['emergency_fee'] = $this->num_uf($request->input('emergency_fee'));
+        }
         // only real Admins of this business can be ticked as also seeing patients
         $input['admin_doctors'] = array_values(array_intersect(
             array_map('intval', (array) $request->input('admin_doctors', [])),

@@ -832,6 +832,15 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::get('clinic/packages/{id}/edit', [\App\Http\Controllers\ClinicPackageController::class, 'edit']);
     Route::post('clinic/packages/{id}', [\App\Http\Controllers\ClinicPackageController::class, 'update']);
     Route::post('clinic/packages/{id}/delete', [\App\Http\Controllers\ClinicPackageController::class, 'destroy']);
+    // PosInnova hospital step 2: emergencies and documents
+    Route::get('clinic/emergency', [\App\Http\Controllers\ClinicEmergencyController::class, 'index']);
+    Route::get('clinic/emergency/create', [\App\Http\Controllers\ClinicEmergencyController::class, 'create']);
+    Route::post('clinic/emergency', [\App\Http\Controllers\ClinicEmergencyController::class, 'store']);
+    Route::post('clinic/emergency/{id}/triage', [\App\Http\Controllers\ClinicEmergencyController::class, 'retriage']);
+    Route::get('clinic/documents/create', [\App\Http\Controllers\ClinicDocumentController::class, 'create']);
+    Route::post('clinic/documents', [\App\Http\Controllers\ClinicDocumentController::class, 'store']);
+    Route::get('clinic/documents/{id}', [\App\Http\Controllers\ClinicDocumentController::class, 'show'])->whereNumber('id');
+    Route::post('clinic/documents/{id}/void', [\App\Http\Controllers\ClinicDocumentController::class, 'void'])->whereNumber('id');
     Route::get('clinic/queue', [\App\Http\Controllers\ClinicQueueController::class, 'index']);
     Route::get('clinic/queue/waiting', [\App\Http\Controllers\ClinicQueueController::class, 'waiting']);
     Route::post('clinic/queue/{id}/start', [\App\Http\Controllers\ClinicQueueController::class, 'start']);

@@ -37,6 +37,12 @@
                     {!! Form::text('report_fee', $fmt($s['report_fee'] ?? 0), ['class' => 'form-control input_number', 'style' => 'max-width:220px;']) !!}
                     <p class="help-block">@lang('clinic.rpt_fee_help')</p>
                 </div>
+                {{-- PosInnova emergency (App\Utils\ClinicEmergency) --}}
+                <div class="form-group">
+                    {!! Form::label('emergency_fee', __('emergency.fee_setting') . ':') !!}
+                    {!! Form::text('emergency_fee', $fmt($s['emergency_fee'] ?? 0), ['class' => 'form-control input_number', 'style' => 'max-width:220px;']) !!}
+                    <p class="help-block">@lang('emergency.fee_setting_help')</p>
+                </div>
                 <div class="form-group">
                     <label>@lang('clinic.when_patients_pay'):</label>
                     <div class="radio">

@@ -150,5 +150,9 @@
         </div>
     </div>
 
+    {{-- PosInnova hospital: certificates and letters (App\Utils\ClinicDocuments) --}}
+    @if(auth()->user()->can('clinic_document.issue') || auth()->user()->can('patient.view'))
+        @include('clinic.documents.partials.list', ['doc_source' => 'morgue', 'doc_ids' => ['morgue_record_id' => $r->id]])
+    @endif
 </section>
 @endsection

@@ -13,6 +13,16 @@
     <section class="content">
         {!! Form::open(['url' => action([\App\Http\Controllers\PatientController::class, 'update'], [$contact->id]), 'method' => 'put', 'id' => 'patient_edit_form']) !!}
 
+        {{-- PosInnova emergency: an unidentified patient (App\Utils\ClinicEmergency) --}}
+        @if(optional($contact->patientDetails)->is_unidentified)
+            <div class="alert alert-warning" style="font-size:15px">
+                <strong>@lang('emergency.unidentified')</strong>@if($contact->patientDetails->unidentified_note) · {{ $contact->patientDetails->unidentified_note }}@endif
+                <p style="margin:6px 0 0">@lang('emergency.identify_help')</p>
+                <label style="display:flex;align-items:center;gap:8px;margin:8px 0 0;font-weight:700">
+                    <input type="checkbox" name="identified" value="1" id="patient_identified" checked style="width:20px;height:20px;margin:0"> @lang('emergency.identify')
+                </label>
+            </div>
+        @endif
         @include('patient.partials.form_fields')
 
         <div class="row">

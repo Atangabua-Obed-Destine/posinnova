@@ -56,7 +56,13 @@ class ClinicQueueController extends Controller
             ->whereNotNull('queue_no')
             ->with(['patient.patientDetails', 'package', 'feeTransaction', 'doctor', 'appointment']);
         if ($doctor_id !== 'all') {
-            $query->where('doctor_id', (int) $doctor_id);
+            // PosInnova emergency: one nobody has taken yet is in every doctor's queue
+            $query->where(function ($q) use ($doctor_id) {
+                $q->where('doctor_id', (int) $doctor_id)
+                    ->orWhere(function ($q) {
+                        $q->where('type', 'emergency')->whereNull('doctor_id')->where('queue_status', 'waiting');
+                    });
+            });
         }
         $visits = $query->orderBy('queue_no')->get();
 
@@ -119,6 +125,10 @@ class ClinicQueueController extends Controller
         if ($visit->queue_status == 'waiting') {
             $visit->queue_status = 'with_doctor';
             $visit->called_at = now();
+            // PosInnova emergency: the doctor who calls in an emergency nobody had takes it
+            if (empty($visit->doctor_id)) {
+                $visit->doctor_id = auth()->id();
+            }
             $visit->save();
         }
 

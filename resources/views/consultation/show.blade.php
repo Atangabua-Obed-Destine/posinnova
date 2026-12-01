@@ -248,6 +248,10 @@
         @endcomponent
     @endif
 
+    {{-- PosInnova hospital: certificates and letters (App\Utils\ClinicDocuments) --}}
+    @if(auth()->user()->can('clinic_document.issue') || auth()->user()->can('patient.view'))
+        @include('clinic.documents.partials.list', ['doc_source' => 'consultation', 'doc_ids' => ['contact_id' => $consultation->contact_id, 'visit_id' => $consultation->visit_id, 'consultation_id' => $consultation->id]])
+    @endif
 </section>
 @if ($report_state == 'due')
     <div class="modal fade payment_modal" tabindex="-1" role="dialog"></div>

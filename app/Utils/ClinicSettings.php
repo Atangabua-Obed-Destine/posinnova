@@ -57,6 +57,8 @@ class ClinicSettings
         'bed_day_rule' => 'nights',        // 'nights': each night spent (a same-day stay counts one) | 'days': each calendar day begun
         'discharge_needs_payment' => true, // discharge only when the stay is paid, or by someone allowed to leave a balance (with a reason)
         'morgue_release_needs_payment' => true, // the same for releasing a body
+        // Emergency (App\Utils\ClinicEmergency): the fee of an emergency visit; 0 = the consultation price
+        'emergency_fee' => 0,
     ];
 
     const SECTIONS = ['wards', 'theatre', 'maternity', 'morgue', 'imaging', 'departments'];
@@ -143,6 +145,7 @@ class ClinicSettings
         $s['report_fee'] = max(0, round((float) ($input['report_fee'] ?? 0), 4));
         // inpatient billing: kept as stored when this save does not carry them
         $s['bed_day_rule'] = array_key_exists('bed_day_rule', $input) ? (($input['bed_day_rule'] ?? '') === 'days' ? 'days' : 'nights') : self::get($business_id, 'bed_day_rule');
+        $s['emergency_fee'] = array_key_exists('emergency_fee', $input) ? max(0, round((float) ($input['emergency_fee'] ?? 0), 4)) : (float) self::get($business_id, 'emergency_fee');
         foreach (['discharge_needs_payment', 'morgue_release_needs_payment'] as $k) {
             $s[$k] = array_key_exists($k, $input) ? ! empty($input[$k]) : (bool) self::get($business_id, $k);
         }

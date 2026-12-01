@@ -65,5 +65,9 @@
         </div>
     </div>
 
+    {{-- PosInnova hospital: certificates and letters (App\Utils\ClinicDocuments) --}}
+    @if(auth()->user()->can('clinic_document.issue') || auth()->user()->can('patient.view'))
+        @include('clinic.documents.partials.list', ['doc_source' => 'delivery', 'doc_ids' => ['delivery_id' => $delivery->id]])
+    @endif
 </section>
 @endsection
