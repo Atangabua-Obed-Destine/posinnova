@@ -273,6 +273,13 @@ class BusinessReminders
         $sum['dead'] = ['value' => $dead['value'], 'n' => $dead['n']];
 
         try {
+            $lapsed = (new CustomerBuying($business_id, $permitted))->lapsed($today);
+            $sum['lapsed'] = ['n' => count($lapsed), 'first' => $lapsed[0] ?? null];
+        } catch (\Throwable $e) {
+            $sum['lapsed'] = ['n' => 0, 'first' => null];
+        }
+
+        try {
             $sum['control'] = (new MonthEndControl($this->tu))->alerts($business_id, $permitted, $today);
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\Log::warning('Reminders: control alerts failed', ['error' => $e->getMessage()]);
@@ -339,6 +346,15 @@ class BusinessReminders
                 ($cu['old'] > 0.005 ? __('remind.customers_old', ['amount' => $f($cu['old'])]) . ' ' : '')
                     . ($top ? __('remind.customers_s', ['name' => $top['name'], 'amount' => $f($top['due']), 'days' => $top['days']]) : ''),
                 url('contacts?type=customer'), __('remind.see'));
+        }
+        $la = $sum['lapsed'] ?? null;
+        if ($src['customers'] && $la && $la['n'] > 0 && $la['first']) {
+            $x = $la['first'];
+            $add('lapsed', 'fa-user-clock', '#7a5af8',
+                trans_choice('buying.rm_lapsed_t', $la['n'], ['n' => $la['n']]),
+                __('buying.rm_lapsed_s', ['name' => $x['name'], 'every' => $x['every'], 'days' => $x['since']]),
+                $user->can('contacts_report.view') ? url('reports/customer-products?tab=lapsed') : action([\App\Http\Controllers\ContactController::class, 'show'], [$x['cid']]) . '?view=buying',
+                __('remind.see'));
         }
         $su = $sum['suppliers'];
         if ($src['suppliers'] && $su['total'] > 0.005) {

@@ -327,6 +327,10 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::get('/reports/business-insights', [\App\Http\Controllers\BusinessReviewController::class, 'insights']);
     Route::get('/reports/guide', [\App\Http\Controllers\ReportGuideController::class, 'index']);
     Route::get('/reports/growth', [\App\Http\Controllers\BusinessReviewController::class, 'growth']);
+    // PosInnova: what customers buy (the customer's page tab, Reports > Customers & products)
+    Route::get('/contacts/{id}/buying', [\App\Http\Controllers\CustomerBuyingController::class, 'forContact'])->whereNumber('id');
+    Route::get('/reports/customer-products', [\App\Http\Controllers\CustomerBuyingController::class, 'report']);
+    Route::get('/reports/customer-products/products', [\App\Http\Controllers\CustomerBuyingController::class, 'products']);
     // PosInnova: the AI assistant (asked from the activity bubble and the report pages) and its superadmin screen
     Route::post('/ai/ask', [\App\Http\Controllers\AiAssistantController::class, 'ask'])->middleware('throttle:20,1');
     Route::middleware('superadmin')->group(function () {

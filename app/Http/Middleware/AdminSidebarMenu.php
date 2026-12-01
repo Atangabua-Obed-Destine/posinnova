@@ -1088,6 +1088,12 @@ class AdminSidebarMenu
                                 __('lang_v1.customer_groups_report'),
                                 ['icon' => '', 'active' => request()->segment(2) == 'customer-group']
                             );
+                            // PosInnova: what customers buy (CustomerBuyingController)
+                            $sub->url(
+                                action([\App\Http\Controllers\CustomerBuyingController::class, 'report']),
+                                __('buying.menu'),
+                                ['icon' => '', 'active' => request()->segment(2) == 'customer-products']
+                            );
                         }
                         if (auth()->user()->can('stock_report.view')) {
                             $sub->url(

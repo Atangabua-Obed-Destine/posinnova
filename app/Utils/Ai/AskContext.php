@@ -185,6 +185,72 @@ class AskContext
         return $out;
     }
 
+    const NAME_STOP = ['the', 'and', 'for', 'how', 'who', 'why', 'are', 'his', 'her', 'she', 'him', 'has', 'did', 'buy', 'buys', 'not', 'was', 'can', 'you',
+        'our', 'any', 'all', 'les', 'des', 'une', 'est', 'qui', 'que', 'elle', 'lui', 'son', 'ses', 'usually', 'always', 'customer', 'client', 'cliente',
+        'mr', 'mrs', 'mme', 'madame', 'monsieur', 'mister', 'mama', 'papa', 'often', 'what', 'does', 'from', 'with', 'that', 'this', 'when', 'much', 'many',
+        'achète', 'achete', 'habitude', 'toujours', 'souvent', 'combien', 'quand', 'pourquoi', 'comment'];
+
+    /**
+     * The customers named in the question (by name, business name or phone): what each buys over the last 180 days,
+     * how often, what is due again, what they stopped buying, what they owe. Up to three when several match.
+     */
+    public function customers($question, Carbon $today = null)
+    {
+        $today = ($today ?: Carbon::today())->copy();
+        $q = mb_strtolower($question);
+        $words = array_values(array_unique(array_filter(preg_split('/[^\p{L}\p{N}]+/u', $q),
+            fn ($w) => (mb_strlen($w) >= 3 || ctype_digit($w)) && ! in_array($w, self::NAME_STOP, true) && ! in_array($w, self::STOP, true))));
+        if (! $words) {
+            return [];
+        }
+        $cands = DB::table('contacts')->where('business_id', $this->bid)->whereIn('type', ['customer', 'both'])->where('is_default', 0)->whereNull('deleted_at')
+            ->where(function ($w) use ($words) {
+                foreach (array_slice($words, 0, 8) as $word) {
+                    if (ctype_digit($word) && strlen($word) >= 6) {
+                        $w->orWhere('mobile', 'like', '%' . $word . '%');
+                    } elseif (! ctype_digit($word)) {
+                        $w->orWhere('name', 'like', '%' . $word . '%')->orWhere('supplier_business_name', 'like', '%' . $word . '%');
+                    }
+                }
+            })->limit(60)->get(['id', 'name', 'supplier_business_name', 'mobile']);
+        $scored = [];
+        foreach ($cands as $c) {
+            $hay = mb_strtolower(' ' . $c->name . ' ' . $c->supplier_business_name . ' ');
+            $score = 0;
+            foreach ($words as $w) {
+                if (ctype_digit($w) ? str_contains((string) $c->mobile, $w) : preg_match('/(^|[^\p{L}])' . preg_quote($w, '/') . '([^\p{L}]|$)/u', $hay)) {
+                    $score++;
+                }
+            }
+            if ($score > 0) {
+                $scored[] = [$score, $c];
+            }
+        }
+        if (! $scored) {
+            return [];
+        }
+        usort($scored, fn ($a, $b) => $b[0] <=> $a[0]);
+        $best = $scored[0][0];
+        $pick = array_slice(array_values(array_filter($scored, fn ($x) => $x[0] === $best)), 0, 3);
+        $cb = new \App\Utils\CustomerBuying($this->bid, $this->perm);
+        $out = [];
+        foreach ($pick as [$score, $c]) {
+            $d = $cb->customer($c->id, $today->copy()->subDays(179), $today, $today);
+            $out[] = ['name' => trim($c->supplier_business_name ?: '') !== '' ? $c->supplier_business_name . ' (' . $c->name . ')' : $c->name,
+                'phone' => $c->mobile, 'matches_question_words' => $score, 'period' => 'last 180 days',
+                'visits' => $d['visits'], 'spent' => self::r($d['spent']), 'per_visit' => self::r($d['basket']), 'spent_change_vs_previous_180_days_pct' => $d['change'] === null ? null : round($d['change'], 1),
+                'usually_comes_every_days' => $d['visit_every'], 'last_visit' => $d['last'] ? $d['last']->format('Y-m-d') : null, 'days_since_last_visit' => $d['since_visit'],
+                'visit_later_than_usual' => $d['visit_state'] === 'late', 'customer_since' => $d['first'] ? $d['first']->format('Y-m-d') : null,
+                'owes_now' => self::r((new TransactionUtil())->getContactDue($c->id, $this->bid)),
+                'buys_most' => array_map(fn ($p) => ['product' => $p['name'], 'times' => $p['times'], 'qty' => round($p['qty'], 1), 'amount' => self::r($p['amount']),
+                    'every_days' => $p['every'], 'next_expected' => $p['next'] ? $p['next']->format('Y-m-d') : null, 'status' => $p['state']], array_slice($d['products'], 0, 12)),
+                'categories' => array_map(fn ($x) => ['category' => $x['name'] ?: 'no category', 'amount' => self::r($x['amount'])], array_slice($d['categories'], 0, 5)),
+                'stopped_buying' => array_map(fn ($p) => ['product' => $p['name'], 'used_to_buy_every_days' => $p['every'], 'last_bought' => $p['last']->format('Y-m-d')], array_slice($d['stopped'], 0, 6))];
+        }
+
+        return $out;
+    }
+
     /**
      * The page the question is asked from: which report, the period and location shown, and the figures of that period.
      * $url: the page's path and query (e.g. /reports/profit-loss?start_date=2026-11-01&end_date=2026-11-15).

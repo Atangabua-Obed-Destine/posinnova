@@ -12,7 +12,7 @@ return [
     "placeholder" => "Posez une question… (ex. Comment s'est passé ce mois-ci ?)",
     "send" => "Envoyer",
     "thinking" => "Je regarde vos chiffres…",
-    "intro" => "Je réponds à partir des chiffres de cette entreprise : ventes, bénéfice, mois, catégories, stock, dettes. Je ne vois jamais le nom des clients ni des patients.",
+    "intro" => "Je réponds à partir des chiffres de cette entreprise — ventes, bénéfice, mois, catégories, stock, dettes — et je connais ses clients et ce qu'ils achètent. Posez une question sur un client par son nom.",
     "suggest" => [
         "Comment va l'entreprise ce mois-ci ?",
         "L'entreprise progresse-t-elle, et à quel rythme ?",
@@ -38,7 +38,7 @@ return [
     "err_network" => "Pas de connexion. Vérifiez internet et réessayez.",
 
     "set_title" => "Assistant IA",
-    "set_help" => "Les personnes qui peuvent voir le bénéfice peuvent poser des questions sur l'entreprise dans la bulle d'activité et sur les pages de rapports. Pour répondre, les chiffres de l'entreprise (totaux, mois, catégories, produits, stock) sont envoyés au service d'IA (Google Gemini ou xAI Grok) — jamais le nom des clients, patients, fournisseurs ou membres du personnel.",
+    "set_help" => "Les personnes qui peuvent voir le bénéfice peuvent poser des questions sur l'entreprise dans la bulle d'activité et sur les pages de rapports. Pour répondre, les chiffres de l'entreprise (totaux, mois, catégories, produits, stock) et le nom de ses clients avec ce qu'ils achètent (patients compris) sont envoyés au service d'IA (Google Gemini ou xAI Grok) — jamais le nom des membres du personnel.",
     "set_off" => "Désactiver l'assistant IA pour cette entreprise",
 
     "saved" => "Paramètres de l'assistant IA enregistrés.",
@@ -67,5 +67,5 @@ return [
     "s_by_provider" => "Répondu par",
     "s_errors" => "Dernières erreurs",
     "s_none" => "Rien pour l'instant.",
-    "s_privacy" => "Ce qui est envoyé : les chiffres de l'entreprise (totaux par mois, catégorie, marque et produit, stock, dettes en totaux, la liste de clôture du mois) et la question. Jamais envoyé : le nom des clients, patients, fournisseurs ou membres du personnel.",
+    "s_privacy" => "Ce qui est envoyé : les chiffres de l'entreprise (totaux par mois, catégorie, marque et produit, stock, dettes, la liste de clôture du mois), le nom de ses clients et ce qu'ils achètent (patients compris), et la question. Jamais envoyé : le nom des membres du personnel.",
 ];

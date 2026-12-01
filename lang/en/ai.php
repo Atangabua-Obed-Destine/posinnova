@@ -13,7 +13,7 @@ return [
     'placeholder' => 'Ask a question… (e.g. How did we do this month?)',
     'send' => 'Send',
     'thinking' => 'Looking at your figures…',
-    'intro' => 'I answer from this business\'s own figures: sales, profit, months, categories, stock, debts. I never see customers\' or patients\' names.',
+    'intro' => 'I answer from this business\'s own figures — sales, profit, months, categories, stock, debts — and know its customers and what they buy. Ask about a customer by name.',
     'suggest' => [
         'How is the business doing this month?',
         'Is the business improving, and how fast?',
@@ -41,7 +41,7 @@ return [
 
     // Business settings
     'set_title' => 'AI assistant',
-    'set_help' => 'People who can see the profit can ask questions about the business in the activity bubble and on the report pages. To answer, the business\'s figures (totals, months, categories, products, stock) are sent to the AI service (Google Gemini or xAI Grok) — never the names of customers, patients, suppliers or staff.',
+    'set_help' => 'People who can see the profit can ask questions about the business in the activity bubble and on the report pages. To answer, the business\'s figures (totals, months, categories, products, stock) and its customers\' names with what they buy (patients included) are sent to the AI service (Google Gemini or xAI Grok) — never the names of staff.',
     'set_off' => 'Switch off the AI assistant for this business',
 
     // superadmin
@@ -71,5 +71,5 @@ return [
     's_by_provider' => 'Answered by',
     's_errors' => 'Last errors',
     's_none' => 'Nothing yet.',
-    's_privacy' => 'What is sent: the business\'s figures (totals by month, category, brand and product, stock, debts as totals, the month-end checklist) and the question. Never sent: names of customers, patients, suppliers or staff.',
+    's_privacy' => 'What is sent: the business\'s figures (totals by month, category, brand and product, stock, debts, the month-end checklist), its customers\' names and what they buy (patients included), and the question. Never sent: names of staff.',
 ];

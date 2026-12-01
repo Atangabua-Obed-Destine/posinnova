@@ -197,7 +197,21 @@ class BusinessAssistant
             \Log::warning('AI brief: month-end failed', ['error' => $e->getMessage()]);
         }
 
-        // reminders: debts, stock (totals only, no names of people)
+        // customers: the best of the last 90 days with their favourite items, regulars who stopped coming
+        try {
+            $cb = new \App\Utils\CustomerBuying($business_id, $permitted);
+            $b['customers'] = [
+                'best_last_90_days' => array_map(fn ($c) => ['name' => $c['name'], 'visits' => $c['visits'], 'spent' => self::r($c['spent']),
+                    'change_vs_previous_90_days_pct' => self::p($c['change']), 'favourites' => $c['favourites'], 'last_visit' => $c['last'] ? $c['last']->format('Y-m-d') : null],
+                    $cb->topCustomers($today->copy()->subDays(89), $today, 12)),
+                'regulars_who_stopped_coming' => array_map(fn ($c) => ['name' => $c['name'], 'usually_every_days' => $c['every'], 'days_since_last_visit' => $c['since'],
+                    'spent_last_12_months' => self::r($c['spent'])], array_slice($cb->lapsed($today), 0, 10)),
+            ];
+        } catch (\Throwable $e) {
+            \Log::warning('AI brief: customers failed', ['error' => $e->getMessage()]);
+        }
+
+        // reminders: debts, stock (totals)
         try {
             $rm = (new BusinessReminders($this->tu))->summary($business_id, $permitted);
             $b['now'] = ['customers_owe' => self::r($rm['customers']['total']), 'customers_owing' => $rm['customers']['n'], 'owed_more_than_30_days' => self::r($rm['customers']['old']),
@@ -237,6 +251,7 @@ class BusinessAssistant
             . "Rules:\n"
             . "0. Know the business: read business.profile (its kind, modules, locations, size) and adapt the advice to it (a pharmacy, a clinic, a hotel, a shop are run differently). For \"how do I…\" questions, answer from THE SYSTEM with the menu path.\n"
             . "1. Use ONLY the facts in BUSINESS DATA, PAGE, PRODUCTS NAMED and THE SYSTEM. Never invent a figure, a product, a menu or a trend. If they do not hold the answer, say so in one sentence and name the report or screen to open.\n"
+            . "1a. CUSTOMERS NAMED is the customer(s) the question is about (found by name or phone): use their buys_most, every_days, next_expected, stopped_buying, owes_now. If several customers match, say which ones and ask which is meant. customers in BUSINESS DATA has the best customers and the regulars who stopped coming.\n"
             . "1b. PAGE is what the person is looking at now: \"this\", \"here\", \"these figures\", \"this period\" mean that page and its period_shown. CONVERSATION is what was said before: answer follow-ups in that light.\n"
             . "2. Answer first, in plain words, then give at most 3 concrete actions. Mention the numbers that matter (amounts with the currency, percentages, months).\n"
             . "3. Be short: under 150 words unless the person asks for detail. No jargon. Write in " . ($lang === 'fr' ? 'French' : 'English') . ".\n"
@@ -284,6 +299,14 @@ class BusinessAssistant
             $named = $ctx->products($question . ' ' . implode(' ', array_column($history, 'q')));
             if ($named) {
                 $msg .= "\n\nPRODUCTS NAMED (JSON): " . json_encode($named, JSON_UNESCAPED_UNICODE);
+            }
+            // the customers the question is about (this question first, else the last one asked)
+            $people = $ctx->customers($question);
+            if (! $people && $history) {
+                $people = $ctx->customers((string) end($history)['q']);
+            }
+            if ($people) {
+                $msg .= "\n\nCUSTOMERS NAMED (JSON): " . json_encode($people, JSON_UNESCAPED_UNICODE);
             }
         } catch (\Throwable $e) {
             \Log::warning('AI context failed', ['error' => $e->getMessage()]);

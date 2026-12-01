@@ -90,6 +90,10 @@
                             @endif">
                             <a href="#sales_tab" data-toggle="tab" aria-expanded="true"><i class="fas fa-arrow-circle-up" aria-hidden="true"></i> @lang( 'sale.sells')</a>
                         </li>
+                        {{-- PosInnova: what this customer buys (App\Utils\CustomerBuying) --}}
+                        <li class="{{ ! empty($view_type) && $view_type == 'buying' ? 'active' : '' }}">
+                            <a href="#buying_tab" data-toggle="tab" aria-expanded="true" id="buying_tab_link"><i class="fas fa-shopping-basket" aria-hidden="true"></i> @lang('buying.tab')</a>
+                        </li>
                         @if(in_array('subscription', $enabled_modules))
                             <li class="
                                 @if(!empty($view_type) &&  $view_type == 'subscriptions')
@@ -213,6 +217,11 @@
                                     @include('sale_pos.partials.sales_table')
                                 </div>
                             </div>
+                        </div>
+                        {{-- PosInnova: what this customer buys, loaded when the tab is opened --}}
+                        <div class="tab-pane {{ ! empty($view_type) && $view_type == 'buying' ? 'active' : '' }}" id="buying_tab"
+                            data-url="{{ action([\App\Http\Controllers\CustomerBuyingController::class, 'forContact'], [$contact->id]) }}">
+                            <div id="cb_body"><p class="text-muted" style="padding:20px;"><i class="fas fa-spinner fa-spin"></i> @lang('buying.loading')</p></div>
                         </div>
                         @if(in_array('subscription', $enabled_modules))
                             @include('contact.partials.subscriptions')
@@ -380,6 +389,19 @@ $(document).ready( function(){
     $('a[href="#sales_tab"]').on('shown.bs.tab', function (e) {
         sell_table.ajax.reload();
     });
+
+    // PosInnova: "What they buy" — loaded when opened; its period buttons and dates reload it
+    var cbLoad = function (params) {
+        var pane = $('#buying_tab');
+        if (! pane.length) { return; }
+        $('#cb_body').css('opacity', .5);
+        $.get(pane.data('url'), params || {}).done(function (html) { $('#cb_body').html(html).css('opacity', 1); })
+            .fail(function (x) { $('#cb_body').css('opacity', 1).html('<p class="text-danger" style="padding:20px;">' + (x.status === 403 ? 'Unauthorized action.' : 'Error ' + x.status) + '</p>'); });
+    };
+    $('a[href="#buying_tab"]').one('shown.bs.tab', function () { cbLoad(); });
+    if ($('#buying_tab').hasClass('active')) { cbLoad(); }
+    $(document).on('click', '#cb_body [data-cb-period]', function (e) { e.preventDefault(); cbLoad({period: $(this).data('cb-period')}); });
+    $(document).on('submit', '#cb_custom', function (e) { e.preventDefault(); cbLoad({period: 'custom', start: $('#cb_start').val(), end: $('#cb_end').val()}); });
 
     //Date picker
     $('#discount_date').datetimepicker({
