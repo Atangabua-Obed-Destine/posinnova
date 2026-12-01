@@ -94,16 +94,16 @@
 @endphp
 @if ($pi_act !== null)
     <style>
-        .pi-act { position: fixed; z-index: 1039; width: 68px; height: 68px; top: 70%; right: 4px; display: flex; align-items: center; justify-content: center; touch-action: none;
+        .pi-actw { position: fixed; z-index: 1039; width: 68px; height: 68px; top: 70%; right: 4px; display: flex; align-items: center; justify-content: center; touch-action: none;
             background: transparent !important; border: 0 !important; box-shadow: none !important; padding: 0 !important; margin: 0 !important; }
-        .pi-act[hidden], .pi-act-panel[hidden], .pi-act-back[hidden], .pi-act-peek[hidden] { display: none !important; }
+        .pi-actw[hidden], .pi-act-panel[hidden], .pi-act-back[hidden], .pi-act-peek[hidden] { display: none !important; }
         .pi-act-btn { position: relative; width: 56px; height: 56px; border-radius: 50%; border: 0; padding: 0; cursor: pointer; background: #0e7490; color: #fff;
             box-shadow: 0 5px 14px rgba(0, 0, 0, .28); display: flex; align-items: center; justify-content: center; font-size: 24px; touch-action: none; transition: opacity .15s, transform .15s; }
         .pi-act-btn:hover { transform: scale(1.04); }
         .pi-act-btn:focus-visible { outline: 3px solid #f59e0b; outline-offset: 3px; }
-        .pi-act.pi-act-drag .pi-act-btn { opacity: .85; cursor: grabbing; transform: none; }
-        .pi-act.pi-act-hot .pi-act-btn { background: #d92d20; }
-        .pi-act.pi-act-hot::before { content: ''; position: absolute; width: 56px; height: 56px; border-radius: 50%; background: #d92d20; opacity: .35; animation: piActPulse 1.4s ease-out infinite; }
+        .pi-actw.pi-act-drag .pi-act-btn { opacity: .85; cursor: grabbing; transform: none; }
+        .pi-actw.pi-act-hot .pi-act-btn { background: #d92d20; }
+        .pi-actw.pi-act-hot::before { content: ''; position: absolute; width: 56px; height: 56px; border-radius: 50%; background: #d92d20; opacity: .35; animation: piActPulse 1.4s ease-out infinite; }
         @keyframes piActPulse { from { transform: scale(1); opacity: .45; } to { transform: scale(1.45); opacity: 0; } }
         .pi-act-badge { position: absolute; top: -4px; right: -4px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; border: 2px solid #fff;
             background: #3f3f46; color: #fff; font-size: 11.5px; font-weight: 800; line-height: 18px; text-align: center; font-family: inherit; }
@@ -194,13 +194,13 @@
             .pi-act-go { min-height: 40px; padding: 8px 14px; }
             .pi-act-head { padding-top: 6px; }
         }
-        body.modal-open .pi-act, body.swal2-shown .pi-act, html.pi-rv-open .pi-act,
+        body.modal-open .pi-actw, body.swal2-shown .pi-actw, html.pi-rv-open .pi-actw,
         body.modal-open .pi-act-panel, html.pi-rv-open .pi-act-panel, html.pi-rv-open .pi-act-back { display: none !important; }
-        @media (prefers-reduced-motion: reduce) { .pi-act.pi-act-hot::before, .pi-act-peek { animation: none; } }
-        @media print { .pi-act, .pi-act-panel, .pi-act-back { display: none !important; } }
+        @media (prefers-reduced-motion: reduce) { .pi-actw.pi-act-hot::before, .pi-act-peek { animation: none; } }
+        @media print { .pi-actw, .pi-act-panel, .pi-act-back { display: none !important; } }
     </style>
 
-    <div class="pi-act no-print" id="pi_act" hidden>
+    <div class="pi-actw no-print" id="pi_act" hidden>
         <button type="button" class="pi-act-btn" id="pi_act_btn" aria-expanded="false" aria-controls="pi_act_panel" aria-label="{{ __('clinic.act_btn') }}">
             <i class="fas fa-clipboard-list" aria-hidden="true"></i><span class="pi-act-badge" id="pi_act_badge" hidden></span>
         </button>
