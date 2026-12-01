@@ -194,7 +194,9 @@ class StockIntegrityController extends Controller
             .'SUM(pl.quantity - pl.quantity_sold - pl.quantity_adjusted - pl.quantity_returned) AS real_remaining '
             .'FROM purchase_lines pl '
             .'JOIN transactions t ON t.id = pl.transaction_id '
-            .'WHERE t.type IN ("purchase","opening_stock","purchase_transfer","production_purchase") AND t.status = "received" '
+            // PosInnova: only this business's purchases (it summed every business's on each till opening)
+            .'WHERE t.business_id = '.(int) $business_id.' '
+            .'AND t.type IN ("purchase","opening_stock","purchase_transfer","production_purchase") AND t.status = "received" '
             .'GROUP BY pl.variation_id, COALESCE(pl.location_id, t.location_id))';
 
         $q = DB::table('variation_location_details as vld')

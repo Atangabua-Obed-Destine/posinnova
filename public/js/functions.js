@@ -388,35 +388,44 @@ function __print_receipt(section_id = null) {
     } else {
         var imgs = document.images;
     }
-    
+
+    //PosInnova: print once every image is ready, failed, or after 3 s at most. It used to wait
+    //for a "load" event from each image: an image already loaded, or one that failed (a logo
+    //or QR code on a weak connection), never sends it, so the receipt never printed.
+    var printed = false;
+    var doPrint = function() {
+        if (printed) {
+            return;
+        }
+        printed = true;
+        setTimeout(function() { window.print(); }, 100);
+    };
+
     img_len = imgs.length;
-    if (img_len) {
-        img_counter = 0;
-
-        [].forEach.call( imgs, function( img ) {
-            img.addEventListener( 'load', incrementImageCounter, false );
-        } );
-    } else {
-        setTimeout(function() {
-            window.print();
-
-            // setTimeout(function() {
-            //     $('#receipt_section').html('');
-            // }, 5000);
-            
-        }, 100);
+    if (!img_len) {
+        doPrint();
+        return;
     }
+    img_counter = 0;
+    var settle = function() {
+        img_counter++;
+        if (img_counter >= img_len) {
+            doPrint();
+        }
+    };
+    [].forEach.call(imgs, function(img) {
+        if (img.complete) {
+            settle();
+        } else {
+            img.addEventListener('load', settle, { once: true });
+            img.addEventListener('error', settle, { once: true });
+        }
+    });
+    setTimeout(doPrint, 3000);
 }
 
 function incrementImageCounter() {
-    img_counter++;
-    if ( img_counter === img_len ) {
-        window.print();
-        
-        // setTimeout(function() {
-        //     $('#receipt_section').html('');
-        // }, 5000);
-    }
+    //kept for any old caller; printing is handled in __print_receipt
 }
 
 function __getUnitMultiplier(row){

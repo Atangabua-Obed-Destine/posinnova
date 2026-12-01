@@ -567,6 +567,9 @@
                 try { render(JSON.parse(x.responseText)); } catch (e) { /* not JSON: signed out */ }
             };
             x.onerror = function () { inflight = false; };
+            // PosInnova: a stalled request used to keep "inflight" set forever, silently ending the alerts.
+            x.timeout = 20000;
+            x.ontimeout = function () { inflight = false; };
             x.send();
         }
         window.piActivityRefresh = function () { poll(true); };

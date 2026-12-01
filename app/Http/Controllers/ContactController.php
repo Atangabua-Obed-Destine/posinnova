@@ -952,6 +952,10 @@ class ContactController extends Controller
             if (request()->session()->get('business.enable_rp') == 1) {
                 $contacts->addSelect('total_rp');
             }
+            // PosInnova: a typed search returns the first 50 matches, not thousands to a phone (type more to narrow).
+            if (! empty($term)) {
+                $contacts->limit(50);
+            }
             $contacts = $contacts->get();
 
             return json_encode($contacts);

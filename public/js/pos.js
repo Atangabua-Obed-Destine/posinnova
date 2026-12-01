@@ -1,3 +1,11 @@
+//PosInnova "never hang": time limits (ms) for the till's requests, and state used by the
+//functions at the end of this file (pi_net_*, pos_send_sale, pi_sale_check).
+var PI_T = { search: 15000, row: 20000, list: 20000, sale: 45000, status: 10000 };
+var pi_tiles_loading = false;
+var pi_tiles_seq = 0;
+var pi_snap_checked_key = null;
+//and nothing on this screen waits forever
+$.ajaxSetup({ timeout: 60000 });
 var global_brand_id = null;
 var global_p_category_id = null;
 var global_is_clear_local_storage = false;
@@ -827,13 +835,19 @@ $(document).ready(function() {
         data = data + '&status=draft';
         var url = pos_form_obj.attr('action');
 
+        if (window.is_pos_submitting === true) {
+            return;
+        }
+        window.is_pos_submitting = true;
         disable_pos_form_actions();
         $.ajax({
             method: 'POST',
             url: url,
             data: data,
             dataType: 'json',
+            timeout: PI_T.sale,
             success: function(result) {
+                window.is_pos_submitting = false;
                 enable_pos_form_actions();
                 if (result.success == 1) {
                     reset_pos_form();
@@ -841,6 +855,16 @@ $(document).ready(function() {
                 } else {
                     toastr.error(result.msg);
                 }
+            },
+            //PosInnova: a failed save used to leave every button locked until a reload.
+            error: function(xhr, status) {
+                if (pi_net_unknown(xhr, status)) {
+                    pi_sale_check('draft');
+                    return;
+                }
+                window.is_pos_submitting = false;
+                enable_pos_form_actions();
+                toastr.error(pi_net_reason(xhr, status));
             },
         });
     });
@@ -865,25 +889,41 @@ $(document).ready(function() {
         data = data + '&status=quotation';
         var url = pos_form_obj.attr('action');
 
+        if (window.is_pos_submitting === true) {
+            return;
+        }
+        window.is_pos_submitting = true;
         disable_pos_form_actions();
         $.ajax({
             method: 'POST',
             url: url,
             data: data,
             dataType: 'json',
+            timeout: PI_T.sale,
             success: function(result) {
+                window.is_pos_submitting = false;
                 enable_pos_form_actions();
                 if (result.success == 1) {
                     reset_pos_form();
                     toastr.success(result.msg);
 
                     //Check if enabled or not
-                    if (result.receipt.is_enabled) {
+                    if (result.receipt && result.receipt.is_enabled) {
                         pos_print(result.receipt);
                     }
                 } else {
                     toastr.error(result.msg);
                 }
+            },
+            //PosInnova: a failed save used to leave every button locked until a reload.
+            error: function(xhr, status) {
+                if (pi_net_unknown(xhr, status)) {
+                    pi_sale_check('quotation');
+                    return;
+                }
+                window.is_pos_submitting = false;
+                enable_pos_form_actions();
+                toastr.error(pi_net_reason(xhr, status));
             },
         });
     });
@@ -1146,52 +1186,14 @@ $(document).ready(function() {
             }
 
             if (cnf) {
-                disable_pos_form_actions();
-                window.is_pos_submitting = true;
-
                 //PosInnova: renumber rows so no cart line can be lost to a duplicate index.
                 pos_reindex_product_rows();
 
                 var data = $(form).serialize();
                 data = data + '&status=final';
-                var url = $(form).attr('action');
-                $.ajax({
-                    method: 'POST',
-                    url: url,
-                    data: data,
-                    dataType: 'json',
-                    success: function(result) {
-                        if (result.success == 1) {
-                            if (result.whatsapp_link) {
-                                window.open(result.whatsapp_link);
-                            }
-                            //PosInnova: read the totals before the form is cleared
-                            pos_display_announce_sale(result);
-                            $('#modal_payment').modal('hide');
-                            toastr.success(result.msg);
-
-                            reset_pos_form();
-
-                            //Check if enabled or not
-                            if (result.receipt.is_enabled) {
-                                pos_print(result.receipt);
-                            }
-                        } else {
-                            toastr.error(result.msg);
-                        }
-                    },
-                    error: function(xhr) {
-                        // Network failure / 4xx / 5xx — let the user retry instead of locking the form
-                        var msg = (xhr && xhr.responseJSON && xhr.responseJSON.msg)
-                            ? xhr.responseJSON.msg
-                            : (LANG.something_went_wrong || 'Network error. Please check your connection and try again.');
-                        toastr.error(msg);
-                    },
-                    complete: function() {
-                        window.is_pos_submitting = false;
-                        enable_pos_form_actions();
-                    },
-                });
+                //PosInnova: one place sends a sale, with a time limit and an honest answer when
+                //the connection drops (pos_send_sale / pi_sale_check, end of this file).
+                pos_send_sale(data, $(form).attr('action'));
             }
             return false;
         },
@@ -2132,6 +2134,10 @@ function get_product_suggestion_list(category_id, brand_id, location_id, url = n
         $('#suggestion_page_loader').fadeOut(700);
         return false;
     }
+    //PosInnova: one page at a time. Each scroll event at the bottom used to start another
+    //request, so pages came in twice, out of order or not at all.
+    var pi_req = ++pi_tiles_seq;
+    pi_tiles_loading = true;
     $.ajax({
         method: 'GET',
         url: url,
@@ -2145,9 +2151,29 @@ function get_product_suggestion_list(category_id, brand_id, location_id, url = n
             multi_location_search: $('#multi_location_sale_enabled').length ? 1 : 0
         },
         dataType: 'html',
+        timeout: PI_T.list,
         success: function(result) {
+            if (pi_req !== pi_tiles_seq) {
+                return; //a newer list (another category or brand) was asked for since
+            }
             $('div#product_list_body').append(result);
             $('#suggestion_page_loader').fadeOut(700);
+        },
+        //PosInnova: the spinner used to turn forever when the list failed to load.
+        error: function(xhr, status) {
+            if (pi_req !== pi_tiles_seq || status === 'abort') {
+                return;
+            }
+            $('#suggestion_page_loader').fadeOut(300);
+            if (parseInt(page) > 1) {
+                $('input#suggestion_page').val(parseInt(page) - 1); //so scrolling down asks for this page again
+            }
+            toastr.error(pi_net_l('products_failed', 'The products could not be loaded. :reason').replace(':reason', pi_net_reason(xhr, status)));
+        },
+        complete: function() {
+            if (pi_req === pi_tiles_seq) {
+                pi_tiles_loading = false;
+            }
         },
     });
 }
@@ -2424,7 +2450,23 @@ function pos_commit_search_term(term) {
         try { window.__posSearchInFlight.abort(); } catch (e) {}
     }
 
-    return $.getJSON('/products/list', pos_search_request_params(term), function(data) {
+    //PosInnova: a time limit, and a scan that fails is never lost silently (it used to be
+    //cleared from the box with no message when the connection dropped).
+    return $.ajax({
+        url: '/products/list',
+        data: pos_search_request_params(term),
+        dataType: 'json',
+        timeout: PI_T.search,
+        error: function(xhr, status) {
+            if (status === 'abort') {
+                return;
+            }
+            if (String($box.val() || '') === '') {
+                $box.val(term).select();
+            }
+            toastr.error(pi_net_l('scan_failed', 'The scan did not go through. :reason').replace(':reason', pi_net_reason(xhr, status)));
+        },
+    }).done(function(data) {
         if (data && data.auto_add && data.row_data) {
             if (data.row_data.success) {
                 pos_add_product_row_from_data(data.row_data);
@@ -2706,6 +2748,11 @@ function pos_product_row(variation_id = null, purchase_line_id = null, weighing_
                     line_location_id: chosen_location_id
                 },
                 dataType: 'json',
+                timeout: PI_T.row,
+                //PosInnova: a tap on a weak connection used to do nothing at all.
+                error: function(xhr, status) {
+                    toastr.error(pi_net_l('add_failed', 'The product was not added. :reason').replace(':reason', pi_net_reason(xhr, status)));
+                },
                 success: function(result) {
                     if (result.success) {
                         //PosInnova: decide merge-or-insert NOW, when the line arrives,
@@ -3045,12 +3092,14 @@ function isValidPosForm() {
         $(error).insertAfter($('select#customer_id').parent('div'));
     }
 
+    var pi_first_problem = null;
     if ($('#is_custom_customer_name_required').val() == 1) {
         if ($('select#customer_id').val() == getWalkInCustomerId()) {
             if ($.trim($('#walk_in_customer_name').val()) == '') {
                 flag = false;
                 error = '<span class="error">' + LANG.required + '</span>';
                 $(error).insertAfter($('#walk_in_customer_name').parent('div'));
+                pi_first_problem = pi_first_problem || { el: $('#walk_in_customer_name'), msg: pi_net_l('walkin_required', 'Type the customer name first.') };
             }
         }
     }
@@ -3059,6 +3108,18 @@ function isValidPosForm() {
         flag = false;
         error = '<span class="error">' + LANG.no_products + '</span>';
         $(error).insertAfter($('input#search_product').parent('div'));
+        pi_first_problem = pi_first_problem || { el: $('input#search_product'), msg: pi_net_l('no_products', 'Add at least one product first.') };
+    }
+
+    //PosInnova: the small red "Required" can be far up the screen (on a phone, out of sight)
+    //while the seller taps Cash at the bottom: it looked like the button did nothing. Say it,
+    //and take them to the box.
+    if (!flag && pi_first_problem) {
+        toastr.error(pi_first_problem.msg);
+        try {
+            pi_first_problem.el[0].scrollIntoView({ block: 'center', behavior: 'smooth' });
+            setTimeout(function () { pi_first_problem.el.focus(); }, 300);
+        } catch (e) {}
     }
 
     return flag;
@@ -3369,9 +3430,12 @@ $('table#pos_table tbody').on('change', 'input.pos_line_total', function() {
 });
 
 $('div#product_list_body').on('scroll', function() {
+    //PosInnova: the next page only once the last one has arrived
+    if (pi_tiles_loading) {
+        return;
+    }
 
-
-    if ($(this).scrollTop() + $(this).innerHeight() >= $(this)[0].scrollHeight) {
+    if ($(this).scrollTop() + $(this).innerHeight() >= $(this)[0].scrollHeight - 2) {
         var page = parseInt($('#suggestion_page').val());
         page += 1;
         $('#suggestion_page').val(page);
@@ -3711,7 +3775,8 @@ function disable_pos_form_actions(){
     // shortcut spamming do not queue up multiple submits that all fire when
     // the connection comes back.
     if (!window.navigator.onLine) {
-        toastr.warning(LANG.you_are_offline || 'You appear to be offline. The request will be retried — please wait.');
+        //PosInnova: nothing retries by itself; say what is true.
+        toastr.warning(pi_net_l('offline_lock', 'You appear to be offline. Nothing will go through until the connection is back.'));
     }
 
     $('div.pos-processing').show();
@@ -4903,6 +4968,9 @@ function pos_save_cart_snapshot() {
             location_id: String($('input#location_id').val() || ''),
             contact_id: String($('select#customer_id').val() || ''),
             contact_text: $.trim($('select#customer_id option:selected').text() || ''),
+            //PosInnova: the checkout key goes with the cart, so a cart whose sale went through
+            //(but whose answer was lost) is recognised after a reload and never sold twice.
+            key: String($('input#idempotency_key').val() || ''),
             lines: lines
         }));
     } catch (e) {
@@ -5010,6 +5078,25 @@ function pos_offer_cart_recovery() {
     var snap = pos_read_cart_snapshot();
     if (!snap) {
         pos_cart_recovery_settled = true;
+
+        return;
+    }
+
+    //PosInnova: first ask whether this cart's sale already went through (its answer may have
+    //been lost before the reload). If it did, say so instead of offering it back.
+    if (snap.key && pi_snap_checked_key !== snap.key) {
+        pi_snap_checked_key = snap.key;
+        $.ajax({ url: '/sells/pos/sale-status', data: { key: snap.key }, dataType: 'json', timeout: 8000, cache: false })
+            .done(function (r) {
+                if (r && r.found) {
+                    pos_clear_cart_snapshot();
+                    pos_cart_recovery_settled = true;
+                    toastr.info(pi_net_l('snapshot_sold', 'Your last cart was already sold (invoice :invoice).').replace(':invoice', r.invoice_no || ''), '', { timeOut: 10000 });
+                } else {
+                    pos_offer_cart_recovery();
+                }
+            })
+            .fail(function () { pos_offer_cart_recovery(); });
 
         return;
     }
@@ -5138,6 +5225,12 @@ function pos_restore_cart_snapshot(snap) {
     var $banner = $('#pos_cart_recovery_banner');
     $banner.find('button').prop('disabled', true);
     $banner.find('.pos_cart_recovery_status').text(cfg.lang.restoring);
+
+    //PosInnova: the restored cart keeps its checkout key: if its sale did go through after all,
+    //paying again hands back that sale instead of recording a second one.
+    if (snap.key) {
+        $('input#idempotency_key').val(snap.key);
+    }
 
     //Restore the customer FIRST. The price a line is fetched at depends on the
     //customer price group, so the rows must be requested with the customer
@@ -5428,3 +5521,242 @@ $(document).ready(function () {
 
     renderChips();
 });
+
+/* ==========================================================================
+   PosInnova: the till never hangs and never lies about a sale.
+
+   Every request has a time limit. When a sale gets no answer (connection
+   dropped, too slow), the till does not guess: it asks the server whether the
+   sale with this checkout key went through (GET /sells/pos/sale-status) and
+   keeps asking until it knows, with the cart locked meanwhile. Then it says
+   plainly "went through" (and finishes it: receipt, new sale) or "NOT
+   recorded, try again". Paying again is always safe: the same checkout key can
+   never make a second sale (SellPosController::store, the unique index).
+   Messages: lang/{en,fr}/posnet.php, handed over as window.PI_NET_L.
+   ========================================================================== */
+
+function pi_net_l(k, fallback) {
+    var L = window.PI_NET_L || {};
+    return L[k] || fallback || '';
+}
+
+//What went wrong, in words a seller understands.
+function pi_net_reason(xhr, status) {
+    if (status === 'timeout') {
+        return pi_net_l('slow', 'The connection is too slow: the server did not answer in time.');
+    }
+    if (!xhr || xhr.status === 0) {
+        return pi_net_l('offline', 'No connection. Check your mobile data or Wi-Fi.');
+    }
+    if (xhr.status === 419 || xhr.status === 401 || status === 'parsererror') {
+        return pi_net_l('session', 'You were signed out. Sign in again.');
+    }
+    if (xhr.responseJSON && xhr.responseJSON.msg) {
+        return xhr.responseJSON.msg;
+    }
+    return pi_net_l('server', 'The server had a problem. Please try again.');
+}
+
+//True when we cannot know whether the server saved it: no answer at all, or the
+//server broke after (maybe) saving. A clear refusal (4xx, signed out) means it was not saved.
+function pi_net_unknown(xhr, status) {
+    if (status === 'timeout') {
+        return true;
+    }
+    if (!xhr || xhr.status === 0) {
+        return true;
+    }
+    return xhr.status >= 500;
+}
+
+//Send a finished sale (Cash, Card, Credit sale, Suspend, Multiple pay all end here).
+function pos_send_sale(data, url) {
+    window.is_pos_submitting = true;
+    disable_pos_form_actions();
+    window.pi_last_sale = { data: data, url: url, key: String($('input#idempotency_key').val() || '') };
+
+    $.ajax({
+        method: 'POST',
+        url: url,
+        data: data,
+        dataType: 'json',
+        timeout: PI_T.sale,
+        success: function(result) {
+            window.is_pos_submitting = false;
+            enable_pos_form_actions();
+            pos_sale_succeeded(result);
+        },
+        error: function(xhr, status) {
+            if (pi_net_unknown(xhr, status)) {
+                pi_sale_check('final');
+                return;
+            }
+            window.is_pos_submitting = false;
+            enable_pos_form_actions();
+            toastr.error(pi_net_reason(xhr, status));
+        },
+    });
+}
+
+function pos_sale_succeeded(result) {
+    if (result.success != 1) {
+        toastr.error(result.msg);
+        return;
+    }
+
+    //The server handed back a sale recorded earlier with this key (its answer had been
+    //lost). If the cart changed since, that earlier sale is NOT this cart: keep the cart,
+    //say what happened, and make it a new sale.
+    if (result.duplicate_submission && typeof result.final_total !== 'undefined') {
+        var now = __read_number($('input#final_total_input').first());
+        if (Math.abs(now - parseFloat(result.final_total)) > 1) {
+            pos_new_idempotency_key();
+            pi_banner(
+                pi_net_l('cart_changed', 'This sale was already recorded as invoice :invoice.')
+                    .replace(':invoice', result.invoice_no || '')
+                    .replace(':total', __currency_trans_from_en(result.final_total, true)),
+                'warning',
+                [{ label: pi_net_l('close', 'Close'), fn: pi_banner_close }]
+            );
+            return;
+        }
+    }
+
+    if (result.whatsapp_link) {
+        window.open(result.whatsapp_link);
+    }
+    //PosInnova: read the totals before the form is cleared
+    pos_display_announce_sale(result);
+    $('#modal_payment').modal('hide');
+    if (window.pi_resending && result.duplicate_submission) {
+        toastr.success(pi_net_l('sale_went_through', 'The sale went through: invoice :invoice.').replace(':invoice', result.invoice_no || ''), '', { timeOut: 8000 });
+    } else {
+        toastr.success(result.msg);
+    }
+    window.pi_resending = false;
+
+    reset_pos_form();
+
+    //Check if enabled or not
+    if (result.receipt && result.receipt.is_enabled) {
+        pos_print(result.receipt);
+    }
+}
+
+//No answer to a sale, draft or quotation: find out the truth before anything else happens.
+function pi_sale_check(kind) {
+    var key = String($('input#idempotency_key').val() || '');
+    var stopped = false;
+    var tries = 0;
+
+    window.is_pos_submitting = true;
+    $('#pos-save').attr('disabled', 'true');
+    $('div.pos-form-actions').find('button').attr('disabled', 'true');
+    $('body').addClass('pi-sale-checking');
+
+    var unlock = function() {
+        window.is_pos_submitting = false;
+        $('body').removeClass('pi-sale-checking');
+        enable_pos_form_actions();
+    };
+
+    pi_banner(pi_net_l('checking', 'Checking whether the sale went through…'), 'info', [{
+        label: pi_net_l('stop_waiting', 'Stop waiting'),
+        fn: function() {
+            stopped = true;
+            unlock();
+            pi_banner(pi_net_l('not_confirmed', 'Not confirmed yet. Paying again is safe.'), 'warning',
+                [{ label: pi_net_l('close', 'Close'), fn: pi_banner_close }]);
+        },
+    }], true);
+
+    var ask = function() {
+        if (stopped) {
+            return;
+        }
+        $.ajax({ url: '/sells/pos/sale-status', data: { key: key }, dataType: 'json', timeout: PI_T.status, cache: false })
+            .done(function(r) {
+                if (stopped) {
+                    return;
+                }
+                if (r && r.found) {
+                    if (kind === 'final' && window.pi_last_sale && window.pi_last_sale.key === key) {
+                        //It went through. Ask once more with the same key: the server hands back
+                        //that same sale (never a second one) with its receipt, and the till
+                        //finishes exactly as if the first answer had arrived.
+                        pi_banner_close();
+                        $('body').removeClass('pi-sale-checking');
+                        window.pi_resending = true;
+                        pos_send_sale(window.pi_last_sale.data, window.pi_last_sale.url);
+                    } else {
+                        unlock();
+                        pi_banner_close();
+                        toastr.success((kind === 'final'
+                            ? pi_net_l('sale_went_through', 'The sale went through: invoice :invoice.')
+                            : pi_net_l('draft_went_through', 'It was saved: :invoice.')).replace(':invoice', r.invoice_no || ''), '', { timeOut: 8000 });
+                        reset_pos_form();
+                    }
+                } else {
+                    unlock();
+                    pi_banner(pi_net_l('not_sent', 'The sale was NOT recorded. Try again.'), 'danger',
+                        [{ label: pi_net_l('close', 'Close'), fn: pi_banner_close }]);
+                }
+            })
+            .fail(function(xhr, status) {
+                if (stopped) {
+                    return;
+                }
+                if (xhr && (xhr.status === 419 || xhr.status === 401 || status === 'parsererror')) {
+                    //signed out: we cannot ask. Keep the cart; paying again after signing in is safe.
+                    unlock();
+                    pi_banner(pi_net_reason(xhr, status) + ' ' + pi_net_l('not_confirmed', ''), 'warning',
+                        [{ label: pi_net_l('close', 'Close'), fn: pi_banner_close }]);
+                    return;
+                }
+                tries++;
+                pi_banner_text(pi_net_l('checking_again', 'Still no answer. Checking again in a moment…'));
+                setTimeout(ask, Math.min(2000 + tries * 1000, 8000));
+            });
+    };
+    ask();
+}
+
+//One message box, above the bottom bar, on every screen size (a phone included).
+function pi_banner(text, tone, actions, busy) {
+    pi_banner_close();
+    if (!document.getElementById('pi_sale_banner_css')) {
+        $('head').append('<style id="pi_sale_banner_css">' +
+            '#pi_sale_banner{position:fixed;left:50%;transform:translateX(-50%);bottom:76px;z-index:1065;width:min(560px,calc(100vw - 16px));' +
+            'background:#fff;color:#1f2937;border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.28);padding:12px 14px;border-left:6px solid #0e7490;' +
+            'font-size:15px;line-height:1.4;display:flex;gap:10px;align-items:flex-start}' +
+            '#pi_sale_banner.warning{border-left-color:#f59e0b}#pi_sale_banner.danger{border-left-color:#d92d20}' +
+            '#pi_sale_banner .pi-sb-text{flex:1}#pi_sale_banner .pi-sb-acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}' +
+            '#pi_sale_banner .pi-sb-acts button{min-height:40px;padding:6px 14px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;font-weight:600}' +
+            '#pi_sale_banner .pi-sb-spin{width:18px;height:18px;border:3px solid #cbd5e1;border-top-color:#0e7490;border-radius:50%;animation:piSbSpin 0.9s linear infinite;flex:none;margin-top:2px}' +
+            '@keyframes piSbSpin{to{transform:rotate(360deg)}}' +
+            'body.pi-sale-checking #pos_table,body.pi-sale-checking #product_list_body,body.pi-sale-checking #search_product{pointer-events:none;opacity:.55}' +
+            '</style>');
+    }
+    var $b = $('<div id="pi_sale_banner" role="alert" aria-live="assertive"></div>').addClass(tone || 'info');
+    if (busy) {
+        $b.append('<span class="pi-sb-spin" aria-hidden="true"></span>');
+    }
+    var $body = $('<div class="pi-sb-text"></div>');
+    $body.append($('<div class="pi-sb-msg"></div>').text(text));
+    if (actions && actions.length) {
+        var $acts = $('<div class="pi-sb-acts"></div>');
+        actions.forEach(function(a) {
+            $('<button type="button"></button>').text(a.label).on('click', function(e) { e.preventDefault(); a.fn(); }).appendTo($acts);
+        });
+        $body.append($acts);
+    }
+    $b.append($body).appendTo('body');
+}
+
+function pi_banner_text(text) {
+    $('#pi_sale_banner .pi-sb-msg').text(text);
+}
+
+function pi_banner_close() {
+    $('#pi_sale_banner').remove();
+}

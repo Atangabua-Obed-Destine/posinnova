@@ -32,7 +32,7 @@
 				<span class="input-group-addon" title="@lang('lang_v1.walk_in_customer_name_help')">
 					<i class="fa fa-id-badge"></i>
 				</span>
-				{!! Form::text('walk_in_customer_name', $transaction->walk_in_customer_name, ['class' => 'form-control', 'id' => 'walk_in_customer_name', 'placeholder' => __('lang_v1.walk_in_customer_name_placeholder'), 'maxlength' => 191, 'autocomplete' => 'off']) !!}
+				{!! Form::text('walk_in_customer_name', $transaction->walk_in_customer_name, ['class' => 'form-control', 'id' => 'walk_in_customer_name', 'placeholder' => !empty($pos_settings['is_custom_customer_name_required']) ? __('posnet.walkin_required_placeholder') : __('lang_v1.walk_in_customer_name_placeholder'), 'maxlength' => 191, 'autocomplete' => 'off']) !!}
 			</div>
 			<small class="text-muted">@lang('lang_v1.walk_in_customer_name_help')</small>
 		</div>

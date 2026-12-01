@@ -98,6 +98,7 @@
 @stop
 
 @section('javascript')
+	<script>window.PI_NET_L = @json(__('posnet'));</script>
 	<script src="{{ asset('js/pos.js?v=' . $asset_v) }}"></script>
 	<script src="{{ asset('js/printer.js?v=' . $asset_v) }}"></script>
 	<script src="{{ asset('js/product.js?v=' . $asset_v) }}"></script>

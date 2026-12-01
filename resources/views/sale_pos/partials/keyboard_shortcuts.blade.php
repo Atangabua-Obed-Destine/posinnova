@@ -96,10 +96,11 @@
 
 			//On focus of quantity field go back to search when stop typing
 			var timeout = null;
+			// PosInnova: bound once per field (namespaced), not once more on every focus.
 			$('table#pos_table').on('focus', 'input.pos_quantity', function () {
 			    var that = this;
 
-			    $(this).on('keyup', function(e){
+			    $(this).off('keyup.piBackToSearch').on('keyup.piBackToSearch', function(e){
 
 			    	if (timeout !== null) {
 			        	clearTimeout(timeout);

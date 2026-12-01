@@ -957,8 +957,9 @@ class SellPosController extends Controller
                     ];
                     $this->transactionUtil->mapPurchaseSell($business, $transaction->sell_lines, 'purchase');
 
-                    //Auto send notification
-                    $whatsapp_link = $this->notificationUtil->autoSendNotification($business_id, 'new_sale', $transaction, $transaction->contact);
+                    //Auto send notification - PosInnova: after the commit (below), so a slow SMS or
+                    //mail service never holds the sale, its invoice-number lock or the other tills.
+                    $pi_notify_new_sale = true;
 
                     // zatca instant sync if status final type sell
                     if($transaction->type == 'sell'){
@@ -1006,6 +1007,14 @@ class SellPosController extends Controller
                 
 
                 DB::commit();
+
+                if (! empty($pi_notify_new_sale)) {
+                    try {
+                        $whatsapp_link = $this->notificationUtil->autoSendNotification($business_id, 'new_sale', $transaction, $transaction->contact);
+                    } catch (\Throwable $e) {
+                        \Log::warning('new_sale notification failed: '.$e->getMessage());
+                    }
+                }
 
                 SellCreatedOrModified::dispatch($transaction);
 
@@ -1236,6 +1245,38 @@ class SellPosController extends Controller
      * @param  bool  $is_direct_sale
      * @return array|\Illuminate\Http\RedirectResponse
      */
+    /**
+     * PosInnova: "did the sale with this checkout key reach us?" Asked by the till after a sale
+     * request got no answer (connection dropped, too slow), and before a saved cart is offered
+     * back after a reload, so the seller is told the truth instead of selling the same cart twice.
+     * Read-only; the key is a random value only that till knows.
+     */
+    public function saleStatus(Request $request)
+    {
+        $key = trim((string) $request->input('key'));
+        $business_id = $request->session()->get('user.business_id');
+        if ($key === '' || strlen($key) > 64 || empty($business_id)) {
+            return response()->json(['found' => false]);
+        }
+
+        $t = Transaction::where('business_id', $business_id)
+            ->where('idempotency_key', $key)
+            ->first(['id', 'status', 'is_suspend', 'invoice_no', 'final_total', 'sub_status']);
+
+        if (empty($t)) {
+            return response()->json(['found' => false]);
+        }
+
+        return response()->json([
+            'found' => true,
+            'status' => $t->status,
+            'is_suspend' => (int) $t->is_suspend,
+            'sub_status' => $t->sub_status,
+            'invoice_no' => $t->invoice_no,
+            'final_total' => (float) $t->final_total,
+        ]);
+    }
+
     private function replayedSaleResponse($transaction, $is_direct_sale = false)
     {
         $output = [
@@ -1243,6 +1284,9 @@ class SellPosController extends Controller
             'msg' => __('lang_v1.sale_already_recorded', ['invoice_no' => $transaction->invoice_no]),
             'receipt' => [],
             'duplicate_submission' => true,
+            'invoice_no' => $transaction->invoice_no,
+            'final_total' => (float) $transaction->final_total,
+            'status' => $transaction->status,
         ];
 
         // The receipt is a convenience on a replay - never fail the response for it.

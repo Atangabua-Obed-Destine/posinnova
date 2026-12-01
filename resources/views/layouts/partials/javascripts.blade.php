@@ -186,18 +186,20 @@
             }
         });
 
+        // PosInnova: ONE click handler. It used to add another document click handler on
+        // every click, so after a day of taps each tap ran hundreds of them and the page
+        // got slower and slower until it was reloaded (worst on phones).
         $(document).on('click', function (e) {
-            $('[data-toggle="popover"]').popover();
-
-            $(document).on('click', function (e) {
-                $('[data-toggle="popover"]').each(function () {
-                    // Check if the clicked element is the popover button or inside the popover
-                    if (!$(this).is(e.target) && $(this).has(e.target).length === 0 && $('.popover').has(e.target).length === 0) {
-                        $(this).popover('hide');
-                    }
-                });
+            var $pops = $('[data-toggle="popover"]');
+            if (! $pops.length) { return; }
+            $pops.popover();
+            if (! $('.popover').length) { return; }
+            $pops.each(function () {
+                // Check if the clicked element is the popover button or inside the popover
+                if (!$(this).is(e.target) && $(this).has(e.target).length === 0 && $('.popover').has(e.target).length === 0) {
+                    $(this).popover('hide');
+                }
             });
-            
         });
 
         $('.side-bar-collapse').click(function() {
