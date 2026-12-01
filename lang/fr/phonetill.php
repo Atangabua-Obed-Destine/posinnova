@@ -2,6 +2,7 @@
 
 // PosInnova : la caisse sur téléphone (public/js/pos-phone.js, sale_pos/partials/phone_till.blade.php).
 return [
+    'editing' => 'Modification de :no',
     'online' => 'En ligne',
     'offline' => 'Pas de connexion',
     'more' => 'Plus',

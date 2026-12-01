@@ -10,7 +10,13 @@
 @endphp
 <script>
     window.PI_PH_L = @json(__('phonetill'));
-    window.PI_PH_C = { nameRequired: {{ $pi_ph_name_required ? 'true' : 'false' }} };
+    window.PI_PH_C = {
+        nameRequired: {{ $pi_ph_name_required ? 'true' : 'false' }},
+        editing: {!! json_encode(!empty($pi_ph_edit) ? __('phonetill.editing', ['no' => $pi_ph_edit->invoice_no ?: ('#' . $pi_ph_edit->id)]) : null) !!},
+        onlyPayment: {{ !empty($pi_ph_only_payment) ? 'true' : 'false' }},
+        newSaleUrl: {!! json_encode(action([\App\Http\Controllers\SellPosController::class, 'create'])) !!},
+        zxingUrl: {!! json_encode(asset('js/vendor/zxing-0.21.3.min.js')) !!}
+    };
 </script>
 
 <div id="pi_ph" class="no-print" aria-label="@lang('sale.pos_sale')">

@@ -210,3 +210,9 @@ html.pi-ph-on #pi_act { top: auto !important; bottom: 92px !important; left: aut
 #pi_ph .pi-ph-otherpay select.on { border: 2px solid #4f46e5; background: #eef0fd; color: #4338ca; font-weight: 700; }
 #pi_ph .pi-ph-lineerr { background: #f9e7e6; color: #b91c1c; border-radius: 10px; padding: 8px 10px; font-weight: 600; font-size: 14px; }
 html.pi-ph-on.pi-ph-focus #pi_act, html.pi-ph-on.pi-ph-focus #pi_act_panel { display: none !important; }
+/* editing an existing sale: no "Clear"; payment only: the cart can be looked at, not changed */
+#pi_ph.pi-ph-editing [data-ph="askclear"] { display: none; }
+#pi_ph.pi-ph-readonly .pi-ph-stepper button, #pi_ph.pi-ph-readonly .pi-ph-del, #pi_ph.pi-ph-readonly .pi-ph-units button:not(.on),
+#pi_ph.pi-ph-readonly .pi-ph-lot, #pi_ph.pi-ph-readonly .pi-ph-linemore, #pi_ph.pi-ph-readonly #pi_ph_cart [data-ph="sell"].pi-ph-ghost,
+#pi_ph.pi-ph-readonly .pi-ph-cust em { display: none !important; }
+#pi_ph.pi-ph-readonly .pi-ph-cust { pointer-events: none; }

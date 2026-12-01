@@ -43,6 +43,7 @@
     function readNum($el) { return typeof __read_number === 'function' && $el.length ? (__read_number($el) || 0) : num($el.val()); }
     function totalNow() { return readNum($('input#final_total_input').first()); }
     function rows() { return $('#pos_table tbody tr.product_row'); }
+    function form() { return $('form#add_pos_sell_form, form#edit_pos_sell_form').first(); }
     function rowByIdx(i) { return rows().filter('[data-row_index="' + i + '"]').first(); }
     function rowName(tr) {
         var n = $(tr).attr('data-pi-name');
@@ -78,12 +79,15 @@
         moveIn(s, document.getElementById('pi_ph_search_slot'));
         moveIn(document.getElementById('product_list_body'), document.getElementById('pi_ph_grid'));
         if (s) { origPlaceholder = s.getAttribute('placeholder'); s.setAttribute('placeholder', t('search_ph')); s.setAttribute('enterkeyhint', 'search'); }
-        $('#pi_ph_scan_btn').prop('hidden', !('BarcodeDetector' in window && navigator.mediaDevices && navigator.mediaDevices.getUserMedia));
+        // any phone with a camera: the browser's own barcode reader, or ZXing where there is none (iPhone)
+        $('#pi_ph_scan_btn').prop('hidden', !(navigator.mediaDevices && navigator.mediaDevices.getUserMedia));
         buildHeader();
         buildCats();
         prevQty = null;
+        $ph.toggleClass('pi-ph-readonly', !!C.onlyPayment).toggleClass('pi-ph-editing', !!C.editing);
         show('sell');
         render();
+        if (C.onlyPayment && rows().length) { show('pay'); }
     }
     function disable() {
         document.documentElement.classList.remove('pi-ph-on', 'pi-ph-focus');
@@ -120,6 +124,7 @@
     }
     function info() {
         var $box = $('#pi_ph_info').empty();
+        if (C.editing) { $box.append($('<span class="pi-ph-info warn"></span>').text(C.editing)); }
         var $shift = $('#pos_shift_badge');
         if ($shift.length) {
             $box.append($('<button type="button" class="pi-ph-info" data-ph="shift"></button>').text($.trim($shift.text()).replace(/\s+/g, ' ')));
@@ -397,7 +402,12 @@
         } else {
             if ($('#is_credit_sale').length) { $('#is_credit_sale').val(0); }
             var $amt = $('#payment_rows_div .payment-amount').first();
-            if (typeof __write_number === 'function') { __write_number($amt, totalNow()); } else { $amt.val(totalNow()); }
+            var amount = totalNow();
+            if (C.editing) {
+                var due = totalNow() - readNum($('input#total_paying_input'));
+                amount = readNum($amt) + Math.max(0, due);
+            }
+            if (typeof __write_number === 'function') { __write_number($amt, amount); } else { $amt.val(amount); }
             $amt.trigger('change');
             $('#payment_rows_div .payment_types_dropdown').first().val(m).change();
             var ref = $.trim($('#pi_ph_ref').val());
@@ -407,13 +417,13 @@
         var mark = function () { started = true; };
         $(document).on('pi:sale-sending', mark);
         window.pos_preview_confirmed = true; // the phone's own "I checked" replaces the computer's preview window
-        $('form#add_pos_sell_form').submit();
+        form().submit();
         $(document).off('pi:sale-sending', mark);
         if (!started) {
             window.pos_preview_confirmed = false; // the till refused before sending
             var list = [];
             try {
-                ($('form#add_pos_sell_form').validate().errorList || []).forEach(function (e) {
+                (form().validate().errorList || []).forEach(function (e) {
                     var $tr = $(e.element).closest('tr.product_row');
                     list.push(($tr.length ? rowName($tr[0]) + ': ' : '') + e.message);
                 });
@@ -561,10 +571,20 @@
         setTimeout(renderLines, 50);
     }
 
+    function gotCode(code) {
+        closeSheet();
+        vibrate(120);
+        if (typeof pos_commit_search_term === 'function') { pos_commit_search_term(code); }
+    }
+    function scanFailed() { $('#pi_ph_scan_msg').text(t('scan_fail')); }
     function openScan() {
-        if (!('BarcodeDetector' in window) || !navigator.mediaDevices) { return; }
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { return; }
         openSheet('pi_ph_camera');
         $('#pi_ph_scan_msg').text(t('scan_hint'));
+        if ('BarcodeDetector' in window) { nativeScan(); } else { zxingScan(); }
+    }
+    // Android Chrome: the browser reads the barcode itself
+    function nativeScan() {
         var video = document.getElementById('pi_ph_video');
         navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } }).then(function (stream) {
             if ($('#pi_ph_camera').prop('hidden')) { stream.getTracks().forEach(function (tr) { tr.stop(); }); return; }
@@ -574,25 +594,41 @@
             var tick = function () {
                 if (!scan) { return; }
                 scan.det.detect(video).then(function (codes) {
-                    if (codes && codes.length && codes[0].rawValue) {
-                        var code = codes[0].rawValue;
-                        closeSheet();
-                        vibrate(120);
-                        if (typeof pos_commit_search_term === 'function') { pos_commit_search_term(code); }
-                    } else if (scan) { scan.timer = setTimeout(tick, 250); }
+                    if (codes && codes.length && codes[0].rawValue) { gotCode(codes[0].rawValue); } else if (scan) { scan.timer = setTimeout(tick, 250); }
                 }).catch(function () { if (scan) { scan.timer = setTimeout(tick, 400); } });
             };
             tick();
-        }).catch(function () { $('#pi_ph_scan_msg').text(t('scan_fail')); });
+        }).catch(scanFailed);
+    }
+    // iPhone (Safari has no BarcodeDetector): ZXing, loaded only when needed
+    function zxingScan() {
+        var go = function () {
+            if ($('#pi_ph_camera').prop('hidden') || !window.ZXing) { return; }
+            var reader = new window.ZXing.BrowserMultiFormatReader();
+            scan = { zx: reader };
+            reader.decodeFromConstraints({ video: { facingMode: 'environment' } }, 'pi_ph_video', function (result) {
+                if (result && scan && scan.zx === reader) { gotCode(result.getText()); }
+            }).catch(scanFailed);
+        };
+        if (window.ZXing) { go(); return; }
+        var el = document.createElement('script');
+        el.src = C.zxingUrl;
+        el.onload = go;
+        el.onerror = scanFailed;
+        document.head.appendChild(el);
     }
     function stopScan() {
         if (scan) {
-            clearTimeout(scan.timer);
-            scan.stream.getTracks().forEach(function (tr) { tr.stop(); });
+            if (scan.zx) { try { scan.zx.reset(); } catch (e) {} }
+            if (scan.timer) { clearTimeout(scan.timer); }
+            if (scan.stream) { scan.stream.getTracks().forEach(function (tr) { tr.stop(); }); }
             scan = null;
         }
         var v = document.getElementById('pi_ph_video');
-        if (v) { v.srcObject = null; }
+        if (v && v.srcObject) {
+            try { v.srcObject.getTracks().forEach(function (tr) { tr.stop(); }); } catch (e) {}
+            v.srcObject = null;
+        }
     }
 
     function sellReturn() {
@@ -623,6 +659,7 @@
             case 'reprint': if (lastReceipt && typeof pos_print === 'function') { pos_print(lastReceipt); } break;
             case 'wa': if (lastWa) { window.open(lastWa); } break;
             case 'newsale':
+                if (C.editing && C.newSaleUrl) { window.location = C.newSaleUrl; break; }
                 $('#pi_ph_received, #pi_ph_ref, #pi_ph_name').val('');
                 saleInfo = null;
                 show('sell');
@@ -646,7 +683,7 @@
         if (a === 'del') { $tr.find('.pos_remove_row').trigger('click'); }
         if (a === 'unit') { $tr.find('select.sub_unit').val($(this).attr('data-val')).trigger('change'); }
         if (a === 'inc' || a === 'dec' || a === 'unit') {
-            try { $('form#add_pos_sell_form').validate().element($tr.find('input.pos_quantity')[0]); } catch (x) {}
+            try { form().validate().element($tr.find('input.pos_quantity')[0]); } catch (x) {}
         }
         if (a === 'more') { $('#row_edit_product_price_modal_' + idx).modal('show'); }
         schedule();

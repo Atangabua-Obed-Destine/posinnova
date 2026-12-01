@@ -2,6 +2,7 @@
 
 // PosInnova: the till laid out for phones (public/js/pos-phone.js, sale_pos/partials/phone_till.blade.php).
 return [
+    'editing' => 'Editing :no',
     'online' => 'Online',
     'offline' => 'No connection',
     'more' => 'More',

@@ -240,6 +240,8 @@ $(document).ready(function() {
             .autocomplete({
                 delay: 0,
                 source: function(request, response) {
+                    //PosInnova: a new search; nothing has been added from it yet (see below).
+                    window.__posSearchAddedTerm = null;
                     //PosInnova: every input that shapes the request lives in
                     //pos_search_request_params(), shared with the Enter/scan path.
                     var __p = pos_search_request_params(request.term);
@@ -296,6 +298,12 @@ $(document).ready(function() {
                     //   so a scan is now ONE request; a person typing pays 150ms after
                     //   their last key, on top of the instant local results.
                     clearTimeout(window.__posSearchTimer);
+                    //PosInnova: the instant local list above had ONE product and it was added
+                    //already (response handler). Asking the server too added it a second time:
+                    //one search for "ceftri" put 2 in the cart. Nothing more to ask.
+                    if (window.__posSearchAddedTerm === request.term) {
+                        return;
+                    }
                     if (window.__posSearchPendingResponse) {
                         //release jQuery UI's bookkeeping for the call this one supersedes
                         //(its index is stale, so the empty list is never displayed)
@@ -318,6 +326,11 @@ $(document).ready(function() {
                             //read at SEND time: the row counter may have moved during the wait
                             pos_search_request_params(__sentTerm),
                             function(data) {
+                                //PosInnova: this search's product was added already (local list)
+                                if (window.__posSearchAddedTerm === __sentTerm) {
+                                    response([]);
+                                    return;
+                                }
                                 // Check if auto-add is enabled (single product found)
                                 if (data.auto_add && data.row_data) {
                                     // Automatically add the product row
@@ -364,6 +377,9 @@ $(document).ready(function() {
 
                     if (ui.content.length == 1) {
                         ui.item = ui.content[0];
+                        //PosInnova: this search is being answered by adding its one product;
+                        //the server's answer to the same search must not add it again.
+                        window.__posSearchAddedTerm = $(this).val();
 
                         var is_overselling_allowed = false;
                         if($('input#is_overselling_allowed').length) {
@@ -2454,7 +2470,7 @@ function pos_commit_search_term(term) {
     //cleared from the box with no message when the connection dropped).
     return $.ajax({
         url: '/products/list',
-        data: pos_search_request_params(term),
+        data: $.extend(pos_search_request_params(term), { exact_code_wins: 1 }), //a scanned code adds its exact product (ProductController::getProducts)
         dataType: 'json',
         timeout: PI_T.search,
         error: function(xhr, status) {

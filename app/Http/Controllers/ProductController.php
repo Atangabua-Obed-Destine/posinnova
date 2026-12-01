@@ -1488,6 +1488,20 @@ class ProductController extends Controller
                 }
             }
 
+            // PosInnova: a code that was SCANNED or entered (the till's Enter path sends exact_code_wins)
+            // adds the product whose code is exactly that, even when the code also appears inside other
+            // codes or names ("OXY" is inside "DOXY"): it used to find two and only open a list. Typing
+            // never sends it, so a name that starts like a short code is not added half-typed.
+            if (count($result) > 1 && ! empty($location_id) && request()->get('exact_code_wins') && request()->get('auto_add_single', false)) {
+                $pi_term = trim((string) $search_term);
+                $pi_exact = collect($result)->filter(function ($row) use ($pi_term) {
+                    return $pi_term !== '' && (strcasecmp($pi_term, (string) ($row->sub_sku ?? '')) === 0 || strcasecmp($pi_term, (string) ($row->sku ?? '')) === 0);
+                })->values();
+                if ($pi_exact->count() == 1) {
+                    $result = $pi_exact;
+                }
+            }
+
             // If only one result and location_id is provided (POS context), auto-fetch the product row
             if (count($result) == 1 && !empty($location_id) && request()->get('auto_add_single', false)) {
 

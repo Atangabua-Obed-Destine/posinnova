@@ -3,6 +3,7 @@
 @section('title', __('sale.pos_sale'))
 
 @section('content')
+@include('sale_pos.partials.phone_till_head')
 <section class="content no-print">
 	<input type="hidden" id="amount_rounding_method" value="{{$pos_settings['amount_rounding_method'] ?? ''}}">
 	@if(!empty($pos_settings['allow_overselling']))
@@ -100,6 +101,7 @@
 @section('javascript')
 	<script>window.PI_NET_L = @json(__('posnet'));</script>
 	<script src="{{ asset('js/pos.js?v=' . $asset_v) }}"></script>
+	@include('sale_pos.partials.phone_till', ['pi_ph_edit' => $transaction, 'pi_ph_only_payment' => !empty($only_payment)])
 	<script src="{{ asset('js/printer.js?v=' . $asset_v) }}"></script>
 	<script src="{{ asset('js/product.js?v=' . $asset_v) }}"></script>
 	<script src="{{ asset('js/opening_stock.js?v=' . $asset_v) }}"></script>
