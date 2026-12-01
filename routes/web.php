@@ -221,6 +221,13 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
 
     Route::post('/products/get_sub_categories', [ProductController::class, 'getSubCategories']);
     Route::get('/products/get_sub_units', [ProductController::class, 'getSubUnits']);
+    // PosInnova: "Add a product" in the activity bubble (App\Utils\ProductAssistant)
+    Route::get('/products/assistant', [\App\Http\Controllers\ProductAssistantController::class, 'setup']);
+    Route::get('/products/assistant/find', [\App\Http\Controllers\ProductAssistantController::class, 'find']);
+    Route::post('/products/assistant/read', [\App\Http\Controllers\ProductAssistantController::class, 'read'])->middleware('throttle:10,1');
+    Route::post('/products/assistant/ask', [\App\Http\Controllers\ProductAssistantController::class, 'ask'])->middleware('throttle:20,1');
+    Route::post('/products/assistant/check', [\App\Http\Controllers\ProductAssistantController::class, 'check'])->middleware('throttle:60,1');
+    Route::post('/products/assistant/create', [\App\Http\Controllers\ProductAssistantController::class, 'create'])->middleware('throttle:20,1');
     Route::get('/products/get_per_unit_prices_rows', [ProductController::class, 'getPerUnitPricesRows']);
     Route::post('/products/product_form_part', [ProductController::class, 'getProductVariationFormPart']);
     Route::post('/products/get_product_variation_row', [ProductController::class, 'getProductVariationRow']);

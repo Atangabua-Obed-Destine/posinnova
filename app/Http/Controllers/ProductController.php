@@ -540,18 +540,14 @@ class ProductController extends Controller
     }
 
     /**
-     * Store a newly created resource in storage.
-     *
-     * @param  \Illuminate\Http\Request  $request
-     * @return \Illuminate\Http\Response
+     * PosInnova: saves a new product from the Products form's fields (the Products screen and the
+     * product assistant in the activity bubble both use it, so both get the same checks). $more runs
+     * inside the same database transaction once the product exists (the assistant adds its opening
+     * stock there). Throws (ProductFormException for a message meant for the user); nothing is saved then.
      */
-    public function store(Request $request)
+    public function createProduct(Request $request, $business_id, callable $more = null)
     {
-        if (! auth()->user()->can('product.create')) {
-            abort(403, 'Unauthorized action.');
-        }
         try {
-            $business_id = $request->session()->get('user.business_id');
             $form_fields = ['name', 'brand_id', 'unit_id', 'category_id', 'tax', 'type', 'barcode_type', 'sku', 'alert_quantity', 'tax_type', 'weight', 'product_description', 'sub_unit_ids', 'preparation_time_in_minutes', 'product_custom_field1', 'product_custom_field2', 'product_custom_field3', 'product_custom_field4', 'product_custom_field5', 'product_custom_field6', 'product_custom_field7', 'product_custom_field8', 'product_custom_field9', 'product_custom_field10', 'product_custom_field11', 'product_custom_field12', 'product_custom_field13', 'product_custom_field14', 'product_custom_field15', 'product_custom_field16', 'product_custom_field17', 'product_custom_field18', 'product_custom_field19', 'product_custom_field20',];
 
             $module_form_fields = $this->moduleUtil->getModuleFormField('product_form_fields');
@@ -638,7 +634,7 @@ class ProductController extends Controller
             } elseif ($product->type == 'variable') {
                 if (! empty($request->input('product_variation'))) {
                     $input_variations = $request->input('product_variation');
-                    
+                
                     $this->productUtil->createVariableProductVariations($product->id, $input_variations, $request->input('sku_type'));
                 }
             } elseif ($product->type == 'combo') {
@@ -662,7 +658,35 @@ class ProductController extends Controller
 
             Media::uploadMedia($product->business_id, $product, $request, 'product_brochure', true);
 
+            if ($more) {
+                $more($product);
+            }
+
             DB::commit();
+        } catch (\Throwable $e) {
+            if (DB::transactionLevel() > 0) {
+                DB::rollBack();
+            }
+            throw $e;
+        }
+
+        return $product;
+    }
+
+    /**
+     * Store a newly created resource in storage.
+     *
+     * @param  \Illuminate\Http\Request  $request
+     * @return \Illuminate\Http\Response
+     */
+    public function store(Request $request)
+    {
+        if (! auth()->user()->can('product.create')) {
+            abort(403, 'Unauthorized action.');
+        }
+        try {
+            $business_id = $request->session()->get('user.business_id');
+            $product = $this->createProduct($request, $business_id);
             $output = ['success' => 1,
                 'msg' => __('product.product_added_success'),
             ];

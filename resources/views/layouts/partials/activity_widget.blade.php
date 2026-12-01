@@ -27,6 +27,17 @@
     } catch (\Throwable $e) {
         $pi_act = null;
     }
+    // "Add a product" (App\Utils\ProductAssistant): for everyone allowed to create products, so the bubble is
+    // always there for them, even with nothing to remind of
+    $pi_pa = false;
+    try {
+        $pi_pa = \App\Utils\ProductAssistant::available(auth()->user(), session('user.business_id'));
+    } catch (\Throwable $e) {
+        $pi_pa = false;
+    }
+    if ($pi_pa && $pi_act === null) {
+        $pi_act = ['items' => [], 'needs' => 0, 'total' => 0];
+    }
     $pi_pos = ! empty($pos);
     $pi_actl = [
         'title' => __('clinic.act_title'), 'empty' => __('clinic.act_empty'),
@@ -37,7 +48,8 @@
         'g_remind' => __('remind.group'), 'later' => __('remind.later'), 'later_title' => __('remind.later_title'),
     ];
     // only reminders (no clinic, no E-Ride): the bubble shows only while there is something to remind of
-    $pi_actl['remind_only'] = $pi_src && empty($pi_src['clinic']) && empty($pi_src['channel']);
+    $pi_actl['remind_only'] = $pi_src && empty($pi_src['clinic']) && empty($pi_src['channel']) && ! $pi_pa;
+    $pi_actl['keep'] = $pi_pa;
     $pi_links = [];
     $pi_cl = $pi_src['clinic'] ?? null;
     $pi_ch = $pi_src['channel'] ?? null;
@@ -216,6 +228,9 @@
                         @foreach (trans('ai.suggest') as $sg)
                             <button type="button" class="pi-ai-chip">{{ $sg }}</button>
                         @endforeach
+                        @if ($pi_pa)
+                            <button type="button" class="pi-ai-chip" data-pi-add-product="">{{ __('padd.open') }}</button>
+                        @endif
                     </div>
                 </div>
                 <form class="pi-ai-form" id="pi_ai_form">
@@ -224,6 +239,9 @@
                 </form>
                 <div class="pi-ai-foot"><span id="pi_ai_left"></span> · @lang('ai.note')</div>
             </div>
+        @endif
+        @if ($pi_pa)
+            @include('layouts.partials.product_assistant')
         @endif
         <div class="pi-act-list" id="pi_act_list"></div>
         @if ($pi_rep)
@@ -369,7 +387,7 @@
         var phone = function () { return window.innerWidth < 768; };
         function placePanel() {
             if (phone()) { panel.style.left = panel.style.right = panel.style.top = panel.style.bottom = ''; return; }
-            var w = Math.min(360, window.innerWidth - 24), h = panel.offsetHeight || 420;
+            var w = Math.min(panel.classList.contains('pi-pa-on') ? 420 : 360, window.innerWidth - 24), h = panel.offsetHeight || 420;
             var r = root.getBoundingClientRect();
             var left = pos.right ? r.left - w - 6 : r.right + 6;
             left = clamp(left, 12, window.innerWidth - w - 12);
@@ -495,6 +513,7 @@
         peek.addEventListener('click', function () { hidePeek(); openPanel(); });
 
         function render(d) {
+            if ((! d || d.on === false) && L.keep) { d = { items: [], needs: 0, total: 0 }; }
             if (! d || d.on === false) { root.hidden = true; closePanel(false); titleFlash(0); return; }
             lastData = d;
             var later = snoozed(), t = today();
@@ -552,6 +571,7 @@
         }
         window.piActivityRefresh = function () { poll(true); };
         window.piActivityOpen = function () { if (panel.hidden) { openPanel(); } };
+        window.piActivityPlace = function () { if (! panel.hidden) { placePanel(); } };
         window.addEventListener('pi:activity', function () { poll(true); });
 
         place();
@@ -608,6 +628,10 @@
         function ask(text, page) {
             text = (text || '').trim();
             if (! text || busy) { return; }
+            // "add / create a (new) product…": the guided flow, filled from what was said
+            if (window.piAddProduct && /\b(add|create|register|new)\b[^.?!]{0,40}\b(product|item|medicine|drug)s?\b|\b(ajout|cr[ée]|enregistr|nouveau|nouvel)\w*[^.?!]{0,40}\b(produit|article|m[ée]dicament)s?\b/i.test(text)) {
+                hide(); window.piAddProduct(text); return;
+            }
             busy = true; send.disabled = true;
             var prev = null;
             for (var i = chat.length - 1; i >= 0; i--) { if (chat[i].role === 'ai' && ! chat[i].err) { prev = chat[i]; break; } }
@@ -649,7 +673,7 @@
         document.getElementById('pi_ai_new').addEventListener('click', function () { chat = []; save(); draw(); q.focus(); });
         form.addEventListener('submit', function (e) { e.preventDefault(); var t = q.value; q.value = ''; ask(t); });
         q.addEventListener('keydown', function (e) { if (e.key === 'Enter' && ! e.shiftKey) { e.preventDefault(); form.dispatchEvent(new Event('submit', {cancelable: true})); } });
-        msgs.addEventListener('click', function (e) { var c = e.target.closest && e.target.closest('.pi-ai-chip'); if (c) { ask(c.textContent); } });
+        msgs.addEventListener('click', function (e) { var c = e.target.closest && e.target.closest('.pi-ai-chip'); if (c && ! c.hasAttribute('data-pi-add-product')) { ask(c.textContent); } });
         window.piAsk = function (text, page) {
             if (window.piActivityOpen) { window.piActivityOpen(); }
             show();
