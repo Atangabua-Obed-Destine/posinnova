@@ -64,9 +64,47 @@ class PeriodReportBuilder
             if (in_array(Capability::STAFF, $capabilities, true) && ($staff = Staff::list($businessId, $ledger->endDate()))) {
                 $builder->staff($staff);
             }
+            $this->addHealth($builder, $businessId, $period, $capabilities);
 
             return $builder->build();
         });
+    }
+
+    /**
+     * Contract 1.5, hospitals and pharmacies only: a clinic or hospital sends all
+     * four health parts, a pharmacy its stock and its controls. A part that cannot
+     * be computed is left out (logged), so it reads "not sent", never zero, and
+     * the rest of the month still goes.
+     */
+    private function addHealth(PayloadBuilder $builder, int $businessId, string $period, array $capabilities): void
+    {
+        $type = HealthFigures::type($businessId);
+        if ($type === null) {
+            return;
+        }
+        $h = new HealthFigures($businessId, $period);
+        $parts = $type === 'clinic'
+            ? [Capability::HEALTH_ACTIVITY, Capability::PHARMACY, Capability::INSURANCE, Capability::HEALTH_CONTROLS]
+            : [Capability::PHARMACY, Capability::HEALTH_CONTROLS];
+        foreach (array_intersect($parts, $capabilities) as $part) {
+            try {
+                if ($part === Capability::HEALTH_ACTIVITY) {
+                    [$counts, $dx, $notifiable] = $h->activity();
+                    $builder->healthActivity($counts, $dx, $notifiable);
+                } elseif ($part === Capability::PHARMACY) {
+                    $p = $h->pharmacy();
+                    $builder->pharmacy($p['stock'], $p['expired'], $p['expiring'], $p['losses'], $p['out']);
+                } elseif ($part === Capability::INSURANCE) {
+                    $builder->insurance($h->insurance());
+                } else {
+                    $builder->healthControls($h->controls());
+                }
+            } catch (\Throwable $e) {
+                \Log::warning('EdutrustPay: a health part could not be computed and was left out.', [
+                    'business_id' => $businessId, 'period' => $period, 'part' => $part, 'error' => $e->getMessage(),
+                ]);
+            }
+        }
     }
 
     /** Customers and insurers owing, or suppliers owed, in the contract's four brackets. */

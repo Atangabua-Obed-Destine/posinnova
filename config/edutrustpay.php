@@ -39,7 +39,9 @@ return [
     | Not sent: budget (annual budgets are sent as the budget sheet), students,
     | enrolment, fees (schools only).
     */
-    'capabilities' => ['ledger', 'receivables', 'payables', 'payroll', 'bank_recon', 'integrity', 'staff'],
+    'capabilities' => ['ledger', 'receivables', 'payables', 'payroll', 'bank_recon', 'integrity', 'staff',
+        // contract 1.5, hospitals and pharmacies only (see app/EdutrustPay/HealthFigures.php)
+        'health_activity', 'pharmacy', 'insurance', 'health_controls'],
 
     // A month is "final" once its accounting period is closed; with no period
     // row, after this many days past month end.
