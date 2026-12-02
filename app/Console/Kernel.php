@@ -58,6 +58,14 @@ class Kernel extends ConsoleKernel
             //PosInnova online channels: E-Ride catalogue changes, order messages and the heartbeat (POS only calls out)
             $schedule->command('channel:sync')->everyMinute()->withoutOverlapping(10);
 
+            //PosInnova → diocesan console (EdutrustPay): each connected business pushes its signed monthly
+            //report, daybook and budget sheet (unchanged months skipped), delivered from an outbox with
+            //retries, and says "still here" each morning. No-ops for businesses not connected.
+            $schedule->call(fn () => \App\EdutrustPay\SchedulerPulse::beat())->everyMinute()->name('edutrustpay-pulse');
+            $schedule->command('edutrustpay:report --months=3')->dailyAt('03:10')->withoutOverlapping(60);
+            $schedule->command('edutrustpay:flush')->hourlyAt(20)->withoutOverlapping(30);
+            $schedule->command('edutrustpay:heartbeat')->dailyAt('05:30');
+
         }
 
         if ($env === 'demo') {

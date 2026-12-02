@@ -1,0 +1,162 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\EdutrustPay\Filer;
+use App\EdutrustPay\Models\Outbox;
+use App\EdutrustPay\Models\Setting;
+use App\EdutrustPay\OutboxService;
+use App\EdutrustPay\SchedulerPulse;
+use App\EdutrustPay\Settings;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Settings, Diocesan console: this business's connection to its body's
+ * EdutrustPay console (address, institution reference, key id, secret), a
+ * test, "send now", and what was sent. Business Admins only.
+ */
+class EdutrustPayController extends Controller
+{
+    public static function allowed(): bool
+    {
+        $u = auth()->user();
+        if (! $u) {
+            return false;
+        }
+
+        return $u->can('superadmin') || $u->can('edutrustpay.manage')
+            || $u->hasRole('Admin#'.request()->session()->get('user.business_id'));
+    }
+
+    private function bid(): int
+    {
+        abort_unless(self::allowed(), 403, __('messages.unauthorized_action'));
+
+        return (int) request()->session()->get('user.business_id');
+    }
+
+    public function index()
+    {
+        $bid = $this->bid();
+        $setting = Setting::forBusiness($bid);
+        $hasLedger = DB::table('chart_of_accounts')->where('business_id', $bid)->exists();
+        $items = Outbox::where('business_id', $bid)->orderByDesc('id')->limit(30)->get();
+        $failed = Outbox::where('business_id', $bid)->where('status', Outbox::FAILED)->count();
+        $pending = Outbox::where('business_id', $bid)->where('status', Outbox::PENDING)->count();
+
+        return view('edutrustpay.index', [
+            'setting' => $setting,
+            'hasLedger' => $hasLedger,
+            'items' => $items,
+            'failed' => $failed,
+            'pending' => $pending,
+            'scheduler' => SchedulerPulse::state(),
+            'schedulerSeen' => SchedulerPulse::lastSeen(),
+            'defaultEndpoint' => config('edutrustpay.default_endpoint'),
+            'months' => Filer::lastMonths(3),
+        ]);
+    }
+
+    public function update(Request $request)
+    {
+        $bid = $this->bid();
+        $data = $request->validate([
+            'endpoint' => ['required', 'url', 'max:191'],
+            'institution_ref' => ['required', 'string', 'max:64', 'regex:/^[0-9a-fA-F-]{36}$/'],
+            'key_id' => ['required', 'string', 'max:120'],
+            'secret' => ['nullable', 'string', 'min:16', 'max:500'],
+        ], [
+            'institution_ref.regex' => __('edutrustpay.ref_format'),
+        ]);
+        $setting = Setting::forBusiness($bid);
+        if (! $setting->hasSecret() && blank($data['secret'] ?? null)) {
+            return back()->withInput()->withErrors(['secret' => __('edutrustpay.secret_required')]);
+        }
+        $setting->fill([
+            'endpoint' => rtrim(trim($data['endpoint']), '/'),
+            'institution_ref' => strtolower(trim($data['institution_ref'])),
+            'key_id' => trim($data['key_id']),
+            'enabled' => $request->boolean('enabled'),
+            'updated_by' => auth()->id(),
+        ]);
+        if (filled($data['secret'] ?? null)) {
+            $setting->secret_ciphertext = trim($data['secret']);
+        }
+        $setting->save();
+
+        return redirect()->action([self::class, 'index'])->with('status', ['success' => 1, 'msg' => __('edutrustpay.saved')]);
+    }
+
+    /** Sends a signed heartbeat: proves the address, the key and the clock in one go. */
+    public function test(Filer $filer, OutboxService $outbox)
+    {
+        $bid = $this->bid();
+        $setting = Setting::forBusiness($bid);
+        if (! $setting->isConfigured()) {
+            return back()->with('status', ['success' => 0, 'msg' => __('edutrustpay.not_configured')]);
+        }
+        $item = $filer->heartbeat($bid);
+        $outcome = $outbox->deliver($item);
+        $item->refresh();
+        $ok = $outcome === 'delivered';
+        $message = $ok ? __('edutrustpay.test_ok') : __('edutrustpay.test_failed', ['why' => $this->why($item)]);
+        $setting->forceFill(['last_tested_at' => now(), 'last_test_ok' => $ok, 'last_test_message' => mb_substr($message, 0, 500)])->save();
+
+        return back()->with('status', ['success' => $ok ? 1 : 0, 'msg' => $message]);
+    }
+
+    /** Files the last three months now and delivers them. */
+    public function sendNow(Filer $filer, OutboxService $outbox)
+    {
+        $bid = $this->bid();
+        if (! Settings::isReporting($bid)) {
+            return back()->with('status', ['success' => 0, 'msg' => __('edutrustpay.not_on')]);
+        }
+        if (! DB::table('chart_of_accounts')->where('business_id', $bid)->exists()) {
+            return back()->with('status', ['success' => 0, 'msg' => __('edutrustpay.no_ledger')]);
+        }
+        $problems = [];
+        foreach (Filer::lastMonths(3) as $period) {
+            foreach ($filer->file($bid, $period) as $kind => $r) {
+                if (in_array($r['status'], ['error', 'invalid'], true)) {
+                    $problems[] = $period.' '.__('edutrustpay.kind_'.$kind).': '.($r['note'] ?? $r['status']);
+                }
+            }
+        }
+        $res = $outbox->flush($bid);
+        $msg = __('edutrustpay.sent_summary', ['delivered' => $res['delivered'], 'waiting' => $res['deferred'], 'failed' => $res['failed']]);
+        if ($problems) {
+            $msg .= ' '.implode(' · ', array_slice($problems, 0, 3));
+        }
+
+        return back()->with('status', ['success' => ($problems || $res['failed']) ? 0 : 1, 'msg' => $msg]);
+    }
+
+    /** Puts failed items back in the queue (after the cause is fixed). */
+    public function retry(OutboxService $outbox)
+    {
+        $bid = $this->bid();
+        Outbox::where('business_id', $bid)->where('status', Outbox::FAILED)
+            ->update(['status' => Outbox::PENDING, 'attempts' => 0, 'next_attempt_at' => null]);
+        $res = $outbox->flush($bid);
+
+        return back()->with('status', ['success' => $res['failed'] ? 0 : 1, 'msg' => __('edutrustpay.sent_summary', ['delivered' => $res['delivered'], 'waiting' => $res['deferred'], 'failed' => $res['failed']])]);
+    }
+
+    /** A plain reason from the console's answer. */
+    public function why(Outbox $item): string
+    {
+        if ($item->last_status_code === null) {
+            return __('edutrustpay.why_network');
+        }
+        $body = json_decode((string) $item->last_response, true);
+        $code = is_array($body) ? ($body['error'] ?? $body['code'] ?? $body['message'] ?? null) : null;
+        $known = ['missing_credentials', 'stale_timestamp', 'invalid_signature', 'institution_inactive', 'institution_mismatch', 'sequence_conflict', 'unsupported_contract_version', 'invalid_payload'];
+        if (is_string($code) && in_array($code, $known, true)) {
+            return __('edutrustpay.why_'.$code);
+        }
+
+        return 'HTTP '.$item->last_status_code.($code && is_string($code) ? ' — '.mb_substr($code, 0, 120) : '');
+    }
+}

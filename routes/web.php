@@ -960,6 +960,13 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     //PosInnova: Settings > Repair payments (sales whose change was subtracted twice)
     Route::get('payment-repair', [\App\Http\Controllers\PaymentRepairController::class, 'index']);
     Route::post('payment-repair', [\App\Http\Controllers\PaymentRepairController::class, 'repair']);
+
+    // PosInnova: connection to the diocesan / body console (EdutrustPay), business Admins
+    Route::get('diocesan-console', [\App\Http\Controllers\EdutrustPayController::class, 'index']);
+    Route::put('diocesan-console', [\App\Http\Controllers\EdutrustPayController::class, 'update']);
+    Route::post('diocesan-console/test', [\App\Http\Controllers\EdutrustPayController::class, 'test']);
+    Route::post('diocesan-console/send-now', [\App\Http\Controllers\EdutrustPayController::class, 'sendNow']);
+    Route::post('diocesan-console/retry', [\App\Http\Controllers\EdutrustPayController::class, 'retry']);
     Route::get('backup/download/{file_name}', [BackUpController::class, 'download']);
     Route::post('backup/{id}/delete', [BackUpController::class, 'delete'])->name('delete_backup');
     Route::post('backup/run', [BackUpController::class, 'create'])->name('backup.run');

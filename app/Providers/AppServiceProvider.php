@@ -302,7 +302,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register()
     {
-        //
+        // The EdutrustPay reporting contract (diocesan console), see app/EdutrustPay.
+        \App\EdutrustPay\ContractAutoload::register();
     }
 
     /**

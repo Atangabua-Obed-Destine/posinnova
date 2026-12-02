@@ -1347,6 +1347,14 @@ class AdminSidebarMenu
                                 ['icon' => '', 'active' => request()->segment(1) == 'payment-repair']
                             );
                         }
+                        //PosInnova: connection to the diocesan / body console (EdutrustPay)
+                        if (\App\Http\Controllers\EdutrustPayController::allowed()) {
+                            $sub->url(
+                                action([\App\Http\Controllers\EdutrustPayController::class, 'index']),
+                                __('edutrustpay.menu'),
+                                ['icon' => '', 'active' => request()->segment(1) == 'diocesan-console']
+                            );
+                        }
                         if (auth()->user()->can('invoice_settings.access')) {
                             $sub->url(
                                 action([\App\Http\Controllers\InvoiceSchemeController::class, 'index']),
