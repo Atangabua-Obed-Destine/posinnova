@@ -133,7 +133,7 @@ class ClinicReportController extends Controller
         $user = auth()->user();
         $doctors = ClinicQueue::doctors($business_id);
         $group = ClinicReports::groupOf($key);
-        $doctor_filter = in_array($group, ['practice', 'activity']);
+        $doctor_filter = in_array($group, ['practice', 'activity']) && $key !== 'file_access';
         $all = $user->can('clinic_report.all_doctors') || ($group == 'activity' && ($user->can('clinic_report.attendance') || $user->can('clinic_report.finance')));
         $doctor_id = null;
         if ($doctor_filter) {

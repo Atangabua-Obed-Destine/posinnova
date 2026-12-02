@@ -90,6 +90,8 @@
             @endif
             @if ($key == 'consultations')
                 <div class="cr-field"><label for="cr_q">{{ __('clinic.rep_diagnosis_contains') }}</label><input type="search" id="cr_q" name="q" value="{{ $f['q'] }}" style="width:200px;"></div>
+            @elseif ($key == 'file_access')
+                <div class="cr-field"><label for="cr_q">{{ __('paccess.search') }}</label><input type="search" id="cr_q" name="q" value="{{ $f['q'] }}" style="width:220px;"></div>
             @endif
             @if (! $report['no_dates'] || $f['doctor_choice'] || $key == 'consultations')
                 <button type="submit" class="cr-btn is-primary">{{ __('clinic.rep_show') }}</button>

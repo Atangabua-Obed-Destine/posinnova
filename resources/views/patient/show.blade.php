@@ -480,6 +480,8 @@
     @if(auth()->user()->can('clinic_document.issue') || auth()->user()->can('patient.view'))
         @include('clinic.documents.partials.list', ['doc_source' => 'patient', 'doc_ids' => ['contact_id' => $contact->id]])
     @endif
+    {{-- PosInnova: who opened this file (App\Utils\PatientAccessLog) --}}
+    @include('patient.partials.access_log')
 </section>
 @endsection
 

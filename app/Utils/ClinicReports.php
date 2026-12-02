@@ -26,14 +26,14 @@ class ClinicReports
     const REPORTS = [
         'practice' => ['consultations', 'diagnoses', 'prescriptions', 'lab', 'waiting'],
         'money' => ['cash', 'income', 'owing', 'insurers', 'plans'],
-        'activity' => ['attendance'],
+        'activity' => ['attendance', 'file_access'],
         'public_health' => ['minsante', 'mape'],
     ];
 
     const ICONS = [
         'consultations' => 'stethoscope', 'diagnoses' => 'report-medical', 'prescriptions' => 'pill', 'lab' => 'microscope',
         'waiting' => 'calendar-time', 'cash' => 'cash', 'income' => 'receipt', 'owing' => 'users', 'insurers' => 'shield-check',
-        'plans' => 'calendar-repeat', 'attendance' => 'door-enter', 'minsante' => 'building-hospital', 'mape' => 'ambulance',
+        'plans' => 'calendar-repeat', 'attendance' => 'door-enter', 'minsante' => 'building-hospital', 'mape' => 'ambulance', 'file_access' => 'user-search',
     ];
 
     public static function groupOf($key)
@@ -50,6 +50,9 @@ class ClinicReports
     /** May the user open this report? practice = own patients (or everyone's with all_doctors). */
     public static function can($user, $key)
     {
+        if ($key === 'file_access') {
+            return \App\Utils\PatientAccessLog::canRead($user);
+        }
         switch (self::groupOf($key)) {
             case 'practice':
                 return $user->can('clinic_report.my_practice') || $user->can('clinic_report.all_doctors');
@@ -1549,6 +1552,84 @@ class ClinicReports
                         ['key' => 'age', 'label' => __('phealth.col_age')], ['key' => 'sex', 'label' => __('phealth.col_sex')], ['key' => 'home', 'label' => __('phealth.col_home')],
                         ['key' => 'disease', 'label' => __('phealth.col_disease')], ['key' => 'code', 'label' => 'ICD-10'], ['key' => 'certainty', 'label' => __('phealth.dx_certainty')],
                         ['key' => 'notified', 'label' => __('phealth.col_notified')]]],
+            ],
+        ];
+    }
+
+    // ================================================================== who opened which patient's file
+
+    /**
+     * Who opened which patient's file (App\Utils\PatientAccessLog): every opening in the period, by staff member,
+     * openings outside working hours, and the patients' files opened by the most people.
+     */
+    public static function file_access($b, $f)
+    {
+        [$from, $to] = self::between($f);
+        $q = DB::table('patient_access_logs as l')->join('contacts as c', 'c.id', '=', 'l.contact_id')->leftJoin('users as u', 'u.id', '=', 'l.user_id')
+            ->leftJoin('patient_details as pd', 'pd.contact_id', '=', 'l.contact_id')
+            ->where('l.business_id', $b)->whereBetween('l.created_at', [$from, $to]);
+        if ($f['q'] !== '') {
+            $like = '%'.$f['q'].'%';
+            $q->where(fn ($w) => $w->where('c.name', 'like', $like)->orWhere('pd.file_number', 'like', $like)->orWhere('u.first_name', 'like', $like)
+                ->orWhere('u.last_name', 'like', $like)->orWhere('u.username', 'like', $like));
+        }
+        $rows = $q->orderByDesc('l.created_at')->select('l.*', 'c.name', 'pd.file_number', 'u.surname', 'u.first_name', 'u.last_name')->get();
+
+        $staff = [];
+        $patients = [];
+        $off = 0;
+        $list = [];
+        foreach ($rows as $r) {
+            $who = self::userName($r->first_name, $r->surname, $r->last_name) ?: '#'.$r->user_id;
+            $late = \App\Utils\PatientAccessLog::offHours($r->created_at);
+            $off += $late ? 1 : 0;
+            $s = $staff[$r->user_id] ?? ['who' => $who, 'n' => 0, 'patients' => [], 'off' => 0];
+            $s['n']++;
+            $s['patients'][$r->contact_id] = true;
+            $s['off'] += $late ? 1 : 0;
+            $staff[$r->user_id] = $s;
+            $p = $patients[$r->contact_id] ?? ['name' => $r->name, 'file' => $r->file_number, 'id' => $r->contact_id, 'n' => 0, 'people' => []];
+            $p['n']++;
+            $p['people'][$r->user_id] = true;
+            $patients[$r->contact_id] = $p;
+            if (count($list) < self::MAX_ROWS) {
+                $url = \App\Utils\PatientAccessLog::url($r->area, $r->subject_id, $r->contact_id);
+                $list[] = [
+                    'when' => $late ? ['text' => self::d($r->created_at, true), 'tone' => 'red'] : self::d($r->created_at, true),
+                    'who' => $who,
+                    'patient' => ['text' => $r->name, 'url' => url('patients/'.$r->contact_id)],
+                    'file' => $r->file_number,
+                    'what' => $url ? ['text' => __('paccess.area_'.$r->area), 'url' => $url] : __('paccess.area_'.$r->area),
+                    'ip' => $r->ip,
+                ];
+            }
+        }
+        uasort($staff, fn ($a, $z) => $z['n'] <=> $a['n']);
+        uasort($patients, fn ($a, $z) => count($z['people']) <=> count($a['people']) ?: $z['n'] <=> $a['n']);
+
+        return [
+            'notes' => [__('paccess.report_note')],
+            'tiles' => [
+                ['label' => __('paccess.tile_openings'), 'value' => $rows->count(), 'type' => 'number', 'tone' => 'blue', 'icon' => 'user-search'],
+                ['label' => __('paccess.tile_patients'), 'value' => count($patients), 'type' => 'number', 'tone' => 'green', 'icon' => 'users'],
+                ['label' => __('paccess.tile_staff'), 'value' => count($staff), 'type' => 'number', 'tone' => 'slate', 'icon' => 'stethoscope'],
+                ['label' => __('paccess.tile_off_hours'), 'value' => $off, 'type' => 'number', 'tone' => $off ? 'amber' : 'slate', 'icon' => 'calendar-time',
+                    'sub' => __('paccess.tile_off_hours_sub')],
+            ],
+            'charts' => [],
+            'tables' => [
+                ['id' => 'staff', 'title' => __('paccess.t_staff'), 'rows' => array_values(array_map(fn ($s) => ['who' => $s['who'], 'n' => $s['n'], 'patients' => count($s['patients']),
+                    'off' => $s['off'] ? ['text' => (string) $s['off'], 'tone' => 'amber'] : 0], $staff)), 'empty' => __('clinic.rep_none_in_period'),
+                    'columns' => [['key' => 'who', 'label' => __('paccess.col_who')], ['key' => 'n', 'label' => __('paccess.col_openings'), 'type' => 'number'],
+                        ['key' => 'patients', 'label' => __('paccess.col_patients'), 'type' => 'number'], ['key' => 'off', 'label' => __('paccess.col_off_hours')]]],
+                ['id' => 'patients', 'title' => __('paccess.t_patients'), 'rows' => array_slice(array_values(array_map(fn ($p) => ['patient' => ['text' => $p['name'], 'url' => url('patients/'.$p['id'])],
+                    'file' => $p['file'], 'people' => count($p['people']), 'n' => $p['n']], $patients)), 0, 200), 'empty' => __('clinic.rep_none_in_period'),
+                    'columns' => [['key' => 'patient', 'label' => __('clinic.rep_patient')], ['key' => 'file', 'label' => __('clinic.rep_file_no')],
+                        ['key' => 'people', 'label' => __('paccess.col_people'), 'type' => 'number'], ['key' => 'n', 'label' => __('paccess.col_openings'), 'type' => 'number']]],
+                ['id' => 'log', 'title' => __('paccess.t_log'), 'rows' => $list, 'empty' => __('clinic.rep_none_in_period'),
+                    'note' => $rows->count() > self::MAX_ROWS ? __('clinic.rep_first_n', ['n' => self::MAX_ROWS]) : null,
+                    'columns' => [['key' => 'when', 'label' => __('paccess.col_when')], ['key' => 'who', 'label' => __('paccess.col_who')], ['key' => 'patient', 'label' => __('clinic.rep_patient')],
+                        ['key' => 'file', 'label' => __('clinic.rep_file_no')], ['key' => 'what', 'label' => __('paccess.col_what')], ['key' => 'ip', 'label' => __('paccess.col_ip')]]],
             ],
         ];
     }
