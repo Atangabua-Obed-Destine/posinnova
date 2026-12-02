@@ -39,6 +39,15 @@ class Filer
 
             return $out;
         }
+        // A month before this business existed (and before its first entry) has nothing true to say:
+        // sending it would show the diocese a month of zeros.
+        if ($period < $this->firstMonth($businessId)) {
+            foreach ($kinds as $kind) {
+                $out[$kind] = ['status' => 'nothing', 'note' => __('edutrustpay.before_start')];
+            }
+
+            return $out;
+        }
         foreach ($kinds as $kind) {
             try {
                 $out[$kind] = $this->fileOne($businessId, $period, $kind, $dryRun);
@@ -48,6 +57,17 @@ class Filer
         }
 
         return $out;
+    }
+
+    /** "YYYY-MM" of the business's start: its creation, or its first accounting entry if earlier (imported history). */
+    public function firstMonth(int $bid): string
+    {
+        $db = \Illuminate\Support\Facades\DB::class;
+        $created = (string) $db::table('business')->where('id', $bid)->value('created_at');
+        $firstEntry = (string) $db::table('journal_entries')->where('business_id', $bid)->whereNull('deleted_at')->min('entry_date');
+        $dates = array_filter([$created ? substr($created, 0, 7) : null, $firstEntry ? substr($firstEntry, 0, 7) : null]);
+
+        return $dates ? min($dates) : '0000-00';
     }
 
     private function fileOne(int $bid, string $period, string $kind, bool $dryRun): array

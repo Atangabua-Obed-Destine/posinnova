@@ -54,7 +54,7 @@ class EdutrustPayController extends Controller
             'scheduler' => SchedulerPulse::state(),
             'schedulerSeen' => SchedulerPulse::lastSeen(),
             'defaultEndpoint' => config('edutrustpay.default_endpoint'),
-            'months' => Filer::lastMonths(3),
+            'months' => self::sendMonths($bid),
         ]);
     }
 
@@ -117,7 +117,7 @@ class EdutrustPayController extends Controller
             return back()->with('status', ['success' => 0, 'msg' => __('edutrustpay.no_ledger')]);
         }
         $problems = [];
-        foreach (Filer::lastMonths(3) as $period) {
+        foreach (self::sendMonths($bid) as $period) {
             foreach ($filer->file($bid, $period) as $kind => $r) {
                 if (in_array($r['status'], ['error', 'invalid'], true)) {
                     $problems[] = $period.' '.__('edutrustpay.kind_'.$kind).': '.($r['note'] ?? $r['status']);
@@ -131,6 +131,17 @@ class EdutrustPayController extends Controller
         }
 
         return back()->with('status', ['success' => ($problems || $res['failed']) ? 0 : 1, 'msg' => $msg]);
+    }
+
+    /**
+     * What "Send now" sends: the last three complete months and the month under way
+     * (provisional), leaving out months before the business started.
+     */
+    public static function sendMonths(int $bid): array
+    {
+        $first = app(Filer::class)->firstMonth($bid);
+
+        return array_values(array_filter(array_merge(Filer::lastMonths(3), [now()->format('Y-m')]), fn ($m) => $m >= $first));
     }
 
     /** Puts failed items back in the queue (after the cause is fixed). */
