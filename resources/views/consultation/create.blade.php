@@ -702,7 +702,8 @@ $(document).ready(function () {
         }).fail(function () { $exBody.empty(); toastr.error(EX.error); if (cb) { cb(false); } });
     }
     // for the script that brings back what was typed and not saved (consultation.partials.autosave_js)
-    window.ConsultForm = { addRx: null, loadExam: function (id, cb) { exPicked = true; $exSel.val(id).data('cur', id); exLoad(id, cb); } };
+    // extended, not replaced: the ICD-10 codes (consultation.partials.dx_codes) put readDx / setDx / dxText on it first
+    window.ConsultForm = Object.assign(window.ConsultForm || {}, { addRx: null, loadExam: function (id, cb) { exPicked = true; $exSel.val(id).data('cur', id); exLoad(id, cb); } });
     function exSwitch(id, byHand) {
         var cur = $exSel.data('cur') || '';
         if (String(id) === String(cur)) { return; }

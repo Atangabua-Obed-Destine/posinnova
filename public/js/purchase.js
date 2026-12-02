@@ -881,10 +881,15 @@ function pi_open_purchase_location_picker(opts) {
 
     var $list = $('#pi_purchase_loc_list');
     $list.html('<div class="text-center text-muted" style="padding:14px;"><i class="fa fa-spinner fa-spin"></i> ...</div>');
-    $modal.modal('show');
 
     $.getJSON('/sells/pos/get-variation-locations/' + opts.variation_id, function(resp) {
         $list.empty();
+        // one location only: nothing to choose, the line goes there straight away
+        if (resp && resp.success && resp.locations && resp.locations.length === 1) {
+            pi_apply_purchase_location_choice(resp.locations[0].location_id, resp.locations[0].name);
+            return;
+        }
+        $modal.modal('show');
         if (!resp || !resp.success || !resp.locations || !resp.locations.length) {
             $list.append('<div class="alert alert-warning" style="margin-bottom:0;">'
                 + '<i class="fa fa-exclamation-triangle"></i> No locations available.'
@@ -909,6 +914,7 @@ function pi_open_purchase_location_picker(opts) {
             $list.append($btn);
         });
     }).fail(function() {
+        $modal.modal('show');
         $list.html('<div class="alert alert-danger" style="margin-bottom:0;">'
             + '<i class="fa fa-times-circle"></i> Failed to load locations.'
             + '</div>');

@@ -184,6 +184,11 @@ class PatientController extends Controller
         if ($missing = $this->requiredError($request)) {
             return $missing;
         }
+        // PosInnova: the same person already has a file? Reception sees it before a second file is opened
+        if (! $request->boolean('not_duplicate') && ($dups = $this->possibleDuplicates($request, $request->session()->get('user.business_id')))) {
+            return redirect()->back()->withInput($request->except('portal_pin'))->with('dup_matches', $dups)
+                ->with('status', ['success' => false, 'msg' => __('clinic.dup_found')]);
+        }
 
         try {
             $business_id = $request->session()->get('user.business_id');
@@ -703,6 +708,58 @@ class PatientController extends Controller
         }
 
         return null;
+    }
+
+    /**
+     * PosInnova: files that may be this same person: the same phone and the same full name (either way round), or the
+     * same full name and date of birth. (The same phone alone is not enough: children are registered on a parent's number.)
+     *
+     * @return array [['id', 'name', 'file', 'mobile', 'dob']]
+     */
+    private function possibleDuplicates(Request $request, $business_id)
+    {
+        $norm = fn ($s) => mb_strtolower(trim(preg_replace('/\s+/u', ' ', (string) $s)));
+        $first = $norm($request->input('first_name'));
+        $last = $norm($request->input('last_name'));
+        if ($first === '') {
+            return [];
+        }
+        $digits = preg_replace('/\D+/', '', (string) $request->input('mobile'));
+        $tail = strlen($digits) >= 8 ? substr($digits, -8) : null;
+        $dob = $request->input('date_of_birth');
+        $q = Contact::where('contacts.business_id', $business_id)->onlyPatients()
+            ->leftJoin('patient_details as pd', 'pd.contact_id', '=', 'contacts.id')
+            ->where(function ($w) use ($tail, $first, $last, $dob) {
+                if ($tail) {
+                    $w->orWhere(function ($x) use ($tail, $first, $last) {
+                        $x->whereRaw("REPLACE(REPLACE(REPLACE(REPLACE(contacts.mobile, ' ', ''), '+', ''), '-', ''), '.', '') LIKE ?", ['%'.$tail])
+                            // the same full name, also written the other way round (a family on one phone shares
+                            // its last name: that alone is no duplicate)
+                            ->where(function ($n) use ($first, $last) {
+                                $n->where(function ($k) use ($first, $last) {
+                                    $k->whereRaw('LOWER(TRIM(contacts.first_name)) = ?', [$first])->whereRaw("LOWER(TRIM(COALESCE(contacts.last_name, ''))) = ?", [$last]);
+                                });
+                                if ($last !== '') {
+                                    $n->orWhere(function ($k) use ($first, $last) {
+                                        $k->whereRaw('LOWER(TRIM(contacts.first_name)) = ?', [$last])->whereRaw("LOWER(TRIM(COALESCE(contacts.last_name, ''))) = ?", [$first]);
+                                    });
+                                }
+                            });
+                    });
+                }
+                if ($dob && $last !== '') {
+                    $w->orWhere(function ($x) use ($first, $last, $dob) {
+                        $x->whereRaw('LOWER(contacts.first_name) = ?', [$first])->whereRaw('LOWER(contacts.last_name) = ?', [$last])->whereDate('pd.date_of_birth', $dob);
+                    });
+                }
+            });
+        if (! $tail && ! ($dob && $last !== '')) {
+            return [];
+        }
+
+        return $q->orderByDesc('contacts.id')->limit(5)->get(['contacts.id', 'contacts.name', 'contacts.mobile', 'pd.file_number', 'pd.date_of_birth'])
+            ->map(fn ($c) => ['id' => $c->id, 'name' => $c->name, 'file' => $c->file_number, 'mobile' => $c->mobile,
+                'dob' => $c->date_of_birth ? \Carbon::parse($c->date_of_birth)->format('d/m/Y') : null])->all();
     }
 
     /**

@@ -139,6 +139,36 @@ class BusinessReminders
         return $rows;
     }
 
+    /**
+     * Products at or below the minimum the business set (alert quantity), whatever their sales: a new shop, or a
+     * medicine kept for emergencies that sells rarely. $except: variations already in the reorder list.
+     */
+    public function belowMinimum($business_id, $location_id, $permitted, array $except = [])
+    {
+        $q = DB::table('variations as v')->join('products as p', 'p.id', '=', 'v.product_id')
+            ->leftJoin('variation_location_details as vld', function ($j) use ($location_id, $permitted) {
+                $j->on('vld.variation_id', '=', 'v.id');
+                if (! empty($location_id)) {
+                    $j->where('vld.location_id', '=', $location_id);
+                } elseif (! empty($permitted) && $permitted !== 'all') {
+                    $j->whereIn('vld.location_id', (array) $permitted);
+                }
+            })
+            ->leftJoin('units as u', 'u.id', '=', 'p.unit_id')
+            ->where('p.business_id', $business_id)->where('p.enable_stock', 1)->where('p.is_inactive', 0)->whereNull('v.deleted_at')
+            ->whereNotNull('p.alert_quantity')->where('p.alert_quantity', '>', 0);
+        if ($except) {
+            $q->whereNotIn('v.id', $except);
+        }
+
+        return $q->selectRaw('v.id vid, p.id pid, p.name, v.name vname, p.type, v.sub_sku sku, p.alert_quantity alert, v.default_purchase_price dpp,
+                COALESCE(NULLIF(TRIM(BOTH "." FROM TRIM(u.short_name)), ""), u.actual_name) unit, COALESCE(SUM(vld.qty_available), 0) stock')
+            ->groupBy('v.id', 'p.id', 'p.name', 'v.name', 'p.type', 'v.sub_sku', 'p.alert_quantity', 'v.default_purchase_price', 'u.short_name', 'u.actual_name')
+            ->havingRaw('COALESCE(SUM(vld.qty_available), 0) <= p.alert_quantity')->orderByRaw('COALESCE(SUM(vld.qty_available), 0) / p.alert_quantity')->limit(200)->get()
+            ->map(fn ($r) => ['vid' => (int) $r->vid, 'name' => self::name($r), 'sku' => $r->sku, 'unit' => $r->unit, 'stock' => (float) $r->stock,
+                'alert' => (float) $r->alert, 'order' => max(0, ceil(2 * (float) $r->alert - max(0, (float) $r->stock))), 'cost' => (float) $r->dpp])->all();
+    }
+
     /** The last purchase of each variation: supplier, price, date (for the reorder list). */
     public function lastPurchases($business_id, array $vids)
     {

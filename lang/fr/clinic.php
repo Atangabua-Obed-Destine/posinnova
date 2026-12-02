@@ -2317,4 +2317,8 @@ return [
     'pin_same' => 'Choisissez un code différent de celui que vous avez maintenant.',
     'pin_mismatch' => 'Les deux codes ne sont pas les mêmes.',
     'pin_later_signout' => 'Pas maintenant : se déconnecter',
+    'dup_found' => 'Cette personne a peut-être déjà un dossier. Vérifiez avant d\'en ouvrir un deuxième.',
+    'dup_title' => 'Un dossier existe peut-être déjà pour cette personne :',
+    'dup_help' => 'Deux dossiers pour une même personne séparent son historique : une allergie ou un résultat sur l\'un n\'apparaît pas sur l\'autre. Ouvrez le dossier existant pour l\'enregistrer ou le mettre à jour. S\'il s\'agit vraiment d\'une autre personne (un proche sur le même téléphone), cochez ci-dessous et enregistrez à nouveau.',
+    'dup_confirm' => 'C\'est une autre personne : ouvrir un nouveau dossier',
 ];

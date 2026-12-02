@@ -159,11 +159,13 @@ class BusinessReviewController extends Controller
 
         $rem = new \App\Utils\BusinessReminders($this->tu);
         $reorder = $rem->reorder($business_id, $location_id, $permitted, $within, $cover);
-        $last = $rem->lastPurchases($business_id, array_column($reorder, 'vid'));
+        // below the minimum the business set, whatever the sales (a new shop, a medicine kept for emergencies)
+        $below = $rem->belowMinimum($business_id, $location_id, $permitted, array_column($reorder, 'vid'));
+        $last = $rem->lastPurchases($business_id, array_merge(array_column($reorder, 'vid'), array_column($below, 'vid')));
         $expiry = $rem->expiry($business_id, $location_id, $permitted);
 
         return view('business_review.stock_actions', [
-            'reorder' => $reorder, 'last' => $last, 'expiry' => $expiry, 'within' => $within, 'cover' => $cover,
+            'reorder' => $reorder, 'below' => $below, 'last' => $last, 'expiry' => $expiry, 'within' => $within, 'cover' => $cover,
             'locations' => $locations, 'location_id' => $location_id, 'tu' => $this->tu,
             'can_purchase' => $u->can('purchase.create'), 'can_adjust' => $u->can('stock_adjustment.create'),
         ]);

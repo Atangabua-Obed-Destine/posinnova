@@ -13,6 +13,22 @@
     <section class="content">
         {!! Form::open(['url' => action([\App\Http\Controllers\PatientController::class, 'store']), 'method' => 'post', 'id' => 'patient_add_form']) !!}
 
+        {{-- PosInnova: this person may already have a file (PatientController::possibleDuplicates) --}}
+        @if (session('dup_matches'))
+            <div class="alert alert-warning" id="dup_box" role="alert" style="font-size:15px">
+                <strong><i class="fas fa-user-friends" aria-hidden="true"></i> @lang('clinic.dup_title')</strong>
+                <ul style="margin:8px 0">
+                    @foreach (session('dup_matches') as $m)
+                        <li><a href="{{ action([\App\Http\Controllers\PatientController::class, 'show'], [$m['id']]) }}" target="_blank" style="font-weight:700">{{ $m['name'] }}</a>
+                            · {{ $m['file'] }} · {{ $m['mobile'] }}@if ($m['dob']) · {{ $m['dob'] }}@endif</li>
+                    @endforeach
+                </ul>
+                <p style="margin:0 0 6px">@lang('clinic.dup_help')</p>
+                <label style="display:flex;align-items:center;gap:8px;margin:0;font-weight:700">
+                    <input type="checkbox" name="not_duplicate" value="1" id="not_duplicate" style="width:20px;height:20px;margin:0"> @lang('clinic.dup_confirm')
+                </label>
+            </div>
+        @endif
         @include('patient.partials.form_fields')
 
         <div class="row">

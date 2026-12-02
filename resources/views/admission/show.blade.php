@@ -305,7 +305,17 @@
                 @if($statement !== null)
                     @include('admission.partials.bill', ['a' => $admission])
                 @else
-                    <p class="text-muted text-center" style="padding:20px 0;">@lang('messages.unauthorized_action')</p>
+                    {{-- no "View patient bills": no money shown, but a nurse still records the services she gives --}}
+                    @php $nb_service = (auth()->user()->can('admission.update') || auth()->user()->can('nursing.add_notes')) && $admission->status === 'active' && $services->count(); @endphp
+                    <div class="text-center" style="padding:20px 0;" id="adm_bill_no_access">
+                        <p class="text-muted">@lang('inpatient.bill_no_access')</p>
+                        @if($nb_service)
+                            <button type="button" class="tw-dw-btn tw-dw-btn-sm tw-dw-btn-outline" data-toggle="modal" data-target="#ib_service_modal"><i class="fas fa-syringe" aria-hidden="true"></i> @lang('inpatient.add_service')</button>
+                        @endif
+                    </div>
+                    @if($nb_service)
+                        @include('admission.partials.service_modal', ['a' => $admission, 'services' => $services])
+                    @endif
                 @endif
             </div>
         </div>

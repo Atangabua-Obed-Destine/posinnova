@@ -2764,4 +2764,5 @@ return [
     'pi_unit_locked_note' => "Verrouillée : ce produit a déjà du stock ou des ventes dans cette unité. Utilisez les sous-unités pour d'autres façons de le vendre.",
     'pi_base_unit_not_ticked' => ":unit n'est pas cochée : ce produit ne sera ni vendu, ni compté, ni acheté à l'unité « :unit », seulement dans les unités cochées.",
     'pi_stock_locked' => "Ce produit a encore du stock, « Gérer le stock » ne peut donc pas être désactivé. Ramenez d'abord son stock à 0 (ajustement de stock).",
+    'select_business_location' => 'Choisissez où ce stock est reçu :',
 ];

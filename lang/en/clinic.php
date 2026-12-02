@@ -2316,4 +2316,8 @@ return [
     'pin_same' => 'Choose a PIN different from the one you have now.',
     'pin_mismatch' => 'The two PINs are not the same.',
     'pin_later_signout' => 'Not now: sign out',
+    'dup_found' => 'This person may already have a file. Check before opening a second one.',
+    'dup_title' => 'A file may already exist for this person:',
+    'dup_help' => 'Two files for one person split the history: an allergy or a result on one is not seen on the other. Open the existing file to check in or update it. If it really is someone else (a relative on the same phone), tick below and save again.',
+    'dup_confirm' => 'This is a different person: open a new file',
 ];

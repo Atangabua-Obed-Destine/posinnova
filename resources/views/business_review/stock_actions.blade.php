@@ -7,7 +7,8 @@
 @section('content')
 @php
     $m = fn ($n) => $tu->num_f($n, true);
-    $q = function ($n) { $n = (float) $n; return rtrim(rtrim(number_format($n, abs($n) < 10 ? 1 : 0, '.', ','), '0'), '.') ?: '0'; };
+    // trailing zeros are dropped only after a decimal point (40 stays 40, 2.50 reads 2.5)
+    $q = function ($n) { $n = (float) $n; $s = number_format($n, abs($n) < 10 ? 1 : 0, '.', ','); return (strpos($s, '.') !== false ? rtrim(rtrim($s, '0'), '.') : $s) ?: '0'; };
     $dt = fn ($c) => $tu->format_date(\Carbon\Carbon::parse($c)->format('Y-m-d'));
     $order_value = 0;
     foreach ($reorder as $r) { $order_value += $r['order'] * ($last[$r['vid']]['price'] ?? $r['cost']); }
@@ -114,6 +115,35 @@
             @endif
         @else
             <div class="br-muted" id="sa_reorder_none"><span class="br-pill ok">✓</span> {{ __('remind.none_reorder', ['days' => $within]) }}</div>
+        @endif
+
+        {{-- below the minimum set (alert quantity), whatever the sales --}}
+        @if (! empty($below))
+            <div class="br-h" id="sa_below">{{ __('remind.h_below') }} <small>{{ count($below) }}</small></div>
+            <div class="br-intro">{{ __('remind.i_below') }}</div>
+            <div class="br-scroll">
+                <table class="br-t" id="sa_below_table">
+                    <thead><tr>
+                        <th>{{ __('insights.c_product') }}</th>
+                        <th class="num">{{ __('insights.c_left') }}</th>
+                        <th class="num">{{ __('remind.c_alert') }}</th>
+                        <th class="num">{{ __('remind.c_order_min') }}</th>
+                        <th>{{ __('remind.c_last') }}</th>
+                    </tr></thead>
+                    <tbody>
+                    @foreach ($below as $r)
+                        @php $lp = $last[$r['vid']] ?? null; @endphp
+                        <tr data-vid="{{ $r['vid'] }}">
+                            <td>{{ $r['name'] }} @if ($r['sku']) <span class="br-small br-muted">{{ $r['sku'] }}</span> @endif</td>
+                            <td class="num"><span class="br-pill {{ $r['stock'] <= 0 ? 'bad' : 'warn' }}">{{ $r['stock'] <= 0 ? __('insights.out') : $q($r['stock']) . ' ' . $r['unit'] }}</span></td>
+                            <td class="num">{{ $q($r['alert']) }}</td>
+                            <td class="num"><strong>{{ $q($r['order']) }}</strong></td>
+                            <td class="br-small">@if ($lp) {{ $lp['supplier'] ?: '—' }}<br><span class="br-muted">{{ $m($lp['price']) }} · {{ $dt($lp['date']) }}</span> @else <span class="br-muted">—</span> @endif</td>
+                        </tr>
+                    @endforeach
+                    </tbody>
+                </table>
+            </div>
         @endif
 
         {{-- will expire before it sells --}}

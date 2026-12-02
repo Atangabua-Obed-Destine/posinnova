@@ -2600,4 +2600,5 @@ return [
     'pi_unit_locked_note' => 'Locked: this product already has stock or sales in this unit. Use sub-units for other ways of selling it.',
     'pi_base_unit_not_ticked' => ':unit is not ticked: this product will not be sold, counted or bought by the :unit, only in the units ticked.',
     'pi_stock_locked' => 'This product still has stock, so "Manage stock" cannot be switched off. Bring its stock to 0 first (stock adjustment).',
+    'select_business_location' => 'Choose where this stock is received:',
 ];
