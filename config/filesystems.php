@@ -36,6 +36,14 @@ return [
             'throw' => false,
         ],
 
+        // Database backups (Settings > Backup). Outside public/: a backup is the whole database,
+        // and anything under public/uploads can be downloaded by whoever guesses its name.
+        'backups' => [
+            'driver' => 'local',
+            'root' => storage_path('app/backups'),
+            'throw' => false,
+        ],
+
         'public' => [
             'driver' => 'local',
             'root' => storage_path('app/public'),

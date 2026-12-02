@@ -61,8 +61,13 @@ return [
             'options' => extension_loaded('pdo_mysql') ? array_filter([
                 PDO::MYSQL_ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA'),
             ]) : [],
+            // Backups (Settings > Backup, nightly backup:run). The default path only suits a Windows XAMPP
+            // machine; on the Linux server mysqldump is in /usr/bin. --no-tablespaces: the app's database user
+            // has no PROCESS privilege, which mysqldump 8 otherwise needs, so every dump failed.
             'dump' => [
-                'dump_binary_path' => env('DB_DUMP_BINARY_PATH', 'C:\\xampp\\mysql\\bin'),
+                'dump_binary_path' => env('DB_DUMP_BINARY_PATH', PHP_OS_FAMILY === 'Windows' ? 'C:\\xampp\\mysql\\bin' : '/usr/bin'),
+                'use_single_transaction' => true,
+                'add_extra_option' => '--no-tablespaces',
             ],
         ],
 
