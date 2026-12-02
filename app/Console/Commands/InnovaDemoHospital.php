@@ -30,7 +30,8 @@ use Spatie\Permission\Models\Role;
  */
 class InnovaDemoHospital extends Command
 {
-    protected $signature = 'innova:demo-hospital {--password= : the password of every demo account (8 characters or more)} {--name=St Blaise Demo Hospital}';
+    protected $signature = 'innova:demo-hospital {--password= : the password of every demo account (8 characters or more)} {--name=St Blaise Demo Hospital}
+        {--retire : set the existing demonstration hospital aside (renamed, its sign-ins off; nothing deleted) so a fresh one can be made}';
 
     protected $description = 'Create the demonstration hospital (business, staff, pharmacy stock)';
 
@@ -38,6 +39,9 @@ class InnovaDemoHospital extends Command
 
     public function handle(): int
     {
+        if ($this->option('retire')) {
+            return $this->retire((string) $this->option('name'));
+        }
         $pw = (string) $this->option('password');
         if (mb_strlen($pw) < 8) {
             $this->error('Give --password (8 characters or more): every demo account signs in with it.');
@@ -166,6 +170,29 @@ class InnovaDemoHospital extends Command
 
         $this->info('Done. Sign-in page: '.url('b/'.Business::where('id', $bid)->value('slug')));
         $this->line('Accounts (all with the given password): '.self::PREFIX.'director (owner) and '.implode(', ', array_map(fn ($p) => self::PREFIX.$p[0], $staff)));
+
+        return 0;
+    }
+
+    /**
+     * A demonstration hospital set aside: renamed "<name> (set aside #id)", its web name freed, its demo sign-ins
+     * renamed and switched off. Nothing is deleted; a superadmin may remove the business later.
+     */
+    private function retire($name)
+    {
+        $biz = Business::where('name', $name)->first();
+        if (! $biz) {
+            $this->info('No business named "'.$name.'".');
+
+            return 0;
+        }
+        $bid = $biz->id;
+        $users = User::where('business_id', $bid)->where('username', 'like', self::PREFIX.'%')->get();
+        foreach ($users as $u) {
+            DB::table('users')->where('id', $u->id)->update(['username' => 'retired'.$bid.'.'.$u->username, 'allow_login' => 0, 'status' => 'inactive']);
+        }
+        Business::where('id', $bid)->update(['name' => $name.' (set aside #'.$bid.')', 'slug' => 'retired-demo-'.$bid]);
+        $this->info("Business #$bid set aside; ".$users->count().' sign-ins switched off.');
 
         return 0;
     }
