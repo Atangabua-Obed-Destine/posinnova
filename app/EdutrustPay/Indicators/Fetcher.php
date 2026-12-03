@@ -3,6 +3,7 @@
 namespace App\EdutrustPay\Indicators;
 
 use App\EdutrustPay\Settings;
+use EdutrustPay\Contract\Indicators;
 use EdutrustPay\Contract\Signer;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -14,12 +15,10 @@ use Illuminate\Support\Facades\Http;
  */
 class Fetcher
 {
-    const PATH = '/api/v1/indicators';
-
-    /** What is signed for a GET: the method and path instead of a body, so a captured request cannot be replayed elsewhere. */
+    /** What is signed for a GET: "GET /api/v1/indicators" instead of a body, so a captured request cannot be replayed elsewhere. */
     public static function signedBytes(): string
     {
-        return 'GET '.self::PATH;
+        return Indicators::signedTarget('GET', Indicators::CATALOGUE_PATH);
     }
 
     /** @return array{ok: bool, message: string, changed?: bool} */
@@ -29,14 +28,14 @@ class Fetcher
         if (! $s) {
             return ['ok' => false, 'message' => __('hindicators.no_console')];
         }
-        $ts = (string) time();
+        $ts = gmdate('Y-m-d\TH:i:s\Z');
         try {
             $resp = Http::withHeaders([
                 'Accept' => 'application/json',
                 'X-Edutrust-Key-Id' => $s['key_id'],
                 'X-Edutrust-Timestamp' => $ts,
                 'X-Edutrust-Signature' => Signer::signRaw(self::signedBytes(), $ts, $s['secret']),
-            ])->timeout(20)->connectTimeout(10)->get($s['endpoint'].self::PATH);
+            ])->timeout(20)->connectTimeout(10)->get($s['endpoint'].Indicators::CATALOGUE_PATH);
         } catch (\Throwable $e) {
             return $this->failed($bid, __('edutrustpay.why_network'));
         }
@@ -49,7 +48,14 @@ class Fetcher
             return $this->failed($bid, 'HTTP '.$resp->status().(is_string($code) ? ' — '.$code : ''));
         }
         $body = $resp->json();
-        if (! is_array($body) || empty($body['datasets'])) {
+        if (! is_array($body) || ! array_key_exists('datasets', $body)) {
+            return $this->failed($bid, __('hindicators.console_bad'));
+        }
+        // The stamp must be the hash of exactly what was served, and the shape must be the contract's.
+        if (($body['catalogue_version'] ?? null) !== Indicators::catalogueVersion((array) $body['datasets']) || Indicators::catalogueErrors($body['datasets'])) {
+            return $this->failed($bid, __('hindicators.console_bad'));
+        }
+        if (! $body['datasets']) {
             return $this->failed($bid, __('hindicators.console_empty'));
         }
         try {

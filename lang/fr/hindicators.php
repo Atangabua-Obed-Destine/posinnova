@@ -16,6 +16,7 @@ return [
     'list_failed' => 'Impossible d\'obtenir la liste : :why',
     'no_console' => 'Cet hôpital n\'est pas relié à une console diocésaine (Paramètres > Console diocésaine).',
     'console_too_old' => 'la console diocésaine ne propose pas encore de listes d\'indicateurs',
+    'console_bad' => 'la console diocésaine a envoyé une liste illisible pour PosInnova (empreinte ou forme)',
     'console_empty' => 'la console diocésaine n\'a pas encore d\'indicateurs pour cet hôpital',
     'list_from' => 'Liste de :source, version :version',
     'source_console' => 'la console diocésaine',

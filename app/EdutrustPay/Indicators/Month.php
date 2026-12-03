@@ -176,7 +176,9 @@ class Month
      */
     public static function payloadBlock(int $bid, string $period): ?array
     {
-        $rows = DB::table('health_indicator_confirmations')->where('business_id', $bid)->where('period', $period)->orderByDesc('confirmed_at')->get();
+        // Only lists served by the console (stamped sha256:...) are reported; a demonstration list from a file stays here.
+        $rows = DB::table('health_indicator_confirmations')->where('business_id', $bid)->where('period', $period)
+            ->where('catalogue_version', 'like', 'sha256:%')->orderByDesc('confirmed_at')->get();
         if ($rows->isEmpty()) {
             return null;
         }

@@ -16,6 +16,7 @@ return [
     'list_failed' => 'Could not get the list: :why',
     'no_console' => 'This hospital is not connected to a diocesan console (Settings > Diocesan console).',
     'console_too_old' => 'the diocesan console does not offer indicator lists yet',
+    'console_bad' => 'the diocesan console sent a list PosInnova cannot read (version stamp or shape)',
     'console_empty' => 'the diocesan console has no indicators for this hospital yet',
     'list_from' => 'List from :source, version :version',
     'source_console' => 'the diocesan console',

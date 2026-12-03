@@ -65,6 +65,9 @@ class PeriodReportBuilder
                 $builder->staff($staff);
             }
             $this->addHealth($builder, $businessId, $period, $capabilities);
+            if (in_array(Capability::INDICATORS, $capabilities, true)) {
+                $this->addIndicators($builder, $businessId, $period);
+            }
 
             return $builder->build();
         });
@@ -104,6 +107,25 @@ class PeriodReportBuilder
                     'business_id' => $businessId, 'period' => $period, 'part' => $part, 'error' => $e->getMessage(),
                 ]);
             }
+        }
+    }
+
+    /**
+     * Contract 1.6: the health indicators the hospital confirmed for the month, exactly as confirmed,
+     * against the list the console served (a demonstration list loaded from a file is never sent).
+     * Nothing confirmed: the part is left out, so the console shows "not reported", never zeros.
+     */
+    private function addIndicators(PayloadBuilder $builder, int $businessId, string $period): void
+    {
+        try {
+            $block = Indicators\Month::payloadBlock($businessId, $period);
+            if ($block) {
+                $builder->indicators($block['catalogue_version'], array_map(fn ($d) => $d['values'], $block['datasets']));
+            }
+        } catch (\Throwable $e) {
+            \Log::warning('EdutrustPay: the health indicators could not be added and were left out.', [
+                'business_id' => $businessId, 'period' => $period, 'error' => $e->getMessage(),
+            ]);
         }
     }
 

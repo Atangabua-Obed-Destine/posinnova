@@ -41,7 +41,9 @@ return [
     */
     'capabilities' => ['ledger', 'receivables', 'payables', 'payroll', 'bank_recon', 'integrity', 'staff',
         // contract 1.5, hospitals and pharmacies only (see app/EdutrustPay/HealthFigures.php)
-        'health_activity', 'pharmacy', 'insurance', 'health_controls'],
+        'health_activity', 'pharmacy', 'insurance', 'health_controls',
+        // contract 1.6: the health indicators the hospital confirmed (app/EdutrustPay/Indicators)
+        'indicators'],
 
     // A month is "final" once its accounting period is closed; with no period
     // row, after this many days past month end.
