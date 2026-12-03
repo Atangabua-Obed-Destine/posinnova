@@ -176,25 +176,6 @@
 		$('#recur_expense_div').removeClass('hide');
 	});
 
-	$(document).on('change', '.payment_types_dropdown, #location_id', function(e) {
-	    var default_accounts = $('select#location_id').length ? 
-	                $('select#location_id')
-	                .find(':selected')
-	                .data('default_payment_accounts') : [];
-	    var payment_types_dropdown = $('.payment_types_dropdown');
-	    var payment_type = payment_types_dropdown.val();
-	    if (payment_type) {
-	        var default_account = default_accounts && default_accounts[payment_type] && default_accounts[payment_type]['account'] ? 
-	            default_accounts[payment_type]['account'] : '';
-	        var payment_row = payment_types_dropdown.closest('.payment_row');
-	        var row_index = payment_row.find('.payment_row_index').val();
-
-	        var account_dropdown = payment_row.find('select#account_' + row_index);
-	        if (account_dropdown.length && default_accounts) {
-	            account_dropdown.val(default_account);
-	            account_dropdown.change();
-	        }
-	    }
-	});
+	// the location's default account for the payment method: __expense_default_account in app.js
 </script>
 @endsection

@@ -2074,6 +2074,21 @@ $(document).ready(function() {
     });
     validate_discount_field();
     set_payment_type_dropdown();
+    // PosInnova: a new sale opens on Cash with no account (the default only came after a change, i.e. from the
+    // second sale on): put the location's account for each row's method in an empty account box now.
+    if ($('form#add_pos_sell_form').length) {
+        var pos_defaults = $('select#select_location_id').length
+            ? $('select#select_location_id').find(':selected').data('default_payment_accounts')
+            : $('#location_id').data('default_payment_accounts');
+        $('#payment_rows_div .payment_row').each(function() {
+            var method = $(this).find('.payment_types_dropdown').val();
+            var account = $(this).find('select.account-dropdown');
+            var id = pos_defaults && method && pos_defaults[method] && pos_defaults[method]['account'] ? String(pos_defaults[method]['account']) : '';
+            if (account.length && !account.val() && id && account.find('option[value="' + id + '"]').length) {
+                account.val(id).trigger('change');
+            }
+        });
+    }
     if ($('#__is_mobile').length) {
         $('.pos_form_totals').css('margin-bottom', $('.pos-form-actions').height() - 30);
     }
@@ -3733,7 +3748,8 @@ $(document).on('change', '.payment_types_dropdown', function(e) {
                 .data('default_payment_accounts') : $('#location_id').data('default_payment_accounts');
     var payment_type = $(this).val();
     var payment_row = $(this).closest('.payment_row');
-    if (payment_type && payment_type != 'advance') {
+    // the "Add expense" window has its own location: __expense_default_account (app.js) sets its account
+    if (payment_type && payment_type != 'advance' && !payment_row.closest('#add_expense_modal_form').length) {
         var default_account = default_accounts && default_accounts[payment_type] && default_accounts[payment_type]['account'] ? 
             default_accounts[payment_type]['account'] : '';
         var row_index = payment_row.find('.payment_row_index').val();
@@ -4320,8 +4336,9 @@ $("#sales_order_ids").on("select2:unselect", function (e) {
 $(document).on('click', '#add_expense', function(){
     $.ajax({
         url: '/expenses/create',
-        data: { 
-            location_id: $('#select_location_id').val()
+        data: {
+            // a single-location till has no picker: its location is in #location_id
+            location_id: $('#select_location_id').val() || $('input#location_id').val()
         },
         dataType: 'html',
         success: function(result) {

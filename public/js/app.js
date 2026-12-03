@@ -3028,6 +3028,47 @@ $(document).on('change', 'input#expense_final_total, #add_expense_modal_form .pa
     calculateExpensePaymentDue();
 });
 
+// PosInnova: the account set for each payment method under Business locations > Payment options is put in
+// the payment account box of an expense (the Expenses page and the till's "Add expense" window): as soon as the
+// form opens (the method is already "Cash" then, so no change ever came) and whenever the method or the location changes.
+function __expense_default_account(form) {
+    form = $(form);
+    if (!form.length) {
+        return;
+    }
+    var defaults = form.find('select[name="location_id"]').find(':selected').data('default_payment_accounts');
+    if (typeof defaults === 'string') {
+        try { defaults = JSON.parse(defaults); } catch (e) { defaults = null; }
+    }
+    form.find('.payment_row').each(function() {
+        var row = $(this);
+        var method = row.find('.payment_types_dropdown').val();
+        var account = row.find('select.account-dropdown');
+        if (!method || method == 'advance' || !account.length) {
+            return;
+        }
+        var id = defaults && defaults[method] && defaults[method]['account'] ? String(defaults[method]['account']) : '';
+        if (id && !account.find('option[value="' + id + '"]').length) {
+            id = ''; // the default account is closed or not open to this user
+        }
+        if (account.val() != id) {
+            account.val(id).trigger('change');
+        }
+    });
+}
+$(document).on('change', '#add_expense_form .payment_types_dropdown, #add_expense_form select[name="location_id"]', function() {
+    __expense_default_account('#add_expense_form');
+});
+$(document).on('change', '#add_expense_modal_form .payment_types_dropdown, #add_expense_modal_form select[name="location_id"]', function() {
+    __expense_default_account('#add_expense_modal_form');
+});
+$(document).on('shown.bs.modal', '#expense_modal', function() {
+    __expense_default_account('#add_expense_modal_form');
+});
+$(function() {
+    __expense_default_account('#add_expense_form');
+});
+
 function calculateExpensePaymentDue() {
     var final_total = __read_number($('input#expense_final_total'));
     var payment_amount = __read_number($('#add_expense_modal_form input.payment-amount'));
