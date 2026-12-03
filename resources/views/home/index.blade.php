@@ -205,6 +205,10 @@
                     {!! $ih_fig('invoice_due', __('home.invoice_due'), 'invoice', 'amber', action([\App\Http\Controllers\SellController::class, 'index'])) !!}
                     {!! $ih_fig('total_sell_return', __('lang_v1.total_sell_return'), 'return', 'red', action([\App\Http\Controllers\SellReturnController::class, 'index']),
                         ' <i class="fa fa-info-circle text-info hover-q no-print" aria-hidden="true" data-container="body" data-toggle="popover" data-placement="auto bottom" id="total_srp" data-value="' . e(__('lang_v1.total_sell_return') . '-' . __('lang_v1.total_sell_return_paid')) . '" data-content="" data-html="true" data-trigger="hover"></i>') !!}
+                    {{-- PosInnova: how many items and how many sales (same period, location and shift as the figures above) --}}
+                    {!! $ih_fig('items_sold', __('home.ih_items_sold'), 'package', 'violet', auth()->user()->can('purchase_n_sell_report.view') ? action([\App\Http\Controllers\ReportController::class, 'getproductSellReport']) : null,
+                        ' <i class="fa fa-info-circle text-info hover-q no-print" aria-hidden="true" data-container="body" data-toggle="popover" data-placement="auto bottom" data-content="' . e(__('home.ih_items_sold_help')) . '" data-html="true" data-trigger="hover"></i>') !!}
+                    {!! $ih_fig('sales_count', __('home.ih_sales_count'), 'invoice', 'teal', action([\App\Http\Controllers\SellController::class, 'index'])) !!}
                 </div>
             </section>
             <section class="ih-group" id="ih_group_out" aria-labelledby="ih_out_title">

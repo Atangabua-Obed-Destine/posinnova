@@ -97,6 +97,7 @@
                             <th>@lang('lang_v1.sell_return_due')</th>
                             <th>@lang('lang_v1.shipping_status')</th>
                             <th>@lang('lang_v1.total_items')</th>
+                            <th>@lang('sale.qty_sold') @show_tooltip(__('sale.qty_sold_help'))</th>
                             <th>@lang('lang_v1.types_of_service')</th>
                             <th>{{ $custom_labels['types_of_service']['custom_field_1'] ?? __('lang_v1.service_custom_field_1') }}
                             </th>
@@ -125,6 +126,7 @@
                             <td class="footer_total_remaining"></td>
                             <td class="footer_total_sell_return_due"></td>
                             <td colspan="2"></td>
+                            <td><span class="footer_total_qty"></span><div class="text-muted" style="font-size:11px;font-weight:normal;">@lang('sale.qty_sold_all_pages')</div></td>
                             <td class="service_type_count"></td>
                             <td colspan="11"></td>
                         </tr>
@@ -328,6 +330,11 @@
                         "searchable": false
                     },
                     {
+                        data: 'total_qty',
+                        name: 'total_qty',
+                        "searchable": false
+                    },
+                    {
                         data: 'types_of_service_name',
                         name: 'tos.name',
                         @if (empty($is_types_service_enabled))
@@ -433,6 +440,13 @@
                     $('.footer_total_cogs').html(__currency_trans_from_en(footer_total_cogs));
                     $('.footer_total_profit').html(__currency_trans_from_en(footer_total_profit));
                     $('.footer_sale_total').html(__currency_trans_from_en(footer_sale_total));
+
+                    // PosInnova: units sold over every sale the filters select (the server adds them up, all pages)
+                    var json = this.api().ajax.json();
+                    if (json && json.footer_total_qty !== undefined) {
+                        var q = parseFloat(json.footer_total_qty) || 0;
+                        $('.footer_total_qty').html(__currency_trans_from_en(q, false, false, Math.round(q) == q ? 0 : __quantity_precision));
+                    }
 
                     $('.footer_payment_status_count').html(__count_status(data, 'payment_status'));
                     $('.service_type_count').html(__count_status(data, 'types_of_service_name'));

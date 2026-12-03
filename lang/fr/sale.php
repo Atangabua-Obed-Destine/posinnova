@@ -60,4 +60,8 @@
      'shipping' => 'Expédition',
      'shipping_details' => "Les détails d'expédition",
      'shipping_charges' => "Frais d'expédition",
- ];
+     // PosInnova : liste des ventes
+    'qty_sold' => 'Quantité vendue',
+    'qty_sold_help' => 'Unités de la vente, retours déduits. Un article fait à partir d’une recette compte une fois (pas ses ingrédients). Le total en bas compte toutes les ventes choisies par les filtres, sur toutes les pages.',
+    'qty_sold_all_pages' => 'toutes les pages',
+];

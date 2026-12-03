@@ -33,4 +33,7 @@
     'ih_expiring' => 'Expirent dans :days jours',
     'ih_to_collect' => 'Factures à encaisser',
     'ih_to_pay' => 'Fournisseurs à payer',
+    'ih_items_sold' => 'Articles vendus',
+    'ih_items_sold_help' => 'Unités vendues sur la période, retours déduits. Un article fait à partir d’une recette compte une fois (pas ses ingrédients). Cliquez pour la quantité de chaque produit.',
+    'ih_sales_count' => 'Nombre de ventes',
 ];

@@ -18,6 +18,7 @@
             <th>@lang('lang_v1.sell_return_due')</th>
             <th>@lang('lang_v1.shipping_status')</th>
             <th>@lang('lang_v1.total_items')</th>
+            <th>@lang('sale.qty_sold') @show_tooltip(__('sale.qty_sold_help'))</th>
             <th>@lang('lang_v1.types_of_service')</th>
             <th>{{ $custom_labels['types_of_service']['custom_field_1'] ?? __('lang_v1.service_custom_field_1' )}}</th>
             <th>@lang('lang_v1.added_by')</th>
@@ -38,6 +39,7 @@
             <td class="footer_total_remaining"></td>
             <td class="footer_total_sell_return_due"></td>
             <td colspan="2"></td>
+            <td><span class="footer_total_qty"></span><div class="text-muted" style="font-size:11px;font-weight:normal;">@lang('sale.qty_sold_all_pages')</div></td>
             <td class="service_type_count"></td>
             <td colspan="7"></td>
         </tr>

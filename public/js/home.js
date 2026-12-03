@@ -214,6 +214,7 @@ function update_statistics(start, end) {
     $('.total_purchase_return').html(loader);
     $('.total_sell_return').html(loader);
     $('.net').html(loader);
+    $('.items_sold, .sales_count').html(loader);
     $.ajax({
         method: 'get',
         url: '/home/get-totals',
@@ -238,6 +239,10 @@ function update_statistics(start, end) {
             $('.total_pr').html(__currency_trans_from_en(data.total_purchase_return, true));
             $('.total_prp').html(__currency_trans_from_en(data.total_purchase_return_paid, true));
             $('.net').html(__currency_trans_from_en(data.net, true));
+            // PosInnova: items sold and number of sales (whole numbers shown without decimals)
+            var items = parseFloat(data.items_sold || 0);
+            $('.items_sold').html(__currency_trans_from_en(items, false, false, Math.round(items) == items ? 0 : __quantity_precision));
+            $('.sales_count').html(__currency_trans_from_en(parseInt(data.sales_count || 0, 10), false, false, 0));
 
             // assign tooltip total_sell_return 
             var lang = $('#total_srp').data('value');

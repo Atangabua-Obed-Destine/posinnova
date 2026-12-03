@@ -69,4 +69,8 @@ return [
     'shipping' => 'Shipping',
     'shipping_details' => 'Shipping Details',
     'shipping_charges' => 'Shipping Charges',
+    // PosInnova: sales list
+    'qty_sold' => 'Quantity sold',
+    'qty_sold_help' => 'Units on the sale, after returns. A menu item made from a recipe counts once (not its ingredients). The total at the bottom counts every sale the filters select, on all pages.',
+    'qty_sold_all_pages' => 'all pages',
 ];

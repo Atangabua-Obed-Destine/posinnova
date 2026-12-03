@@ -315,6 +315,11 @@ class HomeController extends Controller
             //NET = TOTAL SALES - INVOICE DUE - EXPENSE
             $output['net'] = $output['total_sell'] - $output['invoice_due'] - $output['total_expense'];
 
+            // PosInnova: how many items were sold and in how many sales (same period, location, user)
+            $counts = $this->transactionUtil->getItemsSold($business_id, $start, $end, $location_id, $created_by);
+            $output['items_sold'] = $counts['items'];
+            $output['sales_count'] = $counts['sales'];
+
             // PosInnova hospital shifts: when a shift is selected, scope the SELL
             // cards to that shift using the same stamped-shift bucket as Sales by
             // Shift (honours extend). Purchases/expenses have no shift, so they
@@ -334,6 +339,9 @@ class HomeController extends Controller
                 $output['total_sell_return'] = $shift_summary['total_sell_return'];
                 $output['total_sell_return_paid'] = $shift_summary['total_sell_return_paid'];
                 $output['net'] = $output['total_sell'] - $output['invoice_due'] - $output['total_expense'];
+                $counts = $this->transactionUtil->getItemsSold($business_id, $shift_start, $shift_end, $location_id, $created_by, $shift);
+                $output['items_sold'] = $counts['items'];
+                $output['sales_count'] = $counts['sales'];
                 $output['shift_scope'] = $shift;
             }
 

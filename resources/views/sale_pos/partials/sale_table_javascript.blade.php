@@ -84,6 +84,7 @@ sell_table = $('#sell_table').DataTable({
             { data: 'return_due', orderable: false, "searchable": false},
             { data: 'shipping_status', name: 'shipping_status'},
             { data: 'total_items', name: 'total_items', "searchable": false},
+            { data: 'total_qty', name: 'total_qty', "searchable": false},
             { data: 'types_of_service_name', name: 'tos.name', @if(empty($is_types_service_enabled)) visible: false @endif},
             { data: 'service_custom_field_1', name: 'service_custom_field_1', @if(empty($is_types_service_enabled)) visible: false @endif},
             { data: 'added_by', name: 'u.first_name'},
@@ -112,6 +113,13 @@ sell_table = $('#sell_table').DataTable({
             $('.footer_total_remaining').html(__currency_trans_from_en(footer_total_remaining));
             $('.footer_total_paid').html(__currency_trans_from_en(footer_total_paid));
             $('.footer_sale_total').html(__currency_trans_from_en(footer_sale_total));
+
+            // PosInnova: units sold over every sale the filters select (the server adds them up, all pages)
+            var json = this.api().ajax.json();
+            if (json && json.footer_total_qty !== undefined) {
+                var q = parseFloat(json.footer_total_qty) || 0;
+                $('.footer_total_qty').html(__currency_trans_from_en(q, false, false, Math.round(q) == q ? 0 : __quantity_precision));
+            }
 
             $('.footer_payment_status_count').html(__count_status(data, 'payment_status'));
             $('.service_type_count').html(__count_status(data, 'types_of_service_name'));

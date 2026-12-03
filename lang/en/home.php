@@ -41,4 +41,7 @@ return [
     'ih_expiring' => 'Expiring within :days days',
     'ih_to_collect' => 'Invoices to collect',
     'ih_to_pay' => 'Suppliers to pay',
+    'ih_items_sold' => 'Items sold',
+    'ih_items_sold_help' => 'Units sold in the period, after returns. A menu item made from a recipe counts once (not its ingredients). Click for the quantity of each product.',
+    'ih_sales_count' => 'Number of sales',
 ];

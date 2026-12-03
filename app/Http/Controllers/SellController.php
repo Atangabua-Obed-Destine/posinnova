@@ -144,6 +144,18 @@ class SellController extends Controller
                 return $count_query->distinct('transactions.id')->count('transactions.id');
             });
 
+            // PosInnova: units sold over ALL the sales the filters select (not only the page shown), after
+            // returns; a recipe item counts once, not its ingredients. Same filters and cache as the count.
+            $total_qty = ($sale_type !== 'sell' || ! empty(request()->suspended)) ? null : Cache::remember($cache_key . '_qty', 300, function () use ($business_id, $sale_type) {
+                $ids = $this->transactionUtil->getListSells($business_id, $sale_type, true);
+                $this->applySellListFilters($ids, $business_id, $sale_type, true);
+
+                return (float) \DB::table('transaction_sell_lines')
+                    ->whereNull('parent_sell_line_id')
+                    ->whereIn('transaction_id', $ids->select('transactions.id')->distinct())
+                    ->sum(\DB::raw('quantity - quantity_returned'));
+            });
+
             $sells->groupBy('transactions.id');
 
             if (! empty(request()->suspended)) {
@@ -518,6 +530,9 @@ class SellController extends Controller
                     return '<span class="display_currency invoice_profit" data-currency_symbol="true" data-orig-value="' . $profit . '">' . $this->transactionUtil->num_f($profit, true) . '</span>';
                 })
                 ->editColumn('total_items', '{{@format_quantity($total_items)}}')
+                ->editColumn('total_qty', function ($row) {
+                    return '<span class="total_qty" data-orig-value="' . (float) $row->total_qty . '">' . $this->transactionUtil->num_f((float) $row->total_qty, false, null, true) . '</span>';
+                })
                 ->filterColumn('conatct_name', function ($query, $keyword) {
                     $query->where(function ($q) use ($keyword) {
                         $q->where('contacts.name', 'like', "%{$keyword}%")
@@ -589,7 +604,10 @@ class SellController extends Controller
                         }
                     }, ]);
 
-            $rawColumns = ['final_total', 'action', 'total_paid', 'total_remaining', 'payment_status', 'invoice_no', 'discount_amount', 'tax_amount', 'total_before_tax', 'shipping_status', 'types_of_service_name', 'payment_methods', 'return_due', 'conatct_name', 'status', 'zatca_status', 'total_cogs', 'invoice_profit'];
+            $rawColumns = ['final_total', 'action', 'total_paid', 'total_remaining', 'payment_status', 'invoice_no', 'discount_amount', 'tax_amount', 'total_before_tax', 'shipping_status', 'types_of_service_name', 'payment_methods', 'return_due', 'conatct_name', 'status', 'zatca_status', 'total_cogs', 'invoice_profit', 'total_qty'];
+            if ($total_qty !== null) {
+                $datatable->with('footer_total_qty', $total_qty);
+            }
 
             return $datatable->rawColumns($rawColumns)
                       ->skipTotalRecords()

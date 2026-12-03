@@ -2850,6 +2850,52 @@ class TransactionUtil extends Util
     }
 
     /**
+     * PosInnova: how many items the final sales of a period counted, and how many sales there were (Home).
+     * Items are net of returns, as on the Product Sell Report; a recipe (combo) item or one with modifiers
+     * counts once, not its ingredients. With $shift, the period is an exact shift window bucketed the
+     * same way as getShiftSellSummary().
+     *
+     * @return array{items: float, sales: int}
+     */
+    public function getItemsSold($business_id, $start_date = null, $end_date = null, $location_id = null, $created_by = null, $shift = null)
+    {
+        $q = DB::table('transaction_sell_lines as tsl')
+            ->join('transactions', 'transactions.id', '=', 'tsl.transaction_id')
+            ->where('transactions.business_id', $business_id)
+            ->where('transactions.type', 'sell')
+            ->where('transactions.status', 'final')
+            ->whereNull('tsl.parent_sell_line_id');
+
+        if ($shift) {
+            $bucket = $this->shiftBucketExpression('transactions.shift', 'transactions.transaction_date', $business_id);
+            $q->whereRaw("$bucket = ?", [$shift]);
+            if (! empty($start_date)) {
+                $q->where('transactions.transaction_date', '>=', $start_date);
+            }
+            if (! empty($end_date)) {
+                $q->where('transactions.transaction_date', '<=', $end_date);
+            }
+        } else {
+            if (! empty($start_date) && ! empty($end_date)) {
+                $q->whereDate('transactions.transaction_date', '>=', $start_date)
+                    ->whereDate('transactions.transaction_date', '<=', $end_date);
+            } elseif (! empty($end_date)) {
+                $q->whereDate('transactions.transaction_date', '<=', $end_date);
+            }
+        }
+        if (! empty($location_id)) {
+            $q->where('transactions.location_id', $location_id);
+        }
+        if (! empty($created_by)) {
+            $q->where('transactions.created_by', $created_by);
+        }
+
+        $r = $q->selectRaw('COALESCE(SUM(tsl.quantity - tsl.quantity_returned), 0) as items, COUNT(DISTINCT transactions.id) as sales')->first();
+
+        return ['items' => (float) ($r->items ?? 0), 'sales' => (int) ($r->sales ?? 0)];
+    }
+
+    /**
      * PosInnova hospital shifts — sell-side dashboard totals scoped to a single
      * shift. Uses the same stamped-shift bucket as the Sales by Shift report
      * (COALESCE(transactions.shift, <time-based CASE>)), so an extended shift is
@@ -5450,7 +5496,7 @@ class TransactionUtil extends Util
                 // Pre-aggregate sell line totals per transaction and join once
                 ->leftJoinSub(
                     DB::table('transaction_sell_lines as tsl')
-                        ->selectRaw('tsl.transaction_id, COUNT(DISTINCT tsl.id) as total_items, SUM(tsl.quantity - tsl.so_quantity_invoiced) as so_qty_remaining')
+                        ->selectRaw('tsl.transaction_id, COUNT(DISTINCT tsl.id) as total_items, SUM(tsl.quantity - tsl.so_quantity_invoiced) as so_qty_remaining, SUM(tsl.quantity - tsl.quantity_returned) as total_qty')
                         ->whereNull('tsl.parent_sell_line_id')
                         ->groupBy('tsl.transaction_id'),
                     'tsl_agg',
@@ -5509,6 +5555,8 @@ class TransactionUtil extends Util
                     'tos.name as types_of_service_name',
                     'transactions.service_custom_field_1',
                     DB::raw('COALESCE(tsl_agg.total_items, 0) as total_items'),
+                    // PosInnova: units sold on the invoice, after returns (a recipe item counts once, not its ingredients)
+                    DB::raw('COALESCE(tsl_agg.total_qty, 0) as total_qty'),
                     DB::raw("CONCAT(COALESCE(ss.surname, ''),' ',COALESCE(ss.first_name, ''),' ',COALESCE(ss.last_name,'')) as waiter"),
                     'tables.name as table_name',
                     DB::raw('COALESCE(tsl_agg.so_qty_remaining, 0) as so_qty_remaining'),
