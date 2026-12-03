@@ -65,6 +65,7 @@ class Kernel extends ConsoleKernel
             $schedule->command('edutrustpay:report --months=3')->dailyAt('03:10')->withoutOverlapping(60);
             $schedule->command('edutrustpay:flush')->hourlyAt(20)->withoutOverlapping(30);
             $schedule->command('edutrustpay:heartbeat')->dailyAt('05:30');
+            $schedule->command('edutrustpay:indicators')->dailyAt('02:50')->withoutOverlapping(30);
 
         }
 

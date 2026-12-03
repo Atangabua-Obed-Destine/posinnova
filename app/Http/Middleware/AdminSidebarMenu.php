@@ -594,6 +594,9 @@ class AdminSidebarMenu
                 if (! empty(\App\Utils\ClinicReports::available($u))) {
                     $item(action([\App\Http\Controllers\ClinicReportController::class, 'index']), __('clinic.rep_menu'), 'report-medical', $seg1 == 'clinic' && $seg2 == 'reports', 5.36);
                 }
+                if (\App\Http\Controllers\HealthIndicatorController::inMenu()) {
+                    $item(action([\App\Http\Controllers\HealthIndicatorController::class, 'index']), __('hindicators.menu'), 'chart-dots', $seg1 == 'health-indicators', 5.37);
+                }
 
                 // ---- Pharmacy & stock (Sell, Products, Purchases, Stock ... are moved here by $ord)
                 if ($u->can('prescription.dispense')) {

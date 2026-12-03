@@ -967,6 +967,13 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::post('diocesan-console/test', [\App\Http\Controllers\EdutrustPayController::class, 'test']);
     Route::post('diocesan-console/send-now', [\App\Http\Controllers\EdutrustPayController::class, 'sendNow']);
     Route::post('diocesan-console/retry', [\App\Http\Controllers\EdutrustPayController::class, 'retry']);
+    // PosInnova: health indicators for the diocesan health coordinator (contract 1.6)
+    Route::get('health-indicators', [\App\Http\Controllers\HealthIndicatorController::class, 'index']);
+    Route::post('health-indicators', [\App\Http\Controllers\HealthIndicatorController::class, 'save']);
+    Route::get('health-indicators/matching', [\App\Http\Controllers\HealthIndicatorController::class, 'matching']);
+    Route::put('health-indicators/matching', [\App\Http\Controllers\HealthIndicatorController::class, 'saveMatching']);
+    Route::post('health-indicators/refresh', [\App\Http\Controllers\HealthIndicatorController::class, 'refresh']);
+    Route::post('health-indicators/starter', [\App\Http\Controllers\HealthIndicatorController::class, 'starter']);
     Route::get('backup/download/{file_name}', [BackUpController::class, 'download']);
     Route::post('backup/{id}/delete', [BackUpController::class, 'delete'])->name('delete_backup');
     Route::post('backup/run', [BackUpController::class, 'create'])->name('backup.run');
