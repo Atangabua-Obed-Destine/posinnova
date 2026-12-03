@@ -89,7 +89,8 @@ class AssetManagementServiceProvider extends ServiceProvider
      */
     public function registerFactories()
     {
-        if (! app()->environment('production') && $this->app->runningInConsole()) {
+        // PosInnova: the test-data tools (Faker) are not installed with composer --no-dev: skip them then
+        if (! app()->environment('production') && $this->app->runningInConsole() && class_exists(\Faker\Factory::class)) {
             app(Factory::class)->load(__DIR__.'/../Database/factories');
         }
     }
