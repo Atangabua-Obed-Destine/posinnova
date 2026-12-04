@@ -173,6 +173,28 @@
         {!! Form::open(['url' => action([\App\Http\Controllers\ConsultationController::class, 'store']), 'method' => 'post', 'id' => 'consultation_form']) !!}
     @endif
     {!! Form::hidden('visit_id', $visit->id) !!}
+    {{-- PosInnova: recording a consultation done on an earlier day (seen without the system) --}}
+    @if (! empty($late))
+        @php $lateDay = \Carbon\Carbon::parse($late['day'])->locale(app()->getLocale())->isoFormat('dddd D MMMM YYYY'); @endphp
+        <div class="cf-late" id="cf_late" role="region" aria-label="{{ __('clinic.late_title') }}">
+            <div class="cf-late-head"><i class="fas fa-history" aria-hidden="true"></i> <strong>@lang('clinic.late_title')</strong></div>
+            <p style="margin:4px 0 8px;">@lang('clinic.late_text', ['day' => $lateDay])</p>
+            <div class="cf-late-row">
+                <label for="seen_at" style="margin:0;font-weight:600;">@lang('clinic.late_seen_at')</label>
+                <input type="datetime-local" name="seen_at" id="seen_at" class="form-control input-sm" style="max-width:15em;"
+                       value="{{ old('seen_at', $late['at']->format('Y-m-d\TH:i')) }}" min="{{ $late['min'] }}" max="{{ $late['max'] }}" required>
+                <span class="text-muted" style="font-size:12px;">@lang('clinic.late_counts_on')</span>
+            </div>
+            @if ($late['confirmed'])
+                <div class="text-warning" style="margin-top:6px;font-size:12px;" id="cf_late_confirmed"><i class="fas fa-exclamation-triangle"></i> @lang('clinic.late_month_confirmed', ['month' => $late['month']])</div>
+            @endif
+        </div>
+        <style>
+            .cf-late { background: #fffaeb; border: 1px solid #fedf89; border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; color: #7a2e0e; }
+            .cf-late-head { font-size: 15px; }
+            .cf-late-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+        </style>
+    @endif
     @if (! empty($attach_token))
         {!! Form::hidden('attach_token', $attach_token) !!}
     @endif

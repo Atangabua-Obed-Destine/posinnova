@@ -50,7 +50,7 @@
                 <strong>@lang('lang_v1.age'):</strong>
                 {{ optional($consultation->patient->patientDetails)->date_of_birth ? \Carbon::parse($consultation->patient->patientDetails->date_of_birth)->age : '-' }}
             </td>
-            <td><strong>@lang('lang_v1.date'):</strong> {{ @format_datetime($consultation->created_at) }}</td>
+            <td><strong>@lang('lang_v1.date'):</strong> {{ @format_datetime($consultation->consulted_at ?: $consultation->created_at) }}</td>
         </tr>
         <tr>
             <td colspan="2"><strong>@lang('purchase.ref_no'):</strong> {{ $consultation->ref_no }}</td>

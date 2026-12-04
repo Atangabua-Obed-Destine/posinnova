@@ -68,7 +68,7 @@ class HospitalReportController extends Controller
         $monthStart = \Carbon::now()->startOfMonth();
 
         //OPD today = consultations created today.
-        $opd_today = Consultation::forBusiness($business_id)->whereDate('created_at', $today)->count();
+        $opd_today = Consultation::forBusiness($business_id)->whereDate(DB::raw('COALESCE(consulted_at, created_at)'), $today)->count();
 
         //Current inpatients.
         $current_inpatients = Admission::forBusiness($business_id)->active()->count();
@@ -110,7 +110,7 @@ class HospitalReportController extends Controller
             $day = \Carbon::today()->subDays($i);
             $opd_trend[] = [
                 't' => $day->format('d/m'),
-                'y' => Consultation::forBusiness($business_id)->whereDate('created_at', $day)->count(),
+                'y' => Consultation::forBusiness($business_id)->whereDate(DB::raw('COALESCE(consulted_at, created_at)'), $day)->count(),
             ];
         }
 
@@ -160,7 +160,7 @@ class HospitalReportController extends Controller
                 ->where('consultations.business_id', $business_id);
 
             if ($range) {
-                $base->whereBetween('consultations.created_at', $range);
+                $base->whereBetween(DB::raw('COALESCE(consultations.consulted_at, consultations.created_at)'), $range);
             }
             if ($request->filled('consultation_type')) {
                 $base->where('consultations.consultation_type', $request->input('consultation_type'));
@@ -171,7 +171,7 @@ class HospitalReportController extends Controller
 
             $query = (clone $base)->select([
                 'consultations.id',
-                'consultations.created_at',
+                DB::raw('COALESCE(consultations.consulted_at, consultations.created_at) as created_at'),
                 'consultations.ref_no',
                 'consultations.consultation_type',
                 'consultations.specialty',

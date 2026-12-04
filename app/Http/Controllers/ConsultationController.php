@@ -103,9 +103,13 @@ class ConsultationController extends Controller
     private function formView($visit, $consultation, $correcting = false)
     {
         $business_id = $visit->business_id;
+        // PosInnova: a patient checked in on an earlier day, seen without the system, recorded now
+        $late = $correcting ? null : self::lateInfo($visit, $consultation);
         if (! $correcting && $visit->status == 'open' && $visit->queue_status == 'waiting') {
             $visit->queue_status = 'with_doctor';
-            $visit->called_at = now();
+            if (! $late) {
+                $visit->called_at = now(); // (a late record leaves the waiting times as they were)
+            }
             $visit->save();
         }
         //The consultation was billed at check-in (package or default fee).
@@ -179,7 +183,49 @@ class ConsultationController extends Controller
         return view('consultation.create')
             ->with(compact('visit', 'departments', 'default_fee', 'lab_tests', 'imaging_catalogue', 'fee_billed', 'history', 'history_labs',
                 'consultation', 'doctor_lists', 'rx_rows', 'lab_requests', 'imaging_requests', 'exam_templates', 'exam', 'attach_token', 'correcting',
-                'default_type', 'default_specialty', 'dx_rows', 'allergy', 'allergy_rules'));
+                'default_type', 'default_specialty', 'dx_rows', 'allergy', 'allergy_rules', 'late'));
+    }
+
+    /**
+     * PosInnova: a visit from an earlier day being recorded now: the day, the time to propose as "seen at" (the
+     * consultation's own when continuing a draft, else when the patient was called in or checked in), and whether
+     * that month's health report was already confirmed. Null for a visit of today.
+     */
+    public static function lateInfo($visit, $consultation = null): ?array
+    {
+        $day = \Carbon\Carbon::parse($visit->visit_date ?: $visit->checked_in_at ?: $visit->created_at)->toDateString();
+        if ($day >= now()->toDateString()) {
+            return null;
+        }
+        $at = $consultation && $consultation->consulted_at && $consultation->consulted_at->toDateString() < now()->toDateString() ? $consultation->consulted_at
+            : ($visit->called_at && \Carbon\Carbon::parse($visit->called_at)->toDateString() === $day ? \Carbon\Carbon::parse($visit->called_at)
+            : ($visit->checked_in_at ? \Carbon\Carbon::parse($visit->checked_in_at) : \Carbon\Carbon::parse($day.' 10:00:00')));
+        $period = substr($day, 0, 7);
+        $confirmed = \Illuminate\Support\Facades\Schema::hasTable('health_indicator_confirmations')
+            && \Illuminate\Support\Facades\DB::table('health_indicator_confirmations')->where('business_id', $visit->business_id)->where('period', $period)->exists();
+
+        return ['day' => $day, 'at' => $at, 'min' => $day.'T00:00', 'max' => now()->format('Y-m-d\TH:i'), 'confirmed' => $confirmed,
+            'month' => \Carbon\Carbon::parse($day)->locale(app()->getLocale())->isoFormat('MMMM YYYY')];
+    }
+
+    /** The "seen at" typed for a late record, kept between the start of the visit's day and now; null when not late. */
+    private function seenAt(Request $request, $visit): ?\Carbon\Carbon
+    {
+        $late = self::lateInfo($visit);
+        if (! $late || ! $request->filled('seen_at')) {
+            return null;
+        }
+        try {
+            $at = \Carbon\Carbon::parse(str_replace('T', ' ', (string) $request->input('seen_at')));
+        } catch (\Exception $e) {
+            return null;
+        }
+        $min = \Carbon\Carbon::parse($late['day'])->startOfDay();
+        if ($at->lt($min)) {
+            $at = $min;
+        }
+
+        return $at->gt(now()) ? now() : $at;
     }
 
     /**
@@ -438,6 +484,7 @@ class ConsultationController extends Controller
             $ref_count = $this->commonUtil->setAndGetReferenceCount('consultation', $business_id);
             $ref_no = $this->commonUtil->generateReferenceNumber('consultation', $ref_count, $business_id, 'CONS-');
 
+            $seen = $this->seenAt($request, $visit);
             $consultation = Consultation::create(array_merge([
                 'business_id' => $business_id,
                 'visit_id' => $visit->id,
@@ -446,6 +493,7 @@ class ConsultationController extends Controller
                 'location_id' => $visit->location_id,
                 'ref_no' => $ref_no,
                 'status' => $is_final ? 'final' : 'draft',
+                'consulted_at' => $seen ?? now(),
             ], $this->consultationFields($request, $visit)));
 
             $this->savePrescriptions($request, $consultation);
@@ -459,8 +507,9 @@ class ConsultationController extends Controller
             //Bill the consultation fee to the patient (only once it is final).
             if ($is_final) {
                 $this->chargeConsultationFee($consultation, $visit);
-                $this->markSeen($visit);
+                $this->markSeen($visit, $seen);
             }
+            \App\EdutrustPay\Indicators\Workflow::forget($business_id, $consultation->consulted_at->format('Y-m'));
 
             DB::commit();
 
@@ -523,6 +572,9 @@ class ConsultationController extends Controller
                     ->with('status', ['success' => false, 'msg' => __('clinic.cons_not_editable')]);
             }
             $consultation->fill($this->consultationFields($request, $visit));
+            if ($seen = $this->seenAt($request, $visit)) {
+                $consultation->consulted_at = $seen;
+            }
             if ($is_final) {
                 $consultation->status = 'final';
             }
@@ -538,8 +590,9 @@ class ConsultationController extends Controller
 
             if ($is_final) {
                 $this->chargeConsultationFee($consultation, $visit);
-                $this->markSeen($visit);
+                $this->markSeen($visit, $seen);
             }
+            \App\EdutrustPay\Indicators\Workflow::forget($business_id, $consultation->consulted_at->format('Y-m'));
             DB::commit();
 
             return redirect()->action([self::class, 'show'], [$consultation->id])->with('status', ['success' => true,
@@ -643,7 +696,7 @@ class ConsultationController extends Controller
                     ->orWhere('consultations.diagnosis', 'like', '%'.$search.'%')->orWhere('consultations.ref_no', 'like', '%'.$search.'%');
             });
         }
-        $consultations = $query->orderByDesc('consultations.created_at')->paginate(30)->withQueryString();
+        $consultations = $query->orderByDesc(DB::raw('COALESCE(consultations.consulted_at, consultations.created_at)'))->paginate(30)->withQueryString();
 
         return view('consultation.index', compact('consultations', 'search'));
     }
@@ -1112,11 +1165,11 @@ class ConsultationController extends Controller
     }
 
     /** The doctor has finished with the patient: out of the queue. */
-    private function markSeen($visit)
+    private function markSeen($visit, $at = null)
     {
         if ($visit && in_array($visit->queue_status, ['waiting', 'with_doctor'])) {
             $visit->queue_status = 'seen';
-            $visit->seen_at = now();
+            $visit->seen_at = $at ?? now();
             $visit->save();
         }
     }

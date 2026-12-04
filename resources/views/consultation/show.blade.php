@@ -22,7 +22,10 @@
                     {{ __('lang_v1.consultation_type_' . $c->consultation_type) }}{{ $c->specialty ? ' · ' . $c->specialty : '' }} ·
                     <span class="label {{ $c->status == 'final' ? 'label-success' : 'label-warning' }}">{{ __('lang_v1.consultation_status_' . $c->status) }}</span>
                     @if ($corrections->isNotEmpty())<a href="#consult_corrections" class="label label-warning" id="corr_tag"><i class="fas fa-pen"></i> @lang('clinic.corr_tag')</a>@endif ·
-                    {{ @format_datetime($c->created_at) }}
+                    {{ @format_datetime($c->consulted_at ?: $c->created_at) }}
+                    @if ($c->recordedLate())
+                        <span class="label label-warning" id="late_tag" title="{{ __('clinic.late_recorded_title') }}"><i class="fas fa-history"></i> {{ __('clinic.late_recorded_on', ['date' => (new \App\Utils\Util())->format_date($c->created_at, true)]) }}</span>
+                    @endif
                 </p>
             </div>
             <div class="tw-flex tw-flex-wrap tw-items-center tw-gap-2 pos-actions">

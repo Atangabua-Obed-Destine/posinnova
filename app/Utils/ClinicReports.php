@@ -194,15 +194,15 @@ class ClinicReports
             ->leftJoin('patient_details as pd', 'pd.contact_id', '=', 'co.contact_id')
             ->leftJoin('users as u', 'u.id', '=', 'co.consulted_by')
             ->where('co.business_id', $b)->whereNull('co.deleted_at')
-            ->whereBetween('co.created_at', self::between($f));
+            ->whereBetween(DB::raw('COALESCE(co.consulted_at, co.created_at)'), self::between($f));
         if ($f['doctor_id']) {
             $q->where('co.consulted_by', $f['doctor_id']);
         }
         if ($f['q'] !== '') {
             $q->where('co.diagnosis', 'like', '%'.$f['q'].'%');
         }
-        $rows = $q->orderByDesc('co.created_at')->select(
-            'co.id', 'co.created_at', 'co.status', 'co.diagnosis', 'co.chief_complaint', 'co.contact_id', 'c.name', 'pd.file_number',
+        $rows = $q->orderByDesc(DB::raw('COALESCE(co.consulted_at, co.created_at)'))->select(
+            'co.id', DB::raw('COALESCE(co.consulted_at, co.created_at) as created_at'), 'co.status', 'co.diagnosis', 'co.chief_complaint', 'co.contact_id', 'c.name', 'pd.file_number',
             'u.surname', 'u.first_name', 'u.last_name',
             DB::raw('(SELECT MIN(x.id) FROM consultations x WHERE x.contact_id = co.contact_id AND x.business_id = co.business_id AND x.deleted_at IS NULL) as first_id')
         )->get();
@@ -271,11 +271,11 @@ class ClinicReports
     public static function diagnoses($b, $f)
     {
         $q = DB::table('consultations as co')->where('co.business_id', $b)->whereNull('co.deleted_at')->where('co.status', 'final')
-            ->whereBetween('co.created_at', self::between($f));
+            ->whereBetween(DB::raw('COALESCE(co.consulted_at, co.created_at)'), self::between($f));
         if ($f['doctor_id']) {
             $q->where('co.consulted_by', $f['doctor_id']);
         }
-        $rows = $q->select('co.id', 'co.contact_id', 'co.diagnosis', 'co.created_at')->get();
+        $rows = $q->select('co.id', 'co.contact_id', 'co.diagnosis', DB::raw('COALESCE(co.consulted_at, co.created_at) as created_at'))->get();
 
         $groups = [];
         $missing = 0;
@@ -340,7 +340,7 @@ class ClinicReports
             ->leftJoin('products as p', 'p.id', '=', 'rx.product_id')
             ->leftJoin('variations as v', 'v.id', '=', 'rx.variation_id')
             ->where('co.business_id', $b)->whereNull('co.deleted_at')->where('co.status', 'final')
-            ->whereBetween('co.created_at', self::between($f));
+            ->whereBetween(DB::raw('COALESCE(co.consulted_at, co.created_at)'), self::between($f));
         if ($f['doctor_id']) {
             $q->where('co.consulted_by', $f['doctor_id']);
         }
@@ -1323,8 +1323,8 @@ class ClinicReports
     {
         [$from, $to] = self::between($f);
         $cons = DB::table('consultations as co')->where('co.business_id', $b)->whereNull('co.deleted_at')->where('co.status', 'final')
-            ->whereBetween('co.created_at', [$from, $to])
-            ->select('co.id', 'co.contact_id', 'co.created_at',
+            ->whereBetween(DB::raw('COALESCE(co.consulted_at, co.created_at)'), [$from, $to])
+            ->select('co.id', 'co.contact_id', DB::raw('COALESCE(co.consulted_at, co.created_at) as created_at'),
                 DB::raw('(SELECT MIN(x.id) FROM consultations x WHERE x.contact_id = co.contact_id AND x.business_id = co.business_id AND x.deleted_at IS NULL) as first_id'))
             ->get();
         $dx = DB::table('consultation_diagnoses as d')->join('consultations as co', 'co.id', '=', 'd.consultation_id')

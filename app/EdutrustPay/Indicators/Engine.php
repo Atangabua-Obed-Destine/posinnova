@@ -228,8 +228,8 @@ class Engine
     private function rule_consultations(array $r): array
     {
         $rows = DB::table('consultations as co')->where('co.business_id', $this->b)->whereNull('co.deleted_at')->where('co.status', 'final')
-            ->whereBetween('co.created_at', [$this->from, $this->to])
-            ->select('co.id', 'co.contact_id', 'co.created_at', Schema::hasColumn('consultations', 'pregnant') ? 'co.pregnant' : DB::raw('NULL as pregnant'),
+            ->whereBetween(DB::raw('COALESCE(co.consulted_at, co.created_at)'), [$this->from, $this->to])
+            ->select('co.id', 'co.contact_id', DB::raw('COALESCE(co.consulted_at, co.created_at) as created_at'), Schema::hasColumn('consultations', 'pregnant') ? 'co.pregnant' : DB::raw('NULL as pregnant'),
                 DB::raw('(SELECT MIN(x.id) FROM consultations x WHERE x.contact_id = co.contact_id AND x.business_id = co.business_id AND x.deleted_at IS NULL) as first_id'))
             ->get();
         if (($r['case'] ?? 'all') === 'new') {

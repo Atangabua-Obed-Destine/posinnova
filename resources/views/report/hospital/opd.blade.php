@@ -41,7 +41,7 @@ $(document).ready(function () {
                 @include('report.hospital.partials.daterange_data', ['id' => 'opd_date_range'])
             } },
         columns: [
-            { data: 'created_at', name: 'consultations.created_at' },
+            { data: 'created_at', name: 'consultations.consulted_at' },
             { data: 'ref_no', name: 'consultations.ref_no' },
             { data: 'file_number', name: 'pd.file_number' },
             { data: 'patient_name', name: 'c.name' },

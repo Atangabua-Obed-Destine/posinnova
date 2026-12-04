@@ -135,6 +135,21 @@
         </div>
     @endif
 
+    {{-- PosInnova: patients seen on earlier days without the system --}}
+    @php $mp_late = \App\Utils\ClinicQueue::notRecordedCount($user->business_id, $user->id); @endphp
+    @if ($mp_late > 0)
+        <a class="mp-late" id="mp_not_recorded" href="{{ action([\App\Http\Controllers\ClinicQueueController::class, 'index']) }}#cq_not_recorded">
+            <i class="fas fa-history" aria-hidden="true"></i>
+            <span><b>{{ trans_choice('clinic.nr_act_t', $mp_late, ['n' => $mp_late]) }}</b><br><small>@lang('clinic.nr_act_s')</small></span>
+            <span class="mp-late-go">@lang('clinic.nr_record') <i class="fas fa-arrow-right" aria-hidden="true"></i></span>
+        </a>
+        <style>
+            .mp-late { display:flex; align-items:center; gap:12px; background:var(--warn-l); border:1px solid #fedf89; color:var(--warn) !important; border-radius:12px; padding:12px 14px; margin-bottom:14px; text-decoration:none !important; }
+            .mp-late > i { font-size:20px; }
+            .mp-late small { color:#93370d; }
+            .mp-late-go { margin-left:auto; font-weight:700; white-space:nowrap; }
+        </style>
+    @endif
     <div class="mp-strip" id="mp_strip">
         <a class="mp-stat {{ count($news) ? 'hot' : '' }}" href="#mp_news"><b id="mp_new_n">{{ count($news) }}</b><span>{{ __('clinic.mp_stat_new') }}</span></a>
         <a class="mp-stat" href="#mp_days"><b>{{ $today_n }}</b><span>{{ __('clinic.mp_stat_today') }}</span></a>

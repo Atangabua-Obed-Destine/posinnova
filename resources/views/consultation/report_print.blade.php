@@ -83,7 +83,7 @@
     @endif
 
     <div class="rp-grid">
-        <div><strong>@lang('lang_v1.date'):</strong> {{ $u->format_date($c->created_at, true) }}</div>
+        <div><strong>@lang('lang_v1.date'):</strong> {{ $u->format_date($c->consulted_at ?: $c->created_at, true) }}@if ($c->recordedLate()) <span style="font-size:11px;">({{ __('clinic.late_recorded_on', ['date' => $u->format_date($c->created_at, true)]) }})</span>@endif</div>
         <div><strong>@lang('purchase.ref_no'):</strong> {{ $c->ref_no }}@if (optional($pd)->file_number) · @lang('lang_v1.file_number'): {{ $pd->file_number }}@endif</div>
         <div class="rp-wide"><strong>@lang('clinic.rp_name'):</strong> {{ $patient->name }}</div>
         <div><strong>@lang('lang_v1.age'):</strong> {{ $age !== null ? $age : '' }}</div>

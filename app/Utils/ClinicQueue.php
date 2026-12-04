@@ -223,6 +223,39 @@ class ClinicQueue
     }
 
     /**
+     * PosInnova: patients checked in on an earlier day (the last $days days) who were waiting or called in and have no
+     * consultation at all: seen without the system, still to be recorded. For one doctor (his own and those given to
+     * no doctor) or for everyone ($doctor_id 'all'). Unfinished consultations are listed apart (openConsultations).
+     */
+    /** How many (for the activity bubble, asked every few seconds: a count only). */
+    public static function notRecordedCount($business_id, $doctor_id, $days = 30): int
+    {
+        return Visit::forBusiness($business_id)->where('status', 'open')->whereIn('queue_status', ['waiting', 'with_doctor'])
+            ->whereDate('visit_date', '<', \Carbon::today()->toDateString())
+            ->whereDate('visit_date', '>=', \Carbon::today()->subDays($days)->toDateString())
+            ->where(fn ($w) => $w->where('doctor_id', (int) $doctor_id)->orWhereNull('doctor_id'))
+            ->whereNotExists(function ($x) {
+                $x->select(\DB::raw(1))->from('consultations')->whereColumn('consultations.visit_id', 'visits.id')->whereNull('consultations.deleted_at');
+            })->count();
+    }
+
+    public static function notRecorded($business_id, $doctor_id, $days = 30)
+    {
+        $q = Visit::forBusiness($business_id)->where('status', 'open')->whereIn('queue_status', ['waiting', 'with_doctor'])
+            ->whereDate('visit_date', '<', \Carbon::today()->toDateString())
+            ->whereDate('visit_date', '>=', \Carbon::today()->subDays($days)->toDateString())
+            ->whereNotExists(function ($x) {
+                $x->select(\DB::raw(1))->from('consultations')->whereColumn('consultations.visit_id', 'visits.id')->whereNull('consultations.deleted_at');
+            })
+            ->with(['patient.patientDetails', 'doctor']);
+        if ($doctor_id !== 'all') {
+            $q->where(fn ($w) => $w->where('doctor_id', (int) $doctor_id)->orWhereNull('doctor_id'));
+        }
+
+        return $q->orderBy('visit_date')->orderBy('queue_no')->get();
+    }
+
+    /**
      * The consultations a doctor has not finished: saved to go on later (drafts of the last two weeks, visit
      * still open) and patients called in today or yesterday and still "with the doctor" with nothing saved.
      * For the "Continue" bar shown on every page: [['kind' => draft|open, 'visit_id', 'name', 'time', 'url']].

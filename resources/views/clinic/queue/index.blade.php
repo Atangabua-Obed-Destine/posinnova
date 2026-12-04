@@ -26,9 +26,46 @@
     @if ($see_all)
         <div class="row" style="margin-bottom:10px;">
             <div class="col-sm-4">
-                {!! Form::select('doctor_filter', ['all' => __('clinic.all_doctors')] + $doctors, $doctor_id, ['class' => 'form-control', 'id' => 'doctor_filter']) !!}
+                {!! Form::select('doctor_filter', ['all' => __('clinic.all_doctors')] + $doctors, $doctor_id, ['class' => 'form-control', 'id' => 'doctor_filter', 'aria-label' => __('clinic.nr_doctor')]) !!}
             </div>
         </div>
+    @endif
+
+    {{-- PosInnova: patients seen on earlier days without the system --}}
+    @if (! empty($not_recorded) && $not_recorded->isNotEmpty())
+        <div class="cq-late" id="cq_not_recorded">
+            <div class="cq-late-head">
+                <i class="fas fa-history" aria-hidden="true"></i>
+                <strong>@lang('clinic.nr_title', ['n' => $not_recorded->count()])</strong>
+            </div>
+            <p class="cq-late-help">@lang('clinic.nr_help')</p>
+            <div class="table-responsive">
+            <table class="table table-condensed" style="margin:0;background:#fff;border-radius:8px;">
+                <thead><tr><th>@lang('clinic.nr_day')</th><th>@lang('lang_v1.patient')</th>@if ($doctor_id === 'all')<th>@lang('clinic.nr_doctor')</th>@endif<th>@lang('clinic.nr_state')</th><th></th></tr></thead>
+                <tbody>
+                @foreach ($not_recorded as $v)
+                    <tr data-visit="{{ $v->id }}">
+                        <td style="white-space:nowrap;">{{ \Carbon\Carbon::parse($v->visit_date)->locale(app()->getLocale())->isoFormat('ddd D MMM') }}</td>
+                        <td>{{ optional($v->patient)->name }} @if (optional(optional($v->patient)->patientDetails)->file_number)<span class="text-muted">· {{ $v->patient->patientDetails->file_number }}</span>@endif</td>
+                        @if ($doctor_id === 'all')<td>{{ $v->doctor ? trim($v->doctor->user_full_name) : __('clinic.nr_any_doctor') }}</td>@endif
+                        <td>{{ $v->queue_status === 'with_doctor' ? __('clinic.nr_called') : __('clinic.nr_waited') }}</td>
+                        <td class="text-right">
+                            @can('consultation.create')
+                                <a class="tw-dw-btn tw-dw-btn-xs tw-dw-btn-primary tw-text-white cq-record" href="{{ action([\App\Http\Controllers\ConsultationController::class, 'create']) }}?visit_id={{ $v->id }}">
+                                    <i class="fas fa-pen"></i> @lang('clinic.nr_record')</a>
+                            @endcan
+                        </td>
+                    </tr>
+                @endforeach
+                </tbody>
+            </table>
+            </div>
+        </div>
+        <style>
+            .cq-late { background: #fffaeb; border: 1px solid #fedf89; border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; }
+            .cq-late-head { color: #7a2e0e; font-size: 15px; }
+            .cq-late-help { color: #93370d; font-size: 12px; margin: 4px 0 8px; }
+        </style>
     @endif
 
     <div id="queue_list">

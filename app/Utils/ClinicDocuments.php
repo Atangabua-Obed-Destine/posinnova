@@ -223,7 +223,7 @@ class ClinicDocuments
         }
         switch ($type) {
             case 'medical_certificate':
-                return ['examined_on' => $c ? Carbon::parse($c->created_at)->toDateString() : $today, 'fitness' => 'none'];
+                return ['examined_on' => $c ? Carbon::parse($c->consulted_at ?: $c->created_at)->toDateString() : $today, 'fitness' => 'none'];
             case 'sick_leave':
                 return ['from' => $today, 'days' => 3, 'reason' => $c ? (string) $c->diagnosis : ''];
             case 'referral':

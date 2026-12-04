@@ -153,7 +153,7 @@
             <p class="tw-text-sm tw-font-semibold tw-text-gray-700 tw-mb-2">@lang('lang_v1.recent_activity')</p>
             @php
                 $feed = collect();
-                foreach($recent_consultations as $c){ $feed->push(['icon'=>'fa-stethoscope','fg'=>'tw-text-sky-600','bg'=>'tw-bg-sky-100','t'=>$c->created_at,'label'=>__('lang_v1.consultation').($c->diagnosis ? ' · '.\Illuminate\Support\Str::limit($c->diagnosis,32) : ''),'link'=>route('portal.visits')]); }
+                foreach($recent_consultations as $c){ $feed->push(['icon'=>'fa-stethoscope','fg'=>'tw-text-sky-600','bg'=>'tw-bg-sky-100','t'=>$c->consulted_at ?: $c->created_at,'label'=>__('lang_v1.consultation').($c->diagnosis ? ' · '.\Illuminate\Support\Str::limit($c->diagnosis,32) : ''),'link'=>route('portal.visits')]); }
                 foreach($recent_labs as $l){ $feed->push(['icon'=>'fa-vial','fg'=>'tw-text-amber-600','bg'=>'tw-bg-amber-100','t'=>$l->requested_at,'label'=>__('lang_v1.lab_request').' · '.$l->ref_no,'link'=>route('portal.lab-show',$l->id)]); }
                 $feed = $feed->filter(fn($f)=>$f['t'])->sortByDesc('t')->take(6);
             @endphp

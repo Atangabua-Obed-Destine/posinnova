@@ -32,7 +32,7 @@
                     <tbody>
                         @foreach ($consultations as $c)
                             <tr>
-                                <td style="white-space:nowrap;">{{ @format_datetime($c->created_at) }}</td>
+                                <td style="white-space:nowrap;">{{ @format_datetime($c->consulted_at ?: $c->created_at) }}@if ($c->recordedLate())<div class="text-muted" style="font-size:11px;"><i class="fas fa-history"></i> {{ __('clinic.late_recorded_on', ['date' => (new \App\Utils\Util())->format_date($c->created_at)]) }}</div>@endif</td>
                                 <td><a href="{{ action([\App\Http\Controllers\ConsultationController::class, 'show'], [$c->id]) }}"><strong>{{ $c->patient_name }}</strong></a></td>
                                 <td>{{ $c->file_number }}</td>
                                 <td>{{ \Illuminate\Support\Str::limit((string) $c->diagnosis, 70) ?: '-' }}</td>

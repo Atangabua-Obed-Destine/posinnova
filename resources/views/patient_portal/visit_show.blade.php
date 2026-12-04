@@ -18,11 +18,11 @@
     </div>
 </div>
 
-@forelse($visit->consultations->sortByDesc('created_at') as $c)
+@forelse($visit->consultations->sortByDesc(fn ($x) => $x->consulted_at ?: $x->created_at) as $c)
     <div class="tw-rounded-2xl tw-bg-white tw-ring-1 tw-ring-gray-200 tw-p-4 tw-shadow-sm tw-mb-3">
         <div class="tw-flex tw-items-center tw-justify-between tw-mb-2">
             <p class="tw-text-sm tw-font-semibold tw-text-gray-800">{{ __('lang_v1.consultation_type_' . $c->consultation_type) }}{{ $c->specialty ? ' · '.$c->specialty : '' }}</p>
-            <span class="tw-text-xs tw-text-gray-400">{{ @format_datetime($c->created_at) }}</span>
+            <span class="tw-text-xs tw-text-gray-400">{{ @format_datetime($c->consulted_at ?: $c->created_at) }}</span>
         </div>
 
         @if($c->chief_complaint)<p class="tw-text-sm tw-text-gray-600 tw-mb-1"><strong>@lang('lang_v1.chief_complaint'):</strong> {{ $c->chief_complaint }}</p>@endif

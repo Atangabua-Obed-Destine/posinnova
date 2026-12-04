@@ -234,7 +234,7 @@
                             <td>{{ $c->prescriptions->count() }}</td>
                             <td>{{ optional($c->consultedBy)->user_full_name ?? '-' }}</td>
                             <td><span class="label {{ $c->status == 'final' ? 'label-success' : 'label-warning' }}">{{ __('lang_v1.consultation_status_' . $c->status) }}</span></td>
-                            <td>{{ @format_datetime($c->created_at) }}</td>
+                            <td>{{ @format_datetime($c->consulted_at ?: $c->created_at) }}</td>
                             <td>
                                 <a href="{{ action([\App\Http\Controllers\ConsultationController::class, 'show'], [$c->id]) }}" class="btn btn-xs btn-info">
                                     <i class="fas fa-eye"></i> @lang('messages.view')

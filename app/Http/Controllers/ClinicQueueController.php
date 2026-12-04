@@ -84,6 +84,8 @@ class ClinicQueueController extends Controller
         if ($request->ajax() || $request->boolean('partial')) {
             return view('clinic.queue.partials.list', $data);
         }
+        // PosInnova: patients of earlier days seen without the system, to record now (dated the day they were seen)
+        $data['not_recorded'] = ClinicQueue::notRecorded($business_id, $doctor_id);
 
         return view('clinic.queue.index', $data);
     }

@@ -104,6 +104,19 @@ class ClinicActivity
             }
         }
 
+        // PosInnova: patients this doctor saw on earlier days without the system, still to record
+        if ($src['waiting'] && $user->can('consultation.create')) {
+            $n = ClinicQueue::notRecordedCount($business_id, $user->id);
+            if ($n > 0) {
+                $items[] = [
+                    'key' => 'late', 'kind' => 'resume', 'group' => 'unfinished', 'icon' => 'fa-history', 'color' => '#b54708',
+                    'title' => trans_choice('clinic.nr_act_t', $n, ['n' => $n]), 'sub' => __('clinic.nr_act_s'),
+                    'action' => 'link', 'label' => __('clinic.nr_record'),
+                    'url' => action([\App\Http\Controllers\ClinicQueueController::class, 'index']).'#cq_not_recorded', 'snooze' => true,
+                ];
+            }
+        }
+
         if (! empty($src['notify'])) {
             foreach (ClinicIcd10::toNotify($business_id, 10) as $d) {
                 $items[] = [

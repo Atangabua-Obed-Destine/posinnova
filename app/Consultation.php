@@ -18,7 +18,24 @@ class Consultation extends Model
         'admission_requested' => 'boolean',
         'consultation_fee' => 'decimal:4',
         'review_date' => 'date',
+        'consulted_at' => 'datetime',
     ];
+
+    /** PosInnova: when the patient was seen (= when typed, unless the doctor records it later for an earlier day). */
+    protected static function booted()
+    {
+        static::creating(function (self $c) {
+            if (empty($c->consulted_at)) {
+                $c->consulted_at = now();
+            }
+        });
+    }
+
+    /** Typed in on another day than the patient was seen (recorded late). */
+    public function recordedLate(): bool
+    {
+        return $this->consulted_at && $this->created_at && $this->consulted_at->toDateString() !== $this->created_at->toDateString();
+    }
 
     public function business()
     {

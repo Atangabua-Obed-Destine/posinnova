@@ -70,7 +70,7 @@ class HealthFigures
     {
         $b = $this->b;
         $cons = DB::table('consultations as co')->where('co.business_id', $b)->whereNull('co.deleted_at')->where('co.status', 'final')
-            ->whereBetween('co.created_at', [$this->from, $this->to])
+            ->whereBetween(DB::raw('COALESCE(co.consulted_at, co.created_at)'), [$this->from, $this->to])
             ->select('co.id', DB::raw('(SELECT MIN(x.id) FROM consultations x WHERE x.contact_id = co.contact_id AND x.business_id = co.business_id AND x.deleted_at IS NULL) as first_id'))
             ->get();
         $new = $cons->filter(fn ($c) => (int) $c->first_id === (int) $c->id)->count();

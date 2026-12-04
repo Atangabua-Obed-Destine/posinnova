@@ -173,7 +173,7 @@ class ClinicIcd10
         $rows = is_array($rows) ? array_values(array_filter($rows, 'is_array')) : [];
         $old = DB::table('consultation_diagnoses')->where('consultation_id', $consultation->id)->get()->keyBy('code');
         DB::table('consultation_diagnoses')->where('consultation_id', $consultation->id)->delete();
-        $at = $consultation->created_at ?: now();
+        $at = $consultation->consulted_at ?: ($consultation->created_at ?: now()); // the day the patient was seen
         $seen = [];
         $mape = [];
         foreach ($rows as $r) {
