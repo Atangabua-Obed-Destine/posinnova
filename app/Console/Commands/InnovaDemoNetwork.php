@@ -39,7 +39,8 @@ class InnovaDemoNetwork extends Command
 {
     protected $signature = 'innova:demo-network {--password= : the password of every demo account} {--from=2026-06 : first month of the history}
         {--keys= : JSON file of the console keys [{name, institution_ref, key_id, secret}]} {--endpoint= : the console (default: the configured one)}
-        {--report : connect to the console, confirm the finished months and send the reports} {--only= : one facility (its name)}';
+        {--report : connect to the console, confirm the finished months and send the reports}
+        {--announce : with --report: only send this month again (provisional, figures unchanged) so the console records the contract version spoken here} {--only= : one facility (its name)}';
 
     protected $description = 'Create the demonstration network of facilities with months of simulated work, and report it';
 
@@ -950,7 +951,7 @@ class InnovaDemoNetwork extends Command
 
                 continue;
             }
-            $this->reportOne($bid, $name);
+            $this->option('announce') ? $this->announce($bid, $name) : $this->reportOne($bid, $name);
         }
 
         return 0;
@@ -1130,6 +1131,31 @@ class InnovaDemoNetwork extends Command
         }
 
         return $added;
+    }
+
+    /**
+     * The console records the contract a facility speaks from its reports; an unchanged month is not sent again
+     * (the version is not a change), so this month goes again as its next version, figures as they are.
+     */
+    private function announce(int $bid, string $name): void
+    {
+        $P = now()->format('Y-m');
+        $latest = app(OutboxService::class)->latest($bid, 'report', $P);
+        $doc = app(Filer::class)->build($bid, $P, 'report', $latest ? $latest->sequence + 1 : 1);
+        if (! $doc) {
+            $this->warn("$name: nothing to send for $P.");
+
+            return;
+        }
+        $errors = (new \EdutrustPay\Contract\Validator())->validate($doc);
+        if (! $errors['valid']) {
+            $this->warn("$name: $P not valid: ".implode(' · ', array_slice((array) $errors['errors'], 0, 3)));
+
+            return;
+        }
+        app(OutboxService::class)->enqueue($bid, $doc, 'report');
+        $this->line(sprintf('%s: %s sent again as version %d at contract %s: %s', $name, $P, $doc['sequence'], $doc['contract_version'],
+            json_encode(app(OutboxService::class)->flush($bid))));
     }
 
     /** A health centre has no theatre-backed services such as oncology, a blood bank or a TB centre. */

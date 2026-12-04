@@ -198,20 +198,32 @@ class Catalogue
                         $out[$kind][$tag][] = $name;
                     }
                 };
-                switch ($r['kind'] ?? '') {
-                    case 'lab_tests': $add('lab_test', $r['test_tag'] ?? null); break;
-                    case 'lab_activity': $add('lab_discipline', $r['discipline_tag'] ?? null); break;
-                    case 'dispensing':
-                    case 'stock': $add('product', $r['product_tag'] ?? null); break;
-                    case 'finance': $add('account', $r['heading'] ?? null); break;
-                    case 'staff': $add('staff_role', $r['category'] ?? null); break;
-                    case 'surgeries':
-                        $add('procedure', 'minor');
-                        if (($r['size'] ?? 'all') !== 'major') {
-                            $add('product', 'minor_surgery');
-                        }
-                        break;
-                }
+                // contract 1.9: a sum's parts, a diagnosis counted with or without a test
+                $walk = function (array $r) use (&$walk, $add) {
+                    switch ($r['kind'] ?? '') {
+                        case 'lab_tests': $add('lab_test', $r['test_tag'] ?? null); break;
+                        case 'diagnosis': $add('lab_test', $r['test_tag'] ?? null); break;
+                        case 'lab_activity': $add('lab_discipline', $r['discipline_tag'] ?? null); break;
+                        case 'dispensing':
+                        case 'stock': $add('product', $r['product_tag'] ?? null); break;
+                        case 'finance': $add('account', $r['heading'] ?? null); break;
+                        case 'staff': $add('staff_role', $r['category'] ?? null); break;
+                        case 'surgeries':
+                            $add('procedure', 'minor');
+                            if (($r['size'] ?? 'all') !== 'major') {
+                                $add('product', 'minor_surgery');
+                            }
+                            break;
+                        case 'sum':
+                            foreach ((array) ($r['of'] ?? []) as $part) {
+                                if (is_array($part)) {
+                                    $walk($part);
+                                }
+                            }
+                            break;
+                    }
+                };
+                $walk($r);
             }
         }
         foreach ($out as $k => $tags) {

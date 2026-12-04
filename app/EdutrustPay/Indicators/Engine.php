@@ -68,6 +68,9 @@ class Engine
         if ($kind === 'none' || ($indicator['value_type'] ?? 'integer') === 'option') {
             return self::manual('by_hand');
         }
+        if ($kind === 'sum') {
+            return $this->sum($indicator, (array) ($rule['of'] ?? []));
+        }
         $method = 'rule_'.$kind;
         if (! method_exists($this, $method)) {
             return self::manual('rule_unknown');
@@ -102,6 +105,37 @@ class Engine
         }
 
         return ['mode' => 'auto', 'value' => (int) round((float) $res['value']), 'by' => null, 'hint' => null];
+    }
+
+    /**
+     * Contract 1.9: a line that adds up several counts (each part a full rule, the parts never counting the same
+     * person or event twice), cell by cell when it is broken down. A part that cannot be worked out makes the
+     * whole line one to type by hand, with that part's reason.
+     */
+    private function sum(array $indicator, array $parts): array
+    {
+        if (count($parts) < 2) {
+            return self::manual('rule_unknown');
+        }
+        $value = 0;
+        $by = null;
+        foreach ($parts as $part) {
+            if (! is_array($part) || ($part['kind'] ?? '') === 'sum') {
+                return self::manual('rule_unknown');
+            }
+            $res = $this->evaluate(['rule' => $part] + $indicator);
+            if ($res['mode'] !== 'auto') {
+                return self::manual($res['hint'] ?? 'by_hand');
+            }
+            $value += (int) $res['value'];
+            if (is_array($res['by'])) {
+                foreach ($res['by'] as $cell => $n) {
+                    $by[$cell] = ($by[$cell] ?? 0) + (int) $n;
+                }
+            }
+        }
+
+        return ['mode' => 'auto', 'value' => $value, 'by' => $by, 'hint' => null];
     }
 
     private static function manual(string $hint): array
@@ -250,6 +284,10 @@ class Engine
             return ['manual' => 'rule_unknown'];
         }
         if (($r['setting'] ?? 'any') === 'admission') {
+            if (isset($r['test_tag'])) {
+                return ['manual' => 'rule_unknown']; // a stay "with or without a test" is not defined
+            }
+
             return $this->admittedWith($prefixes, $r);
         }
         $q = DB::table('consultation_diagnoses as d')->join('consultations as co', 'co.id', '=', 'd.consultation_id')
@@ -262,12 +300,40 @@ class Engine
         if (in_array($r['certainty'] ?? 'any', ['confirmed', 'suspected'], true)) {
             $q->where('d.certainty', $r['certainty']);
         }
+        if (isset($r['test_tag'], $r['tested'])) {
+            $tests = $this->matched('lab_test', (string) $r['test_tag']);
+            if (! $tests) {
+                return ['manual' => 'map_tests'];
+            }
+            $this->testedInEpisode($q, $tests, $r['tested'] === 'yes');
+        }
         // One case per consultation, even if two matching codes were written.
         $rows = $q->select('d.consultation_id', DB::raw('MIN(d.contact_id) as contact_id'), DB::raw('MIN(d.diagnosed_at) as diagnosed_at'),
             DB::raw(Schema::hasColumn('consultations', 'pregnant') ? 'MIN(co.pregnant) as pregnant' : 'NULL as pregnant'))
             ->groupBy('d.consultation_id')->get();
 
         return ['events' => $this->events($rows, 'contact_id', 'diagnosed_at', 'pregnant')];
+    }
+
+    /**
+     * Contract 1.9: only diagnoses whose patient did (or did not) have one of these tests in the same episode:
+     * a request on the same visit or, for a request with no visit, for the same patient within 3 days of the
+     * diagnosis. ($q has the consultation as "co" and the diagnosis as "d".)
+     */
+    private function testedInEpisode($q, array $tests, bool $tested): void
+    {
+        $q->{$tested ? 'whereExists' : 'whereNotExists'}(function ($x) use ($tests) {
+            $x->select(DB::raw(1))->from('lab_requests as lr')->join('lab_request_lines as ll', 'll.lab_request_id', '=', 'lr.id')
+                ->where('lr.business_id', $this->b)->whereNull('lr.deleted_at')->whereIn('ll.lab_test_id', $tests)
+                ->where(function ($w) {
+                    $w->where(function ($v) {
+                        $v->whereNotNull('lr.visit_id')->whereColumn('lr.visit_id', 'co.visit_id');
+                    })->orWhere(function ($v) {
+                        $v->whereNull('lr.visit_id')->whereColumn('lr.contact_id', 'd.contact_id')
+                            ->whereRaw('ABS(TIMESTAMPDIFF(MINUTE, COALESCE(lr.requested_at, lr.created_at), d.diagnosed_at)) <= 4320');
+                    });
+                });
+        });
     }
 
     private function admittedWith(array $prefixes, array $r): array

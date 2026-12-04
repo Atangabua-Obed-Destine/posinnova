@@ -7992,16 +7992,31 @@
      "disaggregation": "custom",
      "rule": {
       "rule_version": 2,
-      "kind": "diagnosis",
-      "case": "all",
-      "icd10_prefixes": [
-       "B50",
-       "B51",
-       "B52",
-       "B53",
-       "B54"
-      ],
-      "setting": "any"
+      "kind": "sum",
+      "of": [
+       {
+        "rule_version": 2,
+        "kind": "lab_tests",
+        "test_tag": "malaria_test",
+        "result": "any",
+        "measure": "patients"
+       },
+       {
+        "rule_version": 2,
+        "kind": "diagnosis",
+        "case": "all",
+        "icd10_prefixes": [
+         "B50",
+         "B51",
+         "B52",
+         "B53",
+         "B54"
+        ],
+        "setting": "any",
+        "test_tag": "malaria_test",
+        "tested": "no"
+       }
+      ]
      },
      "breakdown": {
       "sex": true,

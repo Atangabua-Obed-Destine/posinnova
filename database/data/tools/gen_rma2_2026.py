@@ -200,7 +200,8 @@ MAL = ['B50', 'B51', 'B52', 'B53', 'B54']
 S = ('V.3.1 Malaria by sex and age', 'V.3.1 Paludisme : morbidité et prise en charge par sexe et âge')
 MS = bd(True, G_MAL, True)
 I += [
-    ind('V3.01', S, ('Suspected malaria cases (simple or severe)', 'Cas suspects de paludisme (simple ou grave)'), R('diagnosis', case='all', icd10_prefixes=MAL, setting='any'), MS),
+    ind('V3.01', S, ('Suspected malaria cases (simple or severe)', 'Cas suspects de paludisme (simple ou grave)'), R('sum', of=[R('lab_tests', test_tag='malaria_test', result='any', measure='patients'),
+                                                                                                                        R('diagnosis', case='all', icd10_prefixes=MAL, setting='any', test_tag='malaria_test', tested='no')]), MS),  # 1.9: tested + diagnosed untested
     ind('V3.02', S, ('Suspected cases tested (any test)', 'Cas suspects testés (tout type de test)'), R('lab_tests', test_tag='malaria_test', result='any', measure='patients'), MS),
     ind('V3.03', S, ('Suspected simple malaria with a positive test', 'Cas suspects de paludisme simple avec test positif'), R('lab_tests', test_tag='malaria_test', result='positive', measure='patients'), MS),
     ind('V3.04', S, ('Confirmed simple malaria treated with an ACT', 'Paludisme simple confirmé traité par ACT'), R('dispensing', product_tag='act', measure='patients', icd10_prefixes=MAL), MS),
