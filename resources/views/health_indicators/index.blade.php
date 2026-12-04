@@ -60,7 +60,13 @@
                     </select>
                 </div>
                 <noscript><button class="btn btn-default">@lang('hindicators.show')</button></noscript>
+                @if ($manages)
+                    <a href="{{ action([\App\Http\Controllers\HealthIndicatorController::class, 'month'], ['period' => $period]) }}" class="tw-dw-btn tw-dw-btn-sm tw-dw-btn-outline" id="hi_month_link" style="margin-left:6px;">
+                        <i class="fas fa-flag-checkered"></i> @lang('hindicators.close_month')</a>
+                @endif
                 @if ($canSetUp)
+                    <a href="{{ action([\App\Http\Controllers\HealthIndicatorController::class, 'assign']) }}" class="tw-dw-btn tw-dw-btn-sm tw-dw-btn-outline" id="hi_assign_link" style="margin-left:6px;">
+                        <i class="fas fa-users"></i> @lang('hindicators.who_fills')</a>
                     <a href="{{ action([\App\Http\Controllers\HealthIndicatorController::class, 'matching']) }}" class="tw-dw-btn tw-dw-btn-sm tw-dw-btn-outline" id="hi_matching_link" style="margin-left:6px;">
                         <i class="fas fa-link"></i> @lang('hindicators.matching')</a>
                 @endif
@@ -77,6 +83,12 @@
             </p>
         @endcomponent
 
+        @php $fmtDay = fn ($d) => \Carbon\Carbon::parse($d)->locale(app()->getLocale())->isoFormat('D MMMM'); @endphp
+        @if (! $manages)
+            <div class="callout callout-info" id="hi_fill_banner" style="margin-bottom:12px;">
+                <i class="fas fa-info-circle"></i> @lang('hindicators.fill_banner', ['month' => ucfirst($months[$period] ?? $period), 'date' => $fmtDay($days['services'])])
+            </div>
+        @endif
         {{-- where the month stands --}}
         @php
             $total = count($month['rows']);
@@ -158,13 +170,27 @@
                             $si = $loop->index;
                             $secDone = count(array_filter($secRows, fn ($r) => $r['result']['value'] !== null || ($r['result']['entered']->reason ?? null)));
                             $secOpen = ! $folded;
+                            $secKey = \App\EdutrustPay\Indicators\Workflow::sectionOf($secRows[0]['indicator']);
+                            $secInfo = $sectionInfo[$secKey] ?? null;
+                            $secMark = md5($secKey);
                         @endphp
-                        <tbody class="hi-sec" data-sec="{{ $si }}">
+                        <tbody class="hi-sec" data-sec="{{ $si }}" id="hi_s_{{ $secMark }}">
                         <tr class="active hi-sec-head" data-sec="{{ $si }}" tabindex="0" role="button" aria-expanded="{{ $secOpen ? 'true' : 'false' }}" aria-controls="hi_sec_{{ $si }}">
                             <td colspan="3">
                                 <i class="fas {{ $secOpen ? 'fa-chevron-down' : 'fa-chevron-right' }} hi-chev" aria-hidden="true"></i>
                                 <strong>{{ $sec ?: $nm($dataset, 'name') }}</strong>
                                 <span class="hi-sec-count {{ $secDone === count($secRows) ? 'text-success' : 'text-muted' }}">@lang('hindicators.sec_done', ['done' => $secDone, 'total' => count($secRows)])</span>
+                                <span class="hi-sec-act">
+                                    @if ($manages && $secInfo)
+                                        <span class="hi-sec-who">{{ $secInfo['roles'] ? __('hindicators.filled_by', ['roles' => collect($secInfo['roles'])->map(fn ($id) => $roleNames[$id] ?? '?')->implode(', ')]) : __('hindicators.not_given') }}</span>
+                                    @endif
+                                    @if ($secInfo && $secInfo['done'])
+                                        <span class="label label-success hi-done-chip"><i class="fas fa-check"></i> @lang('hindicators.done_by', ['name' => $userNames[$secInfo['done']['by']] ?? '—', 'date' => \Carbon\Carbon::parse($secInfo['done']['at'])->format('d/m H:i')])</span>
+                                        <button type="submit" name="then" value="undo:{{ $secMark }}" class="btn btn-link btn-xs hi-undo">@lang('hindicators.open_again')</button>
+                                    @elseif (! $conf)
+                                        <button type="submit" name="then" value="done:{{ $secMark }}" class="btn btn-default btn-xs hi-mark-done"><i class="fas fa-check"></i> @lang('hindicators.mark_done')</button>
+                                    @endif
+                                </span>
                             </td>
                         </tr>
                         </tbody>
@@ -267,9 +293,12 @@
             <div style="margin-bottom:30px;">
                 <button type="submit" class="tw-dw-btn tw-dw-btn-outline" id="hi_save">@lang('hindicators.save')</button>
                 @if ($period < now()->format('Y-m'))
+                    @php $openSecs = count(array_filter($sectionInfo, fn ($x) => ! $x['done'] && $x['to_type'] > 0)); @endphp
+                    @if ($manages)
                     <button type="button" class="tw-dw-btn tw-dw-btn-primary tw-text-white" id="hi_confirm"
-                            data-q="{{ __('hindicators.confirm_q', ['month' => ucfirst($months[$period] ?? $period)]) }}">
+                            data-q="{{ __('hindicators.confirm_q', ['month' => ucfirst($months[$period] ?? $period)]) }}{{ $openSecs ? ' '.trans_choice('hindicators.confirm_open_secs', $openSecs, ['n' => $openSecs]) : '' }}">
                         <i class="fas fa-check"></i> @lang('hindicators.save_confirm')</button>
+                    @endif
                 @else
                     <span class="text-muted" style="margin-left:8px;">@lang('hindicators.month_not_over')</span>
                 @endif
@@ -287,6 +316,9 @@
     .hi-sec-head:focus { outline: 2px solid #3c8dbc; outline-offset: -2px; }
     .hi-sec-count { margin-left: 8px; font-size: 12px; font-weight: normal; }
     .hi-chev { width: 14px; color: #667085; }
+    .hi-sec-act { float: right; display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 12px; font-weight: normal; }
+    .hi-sec-who { color: #475467; }
+    @media (max-width: 767px) { .hi-sec-act { float: none; display: flex; margin-top: 6px; } }
 </style>
 @endsection
 
@@ -326,6 +358,7 @@ $(function () {
         $h.find('.hi-chev').toggleClass('fa-chevron-down', open).toggleClass('fa-chevron-right', !open);
     }
     $(document).on('click keydown', '.hi-sec-head', function (e) {
+        if ($(e.target).closest('.hi-sec-act').length) { return; }
         if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') { return; }
         e.preventDefault();
         var i = $(this).data('sec');

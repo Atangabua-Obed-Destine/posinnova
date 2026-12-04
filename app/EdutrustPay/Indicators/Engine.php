@@ -81,6 +81,10 @@ class Engine
 
         if (array_key_exists('events', $res)) {
             $events = $res['events'];
+            // contract 1.8: only some people (newborns, pregnant women, one sex, an age range)
+            if (is_array($rule['who'] ?? null) && $rule['who']) {
+                $events = array_values(array_filter($events, fn ($e) => Breakdown::fits($e, $rule['who'])));
+            }
             if (isset($rule['age_max_months'])) {
                 $max = (int) $rule['age_max_months'];
                 $events = array_values(array_filter($events, fn ($e) => $e['months'] !== null && $e['months'] <= $max));
@@ -309,9 +313,20 @@ class Engine
             ->where('r.business_id', $this->b)->whereIn('l.lab_test_id', $tests)
             ->whereNotNull('l.resulted_at')->whereBetween('l.resulted_at', [$this->from, $this->to])
             ->get(['r.contact_id', 'l.resulted_at', 'l.result_value', 'l.result_flag']);
+        // contract 1.8: the number at the start of the result (Hb < 9 g/dl), the malaria species read in it
+        if (isset($r['value_below']) || isset($r['value_at_least'])) {
+            $rows = $rows->filter(function ($l) use ($r) {
+                $n = self::leadingNumber($l->result_value);
+
+                return $n !== null && (! isset($r['value_below']) || $n < (float) $r['value_below']) && (! isset($r['value_at_least']) || $n >= (float) $r['value_at_least']);
+            });
+        }
+        if (! empty($r['species'])) {
+            $rows = $rows->filter(fn ($l) => self::positiveResult($l) && self::speciesIs($l->result_value.' '.$l->result_flag, $r['species']));
+        }
         $result = $r['result'] ?? 'any';
         if ($result === 'positive') {
-            $rows = $rows->filter(fn ($l) => self::isPositive($l->result_value, $l->result_flag));
+            $rows = $rows->filter(fn ($l) => self::positiveResult($l));
         } elseif ($result === 'negative') {
             $rows = $rows->filter(fn ($l) => self::isNegative($l->result_value));
         }
@@ -327,8 +342,56 @@ class Engine
     {
         $v = (string) $value;
 
-        return (bool) preg_match('/pos|\+|trophoz|present|présent|reactive|réactif/iu', $v.' '.(string) $flag)
+        // a parasite species named on a slide ("P. vivax seen") is a positive result too
+        return (bool) preg_match('/pos|\+|trophoz|present|présent|reactive|réactif|falcip|vivax|malariae|ovale/iu', $v.' '.(string) $flag)
             && ! preg_match('/neg|nég|absent|non[- ]?r[ée]acti/iu', $v);
+    }
+
+    /** Positive as the MINSANTE report reads it, or a parasite species named on the slide ("P.f and P.m seen"), unless it says negative. */
+    private static function positiveResult($l): bool
+    {
+        return ! self::isNegative($l->result_value)
+            && (self::isPositive($l->result_value, $l->result_flag) || array_diff(self::speciesIn((string) $l->result_value), ['pan']) !== []);
+    }
+
+    /** "8.5 g/dl" -> 8.5, "8,5" -> 8.5, "Hb: 10" -> 10; null when the result has no number. */
+    public static function leadingNumber($value): ?float
+    {
+        return preg_match('/(\d+(?:[.,]\d+)?)/', (string) $value, $m) ? (float) str_replace(',', '.', $m[1]) : null;
+    }
+
+    /** Malaria species in a result: P. falciparum (Pf), vivax, malariae, ovale; "Pan" on an RDT is a non-falciparum line. */
+    public static function speciesIn(string $text): array
+    {
+        $t = mb_strtolower($text);
+        $found = [];
+        if (preg_match('/falcip|\bp\.?\s?f\b|\bpf\b/u', $t)) {
+            $found[] = 'pf';
+        }
+        foreach (['vivax' => '/vivax|\bp\.?\s?v\b/u', 'malariae' => '/malariae|\bp\.?\s?m\b/u', 'ovale' => '/ovale|\bp\.?\s?o\b/u', 'pan' => '/\bpan\b/u'] as $k => $re) {
+            if (preg_match($re, $t)) {
+                $found[] = $k;
+            }
+        }
+
+        return $found;
+    }
+
+    public static function speciesIs(string $text, string $want): bool
+    {
+        $sp = self::speciesIn($text);
+        $pf = in_array('pf', $sp, true);
+        $others = array_values(array_diff($sp, ['pf']));
+        $named = array_values(array_diff($others, ['pan']));
+
+        return match ($want) {
+            'pf' => $pf && ! $others,
+            'pf_mixed' => $pf && (bool) $others,
+            'non_pf' => ! $pf && (bool) $others,
+            'vivax', 'malariae', 'ovale' => ! $pf && $named === [$want],
+            'mixed' => count(array_unique(array_merge($pf ? ['pf'] : [], $named))) >= 2,
+            default => false,
+        };
     }
 
     public static function isNegative($value): bool
@@ -394,12 +457,54 @@ class Engine
                 self::likeAny($x, 'd.code', $prefixes);
             });
         }
+        if (! empty($r['free'])) {
+            // given at no charge: a zero price, or a sale whose total is nothing (an exemption)
+            $q->where(fn ($w) => $w->where('tsl.unit_price_inc_tax', '<=', 0)->orWhere('t.final_total', '<=', 0));
+        }
         if (($r['measure'] ?? 'patients') === 'quantity') {
             return ['value' => (float) $q->sum(DB::raw('tsl.quantity - tsl.quantity_returned'))];
         }
         $rows = $q->select('t.id', 't.contact_id', 't.transaction_date')->distinct()->get();
+        if (! empty($r['dose'])) {
+            $rows = $this->nthDose($rows, (string) $r['product_tag'], (string) $r['dose']);
+        }
 
         return ['events' => $this->events($rows, 'contact_id', 'transaction_date')];
+    }
+
+    /**
+     * Contract 1.8 "dose": keep the sales that were this woman's 1st, 2nd, 3rd or 4th-and-later of that tag during the
+     * current pregnancy (from the antenatal register; without one, the last 300 days).
+     */
+    private function nthDose($rows, string $tag, string $dose)
+    {
+        $products = $this->matched('product', $tag);
+        $contacts = $rows->pluck('contact_id')->filter()->unique()->values()->all();
+        if (! $contacts) {
+            return collect();
+        }
+        $this->loadPregnancies($contacts);
+        $all = DB::table('transaction_sell_lines as tsl')->join('transactions as t', 't.id', '=', 'tsl.transaction_id')
+            ->where('t.business_id', $this->b)->where('t.type', 'sell')->where('t.status', 'final')->whereNull('tsl.parent_sell_line_id')
+            ->whereIn('tsl.product_id', $products)->whereIn('t.contact_id', $contacts)
+            ->where('t.transaction_date', '>=', Carbon::parse($this->d1)->subDays(300)->toDateString())->where('t.transaction_date', '<=', $this->to)
+            ->select('t.id', 't.contact_id', 't.transaction_date')->distinct()->orderBy('t.transaction_date')->orderBy('t.id')->get()->groupBy('contact_id');
+        $want = $dose === '4p' ? 4 : (int) $dose;
+
+        return $rows->filter(function ($x) use ($all, $want, $dose) {
+            $on = substr((string) $x->transaction_date, 0, 10);
+            $from = Carbon::parse($on)->subDays(300)->toDateString();
+            foreach ($this->pregnancies[$x->contact_id] ?? [] as [$a, $z]) {
+                if ($on >= $a && $on <= $z) {
+                    $from = $a;
+                    break;
+                }
+            }
+            $n = collect($all[$x->contact_id] ?? [])->filter(fn ($y) => substr((string) $y->transaction_date, 0, 10) >= $from
+                && ((string) $y->transaction_date < (string) $x->transaction_date || ((string) $y->transaction_date === (string) $x->transaction_date && (int) $y->id <= (int) $x->id)))->count();
+
+            return $dose === '4p' ? $n >= $want : $n === $want;
+        })->values();
     }
 
     /**
@@ -715,6 +820,12 @@ class Engine
         }
         if (isset($r['before_weeks'])) {
             $q->whereNotNull('av.gestational_age_weeks')->where('av.gestational_age_weeks', '<', (int) $r['before_weeks']);
+        }
+        if (isset($r['from_weeks'])) {
+            $q->whereNotNull('av.gestational_age_weeks')->where('av.gestational_age_weeks', '>=', (int) $r['from_weeks']);
+        }
+        if (! empty($r['bp_high'])) {
+            $q->where(fn ($w) => $w->where('av.bp_systolic', '>=', 140)->orWhere('av.bp_diastolic', '>=', 90));
         }
         $rows = $q->get(['ar.contact_id', 'av.visit_date']);
         $this->loadPeople($rows->pluck('contact_id')->all());

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\EdutrustPay\Indicators\Catalogue;
 use App\EdutrustPay\Indicators\Fetcher;
 use App\EdutrustPay\Indicators\Month;
+use App\EdutrustPay\Indicators\Workflow;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -17,15 +18,26 @@ use Illuminate\Support\Facades\DB;
  */
 class HealthIndicatorController extends Controller
 {
+    /** Managers, and staff whose role was given a section to fill (they see only their sections). */
     public static function allowed(): bool
     {
-        $u = auth()->user();
-        if (! $u) {
-            return false;
-        }
+        return self::access() !== null;
+    }
 
-        return $u->can('superadmin') || $u->can('health_indicators.manage') || $u->can('edutrustpay.manage')
-            || $u->hasRole('Admin#'.request()->session()->get('user.business_id'));
+    /** "manage", "fill" or null (Workflow::access). */
+    public static function access(): ?string
+    {
+        static $memo = [];
+        $u = auth()->user();
+        $bid = (int) request()->session()->get('user.business_id');
+        $k = ($u->id ?? 0).'|'.$bid;
+
+        return array_key_exists($k, $memo) ? $memo[$k] : ($memo[$k] = Workflow::access($u, $bid));
+    }
+
+    private static function manages(): bool
+    {
+        return self::access() === Workflow::MANAGE;
     }
 
     /** In the menu only for a hospital that reports to a diocesan console, or already has a list (the page itself stays reachable). */
@@ -86,15 +98,33 @@ class HealthIndicatorController extends Controller
         if (! $cat) {
             return view('health_indicators.index', $data + ['dataset' => null]);
         }
+        // a service sees only the reports and sections given to its role
+        $mine = self::manages() ? null : Workflow::mySections(auth()->user(), $bid);
+        if ($mine !== null) {
+            $cat['datasets'] = array_values(array_filter($cat['datasets'], fn ($d) => isset($mine[$d['code']])));
+            abort_unless($cat['datasets'], 403, __('messages.unauthorized_action'));
+            $data['cat'] = $cat;
+        }
         $code = (string) $request->query('dataset', $cat['datasets'][0]['code']);
         $dataset = collect($cat['datasets'])->firstWhere('code', $code) ?? $cat['datasets'][0];
+        if ($mine !== null) {
+            $dataset = Workflow::onlySections($dataset, $mine[$dataset['code']]);
+        }
         $month = Month::build($bid, $period, $dataset);
+        $sum = Workflow::summary($bid, $period)[$dataset['code']]['sections'] ?? [];
+        $roleNames = DB::table('roles')->where('business_id', $bid)->pluck('name', 'id')->map(fn ($n) => preg_replace('/#\d+$/', '', $n));
+        $userNames = DB::table('users')->where('business_id', $bid)->pluck(DB::raw("TRIM(CONCAT(COALESCE(first_name,''),' ',COALESCE(last_name,'')))"), 'id');
         $confirmedBy = $month['confirmation'] && $month['confirmation']->confirmed_by
             ? DB::table('users')->where('id', $month['confirmation']->confirmed_by)->value(DB::raw("TRIM(CONCAT(COALESCE(first_name,''),' ',COALESCE(last_name,'')))"))
             : null;
         $staleList = $month['confirmation'] && $month['confirmation']->catalogue_version !== $cat['catalogue_version'];
 
         return view('health_indicators.index', $data + [
+            'manages' => $mine === null,
+            'sectionInfo' => $sum,
+            'roleNames' => $roleNames,
+            'userNames' => $userNames,
+            'days' => ['services' => Workflow::dateOf($period, 'services'), 'confirm' => Workflow::dateOf($period, 'confirm'), 'due' => Workflow::dateOf($period, 'due')],
             'dataset' => $dataset,
             'month' => $month,
             'confirmedBy' => $confirmedBy,
@@ -109,7 +139,28 @@ class HealthIndicatorController extends Controller
         $period = self::period($request->input('period'));
         $dataset = Catalogue::dataset($bid, (string) $request->input('dataset'));
         abort_unless($dataset, 404);
+        if (! self::manages()) {
+            // a service saves only the lines of its own sections, and never confirms
+            $mine = Workflow::mySections(auth()->user(), $bid)[$dataset['code']] ?? [];
+            abort_unless($mine, 403, __('messages.unauthorized_action'));
+            $dataset = Workflow::onlySections($dataset, $mine);
+            if ($request->input('then') === 'confirm') {
+                $request->merge(['then' => '']);
+            }
+        }
+        $before = DB::table('health_indicator_entries')->where(['business_id' => $bid, 'period' => $period, 'dataset' => $dataset['code']])
+            ->get()->mapWithKeys(fn ($e) => [$e->indicator => [$e->value, $e->by_json, $e->reason]])->all();
         $bad = Month::saveEntries($bid, $period, $dataset, (array) $request->input('e', []), (int) auth()->id());
+        $after = DB::table('health_indicator_entries')->where(['business_id' => $bid, 'period' => $period, 'dataset' => $dataset['code']])
+            ->get()->mapWithKeys(fn ($e) => [$e->indicator => [$e->value, $e->by_json, $e->reason]])->all();
+        // a section whose lines changed is open again (its service says "done" once more)
+        $changed = [];
+        foreach ($dataset['indicators'] as $i) {
+            if (($before[$i['code']] ?? null) != ($after[$i['code']] ?? null)) {
+                $changed[Workflow::sectionOf($i)] = true;
+            }
+        }
+        Workflow::reopen($bid, $period, $dataset['code'], array_keys($changed));
         $back = redirect()->action([self::class, 'index'], ['period' => $period, 'dataset' => $dataset['code']]);
         if ($bad) {
             return $back->with('status', ['success' => 0, 'msg' => __('hindicators.bad_numbers', ['codes' => implode(', ', $bad)])]);
@@ -117,12 +168,24 @@ class HealthIndicatorController extends Controller
         if ($request->input('then') === 'confirm') {
             return $this->doConfirm($bid, $period, $dataset);
         }
+        // "this section is done" / "open it again": saved first, so nothing typed is lost
+        if (preg_match('/^(done|undo):([a-f0-9]{32})$/', (string) $request->input('then'), $m)) {
+            $section = collect($dataset['indicators'])->map(fn ($i) => Workflow::sectionOf($i))->unique()->first(fn ($x) => md5($x) === $m[2]);
+            if ($section !== null) {
+                $m[1] === 'done' ? Workflow::markDone($bid, $period, $dataset['code'], $section, (int) auth()->id()) : Workflow::reopen($bid, $period, $dataset['code'], [$section]);
+
+                return redirect()->to(action([self::class, 'index'], ['period' => $period, 'dataset' => $dataset['code']]).'#hi_s_'.$m[2])
+                    ->with('status', ['success' => 1, 'msg' => __($m[1] === 'done' ? 'hindicators.section_marked_done' : 'hindicators.section_reopened')]);
+            }
+        }
 
         return $back->with('status', ['success' => 1, 'msg' => __('hindicators.saved')]);
     }
 
     private function doConfirm(int $bid, string $period, array $dataset)
     {
+        abort_unless(self::manages(), 403, __('messages.unauthorized_action'));
+        Workflow::forget($bid, $period);
         $cat = Catalogue::forBusiness($bid);
         if ($period >= now()->format('Y-m')) {
             return redirect()->action([self::class, 'index'], ['period' => $period, 'dataset' => $dataset['code']])
@@ -132,6 +195,115 @@ class HealthIndicatorController extends Controller
 
         return redirect()->action([self::class, 'index'], ['period' => $period, 'dataset' => $dataset['code']])
             ->with('status', ['success' => 1, 'msg' => $m['complete'] ? __('hindicators.confirmed') : __('hindicators.confirmed_partial', ['n' => $m['missing']])]);
+    }
+
+    // ------------------------------------------------------------------ the month-end workflow
+
+    /** Close the month: every report and section, who fills it, what is left, what is done; the dates. */
+    public function month(Request $request)
+    {
+        $bid = $this->bid();
+        abort_unless(self::manages(), 403, __('messages.unauthorized_action'));
+        $period = self::period($request->query('period'));
+        $cat = Catalogue::forBusiness($bid);
+        if (! $cat) {
+            return redirect()->action([self::class, 'index']);
+        }
+
+        return view('health_indicators.month', [
+            'period' => $period, 'months' => self::months(), 'fr' => app()->getLocale() === 'fr',
+            'sum' => Workflow::summary($bid, $period),
+            'roleNames' => DB::table('roles')->where('business_id', $bid)->pluck('name', 'id')->map(fn ($n) => preg_replace('/#\d+$/', '', $n)),
+            'userNames' => DB::table('users')->where('business_id', $bid)->pluck(DB::raw("TRIM(CONCAT(COALESCE(first_name,''),' ',COALESCE(last_name,'')))"), 'id'),
+            'days' => ['services' => Workflow::dateOf($period, 'services'), 'confirm' => Workflow::dateOf($period, 'confirm'), 'due' => Workflow::dateOf($period, 'due')],
+            'canSetUp' => self::canSetUp(),
+        ]);
+    }
+
+    /** Who fills what: each section of each report given to one or more roles (guessed from names at first). */
+    public function assign()
+    {
+        $bid = $this->bid();
+        abort_unless(self::canSetUp(), 403, __('messages.unauthorized_action'));
+        $cat = Catalogue::forBusiness($bid);
+        if (! $cat) {
+            return redirect()->action([self::class, 'index']);
+        }
+        $roles = DB::table('roles')->where('business_id', $bid)->orderBy('name')->get(['id', 'name'])
+            ->map(fn ($r) => (object) ['id' => (int) $r->id, 'name' => preg_replace('/#\d+$/', '', $r->name)]);
+        $saved = Workflow::assignments($bid);
+        $sections = [];
+        foreach ($cat['datasets'] as $d) {
+            foreach ($d['indicators'] as $i) {
+                $s = Workflow::sectionOf($i);
+                $sections[$d['code']][$s] ??= ['section_en' => $i['section_en'] ?? '', 'section_fr' => $i['section_fr'] ?? '', 'lines' => 0, 'typed' => 0];
+                $sections[$d['code']][$s]['lines']++;
+                $sections[$d['code']][$s]['typed'] += ($i['rule']['kind'] ?? 'none') === 'none' ? 1 : 0;
+            }
+        }
+        $guess = [];
+        if (! $saved) {
+            foreach ($sections as $code => $secs) {
+                foreach ($secs as $s => $x) {
+                    $guess[$code][$s] = self::guessRoles($s.' '.$code, $roles);
+                }
+            }
+        }
+
+        return view('health_indicators.assign', ['cat' => $cat, 'sections' => $sections, 'roles' => $roles, 'saved' => $saved, 'guess' => $guess, 'fr' => app()->getLocale() === 'fr']);
+    }
+
+    /** Roles whose names fit the kind of section (maternity -> midwives, laboratory -> the lab, medicines -> pharmacy...). */
+    private static function guessRoles(string $section, $roles): array
+    {
+        $want = preg_match('/antenatal|deliver|obstetric|newborn|matern|stillbirth|III\./iu', $section) ? '/midwi|sage|matern|obst|gyn/u'
+            : (preg_match('/laborator|VI\.1/iu', $section) ? '/lab/u'
+            : (preg_match('/MEDS|tracer|antimalarial supplies|VII\./iu', $section) ? '/pharm|dispens|store|magasin/u'
+            : (preg_match('/money|receipts|expenses|VIII\./iu', $section) ? '/account|compta|cash|financ|caiss/u'
+            : (preg_match('/staff|IX\./iu', $section) ? '/admin|hr|human|personnel|manager/u'
+            : (preg_match('/services working|II\.3/iu', $section) ? '/admin|manager|director|direct/u'
+            : '/doctor|médecin|medecin|record|statist|data|nurse|infirm/u')))));
+
+        return $roles->filter(fn ($r) => preg_match($want, mb_strtolower($r->name)))->pluck('id')->values()->all();
+    }
+
+    public function saveAssign(Request $request)
+    {
+        $bid = $this->bid();
+        abort_unless(self::canSetUp(), 403, __('messages.unauthorized_action'));
+        $cat = Catalogue::forBusiness($bid);
+        abort_unless($cat, 404);
+        $roleIds = DB::table('roles')->where('business_id', $bid)->pluck('id')->map(fn ($v) => (int) $v)->all();
+        $known = [];
+        foreach ($cat['datasets'] as $d) {
+            foreach ($d['indicators'] as $i) {
+                $known[$d['code']][Workflow::sectionOf($i)] = true;
+            }
+        }
+        $rows = [];
+        foreach ((array) $request->input('a', []) as $code => $secs) {
+            foreach ((array) $secs as $key => $ids) {
+                // sections travel as md5 keys (titles have dots and spaces); map them back
+                $section = collect(array_keys($known[$code] ?? []))->first(fn ($s) => md5($s) === $key);
+                if ($section === null) {
+                    continue;
+                }
+                foreach ((array) $ids as $rid) {
+                    if (in_array((int) $rid, $roleIds, true)) {
+                        $rows[$code.'|'.$section.'|'.$rid] = ['business_id' => $bid, 'dataset' => $code, 'section' => $section, 'role_id' => (int) $rid, 'created_at' => now(), 'updated_at' => now()];
+                    }
+                }
+            }
+        }
+        DB::transaction(function () use ($bid, $rows) {
+            DB::table('health_indicator_assignments')->where('business_id', $bid)->delete();
+            foreach (array_chunk(array_values($rows), 500) as $chunk) {
+                DB::table('health_indicator_assignments')->insert($chunk);
+            }
+        });
+        Workflow::forget($bid, now()->subMonthNoOverflow()->format('Y-m'));
+
+        return redirect()->action([self::class, 'assign'])->with('status', ['success' => 1, 'msg' => __('hindicators.assign_saved')]);
     }
 
     // ------------------------------------------------------------------ the list and the matching
@@ -214,6 +386,8 @@ class HealthIndicatorController extends Controller
         'dhap' => ['dihydroart', 'piperaq', 'cotecxin'],
         'antimalarial_injectable' => ['artesunate inj', 'artesun', 'quinine inj', 'artemether inj'],
         'minor_surgery' => ['sutur', 'pansement', 'dressing', 'incision', 'circonc', 'circumc'],
+        'sp_iptp' => ['sulfadox', 'fansidar', 'maloxine'],
+        'llin' => ['moustiquaire', 'mosquito net', 'milda', 'llin', 'bed net'],
     ];
 
     private static function guessProducts(int $bid, string $tag): array
@@ -284,6 +458,9 @@ class HealthIndicatorController extends Controller
                 $tags[] = 'hiv';
             } elseif (preg_match('/\bfbc\b|\bnfs\b|full blood|numération|hemogram|hémogramme|cbc/u', $n) && $has('fbc')) {
                 $tags[] = 'fbc';
+            }
+            if (preg_match('/\bhb\b|h[ée]moglob|haemoglob|hemoglob|\bhgb\b/u', $n) && $has('hb')) {
+                $tags[] = 'hb';
             }
             if ($tags) {
                 $out['lab_test'][$t->id] = array_values(array_intersect($tags, $testTags ?: $tags));

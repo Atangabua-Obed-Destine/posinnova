@@ -70,15 +70,18 @@ I += [
     ind('III.01.4', S, ('ANC4', 'Femmes enceintes reçues en CPN4'), R('antenatal_visits', visit='4'), MB),
     ind('III.01.5', S, ('ANC5 and over', 'Femmes enceintes reçues en CPN5 et +'), R('antenatal_visits', visit='5p'), MB),
     ind('III.02', S, ('ANC1 before 12 weeks', 'Femmes enceintes ayant leur CPN1 avant 12 semaines'), R('antenatal_visits', visit='1', before_weeks=12), MB),
-    ind('III.03', S, ('Third-trimester pregnant women (>28 weeks) seen', 'Femmes enceintes au 3e trimestre (>28 SA) reçues en CPN'), MANUAL, MB),
-    ind('III.04', S, ('Women seen in ANC with blood pressure above 140/90', 'Femmes reçues en CPN avec PA > 140/90 mmHg'), MANUAL, MB),
+    # contract 1.8: gestational weeks, blood pressure, tests and doses given to pregnant women
+    ind('III.03', S, ('Third-trimester pregnant women (>28 weeks) seen', 'Femmes enceintes au 3e trimestre (>28 SA) reçues en CPN'), R('antenatal_visits', visit='all', from_weeks=28), MB),
+    ind('III.04', S, ('Women seen in ANC with blood pressure above 140/90', 'Femmes reçues en CPN avec PA > 140/90 mmHg'), R('antenatal_visits', visit='all', bp_high=True), MB),
     ind('III.05', S, ('… and with positive proteinuria', '… et protéinurie positive'), MANUAL, MB),
-    ind('III.06', S, ('Women with haemoglobin measured at ANC1 or 2', "Femmes ayant fait le taux d'hémoglobine en CPN1 ou 2"), MANUAL, MB),
+    ind('III.06', S, ('Pregnant women whose haemoglobin was measured', "Femmes enceintes ayant fait le taux d'hémoglobine"), R('lab_tests', test_tag='hb', result='any', measure='patients', who=dict(pregnant=True)), MB),
 ]
 for k in range(1, 5):
     lab = '%d' % k if k < 4 else '4+'
-    I.append(ind('III.07.%d' % k, S, ('IPTp%s given in ANC' % lab, 'TPI%s reçu en CPN' % lab), MANUAL, MB))
-I.append(ind('III.09', S, ('Long-lasting nets given to pregnant women (routine)', 'MILDA distribuées en routine aux femmes enceintes'), MANUAL, MB))
+    I.append(ind('III.07.%d' % k, S, ('IPTp%s given in ANC' % lab, 'TPI%s reçu en CPN' % lab),
+                 R('dispensing', product_tag='sp_iptp', measure='patients', dose=('%d' % k if k < 4 else '4p'), who=dict(pregnant=True)), MB))
+I.append(ind('III.09', S, ('Long-lasting nets given to pregnant women (routine)', 'MILDA distribuées en routine aux femmes enceintes'),
+             R('dispensing', product_tag='llin', measure='patients', who=dict(pregnant=True)), MB))
 
 S = ('III.1.2 Deliveries and emergency obstetric care', 'III.1.2 Accouchements, soins obstétricaux d’urgence')
 I += [
@@ -151,8 +154,8 @@ NB = [
     ('III.N11', 'Premature or low-weight newborns in incubators', 'Prématurés ou petits poids pris en charge en couveuse', MANUAL),
     ('III.N12', 'Newborns asphyxiated at birth', 'Nouveau-nés asphyxiés à la naissance', MANUAL),
     ('III.N13', '… resuscitated with bag and mask', '… réanimés au masque et au ballon', MANUAL),
-    ('III.N14', 'Sick newborns received', 'Nouveau-nés malades reçus', MANUAL),
-    ('III.N15', 'Newborns referred', 'Nouveau-nés référés', MANUAL),
+    ('III.N14', 'Sick newborns received (consultations in the first 28 days)', 'Nouveau-nés malades reçus (consultations avant 28 jours)', R('consultations', case='all', who=dict(age_to=[28, 'd']))),
+    ('III.N15', 'Newborns referred', 'Nouveau-nés référés', R('referrals_out', who=dict(age_to=[28, 'd']))),
 ]
 for code, en, fr, rule in NB:
     I.append(ind(code, S, (en, fr), rule, SX))
@@ -203,8 +206,8 @@ I += [
     ind('V3.04', S, ('Confirmed simple malaria treated with an ACT', 'Paludisme simple confirmé traité par ACT'), R('dispensing', product_tag='act', measure='patients', icd10_prefixes=MAL), MS),
     ind('V3.05', S, ('Admissions for confirmed severe malaria', 'Hospitalisations pour paludisme grave confirmé'), R('diagnosis', case='all', icd10_prefixes=MAL, setting='admission', certainty='confirmed'), MS),
     ind('V3.06', S, ('Confirmed severe malaria treated with injectables', 'Paludisme grave confirmé traité par antipaludiques injectables'), R('dispensing', product_tag='antimalarial_injectable', measure='patients', icd10_prefixes=MAL), MS),
-    ind('V3.07', S, ('Confirmed simple malaria treated free of charge', 'Paludisme simple confirmé traité gratuitement'), MANUAL, MS),
-    ind('V3.08', S, ('Confirmed severe malaria treated free of charge', 'Paludisme grave confirmé traité gratuitement'), MANUAL, MS),
+    ind('V3.07', S, ('Confirmed simple malaria treated free of charge', 'Paludisme simple confirmé traité gratuitement'), R('dispensing', product_tag='act', measure='patients', icd10_prefixes=MAL, free=True), MS),
+    ind('V3.08', S, ('Confirmed severe malaria treated free of charge', 'Paludisme grave confirmé traité gratuitement'), R('dispensing', product_tag='antimalarial_injectable', measure='patients', icd10_prefixes=MAL, free=True), MS),
     ind('V3.09', S, ('Suspected simple malaria tested with an RDT', "Cas suspects de paludisme simple ayant bénéficié d'un TDR"), R('lab_tests', test_tag='malaria_rdt', result='any', measure='patients'), MS),
 ]
 S = ('V.3.2 Malaria by age', 'V.3.2 Paludisme : désagrégation par âge')
@@ -215,15 +218,15 @@ I += [
     ind('V3.12', S, ('Suspected cases tested by RDT', 'Cas suspects testés par TDR'), R('lab_tests', test_tag='malaria_rdt', result='any', measure='patients'), MA),
     ind('V3.13', S, ('Suspected cases tested by microscopy', 'Cas suspects testés par microscopie'), R('lab_tests', test_tag='malaria_microscopy', result='any', measure='patients'), MA),
     ind('V3.14', S, ('RDTs done in the facility', 'TDR réalisés dans la FOSA'), R('lab_tests', test_tag='malaria_rdt', result='any', measure='tests'), MA),
-    ind('V3.15', S, ('Positive RDTs (P. falciparum only)', 'TDR positifs (P. falciparum seulement)'), MANUAL, MA),
-    ind('V3.16', S, ('Positive RDTs (P. falciparum and other species)', 'TDR positifs (P. falciparum et autres espèces)'), MANUAL, MA),
-    ind('V3.17', S, ('Positive RDTs (other species only)', 'TDR positifs (autres espèces seulement)'), MANUAL, MA),
+    ind('V3.15', S, ('Positive RDTs (P. falciparum only)', 'TDR positifs (P. falciparum seulement)'), R('lab_tests', test_tag='malaria_rdt', result='positive', measure='tests', species='pf'), MA),
+    ind('V3.16', S, ('Positive RDTs (P. falciparum and other species)', 'TDR positifs (P. falciparum et autres espèces)'), R('lab_tests', test_tag='malaria_rdt', result='positive', measure='tests', species='pf_mixed'), MA),
+    ind('V3.17', S, ('Positive RDTs (other species only)', 'TDR positifs (autres espèces seulement)'), R('lab_tests', test_tag='malaria_rdt', result='positive', measure='tests', species='non_pf'), MA),
     ind('V3.18', S, ('Microscopy exams done in the facility', 'Examens de microscopie réalisés dans la FOSA'), R('lab_tests', test_tag='malaria_microscopy', result='any', measure='tests'), MA),
-    ind('V3.19', S, ('Positive microscopy (P. falciparum only)', 'Microscopies positives (P. falciparum seulement)'), MANUAL, MA),
-    ind('V3.20', S, ('Positive microscopy (P. vivax only)', 'Microscopies positives (P. vivax seulement)'), MANUAL, MA),
-    ind('V3.21', S, ('Positive microscopy (P. malariae only)', 'Microscopies positives (P. malariae seulement)'), MANUAL, MA),
-    ind('V3.22', S, ('Positive microscopy (P. ovale only)', 'Microscopies positives (P. ovale seulement)'), MANUAL, MA),
-    ind('V3.23', S, ('Positive microscopy, mixed infections', 'Microscopies positives à infections multiples'), MANUAL, MA),
+    ind('V3.19', S, ('Positive microscopy (P. falciparum only)', 'Microscopies positives (P. falciparum seulement)'), R('lab_tests', test_tag='malaria_microscopy', result='positive', measure='tests', species='pf'), MA),
+    ind('V3.20', S, ('Positive microscopy (P. vivax only)', 'Microscopies positives (P. vivax seulement)'), R('lab_tests', test_tag='malaria_microscopy', result='positive', measure='tests', species='vivax'), MA),
+    ind('V3.21', S, ('Positive microscopy (P. malariae only)', 'Microscopies positives (P. malariae seulement)'), R('lab_tests', test_tag='malaria_microscopy', result='positive', measure='tests', species='malariae'), MA),
+    ind('V3.22', S, ('Positive microscopy (P. ovale only)', 'Microscopies positives (P. ovale seulement)'), R('lab_tests', test_tag='malaria_microscopy', result='positive', measure='tests', species='ovale'), MA),
+    ind('V3.23', S, ('Positive microscopy, mixed infections', 'Microscopies positives à infections multiples'), R('lab_tests', test_tag='malaria_microscopy', result='positive', measure='tests', species='mixed'), MA),
     ind('V3.24', S, ('Suspected simple malaria with a positive RDT', 'Cas suspects de paludisme simple avec TDR positif'), R('lab_tests', test_tag='malaria_rdt', result='positive', measure='patients'), MA),
     ind('V3.25', S, ('Suspected simple malaria with positive microscopy', 'Cas suspects de paludisme simple avec microscopie positive'), R('lab_tests', test_tag='malaria_microscopy', result='positive', measure='patients'), MA),
     ind('V3.26', S, ('Admissions for severe malaria confirmed by RDT', 'Hospitalisations pour paludisme grave confirmé par TDR'), MANUAL, MA),
@@ -275,7 +278,7 @@ I += [
     ind('VI.02', S, ("Samples received from the hospital's services", "Échantillons reçus des services de l'hôpital"), MANUAL),
     ind('VI.03', S, ('External samples received', 'Échantillons externes reçus'), MANUAL),
     ind('VI.04', S, ('Full blood counts done', 'NFS réalisées'), R('lab_tests', test_tag='fbc', result='any', measure='tests'), LB),
-    ind('VI.05', S, ('Anaemia detected (Hb < 9 g/dl)', "Cas d'anémie détectés (Hb < 9 g/dl)"), MANUAL, LB),
+    ind('VI.05', S, ('Anaemia detected (Hb < 9 g/dl)', "Cas d'anémie détectés (Hb < 9 g/dl)"), R('lab_tests', test_tag='hb', result='any', measure='patients', value_below=9), LB),
 ]
 DISC = [('biochemistry', 'Biochemistry', 'Biochimie'), ('haematology', 'Haematology', 'Hématologie'), ('serology', 'Serology', 'Sérologie'),
         ('parasitology', 'Parasitology', 'Parasitologie'), ('bacteriology', 'Bacteriology', 'Bactériologie'), ('other_lab', 'Other', 'Autres')]

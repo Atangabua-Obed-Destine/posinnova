@@ -17,8 +17,17 @@ class Activity
         $clinic = ClinicActivity::sources($user, $business_id);
         $channel = ChannelActivity::sources($user, $business_id);
         $remind = self::remindOn($business_id) ? BusinessReminders::sources($user, $business_id) : null;
+        // health indicators: last month's report, from the 1st until it is confirmed (App\EdutrustPay\Indicators\Workflow)
+        $hi = false;
+        try {
+            $hi = now()->day <= 10 && \App\EdutrustPay\Indicators\Workflow::access($user, (int) $business_id) !== null
+                && \Illuminate\Support\Facades\Schema::hasTable('health_indicator_catalogues')
+                && \Illuminate\Support\Facades\DB::table('health_indicator_catalogues')->where('business_id', $business_id)->exists();
+        } catch (\Throwable $e) {
+            $hi = false;
+        }
 
-        return ($clinic || $channel || $remind) ? ['clinic' => $clinic, 'channel' => $channel, 'remind' => $remind] : null;
+        return ($clinic || $channel || $remind || $hi) ? ['clinic' => $clinic, 'channel' => $channel, 'remind' => $remind, 'hi' => $hi] : null;
     }
 
     /** Reminders are on unless the business switched them off (Business settings). */
@@ -55,6 +64,13 @@ class Activity
                 $items = array_merge($items, (new BusinessReminders())->items($user, $business_id, $src['remind'], $quick));
             } catch (\Throwable $e) {
                 \Illuminate\Support\Facades\Log::warning('Activity: reminders failed', ['error' => $e->getMessage()]);
+            }
+        }
+        if (! empty($src['hi'])) {
+            try {
+                $items = array_merge($items, \App\EdutrustPay\Indicators\Workflow::reminders($user, (int) $business_id, $quick));
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Activity: health indicator reminders failed', ['error' => $e->getMessage()]);
             }
         }
         $needs = count(array_filter($items, fn ($i) => $i['group'] === 'now'));

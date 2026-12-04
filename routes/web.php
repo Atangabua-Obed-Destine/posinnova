@@ -973,6 +973,9 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::get('health-indicators/matching', [\App\Http\Controllers\HealthIndicatorController::class, 'matching']);
     Route::put('health-indicators/matching', [\App\Http\Controllers\HealthIndicatorController::class, 'saveMatching']);
     Route::get('health-indicators/matching/products', [\App\Http\Controllers\HealthIndicatorController::class, 'matchingProducts']);
+    Route::get('health-indicators/month', [\App\Http\Controllers\HealthIndicatorController::class, 'month']);
+    Route::get('health-indicators/assign', [\App\Http\Controllers\HealthIndicatorController::class, 'assign']);
+    Route::put('health-indicators/assign', [\App\Http\Controllers\HealthIndicatorController::class, 'saveAssign']);
     Route::post('health-indicators/refresh', [\App\Http\Controllers\HealthIndicatorController::class, 'refresh']);
     Route::post('health-indicators/starter', [\App\Http\Controllers\HealthIndicatorController::class, 'starter']);
     Route::get('backup/download/{file_name}', [BackUpController::class, 'download']);

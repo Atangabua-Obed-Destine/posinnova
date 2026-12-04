@@ -142,8 +142,33 @@ class Breakdown
         return 'unknown';
     }
 
+    /**
+     * Contract 1.8 "who": does a person-event fit {sex, age_from, age_to (half-open), pregnant}? An unknown age never
+     * fits an age bound; pregnant false = everyone not known to be pregnant.
+     */
+    public static function fits(array $e, array $who): bool
+    {
+        if (isset($who['sex']) && ($e['sex'] ?? 'x') !== $who['sex']) {
+            return false;
+        }
+        if (isset($who['age_from']) && self::atLeast($e, $who['age_from']) !== true) {
+            return false;
+        }
+        if (isset($who['age_to']) && self::atLeast($e, $who['age_to']) !== false) {
+            return false;
+        }
+        if (array_key_exists('pregnant', $who)) {
+            $p = ($e['preg'] ?? null) === true;
+            if ($p !== (bool) $who['pregnant']) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     /** Is the event's age at or above [n, unit] (completed units)? Null when the age is not known. */
-    private static function atLeast(array $e, $bound): ?bool
+    public static function atLeast(array $e, $bound): ?bool
     {
         [$n, $u] = array_values((array) $bound) + [0, 'd'];
         $age = self::ageIn($e, (string) $u);
