@@ -21,24 +21,25 @@ class Month
     public static function build(int $bid, string $period, array $dataset): array
     {
         $engine = new Engine($bid, $period);
+        $quarter = null; // quarterly lines (contract 1.7) cover the three months ending with this one
         $entries = DB::table('health_indicator_entries')->where('business_id', $bid)->where('period', $period)
             ->where('dataset', $dataset['code'])->get()->keyBy('indicator');
         $rows = [];
         $values = [];
         $missing = 0;
-        foreach ($dataset['indicators'] as $ind) {
-            $res = $engine->evaluate($ind);
+        foreach (Catalogue::dueIndicators($dataset, $period) as $ind) {
+            $res = (($ind['frequency'] ?? 'monthly') === 'quarterly' ? ($quarter ??= new Engine($bid, $period, 3)) : $engine)->evaluate($ind);
             $entry = $entries[$ind['code']] ?? null;
             $res['reason'] = null;
             $res['entered'] = $entry;
             if ($res['mode'] === 'manual') {
                 if ($entry && $entry->value !== null) {
-                    $res['value'] = $ind['value_type'] === 'integer' ? (int) $entry->value : (string) $entry->value;
+                    $res['value'] = $ind['value_type'] === 'integer' ? (int) $entry->value : (string) $entry->value; // number: decimal string; option: its code
                     $res['by'] = $entry->by_json ? json_decode($entry->by_json, true) : null;
                 } elseif ($entry && $entry->reason) {
                     $res['reason'] = $entry->reason;
                 }
-                if ($ind['disaggregation'] !== 'none' && $res['value'] !== null && ! self::byComplete($res['by'], $ind['disaggregation'], $res['value'])) {
+                if (Breakdown::of($ind) !== null && $res['value'] !== null && ! self::byComplete($res['by'], $ind, $res['value'])) {
                     $res['by'] = null; // an incomplete breakdown is not reported: the total alone would not pass
                     $res['value'] = null;
                 }
@@ -71,12 +72,12 @@ class Month
         return hash('sha256', json_encode($values));
     }
 
-    public static function byComplete(?array $by, string $dis, $value): bool
+    public static function byComplete(?array $by, array|string $ind, $value): bool
     {
         if (! is_array($by)) {
             return false;
         }
-        $cells = Catalogue::cells($dis);
+        $cells = Breakdown::cells(is_string($ind) ? ['disaggregation' => $ind] : $ind);
         if (array_diff($cells, array_keys($by)) || array_diff(array_keys($by), $cells)) {
             return false;
         }
@@ -88,7 +89,7 @@ class Month
     public static function saveEntries(int $bid, string $period, array $dataset, array $input, int $userId): array
     {
         $errors = [];
-        foreach ($dataset['indicators'] as $ind) {
+        foreach (Catalogue::dueIndicators($dataset, $period) as $ind) {
             $code = $ind['code'];
             if (! array_key_exists($code, $input)) {
                 continue;
@@ -97,10 +98,20 @@ class Month
             $reason = in_array($in['reason'] ?? '', self::REASONS, true) ? $in['reason'] : null;
             $value = null;
             $by = null;
-            if ($ind['disaggregation'] !== 'none') {
+            if ($ind['value_type'] === 'option') {
+                $raw = trim((string) ($in['value'] ?? ''));
+                if ($raw !== '') {
+                    if (! in_array($raw, array_column($ind['options'] ?? [], 'code'), true)) {
+                        $errors[$code] = true;
+                        continue;
+                    }
+                    $value = $raw;
+                    $reason = null;
+                }
+            } elseif (Breakdown::of($ind) !== null) {
                 $cells = [];
                 $any = false;
-                foreach (Catalogue::cells($ind['disaggregation']) as $c) {
+                foreach (Breakdown::cells($ind) as $c) {
                     $raw = trim((string) ($in['by'][$c] ?? ''));
                     $any = $any || $raw !== '';
                     $cells[$c] = $raw;

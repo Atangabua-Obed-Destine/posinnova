@@ -309,6 +309,23 @@
                     {!! Form::number('vitals_spo2', $front_vitals['vitals_spo2'] ?? null, ['class' => 'form-control', 'min' => 0, 'max' => 100]) !!}
                 </div>
             </div>
+            {{-- PosInnova: the Ministry's report counts pregnant women apart (malaria...): asked of women of child-bearing age --}}
+            @php
+                $preg_ask = optional($pd)->sex !== 'M' && ($age === null || ($age >= 10 && $age <= 55));
+                $preg_val = $c_edit && $c_edit->pregnant !== null ? (string) (int) $c_edit->pregnant : (string) old('pregnant', '');
+                if ($preg_val === '' && ! $c_edit && $preg_ask && $patient && \Illuminate\Support\Facades\Schema::hasTable('antenatal_records')
+                    && \App\AntenatalRecord::where('contact_id', $patient->id)->where('status', 'active')->whereNull('deleted_at')->exists()) {
+                    $preg_val = '1'; // followed in antenatal care here
+                }
+            @endphp
+            @if ($preg_ask)
+            <div class="col-sm-2 col-xs-6">
+                <div class="form-group">
+                    {!! Form::label('pregnant', __('lang_v1.pregnant_q')) !!}
+                    {!! Form::select('pregnant', ['' => __('lang_v1.pregnant_unknown'), '1' => __('lang_v1.pregnant_yes'), '0' => __('lang_v1.pregnant_no')], $preg_val, ['class' => 'form-control', 'id' => 'pregnant']) !!}
+                </div>
+            </div>
+            @endif
         </div>
     @endcomponent
     </div>

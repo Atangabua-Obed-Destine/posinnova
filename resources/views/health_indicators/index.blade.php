@@ -27,6 +27,10 @@
                     <button class="tw-dw-btn tw-dw-btn-primary tw-text-white" id="hi_get_list">@lang('hindicators.get_list')</button>
                 </form>
                 <form method="POST" action="{{ action([\App\Http\Controllers\HealthIndicatorController::class, 'starter']) }}" style="display:inline;">@csrf
+                    <input type="hidden" name="which" value="rma2">
+                    <button class="tw-dw-btn tw-dw-btn-outline" id="hi_starter_rma2">@lang('hindicators.load_rma2')</button>
+                </form>
+                <form method="POST" action="{{ action([\App\Http\Controllers\HealthIndicatorController::class, 'starter']) }}" style="display:inline;">@csrf
                     <button class="tw-dw-btn tw-dw-btn-outline" id="hi_starter">@lang('hindicators.load_starter')</button>
                 </form>
             @else
@@ -111,108 +115,153 @@
             <div class="callout callout-warning" id="hi_stale"><i class="fas fa-exclamation-triangle"></i> @lang('hindicators.stale_list')</div>
         @endif
 
-        {{-- the indicators --}}
+        {{-- the indicators, by section: a long report (the RMA has hundreds of lines) is read section by section --}}
+        @php
+            $bySec = [];
+            foreach ($month['rows'] as $row) {
+                $bySec[$nm($row['indicator'], 'section')][] = $row;
+            }
+            $nAuto = count(array_filter($month['rows'], fn ($r) => $r['result']['mode'] === 'auto'));
+            $nTodo = count(array_filter($month['rows'], fn ($r) => $r['result']['mode'] === 'manual' && $r['result']['value'] === null));
+            $folded = count($month['rows']) > 60;
+            $optLabel = function ($ind, $code) use ($nm) {
+                foreach ($ind['options'] ?? [] as $o) {
+                    if ($o['code'] === $code) {
+                        return $nm($o, 'name');
+                    }
+                }
+
+                return $code;
+            };
+        @endphp
         <form method="POST" action="{{ action([\App\Http\Controllers\HealthIndicatorController::class, 'save']) }}" id="hi_form">
             @csrf
             <input type="hidden" name="period" value="{{ $period }}">
             <input type="hidden" name="dataset" value="{{ $dataset['code'] }}">
             <input type="hidden" name="then" value="" id="hi_then">
             @component('components.widget', ['class' => 'box-solid', 'title' => $nm($dataset, 'name')])
+                <div class="hi-tools" id="hi_tools">
+                    <div class="btn-group" role="group" aria-label="{{ __('hindicators.show_lines') }}">
+                        <button type="button" class="btn btn-default btn-sm hi-filter active" data-f="all" aria-pressed="true">@lang('hindicators.f_all', ['n' => count($month['rows'])])</button>
+                        <button type="button" class="btn btn-default btn-sm hi-filter" data-f="todo" aria-pressed="false" id="hi_f_todo">@lang('hindicators.f_todo', ['n' => $nTodo])</button>
+                        <button type="button" class="btn btn-default btn-sm hi-filter" data-f="auto" aria-pressed="false">@lang('hindicators.f_auto', ['n' => $nAuto])</button>
+                    </div>
+                    <input type="search" class="form-control input-sm" id="hi_search" placeholder="{{ __('hindicators.find_line') }}" aria-label="{{ __('hindicators.find_line') }}">
+                    <button type="button" class="btn btn-link btn-sm" id="hi_open_all">@lang('hindicators.open_all')</button>
+                    <button type="button" class="btn btn-link btn-sm" id="hi_close_all">@lang('hindicators.close_all')</button>
+                </div>
                 <div class="table-responsive">
                 <table class="table table-condensed" id="hi_table" style="margin-bottom:0;">
                     <thead><tr><th>@lang('hindicators.col_indicator')</th><th style="width:16em;">@lang('hindicators.col_value')</th><th style="width:14em;">@lang('hindicators.col_how')</th></tr></thead>
-                    <tbody>
-                    @php $section = null; @endphp
-                    @foreach ($month['rows'] as $row)
+                    @foreach ($bySec as $sec => $secRows)
                         @php
-                            $ind = $row['indicator'];
-                            $res = $row['result'];
-                            $code = $ind['code'];
-                            $sec = $nm($ind, 'section');
-                            $cells = \App\EdutrustPay\Indicators\Catalogue::cells($ind['disaggregation']);
-                            $entered = $res['entered'];
-                            $enteredBy = $entered && $entered->by_json ? json_decode($entered->by_json, true) : [];
+                            $si = $loop->index;
+                            $secDone = count(array_filter($secRows, fn ($r) => $r['result']['value'] !== null || ($r['result']['entered']->reason ?? null)));
+                            $secOpen = ! $folded;
                         @endphp
-                        @if ($sec !== $section)
-                            @php $section = $sec; @endphp
-                            <tr class="active"><td colspan="3"><strong>{{ $sec }}</strong></td></tr>
-                        @endif
-                        <tr data-code="{{ $code }}" data-mode="{{ $res['mode'] }}">
-                            <td>
-                                {{ $nm($ind, 'name') }}
-                                <div class="text-muted" style="font-size:11px;">{{ $code }}</div>
-                            </td>
-                            <td>
-                                @if ($res['mode'] === 'auto')
-                                    <strong class="hi-value" style="font-size:16px;">{{ $fmt($res['value']) }}</strong>
-                                    @if ($res['by'])
-                                        <a href="#" class="hi-toggle" data-target="#hi_by_{{ md5($code) }}" style="font-size:12px;margin-left:6px;">@lang('hindicators.show_breakdown')</a>
-                                    @endif
-                                @elseif ($ind['disaggregation'] === 'none')
-                                    <input type="text" inputmode="decimal" class="form-control input-sm hi-input" name="e[{{ $code }}][value]" aria-label="{{ $nm($ind, 'name') }}" style="max-width:9em;display:inline-block;"
-                                           value="{{ $entered && $entered->value !== null ? $entered->value : '' }}" autocomplete="off">
-                                @else
-                                    <strong class="hi-value hi-sum" style="font-size:16px;">{{ $fmt($res['value']) }}</strong>
-                                    <a href="#" class="hi-toggle" data-target="#hi_by_{{ md5($code) }}" style="font-size:12px;margin-left:6px;">@lang('hindicators.show_breakdown')</a>
-                                @endif
-                                @if ($res['mode'] === 'manual')
-                                    <div style="font-size:12px;margin-top:4px;">
-                                        <label style="font-weight:normal;margin:0;">
-                                            <input type="checkbox" name="e[{{ $code }}][reason]" value="not_recorded" class="hi-reason" {{ $entered && $entered->reason === 'not_recorded' ? 'checked' : '' }}>
-                                            @lang('hindicators.not_recorded')
-                                        </label>
-                                        <label style="font-weight:normal;margin:0 0 0 8px;">
-                                            <input type="checkbox" name="e[{{ $code }}][reason]" value="not_applicable" class="hi-reason" {{ $entered && $entered->reason === 'not_applicable' ? 'checked' : '' }}>
-                                            @lang('hindicators.not_applicable')
-                                        </label>
-                                    </div>
-                                @endif
-                            </td>
-                            <td style="font-size:12px;">
-                                @if ($res['mode'] === 'auto')
-                                    <span class="label label-success"><i class="fas fa-database"></i> @lang('hindicators.auto')</span>
-                                @else
-                                    <span class="label label-default"><i class="fas fa-keyboard"></i> @lang('hindicators.manual')</span>
-                                    <div class="text-muted" style="margin-top:3px;">@lang('hindicators.hint_'.$res['hint'])</div>
-                                @endif
+                        <tbody class="hi-sec" data-sec="{{ $si }}">
+                        <tr class="active hi-sec-head" data-sec="{{ $si }}" tabindex="0" role="button" aria-expanded="{{ $secOpen ? 'true' : 'false' }}" aria-controls="hi_sec_{{ $si }}">
+                            <td colspan="3">
+                                <i class="fas {{ $secOpen ? 'fa-chevron-down' : 'fa-chevron-right' }} hi-chev" aria-hidden="true"></i>
+                                <strong>{{ $sec ?: $nm($dataset, 'name') }}</strong>
+                                <span class="hi-sec-count {{ $secDone === count($secRows) ? 'text-success' : 'text-muted' }}">@lang('hindicators.sec_done', ['done' => $secDone, 'total' => count($secRows)])</span>
                             </td>
                         </tr>
-                        @if ($ind['disaggregation'] !== 'none' && ($res['by'] || $res['mode'] === 'manual'))
+                        </tbody>
+                        <tbody id="hi_sec_{{ $si }}" class="hi-sec-body" data-sec="{{ $si }}" style="{{ $secOpen ? '' : 'display:none;' }}">
+                        @foreach ($secRows as $row)
                             @php
-                                $rowsS = $ind['disaggregation'] === 'age' ? [null] : ($ind['disaggregation'] === 'sex' ? [null] : \App\EdutrustPay\Indicators\Catalogue::SEXES);
-                                $colsB = $ind['disaggregation'] === 'sex' ? \App\EdutrustPay\Indicators\Catalogue::SEXES : \App\EdutrustPay\Indicators\Catalogue::BANDS;
+                                $ind = $row['indicator'];
+                                $res = $row['result'];
+                                $code = $ind['code'];
+                                $split = \App\EdutrustPay\Indicators\Breakdown::of($ind) !== null;
+                                $entered = $res['entered'];
+                                $enteredBy = $entered && $entered->by_json ? json_decode($entered->by_json, true) : [];
+                                $todo = $res['mode'] === 'manual' && $res['value'] === null;
                             @endphp
-                            <tr id="hi_by_{{ md5($code) }}" class="hi-by" style="{{ $res['mode'] === 'manual' && ! $enteredBy ? '' : 'display:none;' }}">
-                                <td colspan="3" style="border-top:0;padding-top:0;">
-                                    @if ($res['mode'] === 'manual')<div class="text-muted" style="font-size:12px;margin-bottom:4px;">@lang('hindicators.enter_breakdown')</div>@endif
-                                    <table class="table table-bordered table-condensed hi-grid" style="width:auto;font-size:12px;margin-bottom:6px;">
-                                        <tr><th></th>
-                                            @foreach ($colsB as $c)<th class="text-center">{{ $ind['disaggregation'] === 'sex' ? $sexLabel($c) : $bandLabel($c) }}</th>@endforeach
-                                        </tr>
-                                        @foreach ($rowsS as $s)
-                                            <tr><th>{{ $s ? $sexLabel($s) : '' }}</th>
-                                                @foreach ($colsB as $c)
-                                                    @php $cell = $s ? $s.'.'.$c : $c; @endphp
-                                                    <td class="text-center">
-                                                        @if ($res['mode'] === 'auto')
-                                                            {{ $res['by'][$cell] ?? 0 }}
-                                                        @else
-                                                            <input type="text" inputmode="numeric" class="form-control input-sm hi-cell" style="width:4.5em;" autocomplete="off"
-                                                                   aria-label="{{ $nm($ind, 'name') }} — {{ $s ? $sexLabel($s).', ' : '' }}{{ $ind['disaggregation'] === 'sex' ? $sexLabel($c) : $bandLabel($c) }}"
-                                                                   name="e[{{ $code }}][by][{{ $cell }}]" value="{{ $enteredBy[$cell] ?? '' }}">
-                                                        @endif
-                                                    </td>
-                                                @endforeach
-                                            </tr>
-                                        @endforeach
-                                    </table>
+                            <tr data-code="{{ $code }}" data-mode="{{ $res['mode'] }}" class="hi-line {{ $todo ? 'hi-todo' : '' }}" data-find="{{ mb_strtolower($nm($ind, 'name').' '.$code) }}">
+                                <td>
+                                    {{ $nm($ind, 'name') }}
+                                    <div class="text-muted" style="font-size:11px;">{{ $code }}
+                                        @if (($ind['frequency'] ?? 'monthly') === 'quarterly')<span class="label label-info" style="font-size:10px;margin-left:4px;">@lang('hindicators.quarterly')</span>@endif
+                                    </div>
+                                </td>
+                                <td>
+                                    @if ($res['mode'] === 'auto')
+                                        <strong class="hi-value" style="font-size:16px;">{{ $fmt($res['value']) }}</strong>
+                                        @if ($res['by'])
+                                            <a href="#" class="hi-toggle" data-target="#hi_by_{{ md5($code) }}" style="font-size:12px;margin-left:6px;">@lang('hindicators.show_breakdown')</a>
+                                        @endif
+                                    @elseif ($ind['value_type'] === 'option')
+                                        <select class="form-control input-sm hi-input" name="e[{{ $code }}][value]" aria-label="{{ $nm($ind, 'name') }}" style="max-width:13em;">
+                                            <option value="">—</option>
+                                            @foreach ($ind['options'] as $o)
+                                                <option value="{{ $o['code'] }}" {{ $entered && $entered->value === $o['code'] ? 'selected' : '' }}>{{ $nm($o, 'name') }}</option>
+                                            @endforeach
+                                        </select>
+                                    @elseif (! $split)
+                                        <input type="text" inputmode="decimal" class="form-control input-sm hi-input" name="e[{{ $code }}][value]" aria-label="{{ $nm($ind, 'name') }}" style="max-width:9em;display:inline-block;"
+                                               value="{{ $entered && $entered->value !== null ? $entered->value : '' }}" autocomplete="off">
+                                    @else
+                                        <strong class="hi-value hi-sum" style="font-size:16px;">{{ $fmt($res['value']) }}</strong>
+                                        <a href="#" class="hi-toggle" data-target="#hi_by_{{ md5($code) }}" style="font-size:12px;margin-left:6px;">@lang('hindicators.show_breakdown')</a>
+                                    @endif
+                                    @if ($res['mode'] === 'manual')
+                                        <div style="font-size:12px;margin-top:4px;">
+                                            <label style="font-weight:normal;margin:0;">
+                                                <input type="checkbox" name="e[{{ $code }}][reason]" value="not_recorded" class="hi-reason" {{ $entered && $entered->reason === 'not_recorded' ? 'checked' : '' }}>
+                                                @lang('hindicators.not_recorded')
+                                            </label>
+                                            <label style="font-weight:normal;margin:0 0 0 8px;">
+                                                <input type="checkbox" name="e[{{ $code }}][reason]" value="not_applicable" class="hi-reason" {{ $entered && $entered->reason === 'not_applicable' ? 'checked' : '' }}>
+                                                @lang('hindicators.not_applicable')
+                                            </label>
+                                        </div>
+                                    @endif
+                                </td>
+                                <td style="font-size:12px;">
+                                    @if ($res['mode'] === 'auto')
+                                        <span class="label label-success"><i class="fas fa-database"></i> @lang('hindicators.auto')</span>
+                                    @else
+                                        <span class="label label-default"><i class="fas fa-keyboard"></i> @lang('hindicators.manual')</span>
+                                        <div class="text-muted" style="margin-top:3px;">@lang('hindicators.hint_'.$res['hint'])</div>
+                                    @endif
                                 </td>
                             </tr>
-                        @endif
+                            @if ($split && ($res['by'] || $res['mode'] === 'manual'))
+                                @php $grid = \App\EdutrustPay\Indicators\Breakdown::grid($ind); @endphp
+                                <tr id="hi_by_{{ md5($code) }}" class="hi-by" data-code="{{ $code }}" data-open="{{ $res['mode'] === 'manual' && ! $enteredBy ? 1 : 0 }}" style="{{ $res['mode'] === 'manual' && ! $enteredBy ? '' : 'display:none;' }}">
+                                    <td colspan="3" style="border-top:0;padding-top:0;">
+                                        @if ($res['mode'] === 'manual')<div class="text-muted" style="font-size:12px;margin-bottom:4px;">@lang('hindicators.enter_breakdown')</div>@endif
+                                        <div class="table-responsive">
+                                        <table class="table table-bordered table-condensed hi-grid" style="width:auto;font-size:12px;margin-bottom:6px;">
+                                            <tr><th></th>@foreach ($grid['cols'] as $c)<th class="text-center" scope="col">{{ $c }}</th>@endforeach</tr>
+                                            @foreach ($grid['rows'] as $gr)
+                                                <tr><th scope="row" style="white-space:nowrap;">{{ $gr['label'] }}</th>
+                                                    @foreach ($gr['cells'] as $ci => $cell)
+                                                        <td class="text-center">
+                                                            @if ($res['mode'] === 'auto')
+                                                                {{ $res['by'][$cell] ?? 0 }}
+                                                            @else
+                                                                <input type="text" inputmode="numeric" class="form-control input-sm hi-cell" style="width:4.5em;" autocomplete="off"
+                                                                       aria-label="{{ $nm($ind, 'name') }} — {{ $gr['label'] ? $gr['label'].', ' : '' }}{{ $grid['cols'][$ci] }}"
+                                                                       name="e[{{ $code }}][by][{{ $cell }}]" value="{{ $enteredBy[$cell] ?? '' }}">
+                                                            @endif
+                                                        </td>
+                                                    @endforeach
+                                                </tr>
+                                            @endforeach
+                                        </table>
+                                        </div>
+                                    </td>
+                                </tr>
+                            @endif
+                        @endforeach
+                        </tbody>
                     @endforeach
-                    </tbody>
                 </table>
                 </div>
+                <p class="text-muted" id="hi_no_match" style="display:none;margin:10px 0 0;">@lang('hindicators.no_line_match')</p>
             @endcomponent
 
             <div style="margin-bottom:30px;">
@@ -230,12 +279,24 @@
 </section>
 @endsection
 
+@section('css')
+<style>
+    .hi-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+    .hi-tools #hi_search { width: 16em; max-width: 100%; }
+    .hi-sec-head { cursor: pointer; }
+    .hi-sec-head:focus { outline: 2px solid #3c8dbc; outline-offset: -2px; }
+    .hi-sec-count { margin-left: 8px; font-size: 12px; font-weight: normal; }
+    .hi-chev { width: 14px; color: #667085; }
+</style>
+@endsection
+
 @section('javascript')
 <script>
 $(function () {
     $(document).on('click', '.hi-toggle', function (e) {
         e.preventDefault();
-        $($(this).data('target')).toggle();
+        var $g = $($(this).data('target')).toggle();
+        $g.data('open', $g.is(':visible') ? '1' : '0');
     });
     // one reason at a time; a reason clears the figure
     $(document).on('change', '.hi-reason', function () {
@@ -255,9 +316,54 @@ $(function () {
         $grid.prev('tr').find('.hi-sum').text(any ? sum : '');
         if (any) { $grid.prev('tr').find('.hi-reason').prop('checked', false); }
     });
-    $(document).on('input', '.hi-input', function () {
+    $(document).on('input change', '.hi-input', function () {
         if ($.trim(this.value) !== '') { $(this).closest('td').find('.hi-reason').prop('checked', false); }
     });
+    // sections fold; the filter and the search open what they find
+    function setSec(i, open) {
+        $('#hi_sec_' + i).toggle(open);
+        var $h = $('.hi-sec-head[data-sec="' + i + '"]').attr('aria-expanded', open ? 'true' : 'false');
+        $h.find('.hi-chev').toggleClass('fa-chevron-down', open).toggleClass('fa-chevron-right', !open);
+    }
+    $(document).on('click keydown', '.hi-sec-head', function (e) {
+        if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') { return; }
+        e.preventDefault();
+        var i = $(this).data('sec');
+        setSec(i, !$('#hi_sec_' + i).is(':visible'));
+    });
+    $('#hi_open_all').on('click', function () { $('.hi-sec-head').each(function () { setSec($(this).data('sec'), true); }); });
+    $('#hi_close_all').on('click', function () { $('.hi-sec-head').each(function () { setSec($(this).data('sec'), false); }); });
+    var filter = 'all';
+    function applyFilter() {
+        var q = $.trim($('#hi_search').val() || '').toLowerCase(), shown = 0;
+        $('.hi-sec-body').each(function () {
+            var i = $(this).data('sec'), any = 0;
+            $(this).find('tr.hi-line').each(function () {
+                var $r = $(this), ok = (filter === 'all' || (filter === 'todo' ? $r.hasClass('hi-todo') : $r.data('mode') === 'auto'))
+                    && (q === '' || String($r.data('find')).indexOf(q) >= 0);
+                $r.toggle(ok);
+                // a grid to type in comes back with its line; one opened by hand stays as the person left it
+                var $by = $r.next('tr.hi-by');
+                if (!ok) { $by.hide(); } else if (String($by.data('open')) === '1') { $by.show(); }
+                any += ok ? 1 : 0;
+            });
+            var $head = $('.hi-sec-head[data-sec="' + i + '"]');
+            $head.closest('tbody').toggle(any > 0);
+            if (any === 0) { $(this).hide(); }
+            else if (filter !== 'all' || q !== '') { setSec(i, true); }
+            else { setSec(i, $head.attr('aria-expanded') === 'true'); }
+            shown += any;
+        });
+        $('#hi_no_match').toggle(shown === 0);
+    }
+    $('.hi-filter').on('click', function () {
+        filter = $(this).data('f');
+        $('.hi-filter').removeClass('active').attr('aria-pressed', 'false');
+        $(this).addClass('active').attr('aria-pressed', 'true');
+        applyFilter();
+    });
+    $('#hi_search').on('input', applyFilter);
+
     $('#hi_confirm').on('click', function () {
         var q = $(this).data('q');
         swal({ text: q, icon: 'info', buttons: true }).then(function (ok) {

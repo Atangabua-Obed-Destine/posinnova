@@ -2601,4 +2601,12 @@ return [
     'pi_base_unit_not_ticked' => ':unit is not ticked: this product will not be sold, counted or bought by the :unit, only in the units ticked.',
     'pi_stock_locked' => 'This product still has stock, so "Manage stock" cannot be switched off. Bring its stock to 0 first (stock adjustment).',
     'select_business_location' => 'Choose where this stock is received:',
+    'baby_outcome' => 'Born',
+    'baby_outcome_alive' => 'Alive',
+    'baby_outcome_stillbirth_fresh' => 'Stillborn (fresh)',
+    'baby_outcome_stillbirth_macerated' => 'Stillborn (macerated)',
+    'pregnant_q' => 'Pregnant?',
+    'pregnant_yes' => 'Yes',
+    'pregnant_no' => 'No',
+    'pregnant_unknown' => 'Not asked',
 ];

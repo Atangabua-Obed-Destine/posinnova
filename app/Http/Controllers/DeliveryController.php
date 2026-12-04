@@ -139,7 +139,8 @@ class DeliveryController extends Controller
 
             //Auto-register the baby as a patient linked to the mother (per design).
             $baby_contact_id = null;
-            if ($request->boolean('register_baby')) {
+            $baby_outcome = in_array($request->input('baby_outcome'), ['alive', 'stillbirth_fresh', 'stillbirth_macerated'], true) ? $request->input('baby_outcome') : 'alive';
+            if ($request->boolean('register_baby') && $baby_outcome === 'alive') {
                 $baby_contact_id = $this->registerBaby($business_id, $mother, $request);
             }
 
@@ -153,6 +154,7 @@ class DeliveryController extends Controller
                 'delivery_type' => $request->input('delivery_type'),
                 'attended_by' => $request->session()->get('user.id'),
                 'baby_sex' => $request->input('baby_sex') ?: 'Unknown',
+                'baby_outcome' => $baby_outcome,
                 'baby_weight' => $request->filled('baby_weight') ? $request->input('baby_weight') : null,
                 'apgar_1min' => $request->input('apgar_1min') !== null && $request->input('apgar_1min') !== '' ? $request->input('apgar_1min') : null,
                 'apgar_5min' => $request->input('apgar_5min') !== null && $request->input('apgar_5min') !== '' ? $request->input('apgar_5min') : null,

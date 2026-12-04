@@ -15,27 +15,26 @@ class Catalogue
 
     const BANDS = ['lt1', '1_4', '5_14', '15_24', '25_59', '60p', 'unknown'];
 
-    const DISAGGREGATIONS = ['none', 'sex', 'age', 'sex_age'];
+    const DISAGGREGATIONS = ['none', 'sex', 'age', 'sex_age', 'custom'];
 
-    const VALUE_TYPES = ['integer', 'number'];
+    const VALUE_TYPES = ['integer', 'number', 'option'];
 
-    /** The cells of a disaggregation, in a fixed order. */
-    public static function cells(string $disaggregation): array
+    /** The cells of an indicator's split (or of a 1.6 disaggregation name), in the contract's order (see Breakdown). */
+    public static function cells(array|string $ind): array
     {
-        switch ($disaggregation) {
-            case 'sex': return self::SEXES;
-            case 'age': return self::BANDS;
-            case 'sex_age':
-                $out = [];
-                foreach (self::SEXES as $s) {
-                    foreach (self::BANDS as $b) {
-                        $out[] = $s.'.'.$b;
-                    }
-                }
+        return Breakdown::cells(is_string($ind) ? ['disaggregation' => $ind] : $ind);
+    }
 
-                return $out;
-            default: return [];
-        }
+    /** Is a quarterly indicator due in this month (the quarter's last month)? Monthly ones always are. */
+    public static function dueIn(array $ind, string $period): bool
+    {
+        return ($ind['frequency'] ?? 'monthly') !== 'quarterly' || in_array(substr($period, 5, 2), ['03', '06', '09', '12'], true);
+    }
+
+    /** The indicators of a dataset that are reported in this month. */
+    public static function dueIndicators(array $dataset, string $period): array
+    {
+        return array_values(array_filter($dataset['indicators'], fn ($i) => self::dueIn($i, $period)));
     }
 
     /**
@@ -72,7 +71,7 @@ class Catalogue
                 if (! in_array($vt, self::VALUE_TYPES, true) || ! in_array($dis, self::DISAGGREGATIONS, true)) {
                     throw new \InvalidArgumentException('Dataset '.$code.': indicator '.$ic.' has an unknown value type or breakdown.');
                 }
-                $inds[] = [
+                $row = [
                     'code' => $ic,
                     'name_en' => (string) ($ind['name_en'] ?? $ic),
                     'name_fr' => (string) ($ind['name_fr'] ?? ($ind['name_en'] ?? $ic)),
@@ -83,6 +82,36 @@ class Catalogue
                     'disaggregation' => $dis,
                     'rule' => is_array($ind['rule'] ?? null) ? $ind['rule'] : ['rule_version' => 1, 'kind' => 'none'],
                 ];
+                // contract 1.7: a split set by the console, option answers, quarterly lines (keys kept only when used)
+                if ($dis === 'custom') {
+                    $b = is_array($ind['breakdown'] ?? null) ? $ind['breakdown'] : [];
+                    $b = ['sex' => ! empty($b['sex']), 'age_groups' => array_values((array) ($b['age_groups'] ?? [])), 'pregnancy' => ! empty($b['pregnancy'])];
+                    if ($e = Breakdown::errors($b)) {
+                        throw new \InvalidArgumentException('Dataset '.$code.': indicator '.$ic.': the breakdown '.$e[0].'.');
+                    }
+                    if ($vt !== 'integer') {
+                        throw new \InvalidArgumentException('Dataset '.$code.': indicator '.$ic.': a split figure must be a whole number.');
+                    }
+                    $row['breakdown'] = $b;
+                }
+                if ($vt === 'option') {
+                    $opts = [];
+                    foreach ((array) ($ind['options'] ?? []) as $o) {
+                        $oc = (string) ($o['code'] ?? '');
+                        if (! preg_match('/^[a-z][a-z0-9_]{0,31}$/', $oc) || isset($opts[$oc])) {
+                            throw new \InvalidArgumentException('Dataset '.$code.': indicator '.$ic.' has an option without a valid code.');
+                        }
+                        $opts[$oc] = ['code' => $oc, 'name_en' => (string) ($o['name_en'] ?? $oc), 'name_fr' => (string) ($o['name_fr'] ?? ($o['name_en'] ?? $oc))];
+                    }
+                    if (count($opts) < 2 || count($opts) > 20 || $dis !== 'none') {
+                        throw new \InvalidArgumentException('Dataset '.$code.': indicator '.$ic.' needs 2 to 20 options and no breakdown.');
+                    }
+                    $row['options'] = array_values($opts);
+                }
+                if (($ind['frequency'] ?? 'monthly') === 'quarterly') {
+                    $row['frequency'] = 'quarterly';
+                }
+                $inds[] = $row;
             }
             if (! $inds) {
                 throw new \InvalidArgumentException('Dataset '.$code.' has no indicators.');
@@ -150,22 +179,54 @@ class Catalogue
         return null;
     }
 
-    /** Lab-test tags and staff categories the catalogue's rules use, so the hospital can map them. */
-    public static function tagsUsed(int $bid): array
+    /**
+     * The tags the catalogue's rules use, per matching kind, each with the report lines that use it (so the person
+     * matching sees why it matters): lab_test, lab_discipline, product, account, staff_role, procedure.
+     *
+     * @return array<string, array<string, list<string>>> kind => tag => indicator names (in the user's language)
+     */
+    public static function tagUses(int $bid): array
     {
-        $out = ['lab_test' => [], 'staff_role' => []];
+        $fr = app()->getLocale() === 'fr';
+        $out = ['lab_test' => [], 'lab_discipline' => [], 'product' => [], 'account' => [], 'staff_role' => [], 'procedure' => []];
         foreach ((self::forBusiness($bid)['datasets'] ?? []) as $d) {
             foreach ($d['indicators'] as $i) {
                 $r = $i['rule'];
-                if (($r['kind'] ?? '') === 'lab_tests' && ! empty($r['test_tag'])) {
-                    $out['lab_test'][$r['test_tag']] = true;
-                }
-                if (($r['kind'] ?? '') === 'staff' && ! empty($r['category'])) {
-                    $out['staff_role'][$r['category']] = true;
+                $name = $fr ? $i['name_fr'] : $i['name_en'];
+                $add = function (string $kind, $tag) use (&$out, $name) {
+                    if (is_string($tag) && $tag !== '') {
+                        $out[$kind][$tag][] = $name;
+                    }
+                };
+                switch ($r['kind'] ?? '') {
+                    case 'lab_tests': $add('lab_test', $r['test_tag'] ?? null); break;
+                    case 'lab_activity': $add('lab_discipline', $r['discipline_tag'] ?? null); break;
+                    case 'dispensing':
+                    case 'stock': $add('product', $r['product_tag'] ?? null); break;
+                    case 'finance': $add('account', $r['heading'] ?? null); break;
+                    case 'staff': $add('staff_role', $r['category'] ?? null); break;
+                    case 'surgeries':
+                        $add('procedure', 'minor');
+                        if (($r['size'] ?? 'all') !== 'major') {
+                            $add('product', 'minor_surgery');
+                        }
+                        break;
                 }
             }
         }
+        foreach ($out as $k => $tags) {
+            ksort($tags);
+            $out[$k] = array_map(fn ($names) => array_values(array_unique($names)), $tags);
+        }
 
-        return ['lab_test' => array_keys($out['lab_test']), 'staff_role' => array_keys($out['staff_role'])];
+        return $out;
+    }
+
+    /** Lab-test tags and staff categories the catalogue's rules use (1.6 callers). */
+    public static function tagsUsed(int $bid): array
+    {
+        $u = self::tagUses($bid);
+
+        return ['lab_test' => array_keys($u['lab_test']), 'staff_role' => array_keys($u['staff_role'])];
     }
 }

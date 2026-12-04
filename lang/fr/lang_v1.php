@@ -2765,4 +2765,12 @@ return [
     'pi_base_unit_not_ticked' => ":unit n'est pas cochée : ce produit ne sera ni vendu, ni compté, ni acheté à l'unité « :unit », seulement dans les unités cochées.",
     'pi_stock_locked' => "Ce produit a encore du stock, « Gérer le stock » ne peut donc pas être désactivé. Ramenez d'abord son stock à 0 (ajustement de stock).",
     'select_business_location' => 'Choisissez où ce stock est reçu :',
+    'baby_outcome' => 'Né',
+    'baby_outcome_alive' => 'Vivant',
+    'baby_outcome_stillbirth_fresh' => 'Mort-né (frais)',
+    'baby_outcome_stillbirth_macerated' => 'Mort-né (macéré)',
+    'pregnant_q' => 'Enceinte ?',
+    'pregnant_yes' => 'Oui',
+    'pregnant_no' => 'Non',
+    'pregnant_unknown' => 'Non demandé',
 ];

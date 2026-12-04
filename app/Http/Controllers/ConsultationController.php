@@ -601,6 +601,8 @@ class ConsultationController extends Controller
             'vitals_pulse' => $num('vitals_pulse'),
             'vitals_resp_rate' => $num('vitals_resp_rate'),
             'vitals_spo2' => $num('vitals_spo2'),
+            // PosInnova: '' = not asked (NULL), 1 = pregnant, 0 = not pregnant
+            'pregnant' => in_array((string) $request->input('pregnant'), ['0', '1'], true) ? (int) $request->input('pregnant') : null,
             'examination_notes' => $request->input('examination_notes') ?: null,
             'diagnosis' => $request->input('diagnosis') ?: null,
             'differential_diagnosis' => $request->input('differential_diagnosis') ?: null,

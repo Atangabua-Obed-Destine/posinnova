@@ -44,7 +44,8 @@
         <div class="col-md-6">
             @component('components.widget', ['class' => 'box-solid', 'title' => __('lang_v1.baby_details')])
                 <table class="table table-bordered">
-                    <tr><th width="45%">@lang('lang_v1.baby_sex')</th><td>{{ $d->baby_sex == 'M' ? __('lang_v1.male') : ($d->baby_sex == 'F' ? __('lang_v1.female') : __('lang_v1.unknown')) }}</td></tr>
+                    <tr><th width="45%">@lang('lang_v1.baby_outcome')</th><td>{{ __('lang_v1.baby_outcome_' . ($d->baby_outcome ?: 'alive')) }}</td></tr>
+                    <tr><th>@lang('lang_v1.baby_sex')</th><td>{{ $d->baby_sex == 'M' ? __('lang_v1.male') : ($d->baby_sex == 'F' ? __('lang_v1.female') : __('lang_v1.unknown')) }}</td></tr>
                     <tr><th>@lang('lang_v1.baby_weight')</th><td>{{ $d->baby_weight ? $d->baby_weight + 0 . ' kg' : '-' }}</td></tr>
                     <tr><th>@lang('lang_v1.apgar_1min')</th><td>{{ $d->apgar_1min ?? '-' }}</td></tr>
                     <tr><th>@lang('lang_v1.apgar_5min')</th><td>{{ $d->apgar_5min ?? '-' }}</td></tr>

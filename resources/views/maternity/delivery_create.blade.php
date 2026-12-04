@@ -61,13 +61,20 @@
 
         @component('components.widget', ['class' => 'box-solid', 'title' => __('lang_v1.baby_details')])
             <div class="row">
+                {{-- PosInnova: the Ministry's report counts live births and stillbirths (fresh / macerated) apart --}}
+                <div class="col-sm-3">
+                    <div class="form-group">
+                        {!! Form::label('baby_outcome', __('lang_v1.baby_outcome') . ':') !!}
+                        {!! Form::select('baby_outcome', ['alive' => __('lang_v1.baby_outcome_alive'), 'stillbirth_fresh' => __('lang_v1.baby_outcome_stillbirth_fresh'), 'stillbirth_macerated' => __('lang_v1.baby_outcome_stillbirth_macerated')], 'alive', ['class' => 'form-control', 'id' => 'baby_outcome']) !!}
+                    </div>
+                </div>
                 <div class="col-sm-3">
                     <div class="form-group">
                         {!! Form::label('baby_sex', __('lang_v1.baby_sex') . ':') !!}
                         {!! Form::select('baby_sex', ['Unknown' => __('lang_v1.unknown'), 'M' => __('lang_v1.male'), 'F' => __('lang_v1.female')], 'Unknown', ['class' => 'form-control']) !!}
                     </div>
                 </div>
-                <div class="col-sm-3">
+                <div class="col-sm-2">
                     <div class="form-group">
                         {!! Form::label('baby_weight', __('lang_v1.baby_weight') . ' (kg):') !!}
                         {!! Form::number('baby_weight', null, ['class' => 'form-control', 'step' => '0.01', 'min' => 0]) !!}
@@ -131,6 +138,13 @@ $(document).ready(function () {
 
     $('#register_baby').on('change', function () {
         $('.baby_name_field').toggle($(this).is(':checked'));
+    });
+    // a stillborn baby is not registered as a patient and has no Apgar score
+    $('#baby_outcome').on('change', function () {
+        var alive = $(this).val() === 'alive';
+        $('#register_baby').prop('checked', alive).prop('disabled', !alive).trigger('change');
+        var apgar = $('input[name=apgar_1min], input[name=apgar_5min]').prop('disabled', !alive);
+        if (!alive) { apgar.val(''); }
     });
 });
 </script>
