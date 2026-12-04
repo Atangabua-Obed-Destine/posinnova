@@ -79,7 +79,7 @@ class InnovaDemoNetwork extends Command
     const PRODUCT_TAGS = [
         'coartem' => [['act', 'al'], 'artemether_lumefantrine_20_120_6x4'], 'asaq' => [['act', 'asaq'], 'asaq_100_270_6x1'],
         'artesunate' => [['antimalarial_injectable'], 'artesunate_inj_60_mg_not_free'], 'quinine_inj' => [['antimalarial_injectable'], 'quinine_injectable'],
-        'quinine' => [[], 'quinine_300'], 'sp' => [['sp_iptp'], 'sulfadoxine_pyrimethamine_500_25_mg_pr'], 'llin' => [['llin'], 'long_lasting'],
+        'quinine' => [[], 'quinine_300'], 'sp' => [['sp_iptp'], 'sulfadoxine_pyrimethamine_500_25_mg'], 'llin' => [['llin'], 'long_lasting'],
         'pcm' => [[], 'paracetamol_500'], 'pcm_syrup' => [[], 'paracetamol_120'], 'amox' => [[], 'amoxicillin_500'], 'amox_susp' => [[], 'amoxicillin_250'],
         'metro' => [[], 'metronidazole_250'], 'ors' => [[], 'oral_rehydration'], 'metformin' => [[], 'metformin_500'], 'glib' => [[], 'glibenclamide_5'],
         'iron' => [[], 'iron_folic_acid'], 'omep' => [[], 'omeprazole_20'], 'ibu' => [[], 'ibuprofen_400'], 'doxy' => [[], 'doxycycline_100'],
@@ -299,8 +299,7 @@ class InnovaDemoNetwork extends Command
             foreach ($tags as $t) {
                 $add('product', $pid, $t);
             }
-            $t = collect(array_keys($tracer))->first(fn ($x) => str_contains($x, $needle));
-            if ($t) {
+            if ($t = self::tracerFor(array_keys($tracer), $needle)) {
                 $add('product', $pid, $t);
             }
         }
@@ -819,7 +818,7 @@ class InnovaDemoNetwork extends Command
         }
         $n = $this->poisson($this->b['hospital'] ? 0.9 : 0.45);
         for ($i = 0; $i < $n; $i++) {
-            $p = $this->patient($day);
+            $p = $this->patient($day, $this->chance(0.5) ? 'F' : 'M');   // each case a person of its own
             $when = $this->at($day, 6, 22);
             $visit = $this->visit($p, $day, $when, 'emergency');
             $cons = $this->consultation($p, $visit, $when, $this->b['doctors'][0], 'Profuse watery diarrhoea', [['A00.9', $this->chance(0.6) ? 'confirmed' : 'suspected']]);
@@ -972,6 +971,9 @@ class InnovaDemoNetwork extends Command
         $user = (int) DB::table('business')->where('id', $bid)->value('owner_id');
         $this->line('  months closed in the books: '.$this->closeMonths($bid, $user));
         $cat = Catalogue::forBusiness($bid);
+        if ($cat) {
+            $this->line('  medicines matched to the list again: '.$this->matchTracers($bid, $cat).' added');
+        }
         $first = Carbon::parse((string) DB::table('business')->where('id', $bid)->value('created_at'))->startOfMonth();
         $last = now()->startOfMonth()->subMonth();
         $filer = app(Filer::class);
@@ -1094,6 +1096,40 @@ class InnovaDemoNetwork extends Command
 
             return $closed ? implode(' ', $closed) : 'none to close';
         });
+    }
+
+    /** The tracer tag of a medicine in a list: the exact one first (SP 500/25 for pregnant women, not the infants' "_2"). */
+    private static function tracerFor(array $tags, string $needle): ?string
+    {
+        return in_array('tracer.'.$needle, $tags, true) ? 'tracer.'.$needle : collect($tags)->first(fn ($x) => str_contains($x, $needle));
+    }
+
+    /**
+     * Before reporting, the medicines' tracer tags are checked against the list the console serves now (a tag
+     * renamed there, or missed when the facility was built, is matched; nothing already matched is removed).
+     */
+    private function matchTracers(int $bid, array $cat): int
+    {
+        $tags = [];
+        foreach ($cat['datasets'] as $d) {
+            foreach ($d['indicators'] as $i) {
+                if (($i['rule']['kind'] ?? '') === 'stock') {
+                    $tags[] = $i['rule']['product_tag'];
+                }
+            }
+        }
+        $tags = array_values(array_unique($tags));
+        $added = 0;
+        foreach (self::PRODUCT_TAGS as $k => [, $needle]) {
+            $pid = DB::table('products')->where('business_id', $bid)->where('name', self::PRODUCTS[$k])->value('id');
+            $t = $pid ? self::tracerFor($tags, $needle) : null;
+            if ($t) {
+                $added += DB::table('health_indicator_mappings')->insertOrIgnore(['business_id' => $bid, 'kind' => 'product', 'ref_id' => $pid, 'tag' => $t,
+                    'created_at' => now(), 'updated_at' => now()]);
+            }
+        }
+
+        return $added;
     }
 
     /** A health centre has no theatre-backed services such as oncology, a blood bank or a TB centre. */

@@ -14541,7 +14541,7 @@
      "rule": {
       "rule_version": 2,
       "kind": "stock",
-      "product_tag": "tracer.sulfadoxine_pyrimethamine_500_25_mg",
+      "product_tag": "tracer.sulfadoxine_pyrimethamine_500_25_mg_2",
       "measure": "opening"
      }
     },
@@ -14556,7 +14556,7 @@
      "rule": {
       "rule_version": 2,
       "kind": "stock",
-      "product_tag": "tracer.sulfadoxine_pyrimethamine_500_25_mg",
+      "product_tag": "tracer.sulfadoxine_pyrimethamine_500_25_mg_2",
       "measure": "received"
      }
     },
@@ -14571,7 +14571,7 @@
      "rule": {
       "rule_version": 2,
       "kind": "stock",
-      "product_tag": "tracer.sulfadoxine_pyrimethamine_500_25_mg",
+      "product_tag": "tracer.sulfadoxine_pyrimethamine_500_25_mg_2",
       "measure": "consumed"
      }
     },
@@ -14586,7 +14586,7 @@
      "rule": {
       "rule_version": 2,
       "kind": "stock",
-      "product_tag": "tracer.sulfadoxine_pyrimethamine_500_25_mg",
+      "product_tag": "tracer.sulfadoxine_pyrimethamine_500_25_mg_2",
       "measure": "losses"
      }
     },
@@ -14601,7 +14601,7 @@
      "rule": {
       "rule_version": 2,
       "kind": "stock",
-      "product_tag": "tracer.sulfadoxine_pyrimethamine_500_25_mg",
+      "product_tag": "tracer.sulfadoxine_pyrimethamine_500_25_mg_2",
       "measure": "expiring_3m"
      }
     },
@@ -14616,7 +14616,7 @@
      "rule": {
       "rule_version": 2,
       "kind": "stock",
-      "product_tag": "tracer.sulfadoxine_pyrimethamine_500_25_mg",
+      "product_tag": "tracer.sulfadoxine_pyrimethamine_500_25_mg_2",
       "measure": "cmm"
      },
      "scale": 1
@@ -14632,7 +14632,7 @@
      "rule": {
       "rule_version": 2,
       "kind": "stock",
-      "product_tag": "tracer.sulfadoxine_pyrimethamine_500_25_mg",
+      "product_tag": "tracer.sulfadoxine_pyrimethamine_500_25_mg_2",
       "measure": "closing"
      }
     },
@@ -14647,7 +14647,7 @@
      "rule": {
       "rule_version": 2,
       "kind": "stock",
-      "product_tag": "tracer.sulfadoxine_pyrimethamine_500_25_mg",
+      "product_tag": "tracer.sulfadoxine_pyrimethamine_500_25_mg_2",
       "measure": "stockout_days"
      }
     },

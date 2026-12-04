@@ -347,9 +347,15 @@ MEAS = [('OPEN', 'opening', 'stock at the start of the month', 'stock au début 
         ('CMM', 'cmm', 'average monthly use', 'consommation moyenne mensuelle'), ('CLOSE', 'closing', 'usable stock at the end of the month', 'stock utilisable à la fin du mois'),
         ('OUT', 'stockout_days', 'days out of stock', 'jours de rupture de stock')]
 M = []
+TAGS = {}  # tag -> product: a name cut to the tag's length can meet another (SP 500/25 pregnant women / infants): the second gets _2
 for sec, items, prefix in [(('VII.4 Antimalarial supplies', 'VII.4 Intrants antipaludiques'), ANTIMAL, 'VII4'), (('VII.5 Other tracer products', 'VII.5 Autres produits traceurs'), TRACER, 'VII5')]:
     for n, name in enumerate(items, start=1):
-        tag = 'tracer.' + slug(name)
+        tag = base = 'tracer.' + slug(name)
+        k = 2
+        while TAGS.get(tag, name) != name:
+            tag = '%s_%d' % (base, k)
+            k += 1
+        TAGS[tag] = name
         for mc, meas, men, mfr in MEAS:
             num = meas in ('cmm',)
             M.append(ind('%s.%02d.%s' % (prefix, n, mc), sec, ('%s: %s' % (name, men), '%s : %s' % (name, mfr)), R('stock', product_tag=tag, measure=meas),
