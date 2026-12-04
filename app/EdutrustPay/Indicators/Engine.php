@@ -918,7 +918,8 @@ class Engine
     private function rule_staff(array $r): array
     {
         $cat = (string) ($r['category'] ?? '');
-        $map = DB::table('health_indicator_mappings')->where('business_id', $this->b)->where('kind', 'staff_role')->pluck('tag', 'ref_id');
+        $map = DB::table('health_indicator_mappings')->where('business_id', $this->b)->where('kind', 'staff_role')->get(['ref_id', 'tag'])
+            ->groupBy('ref_id')->map(fn ($g) => $g->pluck('tag')->all());
         if ($map->isEmpty()) {
             return ['manual' => 'map_roles'];
         }
@@ -951,9 +952,10 @@ class Engine
         $roles = DB::table('model_has_roles')->where('model_type', 'App\\User')->whereIn('model_id', $users->pluck('id'))->get(['model_id', 'role_id'])->groupBy('model_id');
         $events = [];
         foreach ($users as $u) {
-            $tags = collect($roles[$u->id] ?? [])->map(fn ($x) => $map[$x->role_id] ?? null)->filter()->values();
-            $own = $tags->first(fn ($t) => $t !== 'other') ?? 'other';
-            if ($own === $cat) {
+            // a role may count under several categories (the RMA's "gp" and the diocese's "doctor"); "other" = none of them
+            $tags = collect($roles[$u->id] ?? [])->flatMap(fn ($x) => $map[$x->role_id] ?? [])->filter()->unique()->values();
+            $real = $tags->reject(fn ($t) => $t === 'other');
+            if ($cat === 'other' ? $real->isEmpty() : $real->contains($cat)) {
                 $events[] = ['contact' => null, 'on' => $this->d2, 'sex' => in_array(strtolower((string) $u->gender), ['male', 'm'], true) ? 'm' : (in_array(strtolower((string) $u->gender), ['female', 'f'], true) ? 'f' : 'x'),
                     'days' => null, 'months' => null, 'preg' => null];
             }

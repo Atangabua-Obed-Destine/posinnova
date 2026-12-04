@@ -31,11 +31,16 @@ use Spatie\Permission\Models\Role;
 class InnovaDemoHospital extends Command
 {
     protected $signature = 'innova:demo-hospital {--password= : the password of every demo account (8 characters or more)} {--name=St Blaise Demo Hospital}
+        {--prefix=sb. : the start of every demo sign-in name} {--city=Bamenda} {--landmark=Big Mankon} {--slug=st-blaise-demo} {--file-prefix=SBH}
+        {--kind=hospital : hospital (every section) or centre (a health centre: no theatre, no morgue, no imaging)}
         {--retire : set the existing demonstration hospital aside (renamed, its sign-ins off; nothing deleted) so a fresh one can be made}';
 
     protected $description = 'Create the demonstration hospital (business, staff, pharmacy stock)';
 
     const PREFIX = 'sb.';
+
+    /** The sign-in names' start for this run (--prefix). */
+    private string $prefix = self::PREFIX;
 
     public function handle(): int
     {
@@ -49,12 +54,14 @@ class InnovaDemoHospital extends Command
             return 1;
         }
         $name = (string) $this->option('name');
+        $this->prefix = (string) ($this->option('prefix') ?: self::PREFIX);
+        $city = (string) $this->option('city');
 
         $biz = Business::where('name', $name)->first();
         if (! $biz) {
             $biz = InnovaSetup::createClientBusiness(
                 ['name' => $name, 'currency_id' => InnovaSetup::defaultCurrencyId(), 'time_zone' => 'Africa/Douala', 'country' => 'Cameroon', 'city' => 'Bamenda'],
-                ['first_name' => 'Emmanuel', 'last_name' => 'Tamfu', 'username' => self::PREFIX.'director', 'password' => $pw, 'language' => 'en']
+                ['first_name' => 'Emmanuel', 'last_name' => 'Tamfu', 'username' => $this->prefix.'director', 'password' => $pw, 'language' => 'en']
             );
             $this->info("Business #{$biz->id} created.");
         } else {
@@ -67,13 +74,19 @@ class InnovaDemoHospital extends Command
         $mods = array_values(array_unique(array_merge((array) $biz->enabled_modules, BusinessTypes::modules('clinic'))));
         Business::where('id', $bid)->update(array_merge([
             'business_type' => 'clinic', 'enabled_modules' => json_encode($mods), 'date_format' => 'd/m/Y', 'time_format' => 24,
-            'slug' => $biz->slug ?: BusinessTypes::uniqueSlug('st-blaise-demo'), 'login_tagline' => 'Big Mankon, Bamenda · Demonstration',
-            'consultation_fee' => 3000, 'morgue_daily_fee' => 5000, 'currency_symbol_placement' => 'after', 'hospital_file_prefix' => 'SBH',
+            'slug' => $biz->slug ?: BusinessTypes::uniqueSlug((string) $this->option('slug')), 'login_tagline' => $this->option('landmark').', '.$city.' · Demonstration',
+            'consultation_fee' => 3000, 'morgue_daily_fee' => 5000, 'currency_symbol_placement' => 'after', 'hospital_file_prefix' => (string) $this->option('file-prefix'),
         ], BusinessTypes::settings('clinic')));
         $loc = BusinessLocation::where('business_id', $bid)->orderBy('id')->first();
-        $loc->update(['name' => $name, 'landmark' => 'Big Mankon', 'city' => 'Bamenda', 'state' => 'North West', 'country' => 'Cameroon', 'mobile' => '+237 6 00 00 00 00']);
+        $loc->update(['name' => $name, 'landmark' => (string) $this->option('landmark'), 'city' => $city, 'state' => 'North West', 'country' => 'Cameroon', 'mobile' => '+237 6 00 00 00 00']);
         $s = ClinicSettings::all($bid);
         $s['sections'] = array_fill_keys(ClinicSettings::SECTIONS, true);
+        if ($this->option('kind') === 'centre') {
+            // a health centre: a few beds and a delivery room, no theatre, morgue or imaging
+            foreach (['theatre', 'morgue', 'imaging'] as $off) {
+                $s['sections'][$off] = false;
+            }
+        }
         $s['pay_first'] = true;
         $s['emergency_fee'] = 5000;
         $s['bed_day_rule'] = 'nights';
@@ -132,7 +145,7 @@ class InnovaDemoHospital extends Command
         ];
         foreach ($staff as $p) {
             [$u, $first, $last, $rname, $specialty] = $p;
-            $username = self::PREFIX.$u;
+            $username = $this->prefix.$u;
             $user = User::where('username', $username)->first();
             if ($user && (int) $user->business_id !== $bid) {
                 $this->warn("$username belongs to another business: skipped.");
@@ -152,7 +165,7 @@ class InnovaDemoHospital extends Command
         }
         // specialists' own consultation price
         foreach (['drfon' => 5000, 'drngwa' => 6000] as $u => $price) {
-            if ($id = User::where('username', self::PREFIX.$u)->value('id')) {
+            if ($id = User::where('username', $this->prefix.$u)->value('id')) {
                 ClinicFees::set($bid, $id, 0, $price, $owner->id);
             }
         }
@@ -169,7 +182,7 @@ class InnovaDemoHospital extends Command
         $this->accountingAndPayroll($bid, $owner);
 
         $this->info('Done. Sign-in page: '.url('b/'.Business::where('id', $bid)->value('slug')));
-        $this->line('Accounts (all with the given password): '.self::PREFIX.'director (owner) and '.implode(', ', array_map(fn ($p) => self::PREFIX.$p[0], $staff)));
+        $this->line('Accounts (all with the given password): '.$this->prefix.'director (owner) and '.implode(', ', array_map(fn ($p) => $this->prefix.$p[0], $staff)));
 
         return 0;
     }
@@ -234,7 +247,7 @@ class InnovaDemoHospital extends Command
             'cashier' => [130000, 'Cashier'], 'reception' => [120000, 'Receptionist'],
         ];
         foreach ($pay as $u => [$salary, $title]) {
-            $uid = User::where('username', self::PREFIX.$u)->where('business_id', $bid)->value('id');
+            $uid = User::where('username', $this->prefix.$u)->where('business_id', $bid)->value('id');
             if (! $uid || DB::table('payroll_staff')->where('business_id', $bid)->where('user_id', $uid)->exists()) {
                 continue;
             }
@@ -343,6 +356,11 @@ class InnovaDemoHospital extends Command
             ['Infusion giving set', 'Consumables', 'Piece', 500, 220, [], 200, 50, $later, 'IGS-2611'],
             ['Examination gloves (pair)', 'Consumables', 'Pair', 150, 60, [['Box', 50, 6000]], 1000, 100, $later, 'GLV-2610'],
             ['Cotton wool 100g', 'Consumables', 'Roll', 1000, 550, [], 50, 10, $later, 'COT-2611'],
+            // asked for by the Ministry's monthly report (IPTp, nets, other ACTs, eclampsia)
+            ['Sulfadoxine + Pyrimethamine 500/25mg tablet', 'Antimalarials', 'Tablet', 100, 50, [['Strip', 3, 300]], 900, 90, $later, 'SP-2611'],
+            ['ASAQ 100/270mg tablet', 'Antimalarials', 'Tablet', 120, 70, [['Pack', 6, 700]], 300, 60, $later, 'ASAQ-2610'],
+            ['Long-lasting insecticidal net', 'Supplies', 'Piece', 500, 2500, [], 80, 20, $later, 'LLIN-2610'],
+            ['Magnesium sulfate 50% injection', 'Maternity', 'Ampoule', 800, 400, [], 40, 10, $later, 'MGS-2611'],
         ];
         $pa = new ProductAssistant();
         $n = 0;

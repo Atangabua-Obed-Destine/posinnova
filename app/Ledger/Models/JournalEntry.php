@@ -193,12 +193,13 @@ class JournalEntry extends Model
         $year = $date ? \Carbon\Carbon::parse($date)->year : (int) date('Y');
         $prefix = 'JE-' . $year . '-';
 
-        $max = static::withTrashed()
+        // the numeric maximum computed by MySQL (bringing every number of the year into PHP made each
+        // posting slower as the books grew: seconds per sale on a busy year)
+        $max = (int) static::withTrashed()
             ->where('entry_number', 'like', $prefix . '%')
             ->lockForUpdate()
-            ->pluck('entry_number')
-            ->map(fn ($n) => (int) substr($n, strlen($prefix)))
-            ->max() ?? 0;
+            ->selectRaw('MAX(CAST(SUBSTRING(entry_number, ?) AS UNSIGNED)) AS n', [strlen($prefix) + 1])
+            ->value('n');
 
         return $prefix . str_pad((string) ($max + 1), 4, '0', STR_PAD_LEFT);
     }
