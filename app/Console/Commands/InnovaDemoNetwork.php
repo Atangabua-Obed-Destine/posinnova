@@ -330,6 +330,9 @@ class InnovaDemoNetwork extends Command
             $this->newPregnancy($from->copy()->addDays(mt_rand(0, 27)), mt_rand(10, 37));
         }
         for ($day = $from->copy(); $day->lte($to); $day->addDay()) {
+            if ($day->day === 1) {
+                $this->line('  '.$day->format('Y-m').' ('.now()->format('H:i').')');
+            }
             $m = self::MALARIA[$day->format('m')] ?? 1.0;
             $dow = (int) $day->dayOfWeekIso;
             $wd = $dow === 7 ? 0.35 : ($dow === 6 ? 0.65 : 1.0);

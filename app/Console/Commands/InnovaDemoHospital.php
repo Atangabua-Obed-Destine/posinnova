@@ -200,7 +200,7 @@ class InnovaDemoHospital extends Command
             return 0;
         }
         $bid = $biz->id;
-        $users = User::where('business_id', $bid)->where('username', 'like', self::PREFIX.'%')->get();
+        $users = User::where('business_id', $bid)->where('username', 'like', ($this->option('prefix') ?: self::PREFIX).'%')->get();
         foreach ($users as $u) {
             DB::table('users')->where('id', $u->id)->update(['username' => 'retired'.$bid.'.'.$u->username, 'allow_login' => 0, 'status' => 'inactive']);
         }
