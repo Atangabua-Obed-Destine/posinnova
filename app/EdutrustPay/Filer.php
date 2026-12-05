@@ -102,6 +102,59 @@ class Filer
         return ['status' => 'queued', 'sequence' => $item->sequence];
     }
 
+    /**
+     * One-off (contract 1.10): a CLOSED month filed before the days existed, filed again at the next sequence
+     * only to add its days, so the console's Day by day page has past months too. Fingerprint::needsRefiling
+     * says no for such a month (days alone never refile a final month), so this sends it anyway, but only when
+     * everything the console judges a closed month by is what was filed (Fingerprint::of the same): otherwise it
+     * would be a restatement of a closed month, and that month is listed, not sent. Running it twice sends
+     * nothing new (the month then has its days).
+     *
+     * @return array{status: string, sequence?: int, note?: string}
+     */
+    public function backfillDays(int $bid, string $period, bool $dryRun = false): array
+    {
+        $latest = $this->outbox->latest($bid, 'report', $period);
+        if (! $latest) {
+            return ['status' => 'skipped', 'note' => 'never filed'];
+        }
+        if ($latest->status !== Outbox::DELIVERED) {
+            return ['status' => 'skipped', 'sequence' => $latest->sequence, 'note' => 'the last report is '.$latest->status.', not delivered'];
+        }
+        $filed = \EdutrustPay\Contract\Canonical::decode($latest->payload);
+        if (($filed['status'] ?? null) !== 'final') {
+            return ['status' => 'skipped', 'sequence' => $latest->sequence, 'note' => 'not closed (sent again as usual)'];
+        }
+        if (isset($filed['operational']['daily'])) {
+            return ['status' => 'skipped', 'sequence' => $latest->sequence, 'note' => 'already has its days'];
+        }
+        $doc = $this->build($bid, $period, 'report', $latest->sequence + 1);
+        if (($doc['status'] ?? null) !== 'final') {
+            return ['status' => 'skipped', 'note' => 'no longer closed in the books'];
+        }
+        $days = $doc['operational']['daily']['days'] ?? [];
+        if (! $days) {
+            return ['status' => 'skipped', 'note' => 'no days for this business'];
+        }
+        if (Fingerprint::of($filed) !== Fingerprint::ofJson(\EdutrustPay\Contract\Canonical::encode($doc))) {
+            return ['status' => 'restated', 'sequence' => $latest->sequence, 'note' => 'its figures differ from what was filed: NOT sent (the console would record a restated closed month)'];
+        }
+        $result = (new Validator())->validate($doc);
+        if (! $result['valid']) {
+            return ['status' => 'invalid', 'note' => implode(' · ', array_slice((array) $result['errors'], 0, 5))];
+        }
+        $daily = array_values(array_filter((array) $result['warnings'], fn ($w) => str_starts_with((string) ($w['code'] ?? ''), 'daily')));
+        if ($daily) {
+            return ['status' => 'not_sent', 'note' => 'the days do not add up to the month: '.implode(' · ', array_map(fn ($w) => $w['message'] ?? $w['code'], array_slice($daily, 0, 3)))];
+        }
+        if ($dryRun) {
+            return ['status' => 'dry-run', 'sequence' => (int) $doc['sequence'], 'note' => count($days).' days'];
+        }
+        $item = $this->outbox->enqueue($bid, $doc, 'report');
+
+        return ['status' => 'queued', 'sequence' => $item->sequence, 'note' => count($days).' days'];
+    }
+
     public function build(int $bid, string $period, string $kind, int $sequence): ?array
     {
         if ($kind === 'daybook') {
