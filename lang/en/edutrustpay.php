@@ -5,7 +5,7 @@ return [
     'title' => 'Diocesan console',
     'subtitle' => 'Monthly reports to your diocese or controlling body (EdutrustPay)',
     'connection' => 'Connection',
-    'intro' => 'When this is on, the system sends a signed summary of each month to your diocese\'s or controlling body\'s console: income and spending by SYSCOHADA group, cash, amounts owed to you and by you, payroll totals, the budget sheet, the cash book and the list of staff (names and posts, never pay). Patients are never named. Your records stay here; the console only receives the summaries and never changes anything in this system.',
+    'intro' => 'When this is on, the system sends a signed summary of each month to your diocese\'s or controlling body\'s console: income and spending by SYSCOHADA group, cash, amounts owed to you and by you, payroll totals, the budget sheet, the cash book and the list of staff (names and posts, never pay). A hospital or pharmacy also sends its month so far each night, day by day (money in and out, patients seen, admitted, born, died, notifiable diseases, essential drugs out of stock), so the console can show yesterday. Patients are never named. Your records stay here; the console only receives the summaries and never changes anything in this system.',
     'before_start' => 'Before this business started: nothing to send.',
     'no_ledger' => 'Accounting is not set up for this business yet. The reports are read from the accounts, so set up Accounting first.',
     'endpoint' => 'Console address',

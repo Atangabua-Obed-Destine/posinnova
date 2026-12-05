@@ -62,7 +62,8 @@ class Kernel extends ConsoleKernel
             //report, daybook and budget sheet (unchanged months skipped), delivered from an outbox with
             //retries, and says "still here" each morning. No-ops for businesses not connected.
             $schedule->call(fn () => \App\EdutrustPay\SchedulerPulse::beat())->everyMinute()->name('edutrustpay-pulse');
-            $schedule->command('edutrustpay:report --months=3')->dailyAt('03:10')->withoutOverlapping(60);
+            // with the month under way (contract 1.10 days): yesterday reaches the console at the 03:20 flush
+            $schedule->command('edutrustpay:report --months=3 --with-current')->dailyAt('03:10')->withoutOverlapping(60);
             $schedule->command('edutrustpay:flush')->hourlyAt(20)->withoutOverlapping(30);
             $schedule->command('edutrustpay:heartbeat')->dailyAt('05:30');
             $schedule->command('edutrustpay:indicators')->dailyAt('02:50')->withoutOverlapping(30);

@@ -17,6 +17,7 @@ class EdutrustPayReport extends Command
         {period? : Calendar month YYYY-MM. Defaults to the last complete months}
         {--business= : Only this business id}
         {--months=3 : How many of the last complete months}
+        {--with-current : Also the month under way (its ended days, contract 1.10), from its 2nd day}
         {--kind=* : report, daybook, budget_sheet (default: all three)}
         {--dry-run : Build and check without queueing}
         {--send : Deliver right away instead of waiting for edutrustpay:flush}';
@@ -33,6 +34,11 @@ class EdutrustPayReport extends Command
         }
         $kinds = array_values(array_intersect($this->option('kind') ?: Filer::KINDS, Filer::KINDS)) ?: Filer::KINDS;
         $periods = $this->argument('period') ? [$this->argument('period')] : Filer::lastMonths((int) $this->option('months'));
+        // The month under way, so the console has yesterday each morning. On the 1st it has no ended day
+        // yet (yesterday belongs to last month, which is among the complete months).
+        if (! $this->argument('period') && $this->option('with-current') && now()->day > 1) {
+            $periods[] = now()->format('Y-m');
+        }
 
         $rows = [];
         $bad = 0;

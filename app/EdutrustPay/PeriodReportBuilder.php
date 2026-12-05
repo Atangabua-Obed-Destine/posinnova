@@ -65,6 +65,9 @@ class PeriodReportBuilder
                 $builder->staff($staff);
             }
             $this->addHealth($builder, $businessId, $period, $capabilities);
+            if (in_array(Capability::DAILY, $capabilities, true)) {
+                $this->addDaily($builder, $businessId, $period);
+            }
             if (in_array(Capability::INDICATORS, $capabilities, true)) {
                 $this->addIndicators($builder, $businessId, $period);
             }
@@ -107,6 +110,26 @@ class PeriodReportBuilder
                     'business_id' => $businessId, 'period' => $period, 'part' => $part, 'error' => $e->getMessage(),
                 ]);
             }
+        }
+    }
+
+    /**
+     * Contract 1.10: the month day by day (money, patients, stock out), for each day of the month that
+     * has ended. A hospital sends the same three parts every day, a pharmacy money and stock; nothing
+     * for other businesses. Left out (logged) if it cannot be computed, never sent as zeros.
+     */
+    private function addDaily(PayloadBuilder $builder, int $businessId, string $period): void
+    {
+        $parts = DailyFigures::parts($businessId);
+        if (! $parts) {
+            return;
+        }
+        try {
+            $builder->daily($parts, (new DailyFigures($businessId, $period))->days($parts));
+        } catch (\Throwable $e) {
+            \Log::warning('EdutrustPay: the days of the month could not be computed and were left out.', [
+                'business_id' => $businessId, 'period' => $period, 'error' => $e->getMessage(),
+            ]);
         }
     }
 

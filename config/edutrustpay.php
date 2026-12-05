@@ -43,7 +43,9 @@ return [
         // contract 1.5, hospitals and pharmacies only (see app/EdutrustPay/HealthFigures.php)
         'health_activity', 'pharmacy', 'insurance', 'health_controls',
         // contract 1.6: the health indicators the hospital confirmed (app/EdutrustPay/Indicators)
-        'indicators'],
+        'indicators',
+        // contract 1.10: the month day by day, hospitals and pharmacies (app/EdutrustPay/DailyFigures.php)
+        'daily'],
 
     // A month is "final" once its accounting period is closed; with no period
     // row, after this many days past month end.

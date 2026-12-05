@@ -1,1 +1,1 @@
-Copied from edutrustpay body-console-and-reporting-fixes @ 8267c81 (contract 1.9). Do not edit here: changes belong in the EduTrustPay repo and are copied in.
+Copied from edutrustpay body-console-and-reporting-fixes @ f23e1ea (contract 1.10). Do not edit here: changes belong in the EduTrustPay repo and are copied in.

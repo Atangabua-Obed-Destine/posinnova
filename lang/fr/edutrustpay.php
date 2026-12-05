@@ -5,7 +5,7 @@ return [
     'title' => 'Console diocésaine',
     'subtitle' => 'Rapports mensuels à votre diocèse ou organisme de tutelle (EdutrustPay)',
     'connection' => 'Connexion',
-    'intro' => 'Une fois activé, le système envoie chaque mois un résumé signé à la console de votre diocèse ou de votre organisme de tutelle : produits et charges par groupe SYSCOHADA, trésorerie, créances et dettes, totaux de la paie, état budgétaire, livre de caisse et liste du personnel (noms et postes, jamais les salaires). Les patients ne sont jamais nommés. Vos données restent ici ; la console ne reçoit que les résumés et ne modifie jamais rien dans ce système.',
+    'intro' => 'Une fois activé, le système envoie chaque mois un résumé signé à la console de votre diocèse ou de votre organisme de tutelle : produits et charges par groupe SYSCOHADA, trésorerie, créances et dettes, totaux de la paie, état budgétaire, livre de caisse et liste du personnel (noms et postes, jamais les salaires). Un hôpital ou une pharmacie envoie aussi chaque nuit le mois en cours, jour par jour (entrées et sorties d\'argent, patients vus, hospitalisés, naissances, décès, maladies à déclaration obligatoire, médicaments essentiels en rupture), pour que la console montre la veille. Les patients ne sont jamais nommés. Vos données restent ici ; la console ne reçoit que les résumés et ne modifie jamais rien dans ce système.',
     'before_start' => 'Avant le début de cette entreprise : rien à envoyer.',
     'no_ledger' => 'La comptabilité n\'est pas encore installée pour cette entreprise. Les rapports sont tirés des comptes : installez d\'abord la Comptabilité.',
     'endpoint' => 'Adresse de la console',
