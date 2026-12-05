@@ -31,7 +31,7 @@
         <div class="ht-note blue">{{ __('payroll.carried_over', ['month' => \App\Payroll\PayrollBook::monthLabel($start['from'])]) }}</div>
     @endif
 
-    <form method="post" action="{{ action([$P, 'store']) }}" id="py_form">@csrf
+    <form method="post" action="{{ action([$P, 'store']) }}" id="py_form" data-unusual-check="{{ url('unusual-check/payroll') }}">@csrf
         <input type="hidden" name="user_id" value="{{ $staff->user_id }}"><input type="hidden" name="month" value="{{ $month->month }}"><input type="hidden" name="year" value="{{ $month->year }}">
         <div class="ht-grid" style="grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); align-items: start">
             <div class="ht-card">

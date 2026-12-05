@@ -1,6 +1,6 @@
 <div class="modal-dialog modal-lg" role="document">
   <div class="modal-content">
-    {!! Form::open(['url' => action([\App\Http\Controllers\CashRegisterController::class, 'postCloseRegister']), 'method' => 'post', 'data-record-confirm' => 'register_close' ]) !!}
+    {!! Form::open(['url' => action([\App\Http\Controllers\CashRegisterController::class, 'postCloseRegister']), 'method' => 'post', 'data-record-confirm' => 'register_close', 'data-unusual-check' => url('unusual-check/register') ]) !!}
     {{-- PosInnova: blind count (Business settings > Control): the cashier counts without seeing what is expected --}}
     @php $pi_blind = \App\Utils\CashCount::blindOn(session('user.business_id')); @endphp
     {{-- PosInnova: what the "check before recording" dialog lists --}}

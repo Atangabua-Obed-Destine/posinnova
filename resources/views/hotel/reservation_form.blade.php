@@ -29,7 +29,7 @@
         </div>
     </div>
 
-    <form method="POST" action="{{ action([$R, 'store']) }}" id="ht_res_create" autocomplete="off">
+    <form method="POST" action="{{ action([$R, 'store']) }}" id="ht_res_create" autocomplete="off" data-unusual-check="{{ url('unusual-check/hotel_res') }}">
         @csrf
         <input type="hidden" name="walk_in" value="{{ $walk_in ? 1 : 0 }}">
         <input type="hidden" name="room_type_id" id="ht_type_id" value="{{ old('room_type_id', $type_id) }}">

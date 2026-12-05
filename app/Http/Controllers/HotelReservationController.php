@@ -68,6 +68,11 @@ class HotelReservationController extends HotelBaseController
         $biz = $this->biz();
         $data = $request->only(['contact_id', 'name', 'mobile', 'email', 'room_type_id', 'room_id', 'arrival', 'departure', 'adults', 'children', 'rate_plan', 'source', 'status', 'hold_until', 'notes']);
         $walk_in = (bool) $request->input('walk_in');
+        // PosInnova (safety step 3): a room at no charge is checked first (the page asks before sending)
+        $unusual = \App\Utils\MoneyChecks::hotelReservation($biz, $request);
+        if (! \App\Utils\Unusual::cleared($request, $unusual)) {
+            return back()->withInput()->with('status', ['success' => 0, 'msg' => __('checks.not_checked')]);
+        }
 
         try {
             $data['arrival'] = Hotel::parseDate($data['arrival'] ?? '');
@@ -85,6 +90,7 @@ class HotelReservationController extends HotelBaseController
                 $data['status'] = 'confirmed';
             }
             $res = Hotel::createReservation($biz, $data, auth()->id());
+            \App\Utils\Unusual::record($biz, 'hotel', (string) $res->ref_no, $unusual, $request->input('unusual_reason'));
 
             $deposit = $request->filled('deposit') ? (float) $this->tu->num_uf($request->input('deposit')) : 0;
             $msg = __('hotel.res_created', ['ref' => $res->ref_no]);
@@ -279,10 +285,19 @@ class HotelReservationController extends HotelBaseController
     {
         $this->guard('hotel.front_desk', 'hotel.reservations');
         $res = $this->reservation($id);
+        // PosInnova (safety step 3): more than the bill is checked first (the page asks before sending)
+        $unusual = \App\Utils\MoneyChecks::hotelPayment($this->biz(), $request, (int) $res->id);
+        if (! \App\Utils\Unusual::cleared($request, $unusual)) {
+            return back()->withInput()->with('status', ['success' => 0, 'msg' => __('checks.not_checked')]);
+        }
 
-        return $this->attempt(fn () => (new HotelFolio())->receive($res, $this->tu->num_uf($request->input('amount')), $request->input('method'), $request->input('note'), auth()->id(),
-            $request->only(['card_number', 'card_transaction_number', 'cheque_number', 'bank_account_number'])),
-            fn ($r) => __('hotel.payment_taken', ['amount' => $this->money($r['paid'] + $r['credit']), 'ref' => $r['ref']]));
+        return $this->attempt(function () use ($res, $request, $unusual) {
+            $r = (new HotelFolio())->receive($res, $this->tu->num_uf($request->input('amount')), $request->input('method'), $request->input('note'), auth()->id(),
+                $request->only(['card_number', 'card_transaction_number', 'cheque_number', 'bank_account_number']));
+            \App\Utils\Unusual::record($this->biz(), 'hotel', (string) $res->ref_no, $unusual, $request->input('unusual_reason'));
+
+            return $r;
+        }, fn ($r) => __('hotel.payment_taken', ['amount' => $this->money($r['paid'] + $r['credit']), 'ref' => $r['ref']]));
     }
 
     public function charge(Request $request, $id)

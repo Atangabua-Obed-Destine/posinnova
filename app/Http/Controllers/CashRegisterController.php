@@ -306,6 +306,14 @@ class CashRegisterController extends Controller
             if ($blind && $counted_raw === '') {
                 return redirect()->back()->with('status', ['success' => 0, 'msg' => __('control.count_required')]);
             }
+            // PosInnova (safety step 3): a count that does not match is said, with what happened (kept with the count)
+            $unusual = \App\Utils\MoneyChecks::register((int) $request->session()->get('user.business_id'), $request);
+            if (! \App\Utils\Unusual::cleared($request, $unusual)) {
+                return redirect()->back()->with('status', ['success' => 0, 'msg' => __('checks.not_checked')]);
+            }
+            if ($unusual && trim((string) $request->input('unusual_reason')) !== '') {
+                $input['closing_note'] = trim(trim((string) ($input['closing_note'] ?? ''))."\n".trim((string) $request->input('unusual_reason')));
+            }
             $input['closing_amount'] = $this->cashRegisterUtil->num_uf($input['closing_amount']);
             // PosInnova: one's own register; another user's only for a supervisor who sees the register report
             // (where that button is). The form says whose register it is, so a cashier could close a colleague's.
@@ -329,6 +337,7 @@ class CashRegisterController extends Controller
                 $register->denominations = ! empty($denominations) && is_array($denominations) ? $denominations : null;
                 $register->forceFill(\App\Utils\CashCount::closing($register->id, $counted_raw === '' ? null : $input['closing_amount'], $blind));
                 $register->save();
+                \App\Utils\Unusual::record((int) $register->business_id, 'register', 'register #'.$register->id, $unusual, $request->input('unusual_reason'));
             }
             $output = ['success' => 1,
                 'msg' => __('cash_register.close_success'),

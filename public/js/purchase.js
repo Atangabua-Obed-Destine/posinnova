@@ -1297,9 +1297,16 @@ $(document).on('click', 'button#submit_purchase_form', function(e) {
 
     if ($('form#add_purchase_form').valid()) {
         var $purchase_btn = $(this);
-        var save_purchase = function () {
+        var send_purchase = function () {
             $purchase_btn.attr('disabled', true);
             $('form#add_purchase_form').submit();
+        };
+        // PosInnova (safety step 3): ask first whether a cost or an expiry date looks unusual (the server refuses
+        // a purchase whose warnings were not seen; asked here so the lines are never lost)
+        var save_purchase = function () {
+            if (!(window.PosConfirm && PosConfirm.check)) { send_purchase(); return; }
+            var pid = $('#purchase_id').length ? $('#purchase_id').val() : '';
+            PosConfirm.check($('form#add_purchase_form')[0], '/unusual-check/purchase' + (pid ? '?purchase_id=' + encodeURIComponent(pid) : ''), send_purchase);
         };
         // PosInnova "check before recording", once the checks above passed: the whole purchase, previewed
         if (window.PosConfirm && PosConfirm.enabled('purchase')) {

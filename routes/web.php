@@ -664,6 +664,8 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::get('/cash-register/register-details', [CashRegisterController::class, 'getRegisterDetails']);
     Route::get('/cash-register/close-register/{id?}', [CashRegisterController::class, 'getCloseRegister']);
     Route::post('/cash-register/close-register', [CashRegisterController::class, 'postCloseRegister']);
+    //PosInnova (safety step 3): the warnings of a money entry, asked by the page before it sends the form
+    Route::post('/unusual-check/{area}', [\App\Http\Controllers\UnusualCheckController::class, 'check'])->where('area', '[a-z_]+');
     Route::resource('cash-register', CashRegisterController::class);
 
     //Import products

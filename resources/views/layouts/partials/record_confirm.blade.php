@@ -28,6 +28,13 @@
             'yes_record' => __('lang_v1.rc_yes'),
             'yes' => __('messages.yes'),
             'reason' => __('lang_v1.rc_reason'),
+            'unusual_title' => __('lang_v1.unusual_title'),
+            'unusual_intro' => __('lang_v1.unusual_intro'),
+            'unusual_reason' => __('lang_v1.unusual_reason'),
+            'unusual_reason_ph' => __('lang_v1.unusual_reason_ph'),
+            'unusual_check' => __('lang_v1.unusual_check'),
+            'unusual_yes' => __('lang_v1.unusual_yes'),
+            'check_failed' => __('messages.something_went_wrong'),
             'no' => __('messages.no'),
             // labels the scripts use in summaries
             'customer' => __('contact.customer'),

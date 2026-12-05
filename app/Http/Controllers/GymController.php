@@ -109,8 +109,18 @@ class GymController extends GymBaseController
     {
         $this->guard('gym.members', 'gym.door');
         $m = $this->member($id);
+        // PosInnova (safety step 3): renewing weeks before the end is checked first (the page asks before sending)
+        $unusual = \App\Utils\MoneyChecks::gymRenew($this->biz(), (int) $m->id);
+        if (! \App\Utils\Unusual::cleared($request, $unusual)) {
+            return back()->with('status', ['success' => 0, 'msg' => __('checks.not_checked')]);
+        }
 
-        return $this->attempt(fn () => Gym::renew($m, (int) $request->input('plan_id'), $request->input('method'), auth()->id()),
+        return $this->attempt(function () use ($m, $request, $unusual) {
+            $ms = Gym::renew($m, (int) $request->input('plan_id'), $request->input('method'), auth()->id());
+            \App\Utils\Unusual::record($this->biz(), 'gym', (string) $m->member_no, $unusual, $request->input('unusual_reason'));
+
+            return $ms;
+        },
             fn ($ms) => __('gym.renewed', ['name' => optional($m->contact)->name, 'to' => $ms->end_date->format('d/m/Y')]));
     }
 

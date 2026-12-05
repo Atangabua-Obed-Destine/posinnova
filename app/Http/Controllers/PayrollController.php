@@ -132,11 +132,17 @@ class PayrollController extends Controller
     {
         $this->guard('payroll-action');
         $m = $this->month($request);
+        // PosInnova (safety step 3): a net pay far from last month's is checked first (the page asks before sending)
+        $unusual = \App\Utils\MoneyChecks::payroll($this->biz(), $request);
+        if (! \App\Utils\Unusual::cleared($request, $unusual)) {
+            return $this->back(false, __('checks.not_checked'), redirect()->back()->withInput());
+        }
         try {
             $p = PayrollBook::save($this->biz(), (int) $request->input('user_id'), $m, (array) $request->input('allowances', []), (array) $request->input('deductions', []), auth()->id(), $request->input('hours_worked'));
         } catch (PayrollException $e) {
             return $this->back(false, $e->getMessage(), redirect()->back()->withInput());
         }
+        \App\Utils\Unusual::record($this->biz(), 'payroll', PayrollBook::name($p).' '.$m->format('Y-m'), $unusual, $request->input('unusual_reason'));
 
         return $this->back(true, __('payroll.saved', ['name' => PayrollBook::name($p)]), redirect()->action([self::class, 'index'], ['month' => $m->month, 'year' => $m->year]));
     }

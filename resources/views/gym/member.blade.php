@@ -45,7 +45,7 @@
                 @if ($plans->isEmpty())
                     <p class="ht-muted">{{ __('gym.needs_setup') }}</p>
                 @else
-                <form method="post" action="{{ action([$G, 'renew'], [$m->id]) }}">@csrf
+                <form method="post" action="{{ action([$G, 'renew'], [$m->id]) }}" data-unusual-check="{{ url('unusual-check/gym_renew') }}?member_id={{ $m->id }}">@csrf
                     <div class="ht-f"><label for="gr_plan">{{ __('gym.plan') }}</label><select id="gr_plan" name="plan_id" class="ht-in">@foreach ($plans as $p)<option value="{{ $p->id }}">{{ $p->name }} · {{ $fmt($p->price) }}</option>@endforeach</select></div>
                     <div class="ht-f"><label for="gr_method">{{ __('gym.method') }}</label><select id="gr_method" name="method" class="ht-in">@foreach ($methods as $k => $l)<option value="{{ $k }}">{{ $l }}</option>@endforeach</select></div>
                     <button class="ht-btn pri" type="submit" style="width:100%">{{ __('gym.renew_pay') }}</button>

@@ -431,6 +431,14 @@ class PurchaseController extends Controller
 
                 return redirect()->back()->with('status', ['success' => 0, 'msg' => $refused]);
             }
+            // PosInnova (safety step 3): a cost far from the last one, or a lot expired or about to: checked first
+            // (the page asks before sending: PosConfirm.check)
+            $unusual = \App\Utils\MoneyChecks::purchase((int) $business_id, (array) $request->input('purchases', []), $request->input('transaction_date'));
+            if (! \App\Utils\Unusual::cleared($request, $unusual)) {
+                DB::rollBack();
+
+                return redirect()->back()->with('status', ['success' => 0, 'msg' => __('checks.not_checked')]);
+            }
 
             $transaction = Transaction::create($transaction_data);
 
@@ -455,6 +463,7 @@ class PurchaseController extends Controller
             $this->productUtil->adjustStockOverSelling($transaction);
 
             $this->transactionUtil->activityLog($transaction, 'added');
+            \App\Utils\Unusual::record((int) $business_id, 'purchase', (string) ($transaction->ref_no ?: $transaction->id), $unusual, $request->input('unusual_reason'));
 
             PurchaseCreatedOrModified::dispatch($transaction);
 
@@ -771,6 +780,11 @@ class PurchaseController extends Controller
             if ($refused = $this->purchaseLinesRefusal($request->input('purchases'), $business_id, $currency_details)) {
                 return redirect()->back()->with('status', ['success' => 0, 'msg' => $refused]);
             }
+            // PosInnova (safety step 3): changed lines that look unusual (unchanged lines are not asked again)
+            $unusual = \App\Utils\MoneyChecks::purchase((int) $business_id, (array) $request->input('purchases', []), $request->input('transaction_date'), $id);
+            if (! \App\Utils\Unusual::cleared($request, $unusual)) {
+                return redirect()->back()->with('status', ['success' => 0, 'msg' => __('checks.not_checked')]);
+            }
 
             DB::beginTransaction();
 
@@ -798,6 +812,7 @@ class PurchaseController extends Controller
             }
 
             $this->transactionUtil->activityLog($transaction, 'edited', $transaction_before);
+            \App\Utils\Unusual::record((int) $business_id, 'purchase', (string) ($transaction->ref_no ?: $transaction->id), $unusual, $request->input('unusual_reason'));
 
             PurchaseCreatedOrModified::dispatch($transaction);
 

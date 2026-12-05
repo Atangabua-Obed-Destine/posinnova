@@ -52,6 +52,12 @@ class Unusual
         return ! self::anySerious($warnings) || mb_strlen(trim((string) $request->input('unusual_reason'))) >= self::REASON_MIN;
     }
 
+    /** The warnings as a page receives them (asked before sending, or in a refusal): the dialog needs no more. */
+    public static function payload(array $warnings): array
+    {
+        return ['warnings' => array_values($warnings), 'token' => $warnings ? self::token($warnings) : '', 'serious' => self::anySerious($warnings)];
+    }
+
     /** Keeps what was gone ahead with despite the warnings. */
     public static function record(int $bid, string $area, string $subject, array $warnings, ?string $reason): void
     {

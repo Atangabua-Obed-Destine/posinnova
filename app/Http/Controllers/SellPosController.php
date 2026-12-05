@@ -659,6 +659,12 @@ class SellPosController extends Controller
                     : $output;
             }
 
+            // PosInnova (safety step 3): a price or quantity that looks mistyped, or a sale below cost, is checked first
+            $unusual = \App\Utils\MoneyChecks::sale((int) $request->session()->get('user.business_id'), (array) ($input['products'] ?? []), $input['status'] ?? 'final');
+            if ($refusal = $this->unusualRefusal($request, $unusual)) {
+                return $refusal;
+            }
+
 
             $input['is_quotation'] = 0;
             //status is send as quotation from Add sales screen.
@@ -1022,6 +1028,7 @@ class SellPosController extends Controller
                 Media::uploadMedia($business_id, $transaction, $request, 'documents');
 
                 $this->transactionUtil->activityLog($transaction, 'added');
+                \App\Utils\Unusual::record($business_id, 'sale', (string) ($transaction->invoice_no ?: $transaction->id), $unusual, $request->input('unusual_reason'));
 
                 
 
@@ -1202,6 +1209,21 @@ class SellPosController extends Controller
      * @param  int  $business_id
      * @return string|null  an error message, or null when the cart is sound
      */
+    /**
+     * PosInnova (safety step 3): until the warnings are acknowledged nothing is recorded. The till gets them in its
+     * answer (and sends again once ticked); the sale form asked before sending (PosConfirm.check), so a refusal
+     * here means the page did not: it is sent back with the message.
+     */
+    private function unusualRefusal(Request $request, array $warnings)
+    {
+        if (\App\Utils\Unusual::cleared($request, $warnings)) {
+            return null;
+        }
+        $output = ['success' => 0, 'msg' => __('checks.not_checked'), 'unusual' => \App\Utils\Unusual::payload($warnings)];
+
+        return ! empty($request->input('is_direct_sale')) ? redirect()->back()->with('status', $output) : $output;
+    }
+
     private function validateSaleCart(array $input, $business_id)
     {
         $contact_id = (int) ($input['contact_id'] ?? 0);
@@ -1878,6 +1900,11 @@ class SellPosController extends Controller
                         : $output;
                 }
             }
+            // PosInnova (safety step 3): changed lines that look unusual are checked first (unchanged lines are not asked again)
+            $unusual = \App\Utils\MoneyChecks::sale((int) $request->session()->get('user.business_id'), (array) ($input['products'] ?? []), $input['status'] ?? 'final', $id);
+            if ($refusal = $this->unusualRefusal($request, $unusual)) {
+                return $refusal;
+            }
 
             //status is send as quotation from edit sales screen.
             $input['is_quotation'] = 0;
@@ -2222,6 +2249,8 @@ class SellPosController extends Controller
 
                 //PosInnova online channels: an edited sale that rang up an E-Ride order sends the new figures.
                 \App\Utils\ChannelOrders::afterUpdate($transaction);
+
+                \App\Utils\Unusual::record((int) $business_id, 'sale', (string) ($transaction->invoice_no ?: $transaction->id), $unusual, $request->input('unusual_reason'));
 
                 DB::commit();
 

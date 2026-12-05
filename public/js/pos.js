@@ -1554,10 +1554,17 @@ $(document).ready(function() {
 
         if (sell_form.valid()) {
             var $sell_btn = $(this);
-            var save_sale = function () {
+            var send_sale = function () {
                 window.onbeforeunload = null;
                 $sell_btn.attr('disabled', true);
                 sell_form.submit();
+            };
+            //PosInnova (safety step 3): ask first whether a price or quantity looks unusual (the server refuses
+            //a sale whose warnings were not seen; asked here so the lines are never lost)
+            var save_sale = function () {
+                if (!(window.PosConfirm && PosConfirm.check)) { send_sale(); return; }
+                var tid = $('form#edit_sell_form').length ? $('form#edit_sell_form').data('transaction-id') : '';
+                PosConfirm.check(sell_form[0], '/unusual-check/sale' + (tid ? '?transaction_id=' + encodeURIComponent(tid) : ''), send_sale);
             };
             // PosInnova "check before recording": a final sale (drafts and quotations record no money)
             var sale_status = $('select[name="status"]').length ? $('select[name="status"]').val() : $('input[name="status"]').val();
@@ -5634,6 +5641,18 @@ function pos_send_sale(data, url) {
 }
 
 function pos_sale_succeeded(result) {
+    //PosInnova (safety step 3): something looks unusual (a price ten times the list...). Nothing was recorded:
+    //show it, and once ticked send the very same sale again with the acknowledgement.
+    if (result.success != 1 && result.unusual && result.unusual.warnings && result.unusual.warnings.length && window.PosConfirm && PosConfirm.unusual && window.pi_last_sale) {
+        var last = window.pi_last_sale;
+        PosConfirm.unusual(result.unusual, function (f) {
+            var data = String(last.data).replace(/&unusual_(ack|reason)=[^&]*/g, '') + '&' + $.param(f);
+            pos_send_sale(data, last.url);
+        }, function () {
+            $(document).trigger('pi:sale-failed');
+        });
+        return;
+    }
     if (result.success != 1) {
         toastr.error(result.msg);
         $(document).trigger('pi:sale-failed');

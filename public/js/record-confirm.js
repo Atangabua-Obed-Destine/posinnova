@@ -148,6 +148,12 @@
         opts = opts || {};
         if (!isOn(opts.kind) || !$('#record_confirm_modal').length) { onConfirm(); return; }
         var m = build(), kind = cfg.kinds[opts.kind] || cfg.kinds['default'] || {};
+        // still open or closing (one question right after another, e.g. the sale summary then its warnings):
+        // ask once it has closed, or its closing would count as "go back" for this question
+        if (m.hasClass('in') || m.is(':visible')) {
+            m.one('hidden.bs.modal', function () { setTimeout(function () { ask(opts, onConfirm, onCancel); }, 0); });
+            return;
+        }
         m.find('.rc-title-text').text(opts.title || kind.title || t('title'));
         m.find('.rc-intro').text(opts.intro || kind.intro || t('intro'));
         if (opts.amount !== undefined && opts.amount !== null && isFinite(opts.amount)) {
@@ -227,6 +233,74 @@
         m.data('confirmed', false).modal({ backdrop: 'static', keyboard: true, show: true });
     }
 
+    /**
+     * Safety step 3: warnings the server worked out ({warnings, token, serious}). onYes gets the fields to send
+     * with the form again ({unusual_ack, unusual_reason}); no warnings: onYes({}) at once.
+     */
+    function unusual(u, onYes, onCancel) {
+        if (!u || !u.warnings || !u.warnings.length) { onYes({}); return; }
+        ask({
+            kind: 'unusual', title: t('unusual_title'), intro: t('unusual_intro'), warnings: u.warnings,
+            reason: u.serious ? { label: t('unusual_reason'), placeholder: t('unusual_reason_ph') } : null,
+            check: t('unusual_check'), yes: t('unusual_yes')
+        }, function (reason) { onYes({ unusual_ack: u.token, unusual_reason: reason || '' }); }, onCancel);
+    }
+
+    function setHidden(form, name, value) {
+        var el = form.querySelector('input[type=hidden][name="' + name + '"]');
+        if (!el) { el = document.createElement('input'); el.type = 'hidden'; el.name = name; form.appendChild(el); }
+        el.value = value;
+    }
+
+    /**
+     * Asks the server whether the form looks unusual (POST url with the form's fields), shows the warnings, and
+     * puts the acknowledgement on the form before then(). Nothing unusual: then() at once.
+     */
+    function check(form, url, then, onCancel) {
+        setHidden(form, 'unusual_ack', '');
+        setHidden(form, 'unusual_reason', '');
+        $.ajax({ method: 'POST', url: url, data: $(form).serialize(), dataType: 'json', timeout: 30000 })
+            .done(function (u) {
+                unusual(u, function (f) {
+                    $.each(f, function (k, v) { setHidden(form, k, v); });
+                    then();
+                }, onCancel);
+            })
+            .fail(function () {
+                // the action works the warnings out again and refuses if they were not seen: nothing slips through
+                then();
+            });
+    }
+
+    // forms that check for something unusual first: data-unusual-check="/unusual-check/<area>[?id=...]".
+    // Once checked, the form goes through (also past its own confirmation, which sends it again) until
+    // something in it is changed.
+    var unchecked = function (e) {
+        var f = e.target && e.target.form;
+        if (f && f.hasAttribute && f.hasAttribute('data-unusual-checked')) { f.removeAttribute('data-unusual-checked'); }
+    };
+    document.addEventListener('input', unchecked, true);
+    document.addEventListener('change', unchecked, true);
+    document.addEventListener('submit', function (e) {
+        var form = e.target;
+        if (!form || !form.matches || !form.matches('form[data-unusual-check]')) { return; }
+        if (form.getAttribute('data-unusual-checked') === '1') {
+            return;
+        }
+        if ($(form).data('validator') && !$(form).valid()) { return; }
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        var submitter = e.submitter && e.submitter.form === form ? e.submitter : null;
+        check(form, form.getAttribute('data-unusual-check'), function () {
+            form.setAttribute('data-unusual-checked', '1');
+            if (typeof form.requestSubmit === 'function') {
+                if (submitter) { form.requestSubmit(submitter); } else { form.requestSubmit(); }
+            } else {
+                $(form).trigger('submit');
+            }
+        });
+    }, true);
+
     // forms that opted in: stop the first submit, ask, then submit again for real
     document.addEventListener('submit', function (e) {
         var form = e.target;
@@ -253,5 +327,5 @@
         });
     }, true);
 
-    window.PosConfirm = { ask: ask, fromForm: fromForm, enabled: isOn, label: t, money: money };
+    window.PosConfirm = { ask: ask, fromForm: fromForm, enabled: isOn, label: t, money: money, unusual: unusual, check: check };
 })(jQuery);

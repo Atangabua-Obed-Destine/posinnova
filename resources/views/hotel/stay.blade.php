@@ -79,7 +79,7 @@ details.ht-panel-d > summary { font-weight: 700; }
             @if (($in && $can['desk']) || ($open && ($can['res'] || $can['desk'])))
                 <details class="ht-panel-d" id="ht_d_pay">
                     <summary>{{ $open ? __('hotel.take_deposit') : __('hotel.take_payment') }}</summary>
-                    <form method="POST" action="{{ action([$R, 'payment'], [$res->id]) }}" class="ht-mini" id="ht_pay_form">@csrf
+                    <form method="POST" action="{{ action([$R, 'payment'], [$res->id]) }}" class="ht-mini" id="ht_pay_form" data-unusual-check="{{ url('unusual-check/hotel_pay') }}?reservation_id={{ $res->id }}">@csrf
                         <div class="ht-f" style="margin:0;"><label for="ht_p_amount">{{ __('hotel.amount') }}</label><input class="ht-in" name="amount" id="ht_p_amount" inputmode="decimal" value="{{ $cover && $cover['to_collect'] > 0.004 ? $num($cover['to_collect']) : ($balance > 0 ? $num($balance) : '') }}" required></div>
                         <div class="ht-f" style="margin:0;"><label for="ht_p_method">{{ __('hotel.paid_by') }}</label>
                             <select class="ht-in" name="method" id="ht_p_method">@foreach ($payment_types as $k => $v)<option value="{{ $k }}">{{ $v }}</option>@endforeach</select></div>
