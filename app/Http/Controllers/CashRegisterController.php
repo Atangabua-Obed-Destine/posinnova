@@ -285,7 +285,12 @@ class CashRegisterController extends Controller
                 return redirect()->back()->with('status', ['success' => 0, 'msg' => __('control.count_required')]);
             }
             $input['closing_amount'] = $this->cashRegisterUtil->num_uf($input['closing_amount']);
-            $user_id = $request->input('user_id');
+            // PosInnova: one's own register; another user's only for a supervisor who sees the register report
+            // (where that button is). The form says whose register it is, so a cashier could close a colleague's.
+            $user_id = (int) $request->input('user_id');
+            if ($user_id !== (int) auth()->user()->id && ! auth()->user()->can('register_report.view')) {
+                $user_id = (int) auth()->user()->id;
+            }
             $input['closed_at'] = \Carbon::now()->format('Y-m-d H:i:s');
             $input['status'] = 'close';
             $input['denominations'] = ! empty(request()->input('denominations')) ? json_encode(request()->input('denominations')) : null;

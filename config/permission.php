@@ -92,6 +92,13 @@ return [
 
     'display_permission_in_exception' => false,
 
+    /*
+     * PosInnova: the package does NOT register its own gate check. AuthServiceProvider registers it, after
+     * the platform rights (superadmin, manage_modules) are decided from the configured usernames only:
+     * the package's check ran first, so a role holding a permission named "superadmin" made a superadmin.
+     */
+    'register_permission_check_method' => false,
+
     'cache' => [
 
         /*

@@ -30,4 +30,17 @@
      'leave_password_blank' => 'Laissez le champ du mot de passe vide si vous ne voulez pas mettre à jour le mot de passe',
      'user_update_success' => 'Utilisateur mis à jour avec succès',
      'user_delete_success' => 'Utilisateur supprimé avec succès',
- ];
+    // PosInnova : qui peut donner des droits
+    'role_perm_platform' => "Les droits de la plateforme (superadmin, modules) ne peuvent pas être mis dans un rôle.",
+    'role_perm_foreign' => "Un site ou un groupe de prix d'une autre entreprise ne peut pas être donné.",
+    'role_perm_not_held' => "Vous ne pouvez donner que les permissions que vous avez vous-même. Vous n'avez pas : :list. Demandez à un administrateur.",
+    'role_own' => "Vous ne pouvez pas modifier un rôle que vous avez vous-même. Demandez à un administrateur.",
+    'role_in_use' => "Ce rôle est attribué à :count utilisateur. Donnez-lui d'abord un autre rôle.|Ce rôle est attribué à :count utilisateurs. Donnez-leur d'abord un autre rôle.",
+    'role_not_assignable' => "Ce rôle n'est pas un rôle de cette entreprise.",
+    'only_admin_gives_admin' => "Seul un administrateur peut nommer un administrateur.",
+    'only_admin_changes_admin' => "Seul un administrateur peut modifier ou supprimer le compte d'un administrateur.",
+    'cannot_delete_self' => "Vous ne pouvez pas supprimer votre propre compte.",
+    'cannot_lock_self' => "Vous ne pouvez pas désactiver votre propre compte ni couper votre propre connexion.",
+    'cannot_change_own_role' => "Vous ne pouvez pas changer votre propre rôle. Demandez à un autre administrateur.",
+    'last_admin' => "C'est le dernier administrateur actif qui peut se connecter. Nommez d'abord un autre administrateur.",
+];

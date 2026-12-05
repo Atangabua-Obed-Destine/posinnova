@@ -13,6 +13,34 @@ use Illuminate\Support\Facades\DB;
 class RoleController extends Controller
 {
     /**
+     * PosInnova: the platform's own rights. They come only from the configured administrator usernames
+     * (AuthServiceProvider) and are never put in a role.
+     */
+    private const PLATFORM_PERMISSIONS = ['superadmin', 'manage_modules'];
+
+    /**
+     * The radio choices of the role form ("all" or "own only"): whoever holds one choice of a group
+     * may give any choice of that group.
+     */
+    private const RADIO_GROUPS = [
+        ['supplier.view', 'supplier.view_own'],
+        ['customer.view', 'customer.view_own'],
+        ['customer_irrespective_of_sell', 'customer_with_no_sell_one_month', 'customer_with_no_sell_three_month', 'customer_with_no_sell_six_month', 'customer_with_no_sell_one_year'],
+        ['purchase.view', 'view_own_purchase'],
+        ['stock_adjustment.view', 'view_own_stock_adjustment'],
+        ['stock_transfer.view', 'stock_transfer.view_own'],
+        ['purchase_requisition.view_all', 'purchase_requisition.view_own'],
+        ['purchase_order.view_all', 'purchase_order.view_own'],
+        ['direct_sell.view', 'view_own_sell_only'],
+        ['so.view_all', 'so.view_own'],
+        ['draft.view_all', 'draft.view_own'],
+        ['quotation.view_all', 'quotation.view_own'],
+        ['access_shipping', 'access_own_shipping'],
+        ['all_expense.access', 'view_own_expense'],
+        ['crud_all_bookings', 'crud_own_bookings'],
+    ];
+
+    /**
      * All Utils instance.
      */
     protected $moduleUtil;
@@ -116,11 +144,16 @@ class RoleController extends Controller
             abort(403, 'Unauthorized action.');
         }
 
+        $business_id = (int) $request->session()->get('user.business_id');
+        $permissions = $this->requestedPermissions($request);
+        // PosInnova: what this user may put in a role (see refusePermissions)
+        if ($refused = $this->refusePermissions($permissions, $business_id)) {
+            return redirect('roles')->with('status', ['success' => 0, 'msg' => $refused]);
+        }
+
         try {
             DB::beginTransaction();
             $role_name = $request->input('name');
-            $permissions = $request->input('permissions');
-            $business_id = $request->session()->get('user.business_id');
 
             $count = Role::where('name', $role_name.'#'.$business_id)
                         ->where('business_id', $business_id)
@@ -136,22 +169,6 @@ class RoleController extends Controller
                     'business_id' => $business_id,
                     'is_service_staff' => $is_service_staff,
                 ]);
-
-                //Include selling price group permissions
-                $spg_permissions = $request->input('spg_permissions');
-
-                if (! empty($spg_permissions)) {
-                    foreach ($spg_permissions as $spg_permission) {
-                        $permissions[] = $spg_permission;
-                    }
-                }
-
-                $radio_options = $request->input('radio_option');
-                if (! empty($radio_options)) {
-                    foreach ($radio_options as $key => $value) {
-                        $permissions[] = $value;
-                    }
-                }
 
                 $this->__createPermissionIfNotExists($permissions);
 
@@ -236,18 +253,25 @@ class RoleController extends Controller
             abort(403, 'Unauthorized action.');
         }
 
+        $business_id = (int) $request->session()->get('user.business_id');
+        // PosInnova: only a role of this business (any id used to be accepted: another business's role was renamed into this one)
+        $role = Role::where('business_id', $business_id)->with('permissions')->findOrFail($id);
+        $permissions = $this->requestedPermissions($request);
+        if (! $this->moduleUtil->is_admin(auth()->user(), $business_id) && auth()->user()->hasRole($role->name)) {
+            return redirect('roles')->with('status', ['success' => 0, 'msg' => __('user.role_own')]);
+        }
+        if ($refused = $this->refusePermissions($permissions, $business_id, $role)) {
+            return redirect('roles')->with('status', ['success' => 0, 'msg' => $refused]);
+        }
+
         try {
             $role_name = $request->input('name');
-            $permissions = $request->input('permissions');
-            $business_id = $request->session()->get('user.business_id');
 
             $count = Role::where('name', $role_name.'#'.$business_id)
                         ->where('id', '!=', $id)
                         ->where('business_id', $business_id)
                         ->count();
             if ($count == 0) {
-                $role = Role::findOrFail($id);
-
                 if (! $role->is_default || $role->name == 'Cashier#'.$business_id) {
                     if ($role->name == 'Cashier#'.$business_id) {
                         $role->is_default = 0;
@@ -260,21 +284,6 @@ class RoleController extends Controller
                     $role->is_service_staff = $is_service_staff;
                     $role->name = $role_name.'#'.$business_id;
                     $role->save();
-
-                    //Include selling price group permissions
-                    $spg_permissions = $request->input('spg_permissions');
-                    if (! empty($spg_permissions)) {
-                        foreach ($spg_permissions as $spg_permission) {
-                            $permissions[] = $spg_permission;
-                        }
-                    }
-
-                    $radio_options = $request->input('radio_option');
-                    if (! empty($radio_options)) {
-                        foreach ($radio_options as $key => $value) {
-                            $permissions[] = $value;
-                        }
-                    }
 
                     $this->__createPermissionIfNotExists($permissions);
 
@@ -322,7 +331,14 @@ class RoleController extends Controller
             try {
                 $business_id = request()->user()->business_id;
 
-                $role = Role::where('business_id', $business_id)->find($id);
+                $role = Role::where('business_id', $business_id)->findOrFail($id);
+
+                // PosInnova: a role still held by staff is not deleted (they would be left with no rights at all)
+                $holders = DB::table('model_has_roles as mr')->join('users as u', 'u.id', '=', 'mr.model_id')
+                    ->where('mr.role_id', $role->id)->where('mr.model_type', \App\User::class)->whereNull('u.deleted_at')->count();
+                if ($holders > 0) {
+                    return ['success' => false, 'msg' => trans_choice('user.role_in_use', $holders, ['count' => $holders])];
+                }
 
                 if (! $role->is_default || $role->name == 'Cashier#'.$business_id) {
                     $role->delete();
@@ -344,6 +360,75 @@ class RoleController extends Controller
 
             return $output;
         }
+    }
+
+    /** The permissions the role form sends: the ticked boxes, the price groups and the radio choices. */
+    private function requestedPermissions(Request $request): array
+    {
+        $permissions = (array) $request->input('permissions', []);
+        foreach ((array) $request->input('spg_permissions', []) as $p) {
+            $permissions[] = $p;
+        }
+        foreach ((array) $request->input('radio_option', []) as $p) {
+            $permissions[] = $p;
+        }
+
+        return array_values(array_unique(array_filter(array_map(fn ($p) => is_scalar($p) ? trim((string) $p) : '', $permissions), fn ($p) => $p !== '')));
+    }
+
+    /**
+     * PosInnova: why the signed-in user may not put these permissions in a role, or null when he may.
+     *  - never the platform rights;
+     *  - a location or a selling price group of this business only;
+     *  - a non-admin gives only what he holds himself (what the role already has is kept as it is).
+     */
+    private function refusePermissions(array $permissions, int $business_id, ?Role $role = null): ?string
+    {
+        if (array_intersect($permissions, self::PLATFORM_PERMISSIONS)) {
+            return __('user.role_perm_platform');
+        }
+        foreach ($permissions as $p) {
+            if (preg_match('/^location\.(\d+)$/', $p, $m) && ! \App\BusinessLocation::where('business_id', $business_id)->where('id', $m[1])->exists()) {
+                return __('user.role_perm_foreign');
+            }
+            if (preg_match('/^selling_price_group\.(\d+)$/', $p, $m) && ! SellingPriceGroup::where('business_id', $business_id)->where('id', $m[1])->exists()) {
+                return __('user.role_perm_foreign');
+            }
+        }
+
+        $actor = auth()->user();
+        if ($this->moduleUtil->is_admin($actor, $business_id)) {
+            return null;
+        }
+        $had = $role ? $role->permissions->pluck('name')->all() : [];
+        $missing = array_values(array_filter(array_diff($permissions, $had), fn ($p) => ! $this->holds($actor, $p)));
+        if (empty($missing)) {
+            return null;
+        }
+
+        return __('user.role_perm_not_held', ['list' => implode(', ', array_slice($missing, 0, 8)).(count($missing) > 8 ? ' …' : '')]);
+    }
+
+    /** Does the user hold this permission (or, for a location or an all/own choice, its equivalent)? */
+    private function holds($user, string $permission): bool
+    {
+        if ($user->can($permission)) {
+            return true;
+        }
+        if (preg_match('/^location\.\d+$/', $permission)) {
+            return $user->can('access_all_locations');
+        }
+        foreach (self::RADIO_GROUPS as $group) {
+            if (in_array($permission, $group, true)) {
+                foreach ($group as $choice) {
+                    if ($user->can($choice)) {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
     }
 
     /**

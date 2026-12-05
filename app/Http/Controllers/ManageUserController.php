@@ -128,6 +128,13 @@ class ManageUserController extends Controller
             abort(403, 'Unauthorized action.');
         }
 
+        // PosInnova: only this business's roles, Admin only by an admin (createUser checks it again)
+        try {
+            $this->moduleUtil->assignableRole(request()->session()->get('user.business_id'), $request->input('role'));
+        } catch (\Exception $e) {
+            return redirect('users')->with('status', ['success' => 0, 'msg' => $e->getMessage()]);
+        }
+
         try {
             $request['cmmsn_percent'] = ! empty($request->input('cmmsn_percent')) ? $this->moduleUtil->num_uf($request->input('cmmsn_percent')) : 0;
 
@@ -316,22 +323,24 @@ class ManageUserController extends Controller
             $user = User::where('business_id', $business_id)
                           ->findOrFail($id);
 
-            $user->update($user_data);
             $role_id = $request->input('role');
+            // PosInnova: who may change this account, and no change that locks the business out (see guardAccountChange)
+            $this->guardAccountChange($user, $business_id, [
+                'active' => $user_data['status'] === 'active',
+                'login' => (int) $user_data['allow_login'] === 1,
+                'role_id' => (int) $role_id,
+            ]);
+
+            $user->update($user_data);
             $user_role = $user->roles->first();
             $previous_role = ! empty($user_role->id) ? $user_role->id : 0;
             if ($previous_role != $role_id) {
-                $is_admin = $this->moduleUtil->is_admin($user);
-                $all_admins = $this->getAdmins();
-                //If only one admin then can not change role
-                if ($is_admin && count($all_admins) <= 1) {
-                    throw new \Exception(__('lang_v1.cannot_change_role'));
-                }
+                // only this business's roles, Admin only by an admin
+                $role = $this->moduleUtil->assignableRole($business_id, $role_id);
                 if (! empty($previous_role)) {
                     $user->removeRole($user_role->name);
                 }
 
-                $role = Role::findOrFail($role_id);
                 $user->assignRole($role->name);
             }
 
@@ -371,12 +380,51 @@ class ManageUserController extends Controller
         return redirect('users')->with('status', $output);
     }
 
-    private function getAdmins()
+    /**
+     * PosInnova: refuses (with an exception whose message is for the user) a change of an account that
+     *  - touches an admin's account without being an admin (a manager could set the admin's password and sign in as him);
+     *  - deletes, deactivates, switches off the sign-in of, or changes the role of one's own account;
+     *  - leaves the business without an active admin who can sign in.
+     * $after: ['active' => bool, 'login' => bool, 'role_id' => int] after an edit, null for a deletion.
+     */
+    private function guardAccountChange(User $user, $business_id, ?array $after = null): void
     {
-        $business_id = request()->session()->get('user.business_id');
-        $admins = User::role('Admin#'.$business_id)->get();
+        $actor = auth()->user();
+        $target_is_admin = $this->moduleUtil->is_admin($user, $business_id);
+        if ($target_is_admin && ! $this->moduleUtil->is_admin($actor, $business_id)) {
+            throw new \Exception(__('user.only_admin_changes_admin'));
+        }
 
-        return $admins;
+        if ((int) $user->id === (int) $actor->id) {
+            if ($after === null) {
+                throw new \Exception(__('user.cannot_delete_self'));
+            }
+            if (! $after['active'] || ! $after['login']) {
+                throw new \Exception(__('user.cannot_lock_self'));
+            }
+            if ((int) $after['role_id'] !== (int) optional($user->roles->first())->id) {
+                throw new \Exception(__('user.cannot_change_own_role'));
+            }
+        }
+
+        if ($target_is_admin) {
+            $admin_role_id = (int) Role::where('business_id', $business_id)->where('name', 'Admin#'.$business_id)->value('id');
+            $stays = $after !== null && $after['active'] && $after['login'] && (int) $after['role_id'] === $admin_role_id;
+            if (! $stays && $this->otherActiveAdmins($business_id, $user->id) === 0) {
+                throw new \Exception(__('user.last_admin'));
+            }
+        }
+    }
+
+    /** The admins of the business, other than this one, who are active and can sign in. */
+    private function otherActiveAdmins($business_id, $except_id): int
+    {
+        return User::role('Admin#'.$business_id)
+            ->where('business_id', $business_id)
+            ->where('id', '!=', $except_id)
+            ->where('status', 'active')
+            ->where('allow_login', 1)
+            ->count();
     }
 
     /**
@@ -403,6 +451,12 @@ class ManageUserController extends Controller
 
                 $user = User::where('business_id', $business_id)
                     ->findOrFail($id);
+
+                try {
+                    $this->guardAccountChange($user, $business_id, null);
+                } catch (\Exception $e) {
+                    return ['success' => false, 'msg' => $e->getMessage()];
+                }
 
                 $this->moduleUtil->activityLog($user, 'deleted', null, ['name' => $user->user_full_name, 'id' => $user->id]);
 
@@ -454,7 +508,9 @@ class ManageUserController extends Controller
      */
     public function signInAsUser($id)
     {
-        if (! auth()->user()->can('superadmin') && empty(session('previous_user_id'))) {
+        // PosInnova: a superadmin signs in as anyone; anybody else only goes BACK to the account he came from
+        // (the header's "back to ..." button). Any id used to be accepted once a previous account was remembered.
+        if (! auth()->user()->can('superadmin') && (empty(session('previous_user_id')) || (int) $id !== (int) session('previous_user_id'))) {
             abort(403, 'Unauthorized action.');
         }
 

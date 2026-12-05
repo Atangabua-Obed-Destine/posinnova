@@ -17,7 +17,9 @@ class Superadmin
     {
         $administrator_list = config('constants.administrator_usernames');
 
-        if (! empty($request->user()) && in_array(strtolower($request->user()->username), explode(',', strtolower($administrator_list)))) {
+        // PosInnova: a user with no username never matches an empty entry of the list (e.g. a trailing comma)
+        $username = ! empty($request->user()) ? strtolower(trim((string) $request->user()->username)) : '';
+        if ($username !== '' && in_array($username, array_map('trim', explode(',', strtolower((string) $administrator_list))), true)) {
             return $next($request);
         } else {
             abort(403, 'Unauthorized action.');

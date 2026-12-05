@@ -404,6 +404,25 @@ class Util
     }
 
     /**
+     * PosInnova: the role the signed-in user may give: one of this business's roles, and Admin only when he
+     * is an admin himself. Any role id used to be accepted (another business's, or Admin by a non-admin).
+     *
+     * @throws \Exception with a message for the user
+     */
+    public function assignableRole($business_id, $role_id)
+    {
+        $role = Role::where('business_id', $business_id)->find($role_id);
+        if (empty($role)) {
+            throw new \Exception(__('user.role_not_assignable'));
+        }
+        if ($role->name === 'Admin#'.$business_id && ! $this->is_admin(auth()->user(), $business_id)) {
+            throw new \Exception(__('user.only_admin_gives_admin'));
+        }
+
+        return $role;
+    }
+
+    /**
      * Checks if the feature is allowed in demo
      *
      * @return mixed
@@ -1726,7 +1745,7 @@ class Util
         $user = User::create($user_details);
 
         if ($user_details['user_type'] == 'user') {
-            $role = Role::findOrFail($request->input('role'));
+            $role = $this->assignableRole($business_id, $request->input('role'));
 
             //Remove Location permissions from role
             $this->revokeLocationPermissionsFromRole($role);
@@ -1803,6 +1822,22 @@ class Util
                 }
             }
         }
+
+        // PosInnova: these two fields give location access ONLY. Their values used to be given as permissions as
+        // they came, so a form edited by hand gave any permission ("payroll.pay", "roles.update"...). Keep
+        // "access_all_locations" and this business's "location.N", and no more than the giver can see himself.
+        $giver = auth()->user();
+        $giver_locations = $giver ? $giver->permitted_locations($user->business_id) : 'all';
+        if ($permissions !== null && $permissions !== '' && $permissions != 'access_all_locations') {
+            $permissions = null;
+        }
+        if ($permissions == 'access_all_locations' && $giver_locations != 'all') {
+            $permissions = null;
+        }
+        $own_locations = \App\BusinessLocation::where('business_id', $user->business_id)->pluck('id')
+            ->filter(fn ($id) => $giver_locations == 'all' || in_array($id, (array) $giver_locations))
+            ->map(fn ($id) => 'location.'.$id)->all();
+        $location_permissions = array_values(array_intersect(array_map('strval', (array) $location_permissions), $own_locations));
 
         //If not access all location then revoke permission
         if ($permitted_locations == 'all' && $permissions != 'access_all_locations') {
