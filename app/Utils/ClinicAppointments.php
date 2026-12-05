@@ -416,6 +416,9 @@ class ClinicAppointments
                 'guest_dob' => $dob,
                 'guest_sex' => $for['sex'],
                 'guest_dob_estimated' => $dob_estimated ? 1 : 0,
+                // may the clinic answer on WhatsApp (asked on the page when it sends confirmations); null: not asked
+                'guest_whatsapp' => array_key_exists('whatsapp', $for) && $for['whatsapp'] !== null ? (! empty($for['whatsapp']) ? 1 : 0) : null,
+                'guest_language' => in_array($for['language'] ?? null, ['en', 'fr'], true) ? $for['language'] : null,
                 'doctor_id' => $doctor_id,
                 'location_id' => $location_id ?: \App\BusinessLocation::where('business_id', $business_id)->value('id'),
                 'date' => $date->toDateString(),
@@ -509,6 +512,7 @@ class ClinicAppointments
             if ($fill) {
                 DB::table('patient_details')->where('business_id', $appt->business_id)->where('contact_id', $existing->id)->update($fill + ['updated_at' => now()]);
             }
+            self::bookingConsent($appt, $existing->id);
 
             return $existing;
         }
@@ -540,8 +544,30 @@ class ClinicAppointments
         });
         $appt->contact_id = $contact->id;
         $appt->save();
+        self::bookingConsent($appt, $contact->id);
 
         return $contact;
+    }
+
+    /**
+     * The WhatsApp consent the online booking gave ("send me the confirmation on WhatsApp"),
+     * recorded on the patient's file so the confirmation and the reminders are sent. Only a
+     * yes is applied: an unticked box (or a booking that was never asked) changes nothing.
+     */
+    private static function bookingConsent(ClinicAppointment $appt, $contact_id)
+    {
+        if (! $appt->guest_whatsapp) {
+            return;
+        }
+        $pd = PatientDetail::where('business_id', $appt->business_id)->where('contact_id', $contact_id)->first();
+        if (! $pd) {
+            return;
+        }
+        $pd->setWhatsappConsent(true);
+        if (! $pd->whatsapp_language && in_array($appt->guest_language, ['en', 'fr'], true)) {
+            $pd->whatsapp_language = $appt->guest_language;
+        }
+        $pd->save();
     }
 
     /**

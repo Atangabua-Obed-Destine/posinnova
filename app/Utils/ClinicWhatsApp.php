@@ -43,6 +43,14 @@ class ClinicWhatsApp
         return ClinicWhatsappAccount::where('business_id', $business_id)->first();
     }
 
+    /** Does the clinic send the booking confirmation on WhatsApp by itself (so the booking page may offer it)? */
+    public static function sendsConfirmations($business_id)
+    {
+        $acc = self::account($business_id);
+
+        return (bool) ($acc && $acc->ready() && $acc->sends('confirmation'));
+    }
+
     /**
      * A phone number as WhatsApp wants it: digits with the country code
      * ("677 11 10 01" -> "237677111001"), or null when it cannot be one.

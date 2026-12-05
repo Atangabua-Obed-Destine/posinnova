@@ -169,6 +169,7 @@
         .forbtn.on { border-color:var(--brand); background:var(--brand-l); }
         .sexrow { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
         .sexpick { margin-top:14px; }
+        .waopt { margin-top:10px; }
         .agerow { display:grid; grid-template-columns:1fr 1.2fr; gap:8px; }
         .agelink { display:inline-flex; align-items:center; min-height:44px; margin-top:2px; padding:0 2px; font-size:14.5px; color:var(--brand); }
         .aboutyou { margin:18px 0 0; padding-top:14px; border-top:1px dashed var(--line); font-weight:700; font-size:14.5px; }
@@ -396,6 +397,15 @@
                                 <label for="g_phone" id="g_phone_l" data-self="{{ __('clinic.pub_form_phone') }}" data-other="{{ __('clinic.cp_pub_your_phone') }}">{{ $for_other ? __('clinic.cp_pub_your_phone') : __('clinic.pub_form_phone') }}</label>
                                 <input type="tel" id="g_phone" name="guest_phone" maxlength="40" autocomplete="tel" inputmode="tel" placeholder="{{ \App\Utils\ClinicSettings::get($business->id, 'whatsapp_country_code') === '237' ? '6XX XX XX XX' : '' }}" value="{{ old('guest_phone') }}" aria-describedby="err_guest_phone">
                                 <p class="ferr" id="err_guest_phone" role="alert" hidden></p>
+                                @if (! empty($wa_confirms))
+                                    {{-- the clinic sends the confirmation by itself: the patient's consent for it --}}
+                                    <input type="hidden" name="guest_whatsapp" value="0">
+                                    <label class="forbtn waopt @if (old('guest_whatsapp', '1') === '1') on @endif" for="g_wa">
+                                        <input type="checkbox" id="g_wa" name="guest_whatsapp" value="1" @if (old('guest_whatsapp', '1') === '1') checked @endif>
+                                        <span><b id="g_wa_l" data-self="{{ __('clinic.pub_wa_self') }}" data-other="{{ __('clinic.pub_wa_other') }}">{{ $for_other ? __('clinic.pub_wa_other') : __('clinic.pub_wa_self') }}</b>
+                                            <small>{{ __('clinic.pub_wa_hint') }}</small></span>
+                                    </label>
+                                @endif
 
                                 <label for="g_reason">{{ __('clinic.pub_form_reason') }} <span class="opt">({{ __('clinic.pub_optional') }})</span></label>
                                 <textarea id="g_reason" name="reason" rows="2" maxlength="500">{{ old('reason') }}</textarea>
@@ -630,6 +640,7 @@
             ['g_name', 'g_phone', 'g_by', 'g_dob'].forEach(function (id) {
                 var i = $(id); if (i) { i.addEventListener('input', function () { fieldErr(i.name, ''); }); }
             });
+            var gw = $('g_wa'); if (gw) { gw.addEventListener('change', function () { gw.closest('.forbtn').classList.toggle('on', gw.checked); }); }
             var ga = $('g_age'); if (ga) { ga.addEventListener('input', function () { fieldErr('guest_dob', ''); }); }
             Array.prototype.forEach.call(document.querySelectorAll('input[name="guest_sex"]'), function (r) {
                 r.addEventListener('change', function () {
@@ -649,7 +660,7 @@
             var syncFor = function () {
                 var other = forOther();
                 show('forOther', other);
-                swap('g_name_l', other); swap('g_phone_l', other); swap('g_sex_l', other); swap('g_dob_l', other);
+                swap('g_name_l', other); swap('g_phone_l', other); swap('g_sex_l', other); swap('g_dob_l', other); swap('g_wa_l', other);
                 $('g_name').setAttribute('autocomplete', other ? 'off' : 'name');
                 $('for_self').closest('.forbtn').classList.toggle('on', ! other);
                 $('for_other').closest('.forbtn').classList.toggle('on', other);
