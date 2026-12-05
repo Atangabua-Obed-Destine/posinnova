@@ -213,25 +213,22 @@
             </div>
         </div>
 
-        {{-- PosInnova: consent to automatic WhatsApp messages about appointments (nothing is sent without it) --}}
+        {{-- PosInnova: every patient gets the automatic WhatsApp messages about appointments; only a
+             patient who replied STOP is off, and reception turns them back on when the patient asks --}}
         @php
-            // a new patient starts ticked (reception still asks, and unticks if the patient says no);
-            // an existing patient keeps their answer; a form sent back with an error keeps what was sent
-            if (empty($pf_quick) && session()->hasOldInput()) {
-                $wa_on = (bool) old('whatsapp_opt_in');
-            } elseif (! empty($pd)) {
-                $wa_on = (bool) $pd->whatsapp_opt_in;
-            } else {
-                $wa_on = true;
-            }
+            $wa_stopped = ! empty($pd) && $pd->exists && $pd->whatsapp_opt_out_at && ! $pd->whatsapp_opt_in;
         @endphp
         <div class="col-md-12">
-            <div style="background:#f0fdf4; border:1px solid #bbf7d0; border-radius:8px; padding:8px 12px; margin-bottom:14px;" id="wa_consent_box">
+            <div style="background:{{ $wa_stopped ? '#fffbeb' : '#f0fdf4' }}; border:1px solid {{ $wa_stopped ? '#fde68a' : '#bbf7d0' }}; border-radius:8px; padding:8px 12px; margin-bottom:14px;" id="wa_consent_box">
                 <div class="checkbox" style="margin:0;">
-                    <label style="font-weight:600;">
-                        <input type="checkbox" name="whatsapp_opt_in" value="1" id="whatsapp_opt_in" {{ $wa_on ? 'checked' : '' }}>
-                        <i class="fab fa-whatsapp" style="color:#16a34a;"></i> @lang('clinic.wa_consent_label')
-                    </label>
+                    @if ($wa_stopped)
+                        <label style="font-weight:600;">
+                            <input type="checkbox" name="whatsapp_resume" value="1" id="whatsapp_resume" {{ old('whatsapp_resume') ? 'checked' : '' }}>
+                            <i class="fab fa-whatsapp" style="color:#16a34a;"></i> @lang('clinic.wa_consent_resume')
+                        </label>
+                    @else
+                        <span style="font-weight:600;"><i class="fab fa-whatsapp" style="color:#16a34a;"></i> @lang('clinic.wa_consent_on')</span>
+                    @endif
                     <span style="display:inline-flex; gap:6px; align-items:center; margin-left:8px;">
                         <label for="whatsapp_language" style="margin:0; font-weight:normal;" class="text-muted">@lang('clinic.wa_consent_lang')</label>
                         <select name="whatsapp_language" id="whatsapp_language" class="form-control input-sm" style="width:auto;">
@@ -243,7 +240,7 @@
                 </div>
                 <p class="help-block" style="margin:4px 0 0;">
                     @lang('clinic.wa_consent_help')
-                    @if (! empty($pd) && $pd->whatsapp_opt_out_at && ! $pd->whatsapp_opt_in)
+                    @if ($wa_stopped)
                         <br><span class="text-warning"><i class="fas fa-ban"></i> {{ __('clinic.wa_consent_stopped', ['date' => @format_date($pd->whatsapp_opt_out_at)]) }}</span>
                     @elseif (! empty($pd) && $pd->whatsapp_opt_in && $pd->whatsapp_opt_in_at)
                         <br><span class="text-success"><i class="fas fa-check"></i> {{ __('clinic.wa_consent_since', ['date' => @format_date($pd->whatsapp_opt_in_at)]) }}</span>

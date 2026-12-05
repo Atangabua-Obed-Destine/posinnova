@@ -25,6 +25,13 @@ class PatientDetail extends Model
      */
     protected static function booted()
     {
+        // every patient agrees to the appointment messages on WhatsApp from the start (the clinic's rule);
+        // a patient stops them by replying STOP, or from the portal
+        static::creating(function (PatientDetail $pd) {
+            if ($pd->whatsapp_opt_in === null && $pd->whatsapp_opt_out_at === null) {
+                $pd->setWhatsappConsent(true);
+            }
+        });
         static::saving(function (PatientDetail $pd) {
             if ($pd->isDirty('known_allergies')) {
                 $was = $pd->isDirty('allergy_status') ? $pd->allergy_status : ($pd->getOriginal('allergy_status') ?: 'unknown');

@@ -178,8 +178,8 @@ class ClinicPublicController extends Controller
         // the patient's sex and birth date (or age): asked for everyone, as reception would
         $profile = ['sex' => $request->input('guest_sex'), 'dob_mode' => $request->input('dob_mode') === 'age' ? 'age' : 'date',
             'dob' => $request->input('guest_dob'), 'age_value' => $request->input('age_value'), 'age_unit' => $request->input('age_unit') === 'months' ? 'months' : 'years'];
-        // "send me the confirmation on WhatsApp": asked only when the clinic sends it by itself
-        $profile['whatsapp'] = \App\Utils\ClinicWhatsApp::sendsConfirmations($bid) ? $request->boolean('guest_whatsapp') : null;
+        // every patient gets the confirmation on WhatsApp (a patient who replied STOP stays off)
+        $profile['whatsapp'] = true;
         $profile['language'] = app()->getLocale();
         [$appt, $error] = ClinicAppointments::bookGuest(
             $bid, $doctor_id, $request->input('date'), (string) $request->input('start'),

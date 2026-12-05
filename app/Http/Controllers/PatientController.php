@@ -254,8 +254,8 @@ class PatientController extends Controller
                 'notes' => $request->input('notes') ?: null,
             ]);
             $details->setPortalPin($portal_pin);
-            // consent to automatic WhatsApp messages about appointments
-            $details->setWhatsappConsent($request->boolean('whatsapp_opt_in'));
+            // every patient agrees to the automatic WhatsApp messages about appointments (STOP ends them)
+            $details->setWhatsappConsent(true);
             $details->whatsapp_language = in_array($request->input('whatsapp_language'), ['en', 'fr']) ? $request->input('whatsapp_language') : null;
             // PosInnova step 3: "no known allergy" ticked
             if ($request->boolean('no_known_allergies')) {
@@ -545,7 +545,11 @@ class PatientController extends Controller
             if ($new_pin !== '') {
                 $details->setPortalPin($new_pin);
             }
-            $details->setWhatsappConsent($request->boolean('whatsapp_opt_in'));
+            // the WhatsApp messages stay on; a patient who replied STOP is only switched back on when he asks
+            // (reception ticks "turn back on"); a file that never had the row agrees, like every patient
+            if (! $details->exists || ! $details->whatsapp_opt_out_at || $request->boolean('whatsapp_resume')) {
+                $details->setWhatsappConsent(true);
+            }
             $details->whatsapp_language = in_array($request->input('whatsapp_language'), ['en', 'fr']) ? $request->input('whatsapp_language') : null;
             // PosInnova emergency: an unidentified patient now has a real name and details
             if ($details->is_unidentified && $request->boolean('identified')) {

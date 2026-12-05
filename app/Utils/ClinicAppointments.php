@@ -550,17 +550,17 @@ class ClinicAppointments
     }
 
     /**
-     * The WhatsApp consent the online booking gave ("send me the confirmation on WhatsApp"),
-     * recorded on the patient's file so the confirmation and the reminders are sent. Only a
-     * yes is applied: an unticked box (or a booking that was never asked) changes nothing.
+     * Every patient gets the appointment messages on WhatsApp: the file an online booking is
+     * linked to agrees (with the page's language when it has none) — except a patient who
+     * replied STOP, who stays off until he asks again.
      */
     private static function bookingConsent(ClinicAppointment $appt, $contact_id)
     {
-        if (! $appt->guest_whatsapp) {
+        if ($appt->guest_whatsapp === 0 || $appt->guest_whatsapp === false) {
             return;
         }
         $pd = PatientDetail::where('business_id', $appt->business_id)->where('contact_id', $contact_id)->first();
-        if (! $pd) {
+        if (! $pd || ($pd->whatsapp_opt_out_at && ! $pd->whatsapp_opt_in)) {
             return;
         }
         $pd->setWhatsappConsent(true);
