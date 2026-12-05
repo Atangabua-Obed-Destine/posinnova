@@ -23,6 +23,7 @@
         'loading' => __('clinic.pub_loading'), 'noSlots' => __('clinic.pub_no_slots'),
         'morning' => __('clinic.pub_morning'), 'afternoon' => __('clinic.pub_afternoon'), 'evening' => __('clinic.pub_evening'),
         'errName' => __('clinic.appt_guest_name_required'), 'errPhone' => __('clinic.appt_guest_phone_required'),
+        'errSex' => __('lang_v1.pf_sex_required'), 'errDob' => __('lang_v1.pf_dob_required'), 'errAge' => __('lang_v1.pf_age_invalid', ['max' => \App\Utils\PatientProfile::MAX_YEARS]),
         'errBy' => __('clinic.cp_booker_required'),
         'slotGone' => __('clinic.pub_slot_gone'), 'sending' => __('clinic.pub_sending'),
     ];
@@ -166,6 +167,10 @@
         .forbtn b { display:block; font-size:15px; }
         .forbtn small { display:block; color:var(--muted); font-size:13px; }
         .forbtn.on { border-color:var(--brand); background:var(--brand-l); }
+        .sexrow { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+        .sexpick { margin-top:14px; }
+        .agerow { display:grid; grid-template-columns:1fr 1.2fr; gap:8px; }
+        .agelink { display:inline-flex; align-items:center; min-height:44px; margin-top:2px; padding:0 2px; font-size:14.5px; color:var(--brand); }
         .aboutyou { margin:18px 0 0; padding-top:14px; border-top:1px dashed var(--line); font-weight:700; font-size:14.5px; }
         .what .for { display:block; font-weight:600; font-size:14px; margin-top:6px; }
         .note { display:flex; gap:8px; align-items:flex-start; color:var(--muted); font-size:13px; margin:12px 0 14px; }
@@ -344,11 +349,37 @@
                                 <input type="text" id="g_name" name="guest_name" maxlength="150" autocomplete="{{ $for_other ? 'off' : 'name' }}" value="{{ old('guest_name') }}" aria-describedby="err_guest_name">
                                 <p class="ferr" id="err_guest_name" role="alert" hidden></p>
 
-                                <div id="forOther" @unless ($for_other) hidden @endunless>
-                                    <label for="g_dob">{{ __('clinic.cp_pub_dob') }} <span class="opt">({{ __('clinic.pub_optional') }})</span></label>
-                                    <input type="date" id="g_dob" name="guest_dob" max="{{ date('Y-m-d') }}" value="{{ old('guest_dob') }}" aria-describedby="err_guest_dob">
-                                    <p class="ferr" id="err_guest_dob" role="alert" hidden></p>
+                                {{-- the patient's sex and birth date (or age): what reception would ask, so the file is complete --}}
+                                @php $age_mode = old('dob_mode') === 'age'; @endphp
+                                <fieldset class="forpick sexpick" id="sexPick" aria-describedby="err_guest_sex">
+                                    <legend id="g_sex_l" data-self="{{ __('clinic.pub_sex_self') }}" data-other="{{ __('clinic.pub_sex_other') }}">{{ $for_other ? __('clinic.pub_sex_other') : __('clinic.pub_sex_self') }}</legend>
+                                    <div class="sexrow">
+                                        <label class="forbtn"><input type="radio" name="guest_sex" value="F" @if (old('guest_sex') === 'F') checked @endif><span><b>{{ __('lang_v1.female') }}</b></span></label>
+                                        <label class="forbtn"><input type="radio" name="guest_sex" value="M" @if (old('guest_sex') === 'M') checked @endif><span><b>{{ __('lang_v1.male') }}</b></span></label>
+                                    </div>
+                                </fieldset>
+                                <p class="ferr" id="err_guest_sex" role="alert" hidden></p>
 
+                                <input type="hidden" name="dob_mode" id="g_dob_mode" value="{{ $age_mode ? 'age' : 'date' }}">
+                                <div id="dobBox" @if ($age_mode) hidden @endif>
+                                    <label for="g_dob" id="g_dob_l" data-self="{{ __('clinic.pub_dob_self') }}" data-other="{{ __('clinic.cp_pub_dob') }}">{{ $for_other ? __('clinic.cp_pub_dob') : __('clinic.pub_dob_self') }}</label>
+                                    <input type="date" id="g_dob" name="guest_dob" max="{{ date('Y-m-d') }}" value="{{ old('guest_dob') }}" aria-describedby="err_guest_dob">
+                                    <a href="#" class="agelink" id="toAge">{{ __('clinic.pub_dob_unknown') }}</a>
+                                </div>
+                                <div id="ageBox" @unless ($age_mode) hidden @endunless>
+                                    <label for="g_age">{{ __('clinic.pub_age') }}</label>
+                                    <div class="agerow">
+                                        <input type="text" id="g_age" name="age_value" inputmode="numeric" maxlength="3" value="{{ old('age_value') }}" aria-describedby="err_guest_dob">
+                                        <select name="age_unit" id="g_age_unit" aria-label="{{ __('clinic.pub_age_unit') }}">
+                                            <option value="years" @if (old('age_unit', 'years') === 'years') selected @endif>{{ __('clinic.pub_years') }}</option>
+                                            <option value="months" @if (old('age_unit') === 'months') selected @endif>{{ __('clinic.pub_months') }}</option>
+                                        </select>
+                                    </div>
+                                    <a href="#" class="agelink" id="toDob">{{ __('clinic.pub_dob_known') }}</a>
+                                </div>
+                                <p class="ferr" id="err_guest_dob" role="alert" hidden></p>
+
+                                <div id="forOther" @unless ($for_other) hidden @endunless>
                                     <p class="aboutyou">{{ __('clinic.cp_pub_about_you') }}</p>
                                     <label for="g_by">{{ __('clinic.cp_pub_your_name') }}</label>
                                     <input type="text" id="g_by" name="booked_by_name" maxlength="150" autocomplete="name" value="{{ old('booked_by_name') }}" aria-describedby="err_booked_by_name">
@@ -579,6 +610,16 @@
                 fieldErr('guest_name', name.length < 2 ? L.errName : ''); bad = bad || name.length < 2;
                 fieldErr('booked_by_name', other && by.length < 2 ? L.errBy : ''); bad = bad || (other && by.length < 2);
                 fieldErr('guest_phone', phone.length < 6 ? L.errPhone : ''); bad = bad || phone.length < 6;
+                var sex = document.querySelector('input[name="guest_sex"]:checked');
+                fieldErr('guest_sex', sex ? '' : L.errSex); bad = bad || ! sex;
+                $('sexPick').classList.toggle('bad', ! sex);
+                if ($('g_dob_mode').value === 'age') {
+                    var a = $('g_age').value.trim(), okAge = /^\d{1,3}$/.test(a) && +a <= ($('g_age_unit').value === 'months' ? 60 : 120);
+                    fieldErr('guest_dob', okAge ? '' : L.errAge); bad = bad || ! okAge;
+                } else {
+                    var dv = $('g_dob').value;
+                    fieldErr('guest_dob', dv ? '' : L.errDob); bad = bad || ! dv;
+                }
                 if (bad) {
                     e.preventDefault(); e.stopPropagation();
                     var first = document.querySelector('#guestForm input.bad'); if (first) { first.focus(); }
@@ -589,16 +630,30 @@
             ['g_name', 'g_phone', 'g_by', 'g_dob'].forEach(function (id) {
                 var i = $(id); if (i) { i.addEventListener('input', function () { fieldErr(i.name, ''); }); }
             });
+            var ga = $('g_age'); if (ga) { ga.addEventListener('input', function () { fieldErr('guest_dob', ''); }); }
+            Array.prototype.forEach.call(document.querySelectorAll('input[name="guest_sex"]'), function (r) {
+                r.addEventListener('change', function () {
+                    fieldErr('guest_sex', ''); $('sexPick').classList.remove('bad');
+                    Array.prototype.forEach.call(document.querySelectorAll('#sexPick .forbtn'), function (l) { l.classList.toggle('on', l.querySelector('input').checked); });
+                });
+            });
+            // does not know the birth date: the age instead (years, or months for a baby), and back
+            var ageMode = function (on) {
+                $('g_dob_mode').value = on ? 'age' : 'date'; show('dobBox', ! on); show('ageBox', on); fieldErr('guest_dob', '');
+                (on ? $('g_age') : $('g_dob')).focus();
+            };
+            $('toAge').addEventListener('click', function (e) { e.preventDefault(); ageMode(true); });
+            $('toDob').addEventListener('click', function (e) { e.preventDefault(); ageMode(false); });
             // for someone else: the patient's name and birth date, then who books and how related
             var swap = function (lab, other) { var l = $(lab); if (l) { l.textContent = l.getAttribute(other ? 'data-other' : 'data-self'); } };
             var syncFor = function () {
                 var other = forOther();
                 show('forOther', other);
-                swap('g_name_l', other); swap('g_phone_l', other);
+                swap('g_name_l', other); swap('g_phone_l', other); swap('g_sex_l', other); swap('g_dob_l', other);
                 $('g_name').setAttribute('autocomplete', other ? 'off' : 'name');
                 $('for_self').closest('.forbtn').classList.toggle('on', ! other);
                 $('for_other').closest('.forbtn').classList.toggle('on', other);
-                if (! other) { fieldErr('booked_by_name', ''); fieldErr('guest_dob', ''); }
+                if (! other) { fieldErr('booked_by_name', ''); }
             };
             ['for_self', 'for_other'].forEach(function (id) { $(id).addEventListener('change', function () { syncFor(); if (forOther()) { $('g_name').focus(); } }); });
             syncFor();
@@ -614,7 +669,7 @@
                     if (still) {
                         chooseSlot(OLD.start, true);
                         openForm(false);
-                        if (ERR && ['guest_name', 'guest_phone', 'booked_by_name', 'guest_dob'].indexOf(ERR.field) >= 0) { fieldErr(ERR.field, ERR.msg); }
+                        if (ERR && ['guest_name', 'guest_phone', 'booked_by_name', 'guest_dob', 'guest_sex'].indexOf(ERR.field) >= 0) { fieldErr(ERR.field, ERR.msg); }
                         var target = (ERR && ERR.field) ? document.querySelector('[name="' + ERR.field + '"]') : $('guestForm');
                         setTimeout(function () { if (target) { target.scrollIntoView({ behavior: 'smooth', block: 'center' }); if (target.focus) { target.focus(); } } }, 120);
                     } else {

@@ -2339,4 +2339,14 @@ return [
     'nr_record' => 'Record the consultation',
     'nr_act_t' => '{1} 1 patient of an earlier day not recorded|[2,*] :n patients of earlier days not recorded',
     'nr_act_s' => 'Seen without the system? Record them: they are dated the day they came.',
+    // the public page: the new patient's sex and birth date (or age)
+    'pub_sex_self' => "You are",
+    'pub_sex_other' => "The patient is",
+    'pub_dob_self' => "Your date of birth",
+    'pub_dob_unknown' => "Do not know the birth date? Give the age",
+    'pub_dob_known' => "Know the birth date? Give it instead",
+    'pub_age' => "Age",
+    'pub_age_unit' => "years or months",
+    'pub_years' => "years",
+    'pub_months' => "months (a baby)",
 ];

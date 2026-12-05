@@ -2340,4 +2340,14 @@ return [
     'nr_record' => 'Saisir la consultation',
     'nr_act_t' => '{1} 1 patient d’un jour précédent pas encore saisi|[2,*] :n patients de jours précédents pas encore saisis',
     'nr_act_s' => 'Vus sans le système ? Saisissez-les : ils sont datés du jour de leur venue.',
+    // la page publique : le sexe et la date de naissance (ou l'âge) du nouveau patient
+    'pub_sex_self' => "Vous êtes",
+    'pub_sex_other' => "Le patient est",
+    'pub_dob_self' => "Votre date de naissance",
+    'pub_dob_unknown' => "Vous ne connaissez pas la date de naissance ? Donnez l'âge",
+    'pub_dob_known' => "Vous connaissez la date de naissance ? Donnez-la plutôt",
+    'pub_age' => "Âge",
+    'pub_age_unit' => "ans ou mois",
+    'pub_years' => "ans",
+    'pub_months' => "mois (un bébé)",
 ];

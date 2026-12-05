@@ -198,6 +198,18 @@ class VisitController extends Controller
     }
 
     /** Check-in screen: patient, doctor, package. */
+    /** PosInnova: what the chosen patient's file still lacks (sex, birth date), for the check-in form. */
+    public function profileGaps($contact_id)
+    {
+        if (! auth()->user()->can('visit.create')) {
+            abort(403, 'Unauthorized action.');
+        }
+        $bid = (int) request()->session()->get('user.business_id');
+        abort_unless(Contact::where('business_id', $bid)->onlyPatients()->where('id', (int) $contact_id)->exists(), 404);
+
+        return response()->json(['missing' => \App\Utils\PatientProfile::missing($bid, $contact_id)]);
+    }
+
     public function create()
     {
         $this->checkHospitalEnabled();
@@ -322,6 +334,12 @@ class VisitController extends Controller
             ->findOrFail($request->input('contact_id'));
         // PosInnova (safety step 4): nobody checks in a patient recorded as deceased
         if ($why = \App\Utils\Deceased::refusal((int) $business_id, $patient->id)) {
+            return $request->ajax() || $request->wantsJson()
+                ? response()->json(['success' => false, 'msg' => $why], 422)
+                : redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => $why]);
+        }
+        // PosInnova: a file without the sex or the birth date (booked online, registered in a hurry) is completed here
+        if ($why = \App\Utils\PatientProfile::completeAtCheckIn((int) $business_id, $patient->id, $request->only(['pf_sex', 'pf_dob_mode', 'pf_date_of_birth', 'pf_age_value', 'pf_age_unit']))) {
             return $request->ajax() || $request->wantsJson()
                 ? response()->json(['success' => false, 'msg' => $why], 422)
                 : redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => $why]);

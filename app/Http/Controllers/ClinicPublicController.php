@@ -174,11 +174,14 @@ class ClinicPublicController extends Controller
         }
         // for myself, or for someone else (a child, a parent, someone who cannot book himself)
         $other = $request->input('for') === 'other';
+        // the patient's sex and birth date (or age): asked for everyone, as reception would
+        $profile = ['sex' => $request->input('guest_sex'), 'dob_mode' => $request->input('dob_mode') === 'age' ? 'age' : 'date',
+            'dob' => $request->input('guest_dob'), 'age_value' => $request->input('age_value'), 'age_unit' => $request->input('age_unit') === 'months' ? 'months' : 'years'];
         [$appt, $error] = ClinicAppointments::bookGuest(
             $bid, $doctor_id, $request->input('date'), (string) $request->input('start'),
             (string) $request->input('guest_name'), (string) $request->input('guest_phone'), $request->input('reason'), null,
-            $other ? ['other' => true, 'booked_by_name' => $request->input('booked_by_name'),
-                'relationship' => $request->input('booked_by_relationship'), 'dob' => $request->input('guest_dob')] : []
+            ($other ? ['other' => true, 'booked_by_name' => $request->input('booked_by_name'),
+                'relationship' => $request->input('booked_by_relationship')] : []) + $profile
         );
         if ($error) {
             // which part of the page the error is about: a field, or the chosen time
@@ -186,7 +189,13 @@ class ClinicPublicController extends Controller
                 __('clinic.appt_guest_phone_required') => 'guest_phone',
                 __('clinic.appt_guest_name_required') => 'guest_name',
                 __('clinic.cp_booker_required') => 'booked_by_name',
-                __('clinic.cp_dob_invalid') => 'guest_dob',
+                __('lang_v1.pf_sex_required') => 'guest_sex',
+                __('lang_v1.pf_dob_required') => 'guest_dob',
+                __('lang_v1.pf_dob_invalid') => 'guest_dob',
+                __('lang_v1.pf_dob_future') => 'guest_dob',
+                __('lang_v1.pf_dob_old', ['max' => \App\Utils\PatientProfile::MAX_YEARS]) => 'guest_dob',
+                __('lang_v1.pf_age_invalid', ['max' => \App\Utils\PatientProfile::MAX_YEARS]) => 'guest_dob',
+                __('lang_v1.pf_age_months_invalid', ['max' => \App\Utils\PatientProfile::MAX_MONTHS]) => 'guest_dob',
             ];
             $field = $fields[$error] ?? 'slot';
 

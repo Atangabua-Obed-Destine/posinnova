@@ -78,6 +78,40 @@
                         </p>
                         @endcan
                         <div id="quick_patient_done" class="alert alert-success" style="display:none; margin:6px 0 0; padding:8px 12px;"></div>
+                        {{-- PosInnova: what the file still lacks (booked online, registered in a hurry), completed before check-in --}}
+                        @php $pf_age = old('pf_dob_mode') === 'age'; @endphp
+                        <div id="ci_profile" class="alert alert-warning" style="display:none; margin:8px 0 0; padding:10px 12px;">
+                            <strong>@lang('lang_v1.pf_complete_title')</strong>
+                            <div class="row" style="margin-top:6px;">
+                                <div class="col-sm-5" id="ci_pf_sex_wrap" style="display:none;">
+                                    <label for="pf_sex">@lang('lang_v1.sex') *</label>
+                                    <select name="pf_sex" id="pf_sex" class="form-control">
+                                        <option value="">@lang('messages.please_select')</option>
+                                        <option value="F" @selected(old('pf_sex') === 'F')>@lang('lang_v1.female')</option>
+                                        <option value="M" @selected(old('pf_sex') === 'M')>@lang('lang_v1.male')</option>
+                                    </select>
+                                </div>
+                                <div class="col-sm-7" id="ci_pf_dob_wrap" style="display:none;">
+                                    <input type="hidden" name="pf_dob_mode" id="pf_dob_mode" value="{{ $pf_age ? 'age' : 'date' }}">
+                                    <div id="ci_pf_date" @if($pf_age) style="display:none;" @endif>
+                                        <label for="pf_date_of_birth">@lang('lang_v1.dob') *</label>
+                                        <input type="date" name="pf_date_of_birth" id="pf_date_of_birth" class="form-control" max="{{ date('Y-m-d') }}" value="{{ old('pf_date_of_birth') }}">
+                                        <a href="#" id="ci_pf_to_age" style="font-size:12px;">@lang('lang_v1.pf_dob_unknown')</a>
+                                    </div>
+                                    <div id="ci_pf_age" @unless($pf_age) style="display:none;" @endunless>
+                                        <label for="pf_age_value">@lang('lang_v1.pf_age') *</label>
+                                        <div style="display:flex;gap:6px;">
+                                            <input type="number" min="0" max="120" name="pf_age_value" id="pf_age_value" class="form-control" value="{{ old('pf_age_value') }}">
+                                            <select name="pf_age_unit" class="form-control" style="max-width:120px;">
+                                                <option value="years" @selected(old('pf_age_unit', 'years') === 'years')>@lang('lang_v1.pf_years')</option>
+                                                <option value="months" @selected(old('pf_age_unit') === 'months')>@lang('lang_v1.pf_months')</option>
+                                            </select>
+                                        </div>
+                                        <a href="#" id="ci_pf_to_date" style="font-size:12px;">@lang('lang_v1.pf_dob_known')</a>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
                     </div>
                 </div>
                 @if ($wards_on)
@@ -478,4 +512,31 @@
         });
     </script>
     @endcan
+    <script>
+    // PosInnova: the chosen patient's file lacks the sex or the birth date (booked online...): asked here first
+    $(function () {
+        var seq = 0;
+        function gaps() {
+            var mine = ++seq, cid = $('#visit_patient_id').val();
+            var box = $('#ci_profile'), sexW = $('#ci_pf_sex_wrap'), dobW = $('#ci_pf_dob_wrap');
+            if (!cid) { box.hide(); sexW.hide(); dobW.hide(); $('#pf_sex').prop('required', false); return; }
+            $.getJSON('/visits/profile-gaps/' + encodeURIComponent(cid), function (r) {
+                if (mine !== seq) { return; }
+                var m = r.missing || [], sex = m.indexOf('sex') >= 0, dob = m.indexOf('dob') >= 0;
+                sexW.toggle(sex); dobW.toggle(dob); box.toggle(sex || dob);
+                $('#pf_sex').prop('required', sex);
+                syncDob(dob);
+            });
+        }
+        function syncDob(needed) {
+            var age = $('#pf_dob_mode').val() === 'age';
+            $('#pf_date_of_birth').prop('required', needed && !age);
+            $('#pf_age_value').prop('required', needed && age);
+        }
+        $('#ci_pf_to_age').on('click', function (e) { e.preventDefault(); $('#pf_dob_mode').val('age'); $('#ci_pf_date').hide(); $('#ci_pf_age').show(); syncDob(true); $('#pf_age_value').focus(); });
+        $('#ci_pf_to_date').on('click', function (e) { e.preventDefault(); $('#pf_dob_mode').val('date'); $('#ci_pf_age').hide(); $('#ci_pf_date').show(); syncDob(true); $('#pf_date_of_birth').focus(); });
+        $('#visit_patient_id').on('change', gaps);
+        gaps();
+    });
+    </script>
 @endsection

@@ -364,6 +364,8 @@ class ClinicAppointmentController extends Controller
             'suggest' => $suggest,
             'contact_line' => $appt->contact_line,
             'guest_age' => $appt->guest_dob ? $appt->guest_dob->age : null,
+            'guest_age_est' => ! empty($appt->guest_dob_estimated),
+            'guest_sex' => in_array((string) $appt->guest_sex, ['M', 'F'], true) ? __($appt->guest_sex === 'M' ? 'lang_v1.male' : 'lang_v1.female') : null,
             'doctor' => trim(optional($appt->doctor)->user_full_name),
             'date_label' => $appt->date->copy()->locale($locale)->isoFormat('dddd D MMMM YYYY'),
             'time' => $appt->start.'–'.$appt->end,

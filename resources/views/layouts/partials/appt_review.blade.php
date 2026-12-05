@@ -169,7 +169,8 @@
             var who = '<div class="pi-rv-name">' + esc(d.patient) + (d.guest ? ' <span class="pi-rv-tag">' + esc(L.rv_new_patient) + '</span>' : '') + '</div>'
                 + '<div>' + esc(d.phone || '') + '</div>';
             if (d.file) { who += '<div class="pi-rv-muted">' + esc(fill(L.rv_file, { file: d.file })) + '</div>'; }
-            if (d.guest_age !== null && d.guest_age !== undefined) { who += '<div class="pi-rv-muted">' + esc(L.cp_age) + ': <b>' + esc(fill(L.cp_age_n, { n: d.guest_age })) + '</b></div>'; }
+            if (d.guest_age !== null && d.guest_age !== undefined) { who += '<div class="pi-rv-muted">' + esc(L.cp_age) + ': <b>' + (d.guest_age_est ? '≈ ' : '') + esc(fill(L.cp_age_n, { n: d.guest_age })) + '</b>' + (d.guest_sex ? ' · <b>' + esc(d.guest_sex) + '</b>' : '') + '</div>'; }
+            else if (d.guest_sex) { who += '<div class="pi-rv-muted"><b>' + esc(d.guest_sex) + '</b></div>'; }
             // reached through someone else: a parent booking for a child, a carer…
             if (d.contact_line) { who += '<div class="pi-rv-by" id="pi_rv_by"><i class="fas fa-user-friends"></i> ' + esc(d.guest ? L.cp_booked_by : L.cp_contact) + ': ' + esc(d.contact_line) + '</div>'; }
             var fam = d.guest ? (d.family || []) : [];

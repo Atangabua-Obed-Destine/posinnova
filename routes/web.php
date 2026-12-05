@@ -698,6 +698,7 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     //Visits / OPD
     //PosInnova: state changes are POST (with CSRF), never plain GET links
     Route::get('visits/cover', [\App\Http\Controllers\VisitController::class, 'cover']);
+    Route::get('visits/profile-gaps/{contact}', [\App\Http\Controllers\VisitController::class, 'profileGaps'])->whereNumber('contact'); // PosInnova
     Route::get('visits/{id}/vitals', [\App\Http\Controllers\VisitController::class, 'vitals']);
     Route::post('visits/{id}/vitals', [\App\Http\Controllers\VisitController::class, 'saveVitals']);
     Route::post('visits/{id}/close', [\App\Http\Controllers\VisitController::class, 'close']);

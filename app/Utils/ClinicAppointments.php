@@ -349,27 +349,26 @@ class ClinicAppointments
         if (strlen(preg_replace('/\D+/', '', $guest_phone)) < 6) {
             return [null, __('clinic.appt_guest_phone_required')];
         }
-        // booked for someone else (a child, a parent…): who books, how related, the patient's birth date
+        // booked for someone else (a child, a parent…): who books, how related
         $booked_by = null;
         $relationship = null;
-        $dob = null;
         if (! empty($for['other'])) {
             $booked_by = trim(preg_replace('/\s+/u', ' ', (string) ($for['booked_by_name'] ?? '')));
             if (mb_strlen($booked_by) < 2) {
                 return [null, __('clinic.cp_booker_required')];
             }
             $relationship = ClinicFamily::cleanRelationship($for['relationship'] ?? null) ?: 'other';
-            if (! empty($for['dob'])) {
-                try {
-                    $d = Carbon::parse($for['dob'])->startOfDay();
-                    if ($d->gt(Carbon::today()) || $d->lt(Carbon::today()->subYears(130))) {
-                        return [null, __('clinic.cp_dob_invalid')];
-                    }
-                    $dob = $d->toDateString();
-                } catch (\Exception $e) {
-                    return [null, __('clinic.cp_dob_invalid')];
-                }
-            }
+        }
+        // the patient's sex and birth date (or age): what reception would ask, so the file is complete
+        if ($why = PatientProfile::sexRefusal($for['sex'] ?? null)) {
+            return [null, $why];
+        }
+        [$dob, $dob_estimated, $why] = PatientProfile::readDob([
+            'dob_mode' => $for['dob_mode'] ?? 'date', 'date_of_birth' => $for['dob'] ?? null,
+            'age_value' => $for['age_value'] ?? null, 'age_unit' => $for['age_unit'] ?? 'years',
+        ]);
+        if ($why) {
+            return [null, $why];
         }
         $doctor_id = (int) $doctor_id;
         if (! isset(ClinicQueue::doctors($business_id)[$doctor_id])) {
@@ -415,6 +414,8 @@ class ClinicAppointments
                 'booked_by_name' => $booked_by ? mb_substr($booked_by, 0, 150) : null,
                 'booked_by_relationship' => $booked_by ? $relationship : null,
                 'guest_dob' => $dob,
+                'guest_sex' => $for['sex'],
+                'guest_dob_estimated' => $dob_estimated ? 1 : 0,
                 'doctor_id' => $doctor_id,
                 'location_id' => $location_id ?: \App\BusinessLocation::where('business_id', $business_id)->value('id'),
                 'date' => $date->toDateString(),
@@ -495,6 +496,19 @@ class ClinicAppointments
         if ($existing) {
             $appt->contact_id = $existing->id;
             $appt->save();
+            // what the booking said fills what the file still lacks (never overwrites)
+            $gaps = PatientProfile::missing((int) $appt->business_id, $existing->id);
+            $fill = [];
+            if (in_array('sex', $gaps, true) && in_array((string) $appt->guest_sex, ['M', 'F'], true)) {
+                $fill['sex'] = $appt->guest_sex;
+            }
+            if (in_array('dob', $gaps, true) && $appt->guest_dob) {
+                $fill['date_of_birth'] = $appt->guest_dob->toDateString();
+                $fill['dob_estimated'] = ! empty($appt->guest_dob_estimated) ? 1 : 0;
+            }
+            if ($fill) {
+                DB::table('patient_details')->where('business_id', $appt->business_id)->where('contact_id', $existing->id)->update($fill + ['updated_at' => now()]);
+            }
 
             return $existing;
         }
@@ -515,6 +529,8 @@ class ClinicAppointments
                 'business_id' => $appt->business_id,
                 'file_number' => PatientDetail::generateFileNumber($appt->business_id),
                 'date_of_birth' => $appt->guest_dob ? $appt->guest_dob->toDateString() : null,
+                'dob_estimated' => ! empty($appt->guest_dob_estimated) ? 1 : 0,
+                'sex' => in_array((string) $appt->guest_sex, ['M', 'F'], true) ? $appt->guest_sex : null,
                 // booked by someone else: that person answers this number for the patient
                 'contact_person_name' => $appt->booked_by_name ? mb_substr($appt->booked_by_name, 0, 150) : null,
                 'contact_person_relationship' => $appt->booked_by_name ? ClinicFamily::cleanRelationship($appt->booked_by_relationship) : null,
