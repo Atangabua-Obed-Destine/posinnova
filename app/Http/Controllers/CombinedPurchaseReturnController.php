@@ -108,6 +108,12 @@ class CombinedPurchaseReturnController extends Controller
 
             $products = $request->input('products');
 
+            // PosInnova (safety step 1): products and a location of this business, quantities above 0 and no more
+            // than the location holds, prices not below 0 (see EntryChecks::stockOutRefusal)
+            if ($refused = \App\Utils\EntryChecks::stockOutRefusal($products, $business_id, $input_data['location_id'] ?? null, $this->productUtil)) {
+                throw new \App\Exceptions\RefusedEntry($refused);
+            }
+
             if (! empty($products)) {
                 $product_data = [];
 
@@ -154,7 +160,7 @@ class CombinedPurchaseReturnController extends Controller
             \Log::emergency('File:'.$e->getFile().'Line:'.$e->getLine().'Message:'.$e->getMessage());
 
             $output = ['success' => 0,
-                'msg' => __('messages.something_went_wrong'),
+                'msg' => $e instanceof \App\Exceptions\RefusedEntry ? $e->getMessage() : __('messages.something_went_wrong'),
             ];
         }
 
@@ -280,7 +286,13 @@ class CombinedPurchaseReturnController extends Controller
             $purchase_return_id = $request->input('purchase_return_id');
             $purchase_return = Transaction::where('business_id', $business_id)
                                 ->where('type', 'purchase_return')
-                                ->find($purchase_return_id);
+                                ->findOrFail($purchase_return_id);
+
+            // PosInnova (safety step 1): products of this business, quantities above 0, prices not below 0. The stock
+            // limit is not checked here: the lines already returned are put back and taken again by this edit.
+            if ($refused = \App\Utils\EntryChecks::stockOutRefusal($products, $business_id, $purchase_return->location_id, $this->productUtil, 'unit_price', false)) {
+                throw new \App\Exceptions\RefusedEntry($refused);
+            }
 
             if (! empty($products)) {
                 $product_data = [];
@@ -289,7 +301,8 @@ class CombinedPurchaseReturnController extends Controller
                 foreach ($products as $product) {
                     $unit_price = $this->productUtil->num_uf($product['unit_price']);
                     if (! empty($product['purchase_line_id'])) {
-                        $return_line = PurchaseLine::find($product['purchase_line_id']);
+                        // PosInnova: a line of THIS return only (any business's purchase line used to be taken over)
+                        $return_line = PurchaseLine::where('transaction_id', $purchase_return->id)->findOrFail($product['purchase_line_id']);
                         $updated_purchase_lines[] = $return_line->id;
 
                         $this->productUtil->decreaseProductQuantity(

@@ -51,7 +51,7 @@ class NotificationController extends Controller
 
             $contact = $transaction->customer;
         } elseif ($template_for == 'send_ledger') {
-            $contact = Contact::find($id);
+            $contact = Contact::where('business_id', request()->session()->get('user.business_id'))->findOrFail($id); // PosInnova: a contact of this business only
         } else {
             $transaction = Transaction::where('business_id', $business_id)
                             ->with(['contact'])

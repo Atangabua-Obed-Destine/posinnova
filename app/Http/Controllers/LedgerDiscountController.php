@@ -55,7 +55,8 @@ class LedgerDiscountController extends Controller
             $business_id = $request->session()->get('user.business_id');
             $input = $request->only(['date', 'amount', 'note', 'contact_id']);
 
-            $contact = Contact::find($input['contact_id']);
+            // PosInnova: a contact of this business only
+            $contact = Contact::where('business_id', $business_id)->findOrFail($input['contact_id']);
 
             $sub_type = 'sell_discount';
             if ($contact->type == 'customer') {

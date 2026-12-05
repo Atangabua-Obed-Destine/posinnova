@@ -2609,4 +2609,23 @@ return [
     'pregnant_yes' => 'Yes',
     'pregnant_no' => 'No',
     'pregnant_unknown' => 'Not asked',
+    // PosInnova (safety step 1): what a sale cannot contain
+    'sale_price_negative' => "A price cannot be below zero. Check the line's price.",
+    'sale_line_discount_invalid' => "A line discount must be between 0 and the line's price (0 to 100 %). Check the discounts on the lines.",
+    'sale_discount_invalid' => "The discount must be between 0 and the sale's total (0 to 100 %).",
+    // PosInnova (safety step 1): stock entries that cannot be right
+    'purchase_line_invalid' => "A line of this entry is incomplete. Remove it and add the product again.",
+    'purchase_quantity_invalid' => "Every line must have a quantity greater than zero.",
+    'purchase_price_negative' => "A cost or a price cannot be below zero.",
+    'purchase_discount_invalid' => "A discount must be between 0 and 100 %.",
+    'purchase_expiry_before_mfg' => "An expiry date cannot be before the manufacturing date. Check the dates of the lots.",
+    'purchase_date_invalid' => "A date on a line could not be read. Check the manufacturing and expiry dates.",
+    'purchase_location_invalid' => "Choose a location of this business.",
+    'adjustment_quantity_invalid' => "Every line must have a quantity greater than zero.",
+    'adjustment_more_than_stock' => ":product: only :qty in stock at this location. You cannot take out more than is there.",
+    'return_line_not_in_sale' => "A returned line is not part of this sale.",
+    'return_more_than_sold' => "You cannot return more than was sold on this line (:sold).",
+    'return_more_than_held' => "You cannot return more than is still held from this purchase line (:qty).",
+    'transfer_same_location' => "The two locations of a transfer must be different.",
+    'account_not_of_business' => "Choose an account of this business.",
 ];

@@ -2773,4 +2773,23 @@ return [
     'pregnant_yes' => 'Oui',
     'pregnant_no' => 'Non',
     'pregnant_unknown' => 'Non demandé',
+    // PosInnova (safety step 1): what a sale cannot contain
+    'sale_price_negative' => "Un prix ne peut pas être inférieur à zéro. Vérifiez le prix de la ligne.",
+    'sale_line_discount_invalid' => "Une remise de ligne doit être comprise entre 0 et le prix de la ligne (0 à 100 %). Vérifiez les remises des lignes.",
+    'sale_discount_invalid' => "La remise doit être comprise entre 0 et le total de la vente (0 à 100 %).",
+    // PosInnova (safety step 1): stock entries that cannot be right
+    'purchase_line_invalid' => "Une ligne de cette saisie est incomplète. Supprimez-la et ajoutez de nouveau le produit.",
+    'purchase_quantity_invalid' => "Chaque ligne doit avoir une quantité supérieure à zéro.",
+    'purchase_price_negative' => "Un coût ou un prix ne peut pas être inférieur à zéro.",
+    'purchase_discount_invalid' => "Une remise doit être comprise entre 0 et 100 %.",
+    'purchase_expiry_before_mfg' => "Une date de péremption ne peut pas précéder la date de fabrication. Vérifiez les dates des lots.",
+    'purchase_date_invalid' => "Une date d'une ligne est illisible. Vérifiez les dates de fabrication et de péremption.",
+    'purchase_location_invalid' => "Choisissez un site de cette entreprise.",
+    'adjustment_quantity_invalid' => "Chaque ligne doit avoir une quantité supérieure à zéro.",
+    'adjustment_more_than_stock' => ":product : seulement :qty en stock sur ce site. Vous ne pouvez pas sortir plus que ce qui s'y trouve.",
+    'return_line_not_in_sale' => "Une ligne retournée ne fait pas partie de cette vente.",
+    'return_more_than_sold' => "Vous ne pouvez pas retourner plus que la quantité vendue sur cette ligne (:sold).",
+    'return_more_than_held' => "Vous ne pouvez pas retourner plus que ce qui reste de cette ligne d'achat (:qty).",
+    'transfer_same_location' => "Les deux sites d'un transfert doivent être différents.",
+    'account_not_of_business' => "Choisissez un compte de cette entreprise.",
 ];

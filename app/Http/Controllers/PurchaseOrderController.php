@@ -310,6 +310,10 @@ class PurchaseOrderController extends Controller
             $transaction_data = $request->only(['ref_no', 'contact_id', 'transaction_date', 'total_before_tax', 'location_id', 'discount_type', 'discount_amount', 'tax_id', 'tax_amount', 'shipping_details', 'shipping_charges', 'final_total', 'additional_notes', 'exchange_rate', 'pay_term_number', 'pay_term_type', 'shipping_address', 'shipping_status', 'delivered_to', 'delivery_date', 'purchase_requisition_ids']);
 
             $exchange_rate = $transaction_data['exchange_rate'];
+            // PosInnova: only requisitions of this business (their status is saved with no business check)
+            if (array_key_exists('purchase_requisition_ids', $transaction_data)) {
+                $transaction_data['purchase_requisition_ids'] = \App\Utils\EntryChecks::ownTransactionIds($transaction_data['purchase_requisition_ids'], $business_id, 'purchase_requisition');
+            }
 
             if ($request->has('shipping_custom_field_1')) {
                 $transaction_data['shipping_custom_field_1'] = $request->input('shipping_custom_field_1');
@@ -618,15 +622,14 @@ class PurchaseOrderController extends Controller
         }
 
         try {
-            $transaction = Transaction::findOrFail($id);
+            // PosInnova: only a purchase order of this business (any id used to be accepted, and saved)
+            $business_id = request()->session()->get('user.business_id');
+            $transaction = Transaction::where('business_id', $business_id)->where('type', 'purchase_order')->findOrFail($id);
 
             //Validate document size
             $request->validate([
                 'document' => 'file|max:'.(config('constants.document_size_limit') / 1000),
             ]);
-
-            $transaction = Transaction::findOrFail($id);
-            $business_id = request()->session()->get('user.business_id');
 
             $currency_details = $this->transactionUtil->purchaseCurrencyDetails($business_id);
 
@@ -644,6 +647,10 @@ class PurchaseOrderController extends Controller
             $update_data['shipping_custom_field_5'] = $request->has('shipping_custom_field_5') ? $request->input('shipping_custom_field_5') : null;
 
             $exchange_rate = $update_data['exchange_rate'];
+            // PosInnova: only requisitions of this business (their status is saved with no business check)
+            if (array_key_exists('purchase_requisition_ids', $update_data)) {
+                $update_data['purchase_requisition_ids'] = \App\Utils\EntryChecks::ownTransactionIds($update_data['purchase_requisition_ids'], $business_id, 'purchase_requisition');
+            }
 
             //Reverse exchage rate and save
             //$update_data['exchange_rate'] = number_format(1 / $update_data['exchange_rate'], 2);

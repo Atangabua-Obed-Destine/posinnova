@@ -1453,11 +1453,11 @@ class ProductUtil extends Util
 
             if ($transaction->type == 'purchase_order') {
                 //Update purchase requisition line quantity received
-                $this->updatePurchaseOrderLine($purchase_line->purchase_requisition_line_id, $purchase_line->quantity, $old_qty);
+                $this->updatePurchaseOrderLine($purchase_line->purchase_requisition_line_id, $purchase_line->quantity, $old_qty, $transaction->business_id);
             }
 
             //Update purchase order line quantity received
-            $this->updatePurchaseOrderLine($purchase_line->purchase_order_line_id, $purchase_line->quantity, $old_qty);
+            $this->updatePurchaseOrderLine($purchase_line->purchase_order_line_id, $purchase_line->quantity, $old_qty, $transaction->business_id);
         }
 
         //unset deleted purchase lines
@@ -1486,12 +1486,12 @@ class ProductUtil extends Util
 
                     //If purchase order line set decrease quntity
                     if (! empty($delete_purchase_line->purchase_order_line_id)) {
-                        $this->updatePurchaseOrderLine($delete_purchase_line->purchase_order_line_id, 0, $delete_purchase_line->quantity);
+                        $this->updatePurchaseOrderLine($delete_purchase_line->purchase_order_line_id, 0, $delete_purchase_line->quantity, $transaction->business_id);
                     }
 
                     //If purchase order line set decrease quntity
                     if (! empty($delete_purchase_line->purchase_requisition_line_id)) {
-                        $this->updatePurchaseOrderLine($delete_purchase_line->purchase_requisition_line_id, 0, $delete_purchase_line->quantity);
+                        $this->updatePurchaseOrderLine($delete_purchase_line->purchase_requisition_line_id, 0, $delete_purchase_line->quantity, $transaction->business_id);
                     }
                 }
 
@@ -1516,11 +1516,20 @@ class ProductUtil extends Util
         return $delete_purchase_lines;
     }
 
-    public function updatePurchaseOrderLine($purchase_order_line_id, $new_qty, $old_qty = 0)
+    public function updatePurchaseOrderLine($purchase_order_line_id, $new_qty, $old_qty = 0, $business_id = null)
     {
         $diff = $new_qty - $old_qty;
         if (! empty($purchase_order_line_id) && ! empty($diff)) {
-            $purchase_order_line = PurchaseLine::find($purchase_order_line_id);
+            // PosInnova: the line of an order (or requisition) of the purchase's own business only; the id comes
+            // from the purchase form, and any business's order line used to be changed
+            $query = PurchaseLine::query();
+            if (! empty($business_id)) {
+                $query->whereHas('transaction', fn ($t) => $t->where('business_id', $business_id));
+            }
+            $purchase_order_line = $query->find($purchase_order_line_id);
+            if (empty($purchase_order_line)) {
+                return;
+            }
             $purchase_order_line->po_quantity_purchased += ($diff);
             $purchase_order_line->save();
         }

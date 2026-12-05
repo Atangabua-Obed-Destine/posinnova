@@ -564,12 +564,14 @@ class AccountController extends Controller
             try {
                 $business_id = request()->session()->get('user.business_id');
 
-                $account_transaction = AccountTransaction::findOrFail($id);
+                // PosInnova: only an entry on an account of this business (any business's entry used to be deleted)
+                $own = fn ($q) => $q->where('business_id', $business_id);
+                $account_transaction = AccountTransaction::whereHas('account', $own)->findOrFail($id);
 
                 if (in_array($account_transaction->sub_type, ['fund_transfer', 'deposit'])) {
                     //Delete transfer transaction for fund transfer
                     if (! empty($account_transaction->transfer_transaction_id)) {
-                        $transfer_transaction = AccountTransaction::findOrFail($account_transaction->transfer_transaction_id);
+                        $transfer_transaction = AccountTransaction::whereHas('account', $own)->findOrFail($account_transaction->transfer_transaction_id);
                         $transfer_transaction->delete();
                     }
                     $account_transaction->delete();
@@ -1238,7 +1240,9 @@ class AccountController extends Controller
         }
 
         $business_id = request()->session()->get('user.business_id');
-        $account_transaction = AccountTransaction::with(['account', 'transfer_transaction'])->findOrFail($id);
+        // PosInnova: only an entry on an account of this business
+        $account_transaction = AccountTransaction::with(['account', 'transfer_transaction'])
+            ->whereHas('account', fn ($q) => $q->where('business_id', $business_id))->findOrFail($id);
 
         $accounts = Account::where('business_id', $business_id)
                         ->NotClosed()
@@ -1257,7 +1261,18 @@ class AccountController extends Controller
         try {
             DB::beginTransaction();
 
-            $account_transaction = AccountTransaction::with(['transfer_transaction'])->findOrFail($id);
+            // PosInnova: only an entry on an account of this business, moved only to accounts of this business
+            // (any business's entry, and the payment behind it, used to be changed)
+            $business_id = request()->session()->get('user.business_id');
+            $account_transaction = AccountTransaction::with(['transfer_transaction'])
+                ->whereHas('account', fn ($q) => $q->where('business_id', $business_id))->findOrFail($id);
+            foreach (['account_id', 'from_account', 'to_account'] as $field) {
+                if ($request->filled($field) && ! Account::where('business_id', $business_id)->where('id', $request->input($field))->exists()) {
+                    DB::rollBack();
+
+                    return ['success' => false, 'msg' => __('lang_v1.account_not_of_business')];
+                }
+            }
             // PosInnova: a salary payment is reversed and paid again from the payroll, never edited here
             if (in_array($account_transaction->sub_type, ['payroll', 'staff_loan', 'tax_remittance'], true)) {
                 DB::rollBack();
@@ -1280,7 +1295,7 @@ class AccountController extends Controller
             $account_transaction->save();
 
             if (!empty($account_transaction->transaction_payment_id)) {
-                $payment = \App\TransactionPayment::find($account_transaction->transaction_payment_id);
+                $payment = \App\TransactionPayment::where('business_id', $business_id)->find($account_transaction->transaction_payment_id);
                 if ($payment) {
                     $payment->paid_on = $account_transaction->operation_date;
                     $payment->save();

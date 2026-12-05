@@ -257,20 +257,37 @@ class PurchaseReturnController extends Controller
                     $return_quantity = $return_quantity * $multiplier;
                 }
 
+                // PosInnova (safety step 1): from 0 up to what is still on hand from this line (bought, less what
+                // was sold or written off). The screen limited it; the server did not.
+                $returnable = (float) $purchase_line->quantity - (float) $purchase_line->quantity_sold - (float) $purchase_line->quantity_adjusted;
+                if ($return_quantity < 0 || $return_quantity > $returnable + 0.0001) {
+                    DB::rollBack();
+
+                    return redirect()->back()->with('status', ['success' => 0, 'msg' => __('lang_v1.return_more_than_held', [
+                        'qty' => $this->transactionUtil->num_f(max(0, $returnable) / ($multiplier ?: 1), false, null, true),
+                    ])]);
+                }
+
                 $purchase_line->quantity_returned = $return_quantity;
                 $purchase_line->save();
                 $return_total += $purchase_line->purchase_price_inc_tax * $purchase_line->quantity_returned;
 
                 //Decrease quantity in variation location details
+                // PosInnova: at the location the line's stock went to (a purchase can send lines to several locations)
                 if ($old_return_qty != $purchase_line->quantity_returned) {
                     $this->productUtil->decreaseProductQuantity(
                         $purchase_line->product_id,
                         $purchase_line->variation_id,
-                        $purchase->location_id,
+                        ! empty($purchase_line->location_id) ? $purchase_line->location_id : $purchase->location_id,
                         $purchase_line->quantity_returned,
                         $old_return_qty
                     );
                 }
+            }
+            if ((float) $this->transactionUtil->num_uf($request->input('tax_amount') ?? 0) < 0) {
+                DB::rollBack();
+
+                return redirect()->back()->with('status', ['success' => 0, 'msg' => __('lang_v1.purchase_price_negative')]);
             }
             $return_total_inc_tax = $return_total + $request->input('tax_amount');
 

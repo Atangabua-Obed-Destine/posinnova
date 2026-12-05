@@ -237,7 +237,11 @@ class OpeningStockController extends Controller
                                 $purchase_line = null;
 
                                 if (isset($pl['purchase_line_id'])) {
-                                    $purchase_line = PurchaseLine::findOrFail($pl['purchase_line_id']);
+                                    // PosInnova: an opening stock line of this product in this business only
+                                    // (any business's purchase line used to be changed)
+                                    $purchase_line = PurchaseLine::where('product_id', $product->id)
+                                        ->whereHas('transaction', fn ($q) => $q->where('business_id', $business_id)->where('type', 'opening_stock'))
+                                        ->findOrFail($pl['purchase_line_id']);
                                     //Quantity = remaining + used
                                     $qty_remaining = $qty_remaining + $purchase_line->quantity_used;
 

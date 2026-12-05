@@ -100,6 +100,7 @@
                 name="purchases[{{$loop->index}}][quantity]" 
                 value="{{@format_quantity($purchase_line->quantity)}}"
                 class="form-control input-sm purchase_quantity input_number mousetrap"
+                data-decimal="no_neg"
                 required
                 data-rule-abs_digit={{$check_decimal}}
                 data-msg-abs_digit="{{__('lang_v1.decimal_value_not_allowed')}}"

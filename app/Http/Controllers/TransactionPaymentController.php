@@ -176,9 +176,11 @@ class TransactionPaymentController extends Controller
         }
 
         if (request()->ajax()) {
+            // PosInnova: only a transaction of this business (any business's invoice and payments were shown)
             $transaction = Transaction::where('id', $id)
+                                        ->where('business_id', request()->session()->get('user.business_id'))
                                         ->with(['contact', 'business', 'transaction_for'])
-                                        ->first();
+                                        ->firstOrFail();
             $payments_query = TransactionPayment::where('transaction_id', $id);
 
             $accounts_enabled = false;
@@ -262,7 +264,8 @@ class TransactionPaymentController extends Controller
                 $inputs['account_id'] = $request->input('account_id');
             }
 
-            $payment = TransactionPayment::where('method', '!=', 'advance')->findOrFail($id);
+            // PosInnova: only a payment of this business (any business's payment, and its parent, used to be changed)
+            $payment = TransactionPayment::where('business_id', $business_id)->where('method', '!=', 'advance')->findOrFail($id);
 
             if (! empty($request->input('denominations'))) {
                 $this->transactionUtil->updateCashDenominations($payment, $request->input('denominations'));
@@ -270,7 +273,7 @@ class TransactionPaymentController extends Controller
 
             //Update parent payment if exists
             if (! empty($payment->parent_id)) {
-                $parent_payment = TransactionPayment::find($payment->parent_id);
+                $parent_payment = TransactionPayment::where('business_id', $business_id)->findOrFail($payment->parent_id);
                 $parent_payment->amount = $parent_payment->amount - ($payment->amount - $inputs['amount']);
 
                 $parent_payment->save();
@@ -331,7 +334,8 @@ class TransactionPaymentController extends Controller
 
         if (request()->ajax()) {
             try {
-                $payment = TransactionPayment::findOrFail($id);
+                // PosInnova: only a payment of this business (any business's payment used to be deleted)
+                $payment = TransactionPayment::where('business_id', request()->session()->get('user.business_id'))->findOrFail($id);
 
                 DB::beginTransaction();
 
@@ -677,11 +681,13 @@ class TransactionPaymentController extends Controller
 
         if (request()->ajax()) {
             $business_id = request()->session()->get('business.id');
-            $single_payment_line = TransactionPayment::findOrFail($payment_id);
+            // PosInnova: only a payment of this business
+            $single_payment_line = TransactionPayment::where('business_id', $business_id)->findOrFail($payment_id);
 
             $transaction = null;
             if (! empty($single_payment_line->transaction_id)) {
                 $transaction = Transaction::where('id', $single_payment_line->transaction_id)
+                                ->where('business_id', $business_id)
                                 ->with(['contact', 'location', 'transaction_for'])
                                 ->first();
             } else {

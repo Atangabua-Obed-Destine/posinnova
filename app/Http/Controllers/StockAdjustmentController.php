@@ -206,6 +206,13 @@ class StockAdjustmentController extends Controller
 
             $products = $request->input('products');
 
+            // PosInnova (safety step 1): what an adjustment cannot do (see EntryChecks::stockOutRefusal)
+            if ($refused = \App\Utils\EntryChecks::stockOutRefusal($products, $business_id, $input_data['location_id'] ?? null, $this->productUtil)) {
+                DB::rollBack();
+
+                return redirect()->back()->with('status', ['success' => 0, 'msg' => $refused]);
+            }
+
             if (! empty($products)) {
                 $product_data = [];
 
@@ -352,10 +359,12 @@ class StockAdjustmentController extends Controller
             if (request()->ajax()) {
                 DB::beginTransaction();
 
+                // PosInnova: only an adjustment of this business (any business's used to be deleted)
                 $stock_adjustment = Transaction::where('id', $id)
+                                    ->where('business_id', request()->session()->get('user.business_id'))
                                     ->where('type', 'stock_adjustment')
                                     ->with(['stock_adjustment_lines'])
-                                    ->first();
+                                    ->firstOrFail();
 
                 //Add deleted product quantity to available quantity
                 $stock_adjustment_lines = $stock_adjustment->stock_adjustment_lines;

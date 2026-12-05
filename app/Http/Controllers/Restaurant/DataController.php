@@ -34,7 +34,7 @@ class DataController extends Controller
             if (! empty($location_id)) {
                 $transaction_id = $request->get('transaction_id', null);
                 if (! empty($transaction_id)) {
-                    $transaction = Transaction::find($transaction_id);
+                    $transaction = Transaction::where('business_id', $business_id)->findOrFail($transaction_id); // PosInnova: a sale of this business only
                     $view_data = ['res_table_id' => $transaction->res_table_id,
                         'res_waiter_id' => $transaction->res_waiter_id,
                     ];

@@ -877,10 +877,13 @@ class SellPosController extends Controller
                         //set service staff timer
                         foreach ($input['products'] as $product_line) {
                             if (!empty($product_line['res_service_staff_id'])) {
-                                $product = Product::find($product_line['product_id']);
+                                $product = Product::where('business_id', $request->session()->get('user.business_id'))->find($product_line['product_id']);
 
                                 if (!empty($product->preparation_time_in_minutes)) {
-                                    $service_staff = User::find($product_line['res_service_staff_id']);
+                                    $service_staff = User::where('business_id', $request->session()->get('user.business_id'))->find($product_line['res_service_staff_id']);
+                                if (empty($service_staff)) {
+                                    continue; // PosInnova: a member of staff of this business only
+                                }
 
                                     $base_time = \Carbon::parse($transaction->transaction_date);
 
@@ -1213,6 +1216,11 @@ class SellPosController extends Controller
             return __('lang_v1.sale_customer_invalid');
         }
 
+        // PosInnova: a location of this business (another business's name and address could be printed on the receipt)
+        if (! empty($input['location_id']) && ! BusinessLocation::where('business_id', $business_id)->where('id', $input['location_id'])->exists()) {
+            return __('lang_v1.purchase_location_invalid');
+        }
+
         $products = $input['products'] ?? null;
         if (! is_array($products) || empty($products)) {
             // An empty cart is already handled by the existing path.
@@ -1220,6 +1228,7 @@ class SellPosController extends Controller
         }
 
         $variation_ids = [];
+        $subtotal = 0.0;
         foreach ($products as $product) {
             // num_uf() honours the business's thousand/decimal separators, so
             // "1,000" and "0.5" both read correctly. A plain (float) cast would
@@ -1230,8 +1239,41 @@ class SellPosController extends Controller
                 return __('lang_v1.sale_quantity_invalid');
             }
 
+            // PosInnova (safety step 1): no negative price, and a line discount between nothing and the whole price.
+            // The browser limits these; a form changed by hand (or a minus typed in a field that allows it) did not.
+            $price = (float) $this->productUtil->num_uf($product['unit_price'] ?? ($product['unit_price_inc_tax'] ?? 0));
+            $price_inc = isset($product['unit_price_inc_tax']) ? (float) $this->productUtil->num_uf($product['unit_price_inc_tax']) : $price;
+            if ($price < 0 || $price_inc < 0) {
+                return __('lang_v1.sale_price_negative');
+            }
+            $line_discount = (float) $this->productUtil->num_uf($product['line_discount_amount'] ?? 0);
+            $line_discount_type = ($product['line_discount_type'] ?? 'fixed') === 'percentage' ? 'percentage' : 'fixed';
+            if ($line_discount < 0
+                || ($line_discount_type === 'percentage' && $line_discount > 100.0001)
+                || ($line_discount_type === 'fixed' && $line_discount > $price + 0.0001)) {
+                return __('lang_v1.sale_line_discount_invalid');
+            }
+            $subtotal += (float) $qty * $price_inc;
+
             if (! empty($product['variation_id'])) {
                 $variation_ids[] = (int) $product['variation_id'];
+            }
+        }
+
+        // the discount on the whole sale: between nothing and the subtotal, and within the user's own maximum
+        // (Users > max sales discount %: enforced by the browser only until now)
+        $discount = (float) $this->productUtil->num_uf($input['discount_amount'] ?? 0);
+        $discount_type = ($input['discount_type'] ?? 'percentage') === 'fixed' ? 'fixed' : 'percentage';
+        if ($discount < 0
+            || ($discount_type === 'percentage' && $discount > 100.0001)
+            || ($discount_type === 'fixed' && $discount > $subtotal + 0.01)) {
+            return __('lang_v1.sale_discount_invalid');
+        }
+        $max = auth()->check() ? auth()->user()->max_sales_discount_percent : null;
+        if ($discount > 0 && $max !== null && $max !== '') {
+            $percent = $discount_type === 'percentage' ? $discount : ($subtotal > 0 ? $discount / $subtotal * 100 : 100);
+            if ($percent > (float) $max + 0.001) {
+                return __('lang_v1.max_discount_error_msg', ['discount' => $this->productUtil->num_f($max)]);
             }
         }
 
@@ -1824,6 +1866,18 @@ class SellPosController extends Controller
                     : $output;
             }
 
+            // PosInnova (safety step 1): an edited sale passes the same checks as a new one
+            // (customer of the business, quantities above 0, prices and discounts within bounds)
+            if (! empty($input['products'])) {
+                $cart_error = $this->validateSaleCart($input, $request->session()->get('user.business_id'));
+                if ($cart_error !== null) {
+                    $output = ['success' => 0, 'msg' => $cart_error];
+
+                    return ! empty($request->input('is_direct_sale'))
+                        ? redirect()->back()->with('status', $output)
+                        : $output;
+                }
+            }
 
             //status is send as quotation from edit sales screen.
             $input['is_quotation'] = 0;
@@ -1843,7 +1897,7 @@ class SellPosController extends Controller
             $is_direct_sale = false;
             if (!empty($input['products'])) {
                 //Get transaction value before updating.
-                $transaction_before = Transaction::find($id);
+                $transaction_before = Transaction::where('business_id', $request->session()->get('user.business_id'))->findOrFail($id);
                 $status_before = $transaction_before->status;
                 $rp_earned_before = $transaction_before->rp_earned;
                 $rp_redeemed_before = $transaction_before->rp_redeemed;
@@ -2018,13 +2072,16 @@ class SellPosController extends Controller
                 if (!$is_direct_sale && $transaction->status == 'final') {
                     foreach ($input['products'] as $product_line) {
                         if (!empty($product_line['res_service_staff_id'])) {
-                            $product = Product::find($product_line['product_id']);
+                            $product = Product::where('business_id', $request->session()->get('user.business_id'))->find($product_line['product_id']);
 
                             if (!empty($product->preparation_time_in_minutes)) {
                                 //if quantity not increase skip line
                                 $quantity = $this->transactionUtil->num_uf($product_line['quantity']);
                                 if (!empty($product_line['transaction_sell_lines_id'])) {
-                                    $sl = TransactionSellLine::find($product_line['transaction_sell_lines_id']);
+                                    $sl = TransactionSellLine::where('transaction_id', $transaction->id)->find($product_line['transaction_sell_lines_id']);
+                                    if (empty($sl)) {
+                                        continue; // PosInnova: a line of this sale only
+                                    }
 
                                     if ($sl->quantity >= $quantity && $sl->res_service_staff_id == $product_line['res_service_staff_id']) {
                                         continue;
@@ -2036,7 +2093,10 @@ class SellPosController extends Controller
                                     }
                                 }
 
-                                $service_staff = User::find($product_line['res_service_staff_id']);
+                                $service_staff = User::where('business_id', $request->session()->get('user.business_id'))->find($product_line['res_service_staff_id']);
+                                if (empty($service_staff)) {
+                                    continue; // PosInnova: a member of staff of this business only
+                                }
 
                                 $base_time = \Carbon::parse($transaction->transaction_date);
                                 //is transaction date is past take base time as now
@@ -3506,7 +3566,7 @@ class SellPosController extends Controller
 
     public function getFeaturedProducts($id)
     {
-        $location = BusinessLocation::findOrFail($id);
+        $location = BusinessLocation::where('business_id', request()->session()->get('user.business_id'))->findOrFail($id); // PosInnova: a location of this business only
         $featured_products = $location->getFeaturedProducts();
 
         if (!empty($featured_products)) {
@@ -3899,7 +3959,8 @@ class SellPosController extends Controller
 
     public function pauseResumeServiceStaffTimer($user_id)
     {
-        $service_staff = User::find($user_id);
+        // PosInnova: a member of staff of this business only (any user's timer used to be changed)
+        $service_staff = User::where('business_id', request()->session()->get('user.business_id'))->findOrFail($user_id);
         if (empty($service_staff->paused_at)) {
             $service_staff->paused_at = \Carbon::now();
         } else {
@@ -3917,6 +3978,7 @@ class SellPosController extends Controller
     public function markAsAvailable($user_id)
     {
         $service_staff = User::where('id', $user_id)
+            ->where('business_id', request()->session()->get('user.business_id'))
             ->update(['paused_at' => null, 'available_at' => null]);
 
         return ['success' => true];

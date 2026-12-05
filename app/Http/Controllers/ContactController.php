@@ -1281,7 +1281,7 @@ class ContactController extends Controller
         $format = request()->format;
         $location_id = request()->location_id;
 
-        $contact = Contact::find($contact_id);
+        $contact = Contact::where('business_id', request()->session()->get('user.business_id'))->findOrFail($contact_id); // PosInnova: a contact of this business only
 
         $is_selected_contacts = User::isSelectedContacts(auth()->user()->id);
         $user_contacts = [];
@@ -1405,7 +1405,7 @@ class ContactController extends Controller
             $end_date = request()->input('end_date');
             $location_id = request()->input('location_id');
 
-            $contact = Contact::find($contact_id);
+            $contact = Contact::where('business_id', request()->session()->get('user.business_id'))->findOrFail($contact_id); // PosInnova: a contact of this business only
 
             $ledger_details = $this->transactionUtil->getLedgerDetails($contact_id, $start_date, $end_date, $data['ledger_format'], $location_id);
 

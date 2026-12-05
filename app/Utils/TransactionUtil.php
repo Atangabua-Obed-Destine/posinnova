@@ -6688,12 +6688,43 @@ class TransactionUtil extends Util
 
         $input['tax_id'] = $input['tax_id'] ?? null;
 
-        $invoice_total = $productUtil->calculateInvoiceTotal($input['products'], $input['tax_id'], $discount, $uf_number);
-
         //Get parent sale
         $sell = Transaction::where('business_id', $business_id)
                         ->with(['sell_lines', 'sell_lines.sub_unit'])
                         ->findOrFail($input['transaction_id']);
+
+        // PosInnova (safety step 1): a line of THIS sale, from 0 up to what was sold, refunded at the price it
+        // was sold at. The screen limited the quantity and kept the price in a hidden field; neither was checked
+        // here, so a return could exceed the sale or be refunded at any price.
+        $sold_lines = $sell->sell_lines->keyBy('id');
+        foreach ($input['products'] as $i => $line) {
+            $sell_line = $sold_lines->get((int) ($line['sell_line_id'] ?? 0));
+            if (empty($sell_line)) {
+                throw new \App\Exceptions\RefusedEntry(__('lang_v1.return_line_not_in_sale'));
+            }
+            $multiplier = ! empty($sell_line->sub_unit) ? (float) $sell_line->sub_unit->base_unit_multiplier : 1;
+            $qty = (float) ($uf_number ? $this->num_uf($line['quantity'] ?? 0) : ($line['quantity'] ?? 0));
+            if ($qty < 0 || $qty * $multiplier > (float) $sell_line->quantity + 0.0001) {
+                throw new \App\Exceptions\RefusedEntry(__('lang_v1.return_more_than_sold', [
+                    'sold' => $this->num_f((float) $sell_line->quantity / $multiplier, false, null, true),
+                ]));
+            }
+            $price = (float) $sell_line->unit_price_inc_tax * $multiplier;
+            $input['products'][$i]['unit_price_inc_tax'] = $uf_number ? $this->num_f($price) : $price;
+            if (array_key_exists('unit_price', $line)) {
+                $unit_price = (float) $sell_line->unit_price * $multiplier;
+                $input['products'][$i]['unit_price'] = $uf_number ? $this->num_f($unit_price) : $unit_price;
+            }
+        }
+        $discount_value = (float) ($uf_number ? $this->num_uf($discount['discount_amount'] ?? 0) : ($discount['discount_amount'] ?? 0));
+        if ($discount_value < 0 || ($discount['discount_type'] === 'percentage' && $discount_value > 100.0001)) {
+            throw new \App\Exceptions\RefusedEntry(__('lang_v1.sale_discount_invalid'));
+        }
+
+        $invoice_total = $productUtil->calculateInvoiceTotal($input['products'], $input['tax_id'], $discount, $uf_number);
+        if ((float) $invoice_total['final_total'] < -0.001) {
+            throw new \App\Exceptions\RefusedEntry(__('lang_v1.sale_discount_invalid'));
+        }
 
         //Check if any sell return exists for the sale
         $sell_return = Transaction::where('business_id', $business_id)

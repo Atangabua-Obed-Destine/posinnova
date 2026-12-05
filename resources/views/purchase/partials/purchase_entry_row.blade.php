@@ -59,6 +59,7 @@
                 name="purchases[{{$row_count}}][quantity]" 
                 value="{{@format_quantity($quantity_value)}}"
                 class="form-control input-sm purchase_quantity input_number mousetrap"
+                data-decimal="no_neg"
                 required
                 data-rule-abs_digit={{$check_decimal}}
                 data-msg-abs_digit="{{__('lang_v1.decimal_value_not_allowed')}}"

@@ -125,7 +125,7 @@ class SalesCommissionAgentController extends Controller
             abort(403, 'Unauthorized action.');
         }
 
-        $user = User::findOrFail($id);
+        $user = User::where('business_id', request()->session()->get('user.business_id'))->findOrFail($id); // PosInnova: a user of this business only
 
         return view('sales_commission_agent.edit')
                     ->with(compact('user'));

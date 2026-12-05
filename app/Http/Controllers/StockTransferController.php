@@ -237,6 +237,24 @@ class StockTransferController extends Controller
             $sell_lines = [];
             $purchase_lines = [];
 
+            // PosInnova (safety step 1): two different locations of this business, its products, quantities above 0,
+            // and (when the transfer is completed now and stock moves) no more than the sending location holds.
+            // "Same location" was checked by the browser only; the rest not at all.
+            $to_location = (int) $request->input('transfer_location_id');
+            $refused = null;
+            if (! $to_location || ! \App\BusinessLocation::where('business_id', $business_id)->where('id', $to_location)->exists()) {
+                $refused = __('lang_v1.purchase_location_invalid');
+            } elseif ($to_location === (int) $input_data['location_id']) {
+                $refused = __('lang_v1.transfer_same_location');
+            } else {
+                $refused = \App\Utils\EntryChecks::stockOutRefusal($products, $business_id, $input_data['location_id'] ?? null, $this->productUtil, 'unit_price', $status == 'completed');
+            }
+            if ($refused) {
+                DB::rollBack();
+
+                return redirect()->back()->with('status', ['success' => 0, 'msg' => $refused]);
+            }
+
             if (! empty($products)) {
                 foreach ($products as $product) {
                     $sell_line_arr = [
@@ -271,7 +289,7 @@ class StockTransferController extends Controller
                         $sell_line_arr['lot_no_line_id'] = $product['lot_no_line_id'];
 
                         //Copy lot number and expiry date to purchase line
-                        $lot_details = PurchaseLine::find($product['lot_no_line_id']);
+                        $lot_details = PurchaseLine::whereHas('transaction', fn ($q) => $q->where('business_id', request()->session()->get('user.business_id')))->find($product['lot_no_line_id']); // PosInnova: a lot of this business only
                         $purchase_line_arr['lot_number'] = $lot_details->lot_number;
                         $purchase_line_arr['mfg_date'] = $lot_details->mfg_date;
                         $purchase_line_arr['exp_date'] = $lot_details->exp_date;
@@ -766,7 +784,7 @@ class StockTransferController extends Controller
                         $sell_line_arr['lot_no_line_id'] = $product['lot_no_line_id'];
 
                         //Copy lot number and expiry date to purchase line
-                        $lot_details = PurchaseLine::find($product['lot_no_line_id']);
+                        $lot_details = PurchaseLine::whereHas('transaction', fn ($q) => $q->where('business_id', request()->session()->get('user.business_id')))->find($product['lot_no_line_id']); // PosInnova: a lot of this business only
                         $purchase_line_arr['lot_number'] = $lot_details->lot_number;
                         $purchase_line_arr['mfg_date'] = $lot_details->mfg_date;
                         $purchase_line_arr['exp_date'] = $lot_details->exp_date;

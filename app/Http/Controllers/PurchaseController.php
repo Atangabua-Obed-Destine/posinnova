@@ -332,6 +332,10 @@ class PurchaseController extends Controller
             $transaction_data = $request->only(['ref_no', 'status', 'contact_id', 'transaction_date', 'total_before_tax', 'location_id', 'discount_type', 'discount_amount', 'tax_id', 'tax_amount', 'shipping_details', 'shipping_charges', 'final_total', 'additional_notes', 'exchange_rate', 'pay_term_number', 'pay_term_type', 'purchase_order_ids']);
 
             $exchange_rate = $transaction_data['exchange_rate'];
+            // PosInnova: only purchase orders of this business (their status is saved with no business check)
+            if (array_key_exists('purchase_order_ids', $transaction_data)) {
+                $transaction_data['purchase_order_ids'] = \App\Utils\EntryChecks::ownTransactionIds($transaction_data['purchase_order_ids'], $business_id, 'purchase_order');
+            }
 
             //Reverse exchange rate and save it.
             //$transaction_data['exchange_rate'] = $transaction_data['exchange_rate'];
@@ -419,6 +423,13 @@ class PurchaseController extends Controller
             //Generate reference number
             if (empty($transaction_data['ref_no'])) {
                 $transaction_data['ref_no'] = $this->productUtil->generateReferenceNumber($transaction_data['type'], $ref_count);
+            }
+
+            // PosInnova (safety step 1): what a purchase line cannot be (see purchaseLinesRefusal)
+            if ($refused = $this->purchaseLinesRefusal($request->input('purchases'), $business_id, $currency_details)) {
+                DB::rollBack();
+
+                return redirect()->back()->with('status', ['success' => 0, 'msg' => $refused]);
             }
 
             $transaction = Transaction::create($transaction_data);
@@ -518,7 +529,7 @@ class PurchaseController extends Controller
         $purchase_order_nos = '';
         $purchase_order_dates = '';
         if (! empty($purchase->purchase_order_ids)) {
-            $purchase_orders = Transaction::find($purchase->purchase_order_ids);
+            $purchase_orders = Transaction::where('business_id', request()->session()->get('user.business_id'))->whereIn('id', (array) $purchase->purchase_order_ids)->get(); // PosInnova: this business's orders only
 
             $purchase_order_nos = implode(', ', $purchase_orders->pluck('ref_no')->toArray());
             $order_dates = [];
@@ -675,16 +686,16 @@ class PurchaseController extends Controller
         }
 
         try {
-            $transaction = Transaction::findOrFail($id);
+            // PosInnova: only a purchase of this business (any id used to be accepted, and saved)
+            $business_id = request()->session()->get('user.business_id');
+            $transaction = Transaction::where('business_id', $business_id)->where('type', 'purchase')->findOrFail($id);
 
             //Validate document size
             $request->validate([
                 'document' => 'file|max:'.(config('constants.document_size_limit') / 1000),
             ]);
 
-            $transaction = Transaction::findOrFail($id);
             $before_status = $transaction->status;
-            $business_id = request()->session()->get('user.business_id');
             $enable_product_editing = $request->session()->get('business.enable_editing_product_from_purchase');
 
             $transaction_before = $transaction->replicate();
@@ -699,6 +710,10 @@ class PurchaseController extends Controller
                 'additional_notes', 'exchange_rate', 'pay_term_number', 'pay_term_type', 'purchase_order_ids', ]);
 
             $exchange_rate = $update_data['exchange_rate'];
+            // PosInnova: only purchase orders of this business (their status is saved with no business check)
+            if (array_key_exists('purchase_order_ids', $update_data)) {
+                $update_data['purchase_order_ids'] = \App\Utils\EntryChecks::ownTransactionIds($update_data['purchase_order_ids'], $business_id, 'purchase_order');
+            }
 
             //Reverse exchage rate and save
             //$update_data['exchange_rate'] = number_format(1 / $update_data['exchange_rate'], 2);
@@ -751,6 +766,11 @@ class PurchaseController extends Controller
             $update_data['additional_expense_value_3'] = $request->input('additional_expense_value_3') != '' ? $this->productUtil->num_uf($request->input('additional_expense_value_3'), $currency_details) * $exchange_rate : 0;
             $update_data['additional_expense_value_4'] = $request->input('additional_expense_value_4') != '' ? $this->productUtil->num_uf($request->input('additional_expense_value_4'), $currency_details) * $exchange_rate : 0;
 
+            // PosInnova (safety step 1): what a purchase line cannot be (see purchaseLinesRefusal)
+            if ($refused = $this->purchaseLinesRefusal($request->input('purchases'), $business_id, $currency_details)) {
+                return redirect()->back()->with('status', ['success' => 0, 'msg' => $refused]);
+            }
+
             DB::beginTransaction();
 
             //update transaction
@@ -797,6 +817,69 @@ class PurchaseController extends Controller
         }
 
         return redirect('purchases')->with('status', $output);
+    }
+
+    /**
+     * PosInnova (safety step 1): why these purchase lines cannot be recorded, or null.
+     * The browser limits most of this; a minus typed in a field that allows it, or a form changed by hand,
+     * reached the stock as it was: a "-5" line took stock away and lowered what is owed to the supplier.
+     *  - a quantity above 0, costs and prices not below 0, a discount from 0 to 100 %;
+     *  - an expiry date not before the manufacturing date;
+     *  - products and destination locations of this business.
+     */
+    private function purchaseLinesRefusal($purchases, $business_id, $currency_details): ?string
+    {
+        if (empty($purchases) || ! is_array($purchases)) {
+            return null; // no lines: the existing path decides
+        }
+        $num = fn ($v) => (float) $this->productUtil->num_uf((string) ($v ?? 0), $currency_details);
+        $variation_ids = [];
+        $location_ids = [];
+        foreach ($purchases as $line) {
+            if (! is_array($line)) {
+                return __('lang_v1.purchase_line_invalid');
+            }
+            if (! ($num($line['quantity'] ?? 0) > 0)) {
+                return __('lang_v1.purchase_quantity_invalid');
+            }
+            foreach (['pp_without_discount', 'purchase_price', 'purchase_price_inc_tax', 'default_sell_price'] as $f) {
+                if (isset($line[$f]) && $line[$f] !== '' && $num($line[$f]) < 0) {
+                    return __('lang_v1.purchase_price_negative');
+                }
+            }
+            $disc = isset($line['discount_percent']) && $line['discount_percent'] !== '' ? $num($line['discount_percent']) : 0;
+            if ($disc < 0 || $disc > 100.0001) {
+                return __('lang_v1.purchase_discount_invalid');
+            }
+            if (! empty($line['mfg_date']) && ! empty($line['exp_date'])) {
+                try {
+                    $mfg = $this->productUtil->uf_date($line['mfg_date']);
+                    $exp = $this->productUtil->uf_date($line['exp_date']);
+                    if ($mfg && $exp && $exp < $mfg) {
+                        return __('lang_v1.purchase_expiry_before_mfg');
+                    }
+                } catch (\Throwable $e) {
+                    return __('lang_v1.purchase_date_invalid');
+                }
+            }
+            if (! empty($line['variation_id'])) {
+                $variation_ids[] = (int) $line['variation_id'];
+            }
+            if (! empty($line['location_id'])) {
+                $location_ids[] = (int) $line['location_id'];
+            }
+        }
+        $variation_ids = array_values(array_unique($variation_ids));
+        if ($variation_ids && Variation::join('products as p', 'p.id', '=', 'variations.product_id')
+                ->where('p.business_id', $business_id)->whereIn('variations.id', $variation_ids)->count() !== count($variation_ids)) {
+            return __('lang_v1.sale_product_invalid');
+        }
+        $location_ids = array_values(array_unique($location_ids));
+        if ($location_ids && BusinessLocation::where('business_id', $business_id)->whereIn('id', $location_ids)->count() !== count($location_ids)) {
+            return __('lang_v1.purchase_location_invalid');
+        }
+
+        return null;
     }
 
     /**
@@ -1427,7 +1510,7 @@ class PurchaseController extends Controller
             $purchase_order_nos = '';
             $purchase_order_dates = '';
             if (! empty($purchase->purchase_order_ids)) {
-                $purchase_orders = Transaction::find($purchase->purchase_order_ids);
+                $purchase_orders = Transaction::where('business_id', request()->session()->get('user.business_id'))->whereIn('id', (array) $purchase->purchase_order_ids)->get(); // PosInnova: this business's orders only
 
                 $purchase_order_nos = implode(', ', $purchase_orders->pluck('ref_no')->toArray());
                 $order_dates = [];
