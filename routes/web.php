@@ -348,6 +348,10 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     // PosInnova: the AI assistant (asked from the activity bubble and the report pages) and its superadmin screen
     Route::post('/ai/ask', [\App\Http\Controllers\AiAssistantController::class, 'ask'])->middleware('throttle:20,1');
     Route::middleware('superadmin')->group(function () {
+        // PosInnova: the health-service accounts that hospitals grant access to their statistics (App\Utils\Oversight)
+        Route::get('/superadmin/oversight-accounts', [\App\Http\Controllers\OversightController::class, 'accounts']);
+        Route::post('/superadmin/oversight-accounts', [\App\Http\Controllers\OversightController::class, 'createAccount']);
+        Route::post('/superadmin/oversight-accounts/{id}/toggle', [\App\Http\Controllers\OversightController::class, 'toggleAccount'])->whereNumber('id');
         Route::get('/superadmin/ai-assistant', [\App\Http\Controllers\AiAssistantController::class, 'settings']);
         Route::post('/superadmin/ai-assistant', [\App\Http\Controllers\AiAssistantController::class, 'saveSettings']);
         Route::post('/superadmin/ai-assistant/test', [\App\Http\Controllers\AiAssistantController::class, 'test']);
@@ -982,6 +986,15 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::post('diocesan-console/test', [\App\Http\Controllers\EdutrustPayController::class, 'test']);
     Route::post('diocesan-console/send-now', [\App\Http\Controllers\EdutrustPayController::class, 'sendNow']);
     Route::post('diocesan-console/retry', [\App\Http\Controllers\EdutrustPayController::class, 'retry']);
+    // PosInnova: the statistics pages the diocesan console links to, and who from the health service may open them
+    Route::post('diocesan-console/oversight', [\App\Http\Controllers\OversightController::class, 'grant']);
+    Route::post('diocesan-console/oversight/{id}/revoke', [\App\Http\Controllers\OversightController::class, 'revoke'])->whereNumber('id');
+    Route::get('oversight', [\App\Http\Controllers\OversightController::class, 'index']);
+    Route::get('oversight/{business}', [\App\Http\Controllers\OversightController::class, 'hospitalPage'])->whereNumber('business');
+    Route::get('oversight/{business}/statistics/{dataset}', [\App\Http\Controllers\OversightController::class, 'statistics'])->whereNumber('business')->where('dataset', '[A-Za-z0-9._-]+');
+    Route::get('oversight/{business}/activity', [\App\Http\Controllers\OversightController::class, 'activity'])->whereNumber('business');
+    Route::get('oversight/{business}/stock', [\App\Http\Controllers\OversightController::class, 'stock'])->whereNumber('business');
+    Route::get('oversight/{business}/money', [\App\Http\Controllers\OversightController::class, 'money'])->whereNumber('business');
     // PosInnova: health indicators for the diocesan health coordinator (contract 1.6)
     Route::get('health-indicators', [\App\Http\Controllers\HealthIndicatorController::class, 'index']);
     Route::post('health-indicators', [\App\Http\Controllers\HealthIndicatorController::class, 'save']);

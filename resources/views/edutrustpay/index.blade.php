@@ -158,6 +158,54 @@
             </div>
         @endif
     @endcomponent
+
+    {{-- PosInnova: the statistics pages the console links to, and who from the health service may open them --}}
+    @if(\App\Utils\Oversight::available())
+    @php
+        $ov_bid = (int) session('user.business_id');
+        $ov_grants = DB::table('oversight_grants as g')->join('users as u', 'u.id', '=', 'g.user_id')->where('g.business_id', $ov_bid)->whereNull('g.revoked_at')
+            ->get(['g.*', 'u.username', 'u.first_name', 'u.last_name']);
+        $ov_log = DB::table('oversight_access_log as l')->join('users as u', 'u.id', '=', 'l.user_id')->where('l.business_id', $ov_bid)->orderByDesc('l.id')->limit(20)
+            ->get(['l.*', 'u.username', 'u.first_name', 'u.last_name']);
+    @endphp
+    @component('components.widget', ['class' => 'box-solid', 'title' => __('oversight.grants_title')])
+        <p>@lang('oversight.grants_intro')</p>
+        <p><strong>@lang('oversight.console_link')</strong> <code id="ov_console_link">{{ url('oversight/'.$ov_bid) }}</code></p>
+        <table class="table table-condensed" id="ov_grants">
+            <thead><tr><th>@lang('oversight.g_who')</th><th>@lang('oversight.g_sees')</th><th></th></tr></thead>
+            <tbody>
+            @forelse($ov_grants as $g)
+                <tr><td>{{ trim($g->first_name.' '.$g->last_name) }} <small class="text-muted">{{ $g->username }}</small></td>
+                    <td>@lang('oversight.tab_statistics')@if($g->see_activity), @lang('oversight.tab_activity')@endif @if($g->see_stock), @lang('oversight.tab_stock')@endif @if($g->see_money), @lang('oversight.tab_money')@endif</td>
+                    <td><form method="POST" action="{{ url('diocesan-console/oversight/'.$g->id.'/revoke') }}" onsubmit="return confirm(@json(__('oversight.revoke_confirm')));">@csrf
+                        <button class="btn btn-xs btn-default">@lang('oversight.revoke')</button></form></td></tr>
+            @empty
+                <tr><td colspan="3" class="text-muted">@lang('oversight.no_grants')</td></tr>
+            @endforelse
+            </tbody>
+        </table>
+        <form method="POST" action="{{ url('diocesan-console/oversight') }}" id="ov_grant_form" class="form-inline" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
+            @csrf
+            <input type="text" class="form-control" name="username" required maxlength="40" placeholder="{{ __('oversight.g_username_ph') }}">
+            <label style="font-weight:normal"><input type="checkbox" name="scopes[]" value="activity"> @lang('oversight.tab_activity')</label>
+            <label style="font-weight:normal"><input type="checkbox" name="scopes[]" value="stock"> @lang('oversight.tab_stock')</label>
+            <label style="font-weight:normal"><input type="checkbox" name="scopes[]" value="money"> @lang('oversight.tab_money')</label>
+            <button type="submit" class="btn btn-primary btn-sm">@lang('oversight.grant')</button>
+        </form>
+        <p class="help-block">@lang('oversight.grant_help')</p>
+        @if($ov_log->isNotEmpty())
+            <details style="margin-top:8px"><summary style="cursor:pointer">@lang('oversight.log_title')</summary>
+                <table class="table table-condensed" id="ov_log" style="margin-top:6px">
+                    @foreach($ov_log as $l)
+                        <tr><td>{{ \Carbon\Carbon::parse($l->created_at)->format('d/m/Y H:i') }}</td><td>{{ trim($l->first_name.' '.$l->last_name) }}</td>
+                            <td>@lang('oversight.tab_'.($l->page === 'hospital' ? 'statistics' : $l->page)) {{ $l->subject }}</td>
+                            <td>{{ $l->start_date ? \Carbon\Carbon::parse($l->start_date)->format('d/m/Y') : '' }}{{ $l->end_date && $l->end_date !== $l->start_date ? ' – '.\Carbon\Carbon::parse($l->end_date)->format('d/m/Y') : '' }}</td></tr>
+                    @endforeach
+                </table>
+            </details>
+        @endif
+    @endcomponent
+    @endif
 </section>
 @endsection
 

@@ -55,6 +55,23 @@ class Engine
     }
 
     /**
+     * Any run of days (the statistics pages the diocesan console links to: App\Http\Controllers\OversightController),
+     * with the very same rules: flows counted between the two dates, opening stock at the start of the first day,
+     * closing stock and what expires within 3 months at the close of the last, staff and beds on the last day,
+     * the average monthly use over the 3 calendar months ending with the last day's month, rates over the run itself.
+     */
+    public static function between(int $b, string $d1, string $d2): self
+    {
+        $e = new self($b, substr($d2, 0, 7));
+        $e->d1 = $d1;
+        $e->d2 = $d2;
+        $e->from = $d1.' 00:00:00';
+        $e->to = $d2.' 23:59:59';
+
+        return $e;
+    }
+
+    /**
      * @return array{mode: string, value: int|string|null, by: ?array, hint: ?string}
      *   mode auto: counted here (value, by); mode manual: to fill by hand (hint says why).
      */

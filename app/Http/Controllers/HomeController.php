@@ -68,6 +68,10 @@ class HomeController extends Controller
         if ($user->user_type == 'user_customer') {
             return redirect()->action([\Modules\Crm\Http\Controllers\DashboardController::class, 'index']);
         }
+        // PosInnova: a health-service account has nothing of its own: its home is the hospitals it may open
+        if (\App\Utils\Oversight::isOverseer($user)) {
+            return redirect()->action([\App\Http\Controllers\OversightController::class, 'index']);
+        }
 
         $business_id = request()->session()->get('user.business_id');
 

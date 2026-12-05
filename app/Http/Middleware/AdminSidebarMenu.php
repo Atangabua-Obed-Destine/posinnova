@@ -29,6 +29,10 @@ class AdminSidebarMenu
             $pos_settings = !empty(session('business.pos_settings')) ? json_decode(session('business.pos_settings'), true) : [];
 
             $is_admin = auth()->user()->hasRole('Admin#' . session('business.id')) ? true : false;
+            //PosInnova: a health-service account sees the hospitals that granted it their statistics (App\Utils\Oversight)
+            if (\App\Utils\Oversight::isOverseer(auth()->user())) {
+                $menu->url(action([\App\Http\Controllers\OversightController::class, 'index']), __('oversight.title'), ['icon' => \App\Utils\ClinicIcons::svg('building-hospital'), 'active' => request()->is('oversight*')])->order(1);
+            }
             //PosInnova: hospital module on = the menu is laid out by hospital area. $ord(normal, hospital)
             //gives an entry its place: 5.1x Front desk, 5.2x Clinical, 5.3x Billing, 5.4x Pharmacy & stock,
             //5.9 and up Administration (everything not moved keeps its usual number, all above 5.9).

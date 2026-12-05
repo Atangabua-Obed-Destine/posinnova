@@ -265,6 +265,59 @@ class DailyFigures
      *
      * @return array<string, list<string>> by day
      */
+    /**
+     * The essential drugs (a minimum kept) at the close of one day: [name, qty, minimum], walked back from today's
+     * stock as for out_of_stock; a product not yet created that day is left out. For the statistics pages.
+     *
+     * @return list<array{name: string, qty: float, min: float}>
+     */
+    public function stockAt(string $date): array
+    {
+        $items = DB::table('variations as v')->join('products as p', 'p.id', '=', 'v.product_id')
+            ->leftJoin('variation_location_details as vld', 'vld.variation_id', '=', 'v.id')
+            ->where('p.business_id', $this->b)->where('p.enable_stock', 1)->where('p.is_inactive', 0)->whereNull('v.deleted_at')->where('p.alert_quantity', '>', 0)
+            ->groupBy('v.id', 'p.name', 'v.name', 'p.type', 'p.created_at', 'p.alert_quantity')
+            ->get(['v.id', 'p.name', 'v.name as vname', 'p.type', 'p.created_at', 'p.alert_quantity', DB::raw('COALESCE(SUM(vld.qty_available), 0) as qty')]);
+        if ($items->isEmpty()) {
+            return [];
+        }
+        $after = $this->movementsAfter($items->pluck('id')->all(), $date);
+        $out = [];
+        foreach ($items as $it) {
+            $name = mb_substr(trim($it->name.($it->type === 'variable' && $it->vname && $it->vname !== 'DUMMY' ? ' '.$it->vname : '')), 0, 120);
+            if ($name === '' || substr((string) $it->created_at, 0, 10) > $date) {
+                continue;
+            }
+            $later = array_sum(array_filter($after[$it->id] ?? [], fn ($d) => $d > $date, ARRAY_FILTER_USE_KEY));
+            $out[] = ['name' => $name, 'qty' => round((float) $it->qty - $later, 4), 'min' => (float) $it->alert_quantity];
+        }
+        usort($out, fn ($a, $b) => [$a['qty'] > 0, $a['qty'] > $a['min'], $a['name']] <=> [$b['qty'] > 0, $b['qty'] > $b['min'], $b['name']]);
+
+        return $out;
+    }
+
+    /**
+     * Days of any run of dates (not only one month), through a day that may still be running (today, "so far"):
+     * the same counts as the monthly days. For the statistics pages.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function daysBetween(int $b, array $parts, string $d1, string $d2): array
+    {
+        $rows = [];
+        $last = min($d2, now(self::timezone($b))->toDateString());
+        for ($m = Carbon::parse($d1)->startOfMonth(); $m->toDateString() <= $last; $m->addMonth()) {
+            $f = new self($b, $m->format('Y-m'), Carbon::parse($last)->addDay()->setTime(12, 0));
+            foreach ($f->days($parts) as $row) {
+                if ($row['date'] >= $d1 && $row['date'] <= $last) {
+                    $rows[] = $row;
+                }
+            }
+        }
+
+        return $rows;
+    }
+
     private function outOfStock(array $dates): array
     {
         $items = DB::table('variations as v')->join('products as p', 'p.id', '=', 'v.product_id')
