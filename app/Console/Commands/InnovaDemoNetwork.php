@@ -327,7 +327,7 @@ class InnovaDemoNetwork extends Command
     {
         // pregnant women already followed when the history starts
         for ($i = 0; $i < (int) round($this->b['anc'] * 4); $i++) {
-            $this->newPregnancy($from->copy()->addDays(mt_rand(0, 27)), mt_rand(10, 37));
+            $this->newPregnancy($from->copy()->addDays(mt_rand(0, 27)), mt_rand(10, 37), true);
         }
         for ($day = $from->copy(); $day->lte($to); $day->addDay()) {
             if ($day->day === 1) {
@@ -641,7 +641,7 @@ class InnovaDemoNetwork extends Command
 
     // ------------------------------------------------------------------ mothers and babies
 
-    private function newPregnancy(Carbon $first, int $ga): void
+    private function newPregnancy(Carbon $first, int $ga, bool $followedBefore = false): void
     {
         $age = [[14, 14], [15, 19], [20, 24], [25, 34], [35, 42]][$this->pick([2, 18, 30, 38, 12])];
         $p = $this->patient($first, 'F', $age);
@@ -650,9 +650,10 @@ class InnovaDemoNetwork extends Command
         $rec = DB::table('antenatal_records')->insertGetId(['business_id' => $this->b['id'], 'contact_id' => $p['id'], 'ref_no' => $this->b['file'].'-ANC'.$n,
             'lmp' => $lmp->toDateString(), 'edd' => $lmp->copy()->addDays(280)->toDateString(), 'gravida' => mt_rand(1, 6), 'para' => mt_rand(0, 4),
             'hiv_status' => 'negative', 'status' => 'active', 'created_by' => $this->b['people']['midwife'], 'created_at' => $first->copy()->setTime(9, 0), 'updated_at' => $first->copy()->setTime(9, 0)]);
-        // the visit number is what she would have had by now (earlier visits before the history started)
-        $this->b['pregnancies'][] = ['p' => $p, 'rec' => $rec, 'lmp' => $lmp->toDateString(), 'next' => $first->toDateString(), 'visits' => max(0, intdiv($ga - 8, 7)),
-            'sp' => max(0, intdiv(max(0, $ga - 13), 6)), 'deliver' => $this->chance(0.78), 'bp_high' => $this->chance(0.07)];
+        // a woman already followed when the history starts has had her earlier visits (and IPTp doses); one who
+        // comes during the history is at her first contact here (ANC1), whatever her weeks
+        $this->b['pregnancies'][] = ['p' => $p, 'rec' => $rec, 'lmp' => $lmp->toDateString(), 'next' => $first->toDateString(),
+            'visits' => $followedBefore ? max(0, intdiv($ga - 8, 7)) : 0, 'sp' => $followedBefore ? max(0, intdiv(max(0, $ga - 13), 6)) : 0, 'deliver' => $this->chance(0.78), 'bp_high' => $this->chance(0.07)];
     }
 
     private function antenatalDay(Carbon $day): void
