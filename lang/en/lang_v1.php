@@ -2037,6 +2037,7 @@ return [
     'collect_payment' => 'Collect Payment',
     'complications' => 'Complications',
     'confirm_discharge' => 'Confirm Discharge',
+    'discharge_success' => 'Patient discharged.',
     'confirm_release' => 'Confirm Release',
     'consultation_details' => 'Consultation Details',
     'consultation_fee' => 'Consultation Fee',

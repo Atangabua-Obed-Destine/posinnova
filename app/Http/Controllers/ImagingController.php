@@ -441,6 +441,28 @@ class ImagingController extends Controller
                 $imaging_request->unpaid_ack_reason = mb_substr(trim((string) $request->input('unpaid_reason')), 0, 191) ?: null;
             }
 
+            // PosInnova (safety step 4): a report already given is not overwritten in silence. Changing it needs a
+            // reason; the earlier version is kept with who wrote it and when (as lab results are amended).
+            $amend = $imaging_request->status === 'done' && trim((string) $imaging_request->report) !== ''
+                && trim((string) $imaging_request->report) !== trim((string) $request->input('report'));
+            if ($amend) {
+                $why = trim((string) $request->input('amend_reason'));
+                if (mb_strlen($why) < 5) {
+                    return redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => __('checks.imaging_amend_reason')]);
+                }
+                if (\Illuminate\Support\Facades\Schema::hasTable('imaging_report_amendments')) {
+                    \Illuminate\Support\Facades\DB::table('imaging_report_amendments')->insert([
+                        'business_id' => $business_id, 'imaging_request_id' => $imaging_request->id,
+                        'old_report' => $imaging_request->report, 'old_reported_by' => $imaging_request->reported_by, 'old_reported_at' => $imaging_request->reported_at,
+                        'reason' => mb_substr($why, 0, 2000), 'amended_by' => $request->session()->get('user.id'), 'created_at' => now(), 'updated_at' => now(),
+                    ]);
+                }
+            } elseif ($imaging_request->status === 'done' && trim((string) $imaging_request->report) === trim((string) $request->input('report'))) {
+                // the same report sent again: nothing changes, not even who gave it and when
+                return redirect()->action([\App\Http\Controllers\ImagingController::class, 'show'], [$imaging_request->id])
+                    ->with('status', ['success' => true, 'msg' => __('lang_v1.imaging_report_saved_success')]);
+            }
+
             $imaging_request->report = $request->input('report');
             $imaging_request->status = 'done';
             $imaging_request->reported_by = $request->session()->get('user.id');

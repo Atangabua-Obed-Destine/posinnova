@@ -956,10 +956,11 @@ class PurchaseController extends Controller
                     $delete_purchase_line_ids = [];
                     foreach ($delete_purchase_lines as $purchase_line) {
                         $delete_purchase_line_ids[] = $purchase_line->id;
+                        // PosInnova (safety step 4): taken back where the line put it (a line has its own location)
                         $this->productUtil->decreaseProductQuantity(
                             $purchase_line->product_id,
                             $purchase_line->variation_id,
-                            $transaction->location_id,
+                            ! empty($purchase_line->location_id) ? $purchase_line->location_id : $transaction->location_id,
                             $purchase_line->quantity
                         );
                     }
@@ -1586,7 +1587,9 @@ class PurchaseController extends Controller
 
             $currency_details = $this->transactionUtil->purchaseCurrencyDetails($business_id);
             foreach ($transaction->purchase_lines as $purchase_line) {
-                $this->productUtil->updateProductStock($before_status, $transaction, $purchase_line->product_id, $purchase_line->variation_id, $purchase_line->quantity, $purchase_line->quantity, $currency_details);
+                // PosInnova (safety step 4): at the line's own location, where its stock went
+                $line_loc = ! empty($purchase_line->location_id) ? $purchase_line->location_id : $transaction->location_id;
+                $this->productUtil->updateProductStockForLocation($before_status, $transaction, $line_loc, $line_loc, $purchase_line->product_id, $purchase_line->variation_id, $purchase_line->quantity, $purchase_line->quantity, $currency_details);
             }
 
             //Update mapping of purchase & Sell.

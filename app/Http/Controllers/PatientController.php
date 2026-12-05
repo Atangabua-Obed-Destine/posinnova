@@ -315,6 +315,28 @@ class PatientController extends Controller
             ->with('status', $output);
     }
 
+    /**
+     * PosInnova (safety step 4): a patient marked deceased by mistake (wrong patient on a morgue intake or a
+     * discharge) is unmarked, with a reason kept in the activity log.
+     */
+    public function notDeceased(Request $request, $id)
+    {
+        if (! auth()->user()->can('patient.update') && ! auth()->user()->can('superadmin')) {
+            abort(403, 'Unauthorized action.');
+        }
+        $business_id = (int) $request->session()->get('user.business_id');
+        $contact = Contact::where('business_id', $business_id)->onlyPatients()->findOrFail($id);
+        $reason = trim((string) $request->input('reason'));
+        if (mb_strlen($reason) < 5) {
+            return redirect()->back()->with('status', ['success' => false, 'msg' => __('checks.void_reason_required')]);
+        }
+        $was = \App\Utils\Deceased::at($business_id, $contact->id);
+        \App\Utils\Deceased::unmark($business_id, $contact->id);
+        $this->commonUtil->activityLog($contact, 'not_deceased', null, ['was' => optional($was)->toDateTimeString(), 'reason' => $reason]);
+
+        return redirect()->back()->with('status', ['success' => true, 'msg' => __('checks.not_deceased_done')]);
+    }
+
     public function show($id)
     {
         $this->checkHospitalEnabled();

@@ -70,5 +70,28 @@
     @if(auth()->user()->can('clinic_document.issue') || auth()->user()->can('patient.view'))
         @include('clinic.documents.partials.list', ['doc_source' => 'delivery', 'doc_ids' => ['delivery_id' => $delivery->id]])
     @endif
+
+    {{-- PosInnova (safety step 4): a delivery recorded by mistake is voided with a reason, never edited away --}}
+    @can('delivery.record')
+    <div class="row no-print"><div class="col-md-8">
+        <details id="del_void_box" style="margin-top:14px;border:1px solid #fecaca;border-radius:10px;padding:10px 14px;background:#fff7f7">
+            <summary style="cursor:pointer;font-weight:600;color:#b91c1c">@lang('checks.void_delivery_title')</summary>
+            <p style="margin:10px 0 6px">@lang('checks.void_delivery_what')</p>
+            <ul style="margin:0 0 10px 18px">
+                <li>@lang('checks.void_delivery_c1')</li>
+                <li>@lang('checks.void_delivery_c2')</li>
+                <li>@lang('checks.void_delivery_c3')</li>
+                <li>@lang('checks.void_delivery_c4')</li>
+            </ul>
+            <form method="POST" action="{{ action([\App\Http\Controllers\DeliveryController::class, 'void'], [$delivery->id]) }}" id="del_void_form"
+                  onsubmit="return confirm(@json(__('checks.void_delivery_confirm', ['ref' => $delivery->ref_no])));">
+                @csrf
+                <label for="del_void_reason">@lang('checks.void_reason_label')</label>
+                <textarea name="void_reason" id="del_void_reason" class="form-control" rows="2" required minlength="5" placeholder="@lang('checks.void_reason_ph')"></textarea>
+                <button type="submit" class="btn btn-danger" style="margin-top:8px">@lang('checks.void_delivery_btn')</button>
+            </form>
+        </details>
+    </div></div>
+    @endcan
 </section>
 @endsection

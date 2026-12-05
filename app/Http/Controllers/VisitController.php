@@ -320,6 +320,12 @@ class VisitController extends Controller
         $patient = Contact::where('business_id', $business_id)
             ->onlyPatients()
             ->findOrFail($request->input('contact_id'));
+        // PosInnova (safety step 4): nobody checks in a patient recorded as deceased
+        if ($why = \App\Utils\Deceased::refusal((int) $business_id, $patient->id)) {
+            return $request->ajax() || $request->wantsJson()
+                ? response()->json(['success' => false, 'msg' => $why], 422)
+                : redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => $why]);
+        }
 
         $doctor_id = null;
         $package = null;

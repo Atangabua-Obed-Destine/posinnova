@@ -255,6 +255,9 @@ class ClinicAppointments
         if (! $patient) {
             return [null, __('clinic.appt_choose_patient')];
         }
+        if ($why = Deceased::refusal((int) $business_id, $patient->id)) {
+            return [null, $why]; // PosInnova (safety step 4)
+        }
         if (! isset(ClinicQueue::doctors($business_id)[(int) $doctor_id])) {
             return [null, __('clinic.choose_doctor')];
         }

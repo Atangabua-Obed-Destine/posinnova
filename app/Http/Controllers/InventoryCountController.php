@@ -139,10 +139,10 @@ class InventoryCountController extends Controller
                     ->whereIn('session_id', $posted_ids)
                     ->whereNotNull('counted_qty')
                     ->selectRaw('session_id,
-                        SUM(CASE WHEN counted_qty - theoretical_at_start < -0.0001 THEN 1 ELSE 0 END) as shortage_lines,
-                        SUM(CASE WHEN counted_qty - theoretical_at_start <  -0.0001 THEN ABS(counted_qty - theoretical_at_start) ELSE 0 END) as shortage_units,
-                        SUM(CASE WHEN counted_qty - theoretical_at_start >  0.0001 THEN 1 ELSE 0 END) as surplus_lines,
-                        SUM(CASE WHEN counted_qty - theoretical_at_start >  0.0001 THEN counted_qty - theoretical_at_start ELSE 0 END) as surplus_units')
+                        SUM(CASE WHEN counted_qty - COALESCE(expected_at_count, theoretical_at_start) < -0.0001 THEN 1 ELSE 0 END) as shortage_lines,
+                        SUM(CASE WHEN counted_qty - COALESCE(expected_at_count, theoretical_at_start) <  -0.0001 THEN ABS(counted_qty - COALESCE(expected_at_count, theoretical_at_start)) ELSE 0 END) as shortage_units,
+                        SUM(CASE WHEN counted_qty - COALESCE(expected_at_count, theoretical_at_start) >  0.0001 THEN 1 ELSE 0 END) as surplus_lines,
+                        SUM(CASE WHEN counted_qty - COALESCE(expected_at_count, theoretical_at_start) >  0.0001 THEN counted_qty - COALESCE(expected_at_count, theoretical_at_start) ELSE 0 END) as surplus_units')
                     ->groupBy('session_id')
                     ->get()
                     ->keyBy('session_id');
@@ -351,7 +351,7 @@ class InventoryCountController extends Controller
             $rows = DB::table('inventory_count_session_lines')
                 ->where('session_id', $session->id)
                 ->whereNotNull('counted_qty')
-                ->selectRaw('counted_qty - theoretical_at_start as diff, unit_cost')
+                ->selectRaw('counted_qty - COALESCE(expected_at_count, theoretical_at_start) as diff, unit_cost')
                 ->get();
             foreach ($rows as $r) {
                 $d = (float) $r->diff;
@@ -407,7 +407,7 @@ class InventoryCountController extends Controller
                 'l.purchase_line_id',
                 'l.lot_number',
                 'l.exp_date',
-                'l.theoretical_at_start',
+                DB::raw('COALESCE(l.expected_at_count, l.theoretical_at_start) as theoretical_at_start'),
                 'l.counted_qty',
                 'l.counted_unit_id',
                 'l.counted_qty_input',
@@ -433,7 +433,7 @@ class InventoryCountController extends Controller
             $query->whereNull('l.counted_qty');
         } elseif ($filter === 'variance') {
             $query->whereNotNull('l.counted_qty')
-                  ->whereRaw('ABS(l.counted_qty - l.theoretical_at_start) > 0.0001');
+                  ->whereRaw('ABS(l.counted_qty - COALESCE(l.expected_at_count, l.theoretical_at_start)) > 0.0001');
         }
 
         if ($request->filled('search_term')) {
@@ -930,13 +930,18 @@ class InventoryCountController extends Controller
         $line->counted_breakdown = $is_counted ? $breakdown_out : null;
         $line->counted_by = $is_counted ? $user_id : null;
         $line->counted_at = $is_counted ? Carbon::now() : null;
+        // PosInnova (safety step 4): measured against what the system holds now, not at the start of the count
+        $now_qty = $is_counted ? $this->systemQtyNow($line, $session) : null;
+        if (\Illuminate\Support\Facades\Schema::hasColumn('inventory_count_session_lines', 'expected_at_count')) {
+            $line->expected_at_count = $now_qty;
+        }
         $line->save();
 
         if ($was_counted !== $is_counted) {
             $session->increment('lines_counted', $is_counted ? 1 : -1);
         }
 
-        $diff = $is_counted ? round($base_qty - (float) $line->theoretical_at_start, 4) : null;
+        $diff = $is_counted ? round($base_qty - self::expectedOf($line), 4) : null;
 
         return response()->json([
             'success' => 1,
@@ -1328,7 +1333,7 @@ class InventoryCountController extends Controller
         $shortage_count = 0;
         $surplus_count = 0;
         foreach ($lines as $line) {
-            $diff = round((float) $line->counted_qty - (float) $line->theoretical_at_start, 4);
+            $diff = round((float) $line->counted_qty - self::expectedOf($line), 4);
             if ($diff < -0.0001) $shortage_count++;
             elseif ($diff > 0.0001) $surplus_count++;
         }
@@ -1419,7 +1424,7 @@ class InventoryCountController extends Controller
                 ->get();
 
             foreach ($lines as $line) {
-                $diff = round((float) $line->counted_qty - (float) $line->theoretical_at_start, 4);
+                $diff = round((float) $line->counted_qty - self::expectedOf($line), 4);
 
                 if (abs($diff) < 0.0001) {
                     // No qty variance. But if the line has no PL backing AND
@@ -1782,7 +1787,7 @@ class InventoryCountController extends Controller
                     'l.lot_number',
                     'l.exp_date',
                     'cat.name as category',
-                    DB::raw('l.theoretical_at_start as theoretical'),
+                    DB::raw('COALESCE(l.expected_at_count, l.theoretical_at_start) as theoretical'),
                 ]);
 
             // Mirror the on-screen DataTable filter so the printed sheet
@@ -1794,7 +1799,7 @@ class InventoryCountController extends Controller
                 $q->whereNull('l.counted_qty');
             } elseif ($filter === 'variance') {
                 $q->whereNotNull('l.counted_qty')
-                  ->whereRaw('ABS(l.counted_qty - l.theoretical_at_start) > 0.0001');
+                  ->whereRaw('ABS(l.counted_qty - COALESCE(l.expected_at_count, l.theoretical_at_start)) > 0.0001');
             }
 
             if ($request->filled('search_term')) {
@@ -2140,6 +2145,59 @@ class InventoryCountController extends Controller
      * Returns: Collection grouped by variation_id; each item is an object with
      *   purchase_line_id, lot_number, exp_date, qty_available, unit_cost.
      */
+    /**
+     * PosInnova (safety step 4): what a line is measured against. The quantity the system held for it when it
+     * was counted (expected_at_count); for lines counted before that was kept, the start snapshot.
+     */
+    public static function expectedOf($line): float
+    {
+        return (float) ($line->expected_at_count ?? $line->theoretical_at_start);
+    }
+
+    /** The same as SQL, for the queries that add variances up ($alias: the lines' table alias, or none). */
+    public static function expectedSql(string $alias = ''): string
+    {
+        $p = $alias !== '' ? $alias.'.' : '';
+
+        return "COALESCE({$p}expected_at_count, {$p}theoretical_at_start)";
+    }
+
+    /**
+     * PosInnova (safety step 4): what the system holds now for a count line, at the moment it is counted.
+     * Sales, receipts and adjustments made while the count goes on are already in it, so the variance is only
+     * what the counter found different. Null when it cannot be told apart (a lot added during the count, a
+     * line sharing its product with others that no batch identifies): the start snapshot stays.
+     */
+    protected function systemQtyNow($line, $session): ?float
+    {
+        if (! \Illuminate\Support\Facades\Schema::hasColumn('inventory_count_session_lines', 'expected_at_count')) {
+            return null;
+        }
+        $loc = (int) $session->location_id;
+        $remaining = 'GREATEST(pl.quantity - pl.quantity_sold - pl.quantity_adjusted - pl.quantity_returned, 0)';
+        if ($line->purchase_line_id) {
+            return (float) DB::table('purchase_lines as pl')->where('pl.id', $line->purchase_line_id)->value(DB::raw($remaining));
+        }
+        if ($line->lot_number !== null && $line->lot_number !== '') {
+            return null; // a lot found during the count: it has no stock in the system yet
+        }
+        $others = InventoryCountSessionLine::where('session_id', $line->session_id)->where('variation_id', $line->variation_id)->where('id', '!=', $line->id)->count();
+        if ($others === 0) {
+            return (float) DB::table('variation_location_details')->where('variation_id', $line->variation_id)->where('location_id', $loc)->sum('qty_available');
+        }
+        if ($line->exp_date !== null) {
+            // unlabelled batches of the same expiry, merged into this one row
+            return (float) DB::table('purchase_lines as pl')->join('transactions as t', 't.id', '=', 'pl.transaction_id')
+                ->where('t.business_id', $session->business_id)->whereRaw('COALESCE(pl.location_id, t.location_id) = ?', [$loc])
+                ->whereIn('t.type', ['purchase', 'purchase_transfer', 'opening_stock', 'production_purchase'])->where('t.status', 'received')
+                ->where('pl.variation_id', $line->variation_id)->where(fn ($q) => $q->whereNull('pl.lot_number')->orWhere('pl.lot_number', ''))
+                ->whereDate('pl.exp_date', substr((string) $line->exp_date, 0, 10))
+                ->sum(DB::raw($remaining));
+        }
+
+        return null;
+    }
+
     protected function fetchActiveBatches(array $variation_ids, $business_id, $location_id, Request $request = null)
     {
         if (empty($variation_ids)) {
@@ -2349,7 +2407,7 @@ class InventoryCountController extends Controller
             ->join('product_variations as pv', 'pv.id', '=', 'v.product_variation_id')
             ->where('l.session_id', $session->id)
             ->whereNotNull('l.counted_qty')
-            ->whereRaw('ABS(l.counted_qty - l.theoretical_at_start) > 0.0001')
+            ->whereRaw('ABS(l.counted_qty - COALESCE(l.expected_at_count, l.theoretical_at_start)) > 0.0001')
             ->orderBy('p.name')
             ->select([
                 'v.sub_sku as sku',
@@ -2360,11 +2418,11 @@ class InventoryCountController extends Controller
                 'u.short_name as unit',
                 'l.lot_number',
                 'l.exp_date',
-                'l.theoretical_at_start',
+                DB::raw('COALESCE(l.expected_at_count, l.theoretical_at_start) as theoretical_at_start'),
                 'l.counted_qty',
                 'l.unit_cost',
-                DB::raw('(l.counted_qty - l.theoretical_at_start) as diff'),
-                DB::raw('((l.counted_qty - l.theoretical_at_start) * l.unit_cost) as diff_value'),
+                DB::raw('(l.counted_qty - COALESCE(l.expected_at_count, l.theoretical_at_start)) as diff'),
+                DB::raw('((l.counted_qty - COALESCE(l.expected_at_count, l.theoretical_at_start)) * l.unit_cost) as diff_value'),
             ])
             ->get();
 
@@ -2422,7 +2480,7 @@ class InventoryCountController extends Controller
             ->select([
                 'l.id as line_id', 'l.variation_id', 'l.product_id',
                 'l.purchase_line_id', 'l.lot_number', 'l.exp_date',
-                'l.theoretical_at_start', 'l.counted_qty', 'l.unit_cost',
+                'l.theoretical_at_start', 'l.expected_at_count', 'l.counted_qty', 'l.unit_cost',
                 'v.sub_sku', 'v.name as variation_name',
                 'p.name as product', 'p.type as product_type',
                 'pv.name as product_variation',
@@ -2443,7 +2501,7 @@ class InventoryCountController extends Controller
             'sku' => $line->sub_sku,
             'product' => $line->product . ($line->product_type === 'variable'
                 ? ' — ' . $line->product_variation . ' / ' . $line->variation_name : ''),
-            'theoretical' => (float) $line->theoretical_at_start,
+            'theoretical' => self::expectedOf($line),
             'counted_qty' => $line->counted_qty === null ? null : (float) $line->counted_qty,
             'unit_cost' => (float) $line->unit_cost,
             'lot_number' => $line->lot_number,
@@ -2646,6 +2704,9 @@ class InventoryCountController extends Controller
                 $line->counted_qty = (float) $raw;
                 $line->counted_by = $user_id;
                 $line->counted_at = Carbon::now();
+                if (\Illuminate\Support\Facades\Schema::hasColumn('inventory_count_session_lines', 'expected_at_count')) {
+                    $line->expected_at_count = $this->systemQtyNow($line, $session); // safety step 4
+                }
                 $line->save();
                 if (! $was_counted) {
                     $session->increment('lines_counted');
@@ -2709,11 +2770,11 @@ class InventoryCountController extends Controller
         foreach ($lines as $line) {
             $variation_ids[] = $line->variation_id;
 
-            $diff_qty = (float) $line->counted_qty - (float) $line->theoretical_at_start;
+            $diff_qty = (float) $line->counted_qty - self::expectedOf($line);
             $diff_value = $diff_qty * (float) $line->unit_cost;
             $abs_qty = abs($diff_qty);
             $abs_val = abs($diff_value);
-            $theoretical = abs((float) $line->theoretical_at_start);
+            $theoretical = abs(self::expectedOf($line));
             $pct = $theoretical > 0 ? ($abs_qty / $theoretical) * 100 : ($abs_qty > 0 ? 100 : 0);
 
             $cross_value = $threshold_value > 0 && $abs_val >= $threshold_value;

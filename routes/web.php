@@ -688,6 +688,7 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     */
     //Patients
     Route::get('patients/search', [\App\Http\Controllers\PatientController::class, 'search'])->name('patients.search');
+    Route::post('patients/{id}/not-deceased', [\App\Http\Controllers\PatientController::class, 'notDeceased']); // PosInnova safety step 4
     Route::resource('patients', \App\Http\Controllers\PatientController::class);
 
     //Visits / OPD
@@ -775,6 +776,7 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     //Maternity
     Route::post('antenatal/{id}/visit', [\App\Http\Controllers\AntenatalController::class, 'recordVisit']);
     Route::resource('antenatal', \App\Http\Controllers\AntenatalController::class)->only(['index', 'create', 'store', 'show']);
+    Route::post('deliveries/{id}/void', [\App\Http\Controllers\DeliveryController::class, 'void']); // PosInnova safety step 4
     Route::resource('deliveries', \App\Http\Controllers\DeliveryController::class)->only(['index', 'create', 'store', 'show']);
 
     //Morgue

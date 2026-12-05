@@ -36,6 +36,13 @@
         <div class="form-group">
             {!! Form::label('report', __('lang_v1.report') . ':*') !!}
             {!! Form::textarea('report', $ir->report, ['class' => 'form-control pi-points', 'rows' => 10, 'required', 'placeholder' => __('lang_v1.report_findings_placeholder')]) !!}
+            {{-- PosInnova (safety step 4): a report already given is corrected with a reason; the earlier one is kept --}}
+            @if($ir->status === 'done' && trim((string) $ir->report) !== '')
+                <div class="alert alert-warning" style="margin-top:10px" id="imaging_amend_box">
+                    {{ __('checks.imaging_amend_note', ['who' => optional($ir->reportedBy)->user_full_name ?: optional($ir->reportedBy)->first_name, 'when' => $ir->reported_at ? \Carbon\Carbon::parse($ir->reported_at)->format('d/m/Y H:i') : '']) }}
+                    <input type="text" name="amend_reason" id="amend_reason" class="form-control" style="margin-top:6px" maxlength="500" value="{{ old('amend_reason') }}" placeholder="{{ __('checks.imaging_amend_ph') }}">
+                </div>
+            @endif
         </div>
     @endcomponent
 

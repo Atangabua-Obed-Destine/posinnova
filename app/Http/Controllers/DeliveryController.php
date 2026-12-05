@@ -183,7 +183,7 @@ class DeliveryController extends Controller
             if ($delivery->fee > 0) {
                 $location_id = \App\BusinessLocation::where('business_id', $business_id)->value('id');
                 if ($location_id) {
-                    (new HospitalBillingUtil())->chargePatientFee([
+                    $fee_tx = (new HospitalBillingUtil())->chargePatientFee([
                         'business_id' => $business_id,
                         'contact_id' => $mother->id,
                         'amount' => (float) $delivery->fee,
@@ -195,6 +195,11 @@ class DeliveryController extends Controller
                         'created_by' => $request->session()->get('user.id'),
                         'reference_type' => 'delivery',
                     ]);
+                    // its invoice, so a delivery voided by mistake takes it back (safety step 4)
+                    if ($fee_tx && \Illuminate\Support\Facades\Schema::hasColumn('delivery_records', 'fee_transaction_id')) {
+                        $delivery->fee_transaction_id = $fee_tx->id;
+                        $delivery->save();
+                    }
                 }
             }
 
@@ -209,6 +214,83 @@ class DeliveryController extends Controller
 
             return redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => __('messages.something_went_wrong')]);
         }
+    }
+
+    /**
+     * PosInnova (safety step 4): a delivery recorded by mistake (wrong mother, a test, entered twice) is voided
+     * with a reason, never edited away: it no longer counts in the reports, the pregnancy it closed is open again,
+     * and its fee invoice is cancelled when nothing was paid on it (a paid one must be refunded first, as when a
+     * check-in is cancelled). The record stays, voided, with who, when and why. A baby registered with it stays a
+     * patient (a person, not a figure).
+     */
+    public function void(Request $request, $id)
+    {
+        $this->checkHospitalEnabled();
+        if (! auth()->user()->can('delivery.record')) {
+            abort(403, 'Unauthorized action.');
+        }
+        $business_id = (int) $request->session()->get('user.business_id');
+        $delivery = DeliveryRecord::forBusiness($business_id)->findOrFail($id);
+        $back = redirect()->action([self::class, 'show'], [$delivery->id]);
+        $reason = trim((string) $request->input('void_reason'));
+        if (mb_strlen($reason) < 5) {
+            return $back->with('status', ['success' => false, 'msg' => __('checks.void_reason_required')]);
+        }
+
+        // its fee invoice: kept on the record since this step, found by its charge before that
+        $tx_id = $delivery->fee_transaction_id ?: \App\VisitCharge::where('business_id', $business_id)->where('reference_type', 'delivery')
+            ->where('contact_id', $delivery->mother_contact_id)->where('description', 'like', '%'.$delivery->ref_no)->value('reference_id');
+        $tx = $tx_id ? \App\Transaction::where('business_id', $business_id)->where('type', 'sell')->find($tx_id) : null;
+        if ($tx) {
+            if (! auth()->user()->can('hospital_charge.void')) {
+                return $back->with('status', ['success' => false, 'msg' => __('clinic.void_needs_permission')]);
+            }
+            $paid = (float) $tx->payment_lines()->sum('amount');
+            if ($paid - \App\Utils\ClinicInsurance::legacyInsurerPaid($tx->id) > 0.0001) {
+                return $back->with('status', ['success' => false, 'msg' => __('checks.void_delivery_paid', ['invoice' => $tx->invoice_no])]);
+            }
+            if ($blocker = \App\Utils\ClinicInsurance::voidBlocker($tx->id)) {
+                return $back->with('status', ['success' => false, 'msg' => $blocker]);
+            }
+        }
+
+        $tx_level = DB::transactionLevel();
+        try {
+            DB::beginTransaction();
+            if ($tx) {
+                $result = \App\Utils\ClinicInsurance::voidFor($business_id, $tx->id);
+                if ($result === true) {
+                    $result = (new \App\Utils\TransactionUtil())->deleteSale($business_id, $tx->id);
+                }
+                if (is_array($result) && isset($result['success']) && ! $result['success']) {
+                    DB::rollBack();
+
+                    return $back->with('status', $result);
+                }
+                \App\VisitCharge::where('business_id', $business_id)->where('reference_id', $tx->id)->where('reference_type', 'delivery')->delete();
+            }
+            $delivery->void_reason = mb_substr($reason, 0, 2000);
+            $delivery->voided_by = auth()->id();
+            $delivery->voided_at = now();
+            $delivery->save();
+            $delivery->delete();
+            // the pregnancy it closed is open again, unless another delivery still closes it
+            if ($delivery->antenatal_record_id && ! DeliveryRecord::where('antenatal_record_id', $delivery->antenatal_record_id)->exists()) {
+                AntenatalRecord::forBusiness($business_id)->where('id', $delivery->antenatal_record_id)->where('status', 'delivered')->update(['status' => 'active']);
+            }
+            $this->commonUtil->activityLog($delivery, 'delivery_voided', null, ['ref_no' => $delivery->ref_no, 'reason' => $reason, 'voided_invoice' => optional($tx)->invoice_no]);
+            DB::commit();
+        } catch (\Exception $e) {
+            if (DB::transactionLevel() > $tx_level) {
+                DB::rollBack();
+            }
+            \Log::emergency('File:'.$e->getFile().'Line:'.$e->getLine().'Message:'.$e->getMessage());
+
+            return $back->with('status', ['success' => false, 'msg' => __('messages.something_went_wrong')]);
+        }
+
+        return redirect()->action([self::class, 'index'])->with('status', ['success' => true,
+            'msg' => __('checks.delivery_voided', ['ref' => $delivery->ref_no]).($tx ? ' '.__('checks.delivery_voided_invoice', ['invoice' => $tx->invoice_no]) : '')]);
     }
 
     public function show($id)

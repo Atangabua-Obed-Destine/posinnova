@@ -231,6 +231,11 @@ class MorgueController extends Controller
                 'created_by' => $request->session()->get('user.id'),
             ]);
 
+            // PosInnova (safety step 4): a patient of the hospital who died is marked deceased (coming appointments cancelled)
+            if ($record->contact_id) {
+                \App\Utils\Deceased::mark((int) $business_id, $record->contact_id, $record->date_of_death, 'morgue', $request->session()->get('user.id'));
+            }
+
             if ($slot) {
                 $slot->status = 'occupied';
                 $slot->save();

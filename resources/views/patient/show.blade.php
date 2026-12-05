@@ -10,6 +10,20 @@
 
 @section('content')
 <section class="content">
+    {{-- PosInnova (safety step 4): a patient recorded as deceased --}}
+    @if(! empty(optional($pd)->deceased_at))
+        <div class="alert alert-danger" id="patient_deceased" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between">
+            <span><i class="fas fa-cross"></i> {{ __('checks.deceased_banner', ['date' => \Carbon\Carbon::parse($pd->deceased_at)->format('d/m/Y'), 'source' => __('checks.deceased_src_'.($pd->deceased_source ?: 'manual'))]) }}</span>
+            @if(auth()->user()->can('patient.update') || auth()->user()->can('superadmin'))
+                <form method="POST" action="{{ url('patients/'.$contact->id.'/not-deceased') }}" class="form-inline" style="display:flex;gap:6px"
+                      onsubmit="return confirm(@json(__('checks.not_deceased_confirm')));">
+                    @csrf
+                    <input type="text" name="reason" class="form-control input-sm" required minlength="5" placeholder="{{ __('checks.not_deceased_ph') }}">
+                    <button type="submit" class="btn btn-default btn-sm">@lang('checks.not_deceased_btn')</button>
+                </form>
+            @endif
+        </div>
+    @endif
     {{-- PosInnova emergency: not identified yet --}}
     @if(optional($pd)->is_unidentified)
         <div class="alert alert-warning" role="status" style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;justify-content:space-between">

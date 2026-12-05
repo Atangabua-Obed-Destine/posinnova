@@ -174,7 +174,8 @@ class AdmissionController extends Controller
 
             // PosInnova (safety step 1): an admission date that has come; the visit it comes from is one of this
             // patient (any visit id was marked "admitted", even another business's) and the doctor one of this business.
-            $refused = \App\Utils\ClinicalChecks::pastDateRefusal($request->input('admission_date'), __('checks.the_admission_date'));
+            $refused = \App\Utils\ClinicalChecks::pastDateRefusal($request->input('admission_date'), __('checks.the_admission_date'))
+                ?: \App\Utils\Deceased::refusal((int) $business_id, $patient->id); // safety step 4
             if (! $refused && $request->filled('visit_id')
                 && ! \App\Visit::forBusiness($business_id)->where('contact_id', $patient->id)->where('id', $request->input('visit_id'))->exists()) {
                 $refused = __('checks.visit_not_of_patient');
@@ -574,6 +575,10 @@ class AdmissionController extends Controller
                 $admission->discharge_balance_by = $uid;
             }
             $admission->save();
+            // PosInnova (safety step 4): died in the ward: marked deceased, coming appointments cancelled
+            if ($admission->discharge_outcome === 'died') {
+                \App\Utils\Deceased::mark((int) $admission->business_id, $admission->contact_id, $when, 'admission', $request->session()->get('user.id'));
+            }
 
             //Free the bed.
             if ($admission->bed_id) {

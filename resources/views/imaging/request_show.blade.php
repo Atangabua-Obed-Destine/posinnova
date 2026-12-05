@@ -63,6 +63,20 @@
                         @lang('lang_v1.reported_by'): {{ optional($ir->reportedBy)->user_full_name ?? '-' }} ·
                         {{ @format_datetime($ir->reported_at) }}
                     </p>
+                    {{-- PosInnova (safety step 4): earlier versions of a corrected report, with who, when and why --}}
+                    @php($ir_amends = \Illuminate\Support\Facades\Schema::hasTable('imaging_report_amendments') ? \Illuminate\Support\Facades\DB::table('imaging_report_amendments as a')->leftJoin('users as u', 'u.id', '=', 'a.old_reported_by')->leftJoin('users as m', 'm.id', '=', 'a.amended_by')->where('a.imaging_request_id', $ir->id)->where('a.business_id', $ir->business_id)->orderByDesc('a.id')->get(['a.*', DB::raw("TRIM(CONCAT(COALESCE(u.first_name,''),' ',COALESCE(u.last_name,''))) as old_by"), DB::raw("TRIM(CONCAT(COALESCE(m.first_name,''),' ',COALESCE(m.last_name,''))) as new_by")]) : collect())
+                    @if($ir_amends->isNotEmpty())
+                        <div id="imaging_amendments" style="margin-top:10px">
+                            <strong>{{ __('checks.imaging_amended_title', ['n' => $ir_amends->count()]) }}</strong>
+                            @foreach($ir_amends as $a)
+                                <details style="margin-top:6px;border-left:3px solid #f59e0b;padding-left:8px">
+                                    <summary>{{ __('checks.imaging_amended_line', ['when' => \Carbon\Carbon::parse($a->created_at)->format('d/m/Y H:i'), 'who' => $a->new_by ?: '-', 'why' => $a->reason]) }}</summary>
+                                    <div class="text-muted" style="margin-top:4px">{{ __('checks.imaging_amended_was', ['who' => $a->old_by ?: '-', 'when' => $a->old_reported_at ? \Carbon\Carbon::parse($a->old_reported_at)->format('d/m/Y H:i') : '-']) }}</div>
+                                    <div style="white-space: pre-wrap;background:#fafafa;padding:6px;border-radius:6px">{{ $a->old_report }}</div>
+                                </details>
+                            @endforeach
+                        </div>
+                    @endif
                 @else
                     <p class="text-muted text-center" style="padding:20px 0;">@lang('lang_v1.report_pending')</p>
                 @endif
