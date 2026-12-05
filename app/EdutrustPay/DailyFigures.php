@@ -111,6 +111,12 @@ class DailyFigures
         return $rows;
     }
 
+    /** The essential drugs with none left at the close of one day (a closed month's pharmacy.out_of_stock). */
+    public function outOfStockAt(string $date): array
+    {
+        return $this->outOfStock([$date])[$date] ?? [];
+    }
+
     private function from(): string
     {
         return $this->d1.' 00:00:00';

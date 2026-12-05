@@ -209,10 +209,17 @@ class PeriodReportBuilder
         $builder->bankRecon($statement, $book, mb_substr($ref, 0, 120));
     }
 
-    /** final once the month's accounting period is closed; provisional before. */
+    /**
+     * final once the month's accounting period is closed; provisional before. Never final before the month's
+     * last day has ended in the business's time: a final month carries all its days (contract 1.10), and the
+     * console never files a final month again for its days alone.
+     */
     private function statusFor(int $businessId, string $period): string
     {
         $end = Carbon::createFromFormat('!Y-m', $period)->endOfMonth();
+        if ($end->toDateString() >= now(DailyFigures::timezone($businessId))->toDateString()) {
+            return 'provisional';
+        }
         $p = DB::table('accounting_periods')->where('business_id', $businessId)
             ->where('start_date', '<=', $end->toDateString())->where('end_date', '>=', $end->toDateString())->first();
         if ($p) {

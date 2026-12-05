@@ -230,7 +230,7 @@ class HealthFigures
         $losses = Schema::hasTable('inventory_count_sessions') ? (float) DB::table('inventory_count_sessions')->where('business_id', $b)
             ->where('status', 'posted')->where('count_purpose', '!=', 'migration')->whereBetween('approved_at', [$this->from, $this->to])->sum('shortage_value') : 0.0;
 
-        // Items the pharmacy keeps a minimum for, at zero now.
+        // Items the pharmacy keeps a minimum for, at zero now (a month over: at its close, below).
         $out = DB::table('variations as v')->join('products as p', 'p.id', '=', 'v.product_id')
             ->leftJoin('variation_location_details as vld', 'vld.variation_id', '=', 'v.id')
             ->where('p.business_id', $b)->where('p.enable_stock', 1)->where('p.is_inactive', 0)->whereNull('v.deleted_at')->where('p.alert_quantity', '>', 0)
@@ -240,6 +240,11 @@ class HealthFigures
             ->get(['p.name', 'v.name as vname', 'p.type'])
             ->map(fn ($r) => mb_substr(trim($r->name.($r->type === 'variable' && $r->vname && $r->vname !== 'DUMMY' ? ' '.$r->vname : '')), 0, 120))
             ->filter()->unique()->values()->all();
+        // A month that is over: the list at the close of its last day (contract 1.5 "at month end"), the same as
+        // that day's daily out_of_stock; the month under way keeps the list as it stands now.
+        if ($this->d2 < now(DailyFigures::timezone($b))->toDateString()) {
+            $out = (new DailyFigures($b, substr($this->d1, 0, 7)))->outOfStockAt($this->d2);
+        }
 
         $m = fn ($v) => Money::fromNumeric(LedgerSummary::dec(max(0, $v)));
 
