@@ -30,7 +30,8 @@
     function t(key) { return (cfg.texts && cfg.texts[key]) || key; }
 
     /** Switched on for this kind of operation? (Business settings can turn it off.) */
-    function isOn(kind) { return !!cfg.enabled && !(cfg.off && kind && cfg.off[kind]); }
+    // "looks unusual" warnings from the server are never switched off: the server waits for the tick
+    function isOn(kind) { return kind === 'unusual' || (!!cfg.enabled && !(cfg.off && kind && cfg.off[kind])); }
 
     function money(n) {
         n = Number(n);
@@ -95,16 +96,14 @@
     function build() {
         if ($modal) { return $modal; }
         $modal = $('#record_confirm_modal');
-        $modal.on('change', '#rc_checkbox', function () {
-            $modal.find('.rc-yes').prop('disabled', !this.checked);
-        });
+        $modal.on('change input', '#rc_checkbox, #rc_reason', refreshYes);
         $modal.on('click', '.rc-yes', function () {
-            if (!$('#rc_checkbox').is(':checked') || !pending) { return; }
-            var go = pending;
+            if (!ready() || !pending) { return; }
+            var go = pending, reason = $.trim($('#rc_reason').val() || '');
             pending = null;
             $(this).prop('disabled', true);
             $modal.data('confirmed', true).modal('hide');
-            go();
+            go(reason);
         });
         $modal.on('click', '.rc-back', function () { $modal.modal('hide'); });
         // focus the tick box but open at the top: a long preview starts with its title and total in view
@@ -130,6 +129,15 @@
         });
         return $modal;
     }
+
+    /** Ticked, and a reason typed when one is asked for. */
+    function ready() {
+        if (!$('#rc_checkbox').is(':checked')) { return false; }
+        var $box = $('#record_confirm_modal .rc-reason-box');
+        return !$box.is(':visible') || !$box.data('required') || $.trim($('#rc_reason').val() || '').length >= ($box.data('min') || 3);
+    }
+
+    function refreshYes() { $('#record_confirm_modal .rc-yes').prop('disabled', !ready()); }
 
     /**
      * Opens the dialog. opts: {kind, amount, rows: [[label, value]], note, title, intro}.
@@ -192,6 +200,24 @@
             fillRows($('<table class="rc-rows">').appendTo($g), g.rows, g.num);
         });
         m.find('.rc-note').text(opts.note || '').toggle(!!opts.note);
+        // warnings worked out by the server ("this looks unusual"), the serious ones marked
+        var $w = m.find('.rc-warnings').empty();
+        $.each(opts.warnings || [], function (i, w) {
+            $('<li>').toggleClass('rc-serious', !!w.serious)
+                .append($('<i class="fas">').addClass(w.serious ? 'fa-exclamation-circle' : 'fa-exclamation-triangle'))
+                .append(document.createTextNode(' ' + w.text)).appendTo($w);
+        });
+        $w.toggle(!!(opts.warnings && opts.warnings.length));
+        // a reason, kept on record (asked when a warning is serious)
+        var $rb = m.find('.rc-reason-box');
+        $('#rc_reason').val('');
+        if (opts.reason) {
+            $rb.data('required', opts.reason.required !== false).data('min', opts.reason.min || 3).show();
+            m.find('.rc-reason-label').text(opts.reason.label || t('reason'));
+            $('#rc_reason').attr('placeholder', opts.reason.placeholder || '');
+        } else {
+            $rb.data('required', false).hide();
+        }
         m.find('.rc-check-text').text(opts.check || kind.check || t('check'));
         m.find('.rc-yes-text').text(opts.yes || kind.yes || t('yes_record'));
         $('#rc_checkbox').prop('checked', false);

@@ -113,6 +113,12 @@
                         <span class="info-box-number" id="hi_confirm_state" style="font-size:15px;">
                             @if ($conf)
                                 @lang('hindicators.confirmed_on', ['date' => \Carbon\Carbon::parse($conf->confirmed_at)->format('d/m/Y H:i'), 'who' => $confirmedBy ?: '—'])
+                                @if (! empty($checkedDespite))
+                                    <span class="help-block" id="hi_despite" style="margin:2px 0 0;font-size:12.5px;font-weight:normal;">
+                                        <i class="fas fa-exclamation-triangle text-warning"></i>
+                                        {{ trans_choice('hindicators.confirmed_despite', count($checkedDespite['warnings']), ['n' => count($checkedDespite['warnings'])]) }}@if($checkedDespite['reason']) — “{{ $checkedDespite['reason'] }}”@endif
+                                    </span>
+                                @endif
                             @else
                                 @lang('hindicators.not_confirmed')
                             @endif

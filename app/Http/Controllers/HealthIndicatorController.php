@@ -118,6 +118,14 @@ class HealthIndicatorController extends Controller
             ? DB::table('users')->where('id', $month['confirmation']->confirmed_by)->value(DB::raw("TRIM(CONCAT(COALESCE(first_name,''),' ',COALESCE(last_name,'')))"))
             : null;
         $staleList = $month['confirmation'] && $month['confirmation']->catalogue_version !== $cat['catalogue_version'];
+        // PosInnova (safety step 2): confirmed although something looked unusual: the warnings and the reason given
+        $checkedDespite = null;
+        if ($month['confirmation']) {
+            $u = \App\Utils\Unusual::last($bid, 'health_indicators', $period.' '.$dataset['code']);
+            if ($u && $u->created_at >= \Carbon\Carbon::parse($month['confirmation']->confirmed_at)->subMinute()) {
+                $checkedDespite = ['warnings' => json_decode($u->warnings, true) ?: [], 'reason' => $u->reason];
+            }
+        }
 
         return view('health_indicators.index', $data + [
             'manages' => $mine === null,
@@ -128,6 +136,7 @@ class HealthIndicatorController extends Controller
             'dataset' => $dataset,
             'month' => $month,
             'confirmedBy' => $confirmedBy,
+            'checkedDespite' => $checkedDespite,
             'staleList' => $staleList,
             'statuses' => DB::table('health_indicator_confirmations')->where('business_id', $bid)->where('period', $period)->pluck('status', 'dataset'),
         ]);
@@ -166,7 +175,7 @@ class HealthIndicatorController extends Controller
             return $back->with('status', ['success' => 0, 'msg' => __('hindicators.bad_numbers', ['codes' => implode(', ', $bad)])]);
         }
         if ($request->input('then') === 'confirm') {
-            return $this->doConfirm($bid, $period, $dataset);
+            return $this->doConfirm($request, $bid, $period, $dataset);
         }
         // "this section is done" / "open it again": saved first, so nothing typed is lost
         if (preg_match('/^(done|undo):([a-f0-9]{32})$/', (string) $request->input('then'), $m)) {
@@ -182,7 +191,7 @@ class HealthIndicatorController extends Controller
         return $back->with('status', ['success' => 1, 'msg' => __('hindicators.saved')]);
     }
 
-    private function doConfirm(int $bid, string $period, array $dataset)
+    private function doConfirm(Request $request, int $bid, string $period, array $dataset)
     {
         abort_unless(self::manages(), 403, __('messages.unauthorized_action'));
         Workflow::forget($bid, $period);
@@ -191,7 +200,15 @@ class HealthIndicatorController extends Controller
             return redirect()->action([self::class, 'index'], ['period' => $period, 'dataset' => $dataset['code']])
                 ->with('status', ['success' => 0, 'msg' => __('hindicators.month_not_over')]);
         }
-        $m = Month::confirm($bid, $period, $dataset, $cat['catalogue_version'], (int) auth()->id());
+        // PosInnova (safety step 2): what looks unusual is shown first, and confirmed only once checked
+        $built = Month::build($bid, $period, $dataset);
+        $warnings = \App\EdutrustPay\Indicators\Checks::forConfirm($bid, $period, $dataset, $built);
+        if (! \App\Utils\Unusual::cleared($request, $warnings)) {
+            return \App\Utils\Unusual::ask($warnings, '#hi_form', ['then' => 'confirm'], __('hindicators.w_title'), __('hindicators.w_intro'),
+                action([self::class, 'index'], ['period' => $period, 'dataset' => $dataset['code']]));
+        }
+        $m = Month::confirm($bid, $period, $dataset, $cat['catalogue_version'], (int) auth()->id(), $built);
+        \App\Utils\Unusual::record($bid, 'health_indicators', $period.' '.$dataset['code'], $warnings, $request->input('unusual_reason'));
 
         return redirect()->action([self::class, 'index'], ['period' => $period, 'dataset' => $dataset['code']])
             ->with('status', ['success' => 1, 'msg' => $m['complete'] ? __('hindicators.confirmed') : __('hindicators.confirmed_partial', ['n' => $m['missing']])]);
@@ -567,6 +584,23 @@ class HealthIndicatorController extends Controller
                 DB::table('health_indicator_mappings')->insert($chunk);
             }
         });
+
+        // PosInnova (safety step 2): a product matched to two tracer lines is counted in both. Saved all the same
+        // (the matching is not a report), said here, and asked again when the month is confirmed.
+        $doubles = [];
+        if (in_array('product', $kinds, true) && ($cat = Catalogue::forBusiness($bid))) {
+            $fr = app()->getLocale() === 'fr';
+            $name = fn ($ind) => ($fr ? ($ind['name_fr'] ?? null) : null) ?: ($ind['name_en'] ?? $ind['code']);
+            foreach ($cat['datasets'] as $d) {
+                foreach (\App\EdutrustPay\Indicators\Checks::doubleTracers($bid, $d['indicators'], $name) as $w) {
+                    $doubles[$w['code']] = $w['text'];
+                }
+            }
+        }
+        if ($doubles) {
+            return redirect()->action([self::class, 'matching'])->with('status', ['success' => 0,
+                'msg' => __('hindicators.matching_saved').' '.__('hindicators.w_check').' '.implode(' · ', array_slice(array_values($doubles), 0, 3))]);
+        }
 
         return redirect()->action([self::class, 'matching'])->with('status', ['success' => 1, 'msg' => __('hindicators.matching_saved')]);
     }

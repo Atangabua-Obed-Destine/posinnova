@@ -169,9 +169,9 @@ class Month
     }
 
     /** The hospital stands behind this month's figures: they are frozen as confirmed, ready to report. */
-    public static function confirm(int $bid, string $period, array $dataset, string $catalogueVersion, int $userId): array
+    public static function confirm(int $bid, string $period, array $dataset, string $catalogueVersion, int $userId, ?array $built = null): array
     {
-        $m = self::build($bid, $period, $dataset);
+        $m = $built ?? self::build($bid, $period, $dataset);
         DB::table('health_indicator_confirmations')->updateOrInsert(
             ['business_id' => $bid, 'period' => $period, 'dataset' => $dataset['code']],
             ['catalogue_version' => $catalogueVersion, 'values_json' => json_encode($m['values']), 'values_hash' => self::hash($m['values']),

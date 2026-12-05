@@ -55,4 +55,10 @@ return [
     'expense_amount' => "Le montant d'une dépense doit être supérieur à 0.",
     'expense_future' => "La date de la dépense n'est pas encore arrivée. Enregistrez une dépense une fois effectuée (une dépense récurrente se répète d'elle-même).",
     'not_of_business' => "Un choix du formulaire n'appartient pas à cet établissement. Rechargez la page et choisissez à nouveau.",
+
+    // PosInnova (safety checks, step 2): "this looks unusual"
+    'prior_visits' => "Visites prénatales ailleurs avant",
+    'prior_visits_ph' => "0 si aucune",
+    'prior_visits_help' => "Ses visites ici sont numérotées à la suite (après 2 ailleurs, sa première visite ici est la CPN3).",
+    'w_prior_visits' => "Elle est enceinte d'environ :weeks semaines et « Visites prénatales ailleurs avant » est vide : sa première visite ici sera comptée comme CPN1 (premier contact) dans le rapport. Si elle a été vue ailleurs, revenez le remplir (0 sinon).",
 ];

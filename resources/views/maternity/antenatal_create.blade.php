@@ -74,6 +74,14 @@
                         {!! Form::select('hiv_status', ['' => __('messages.please_select'), 'negative' => __('lang_v1.negative'), 'positive' => __('lang_v1.positive'), 'unknown' => __('lang_v1.unknown')], null, ['class' => 'form-control']) !!}
                     </div>
                 </div>
+                <div class="col-sm-4">
+                    <div class="form-group">
+                        {{-- PosInnova (safety step 2): her first visit here is not her ANC1 when she was seen elsewhere --}}
+                        {!! Form::label('prior_visits', __('checks.prior_visits') . ':') !!}
+                        {!! Form::number('prior_visits', null, ['class' => 'form-control', 'min' => 0, 'max' => 15, 'placeholder' => __('checks.prior_visits_ph')]) !!}
+                        <p class="help-block" style="font-size:12px;">@lang('checks.prior_visits_help')</p>
+                    </div>
+                </div>
                 <div class="col-sm-12">
                     <div class="form-group">
                         {!! Form::label('notes', __('lang_v1.notes') . ':') !!}

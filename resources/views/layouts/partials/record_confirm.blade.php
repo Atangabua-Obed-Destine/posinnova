@@ -27,6 +27,7 @@
             'check' => __('lang_v1.rc_check'),
             'yes_record' => __('lang_v1.rc_yes'),
             'yes' => __('messages.yes'),
+            'reason' => __('lang_v1.rc_reason'),
             'no' => __('messages.no'),
             // labels the scripts use in summaries
             'customer' => __('contact.customer'),
@@ -106,6 +107,11 @@
                 </div>
                 <div class="rc-groups"></div>
                 <div class="rc-note"></div>
+                <ul class="rc-warnings" style="display:none;"></ul>
+                <div class="rc-reason-box" style="display:none;">
+                    <label for="rc_reason" class="rc-reason-label"></label>
+                    <textarea id="rc_reason" class="form-control" rows="2" maxlength="1000"></textarea>
+                </div>
                 <label class="rc-check" for="rc_checkbox">
                     <input type="checkbox" id="rc_checkbox">
                     <span class="rc-check-text"></span>
@@ -133,6 +139,13 @@
     #record_confirm_modal .rc-rows th { color: #64748b; font-weight: normal; padding: 6px 8px 6px 0; width: 38%; border-bottom: 1px solid #f1f5f9; vertical-align: top; }
     #record_confirm_modal .rc-rows td { color: #0f172a; font-weight: 600; padding: 6px 0; border-bottom: 1px solid #f1f5f9; word-break: break-word; white-space: pre-line; }
     #record_confirm_modal .rc-note { display: none; background: #fffbeb; border-left: 4px solid #f59e0b; padding: 8px 12px; border-radius: 6px; font-size: 13px; margin-bottom: 10px; }
+    #record_confirm_modal .rc-warnings { list-style: none; padding: 0; margin: 0 0 10px; }
+    #record_confirm_modal .rc-warnings li { background: #fffbeb; border-left: 4px solid #f59e0b; padding: 8px 12px; border-radius: 6px; font-size: 13.5px; margin-bottom: 6px; color: #0f172a; }
+    #record_confirm_modal .rc-warnings li i { color: #d97706; }
+    #record_confirm_modal .rc-warnings li.rc-serious { background: #fef2f2; border-left-color: #dc2626; }
+    #record_confirm_modal .rc-warnings li.rc-serious i { color: #dc2626; }
+    #record_confirm_modal .rc-reason-box { margin: 4px 0 8px; }
+    #record_confirm_modal .rc-reason-box label { font-weight: 600; font-size: 13.5px; }
     #record_confirm_modal .rc-check { display: flex; gap: 10px; align-items: flex-start; font-weight: 600; font-size: 14px; color: #0f172a; cursor: pointer; margin: 6px 0 0; padding: 10px 12px; border: 1px dashed #cbd5e1; border-radius: 8px; }
     #record_confirm_modal .rc-check input { width: 18px; height: 18px; margin: 1px 0 0; flex-shrink: 0; cursor: pointer; }
     #record_confirm_modal .rc-foot { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
@@ -173,4 +186,6 @@
 <script>
     window.PosConfirmConfig = @json($rc_config);
 </script>
-<script src="{{ asset('js/record-confirm.js?v=' . $asset_v) }}"></script>
+{{-- the file's own time in ?v=: a changed script is fetched again (nginx caches ?v= files for a year) --}}
+<script src="{{ asset('js/record-confirm.js?v=' . $asset_v . '.' . @filemtime(public_path('js/record-confirm.js'))) }}"></script>
+@include('layouts.partials.unusual_ask')

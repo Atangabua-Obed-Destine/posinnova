@@ -107,7 +107,7 @@ class EdutrustPayController extends Controller
     }
 
     /** Files the last three months now and delivers them. */
-    public function sendNow(Filer $filer, OutboxService $outbox)
+    public function sendNow(\Illuminate\Http\Request $request, Filer $filer, OutboxService $outbox)
     {
         $bid = $this->bid();
         if (! Settings::isReporting($bid)) {
@@ -116,6 +116,12 @@ class EdutrustPayController extends Controller
         if (! DB::table('chart_of_accounts')->where('business_id', $bid)->exists()) {
             return back()->with('status', ['success' => 0, 'msg' => __('edutrustpay.no_ledger')]);
         }
+        // PosInnova (safety step 2): a finished month whose health reports nobody confirmed goes without them
+        $warnings = self::unconfirmedReports($bid);
+        if (! \App\Utils\Unusual::cleared($request, $warnings)) {
+            return \App\Utils\Unusual::ask($warnings, '#etp_send_form', [], __('edutrustpay.w_title'), __('edutrustpay.w_intro'), action([self::class, 'index']));
+        }
+        \App\Utils\Unusual::record($bid, 'console_send', implode(' ', self::sendMonths($bid)), $warnings, $request->input('unusual_reason'));
         $problems = [];
         foreach (self::sendMonths($bid) as $period) {
             foreach ($filer->file($bid, $period) as $kind => $r) {
@@ -131,6 +137,32 @@ class EdutrustPayController extends Controller
         }
 
         return back()->with('status', ['success' => ($problems || $res['failed']) ? 0 : 1, 'msg' => $msg]);
+    }
+
+    /**
+     * PosInnova (safety step 2): the finished months about to be sent whose health reports (lists served by the
+     * console) were not confirmed: they are left out of the report, and the diocese sees "not reported".
+     */
+    public static function unconfirmedReports(int $bid): array
+    {
+        $cat = \App\EdutrustPay\Indicators\Catalogue::forBusiness($bid);
+        if (! $cat || ! str_starts_with((string) ($cat['catalogue_version'] ?? ''), 'sha256:')) {
+            return [];
+        }
+        $out = [];
+        foreach (self::sendMonths($bid) as $period) {
+            if ($period >= now()->format('Y-m')) {
+                continue; // the month under way is provisional
+            }
+            $done = DB::table('health_indicator_confirmations')->where('business_id', $bid)->where('period', $period)->pluck('dataset')->all();
+            $missing = array_values(array_diff(array_column($cat['datasets'], 'code'), $done));
+            if ($missing) {
+                $month = \Carbon\Carbon::createFromFormat('!Y-m', $period)->translatedFormat('F Y');
+                $out[] = \App\Utils\Unusual::warning('unconfirmed:'.$period.':'.implode(',', $missing), __('edutrustpay.w_unconfirmed', ['month' => $month, 'lists' => implode(', ', $missing)]));
+            }
+        }
+
+        return $out;
     }
 
     /**

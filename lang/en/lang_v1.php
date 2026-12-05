@@ -2629,4 +2629,13 @@ return [
     'transfer_same_location' => "The two locations of a transfer must be different.",
     'account_not_of_business' => "Choose an account of this business.",
     'transfer_already_completed' => "This transfer is already completed: its stock has moved.",
+
+    // PosInnova (safety checks, step 2): "this looks unusual"
+    'rc_reason' => "Reason",
+    'unusual_title' => "This looks unusual",
+    'unusual_intro' => "Nothing has been recorded yet. Look at what is below; if it is right, tick the box and go ahead.",
+    'unusual_reason' => "Why is it right? (kept on record)",
+    'unusual_reason_ph' => "e.g. counted again with the register; the lab book was entered late",
+    'unusual_check' => "I have checked: it is right.",
+    'unusual_yes' => "Yes, go ahead",
 ];

@@ -2793,4 +2793,13 @@ return [
     'transfer_same_location' => "Les deux sites d'un transfert doivent être différents.",
     'account_not_of_business' => "Choisissez un compte de cette entreprise.",
     'transfer_already_completed' => "Ce transfert est déjà terminé : son stock a été déplacé.",
+
+    // PosInnova (safety checks, step 2): "this looks unusual"
+    'rc_reason' => "Motif",
+    'unusual_title' => "Ceci semble inhabituel",
+    'unusual_intro' => "Rien n'a encore été enregistré. Regardez ce qui suit ; si c'est juste, cochez la case et continuez.",
+    'unusual_reason' => "Pourquoi est-ce juste ? (gardé en mémoire)",
+    'unusual_reason_ph' => "ex. recompté avec le registre ; le cahier du labo a été saisi en retard",
+    'unusual_check' => "J'ai vérifié : c'est juste.",
+    'unusual_yes' => "Oui, continuer",
 ];

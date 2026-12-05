@@ -58,4 +58,10 @@ return [
     'expense_amount' => "The amount of an expense must be above 0.",
     'expense_future' => "The expense date is still to come. Record an expense once it is spent (a recurring expense repeats by itself).",
     'not_of_business' => "A choice in the form is not one of this business. Reload the page and choose again.",
+
+    // PosInnova (safety checks, step 2): "this looks unusual"
+    'prior_visits' => "Antenatal visits elsewhere before",
+    'prior_visits_ph' => "0 if none",
+    'prior_visits_help' => "Her visits here are numbered on from these (after 2 elsewhere, her first visit here is ANC3).",
+    'w_prior_visits' => "She is about :weeks weeks pregnant and \"Antenatal visits elsewhere before\" is empty: her first visit here will be counted as ANC1 (a first contact) in the report. If she was seen elsewhere, go back and fill it (0 if not).",
 ];

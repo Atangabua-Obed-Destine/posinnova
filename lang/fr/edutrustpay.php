@@ -71,4 +71,9 @@ return [
     'why_sequence_conflict' => 'la console détient déjà une autre version de ce mois ; il sera envoyé comme version suivante.',
     'why_unsupported_contract_version' => 'la console est plus ancienne que ce système et doit d\'abord être mise à jour.',
     'why_invalid_payload' => 'la console a jugé le rapport incomplet. Contactez le support I-NNOVA.',
+
+    // PosInnova (safety checks, step 2): "this looks unusual"
+    'w_title' => "Des rapports de santé ne sont pas confirmés",
+    'w_intro' => "Le rapport financier part maintenant ; un rapport de santé que personne n'a confirmé est laissé de côté et le diocèse voit « non déclaré ».",
+    'w_unconfirmed' => ":month : pas encore confirmé : :lists.",
 ];

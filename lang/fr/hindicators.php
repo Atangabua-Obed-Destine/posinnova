@@ -175,4 +175,18 @@ return [
     'tag_llin' => 'Moustiquaires imprégnées (MILDA)',
     'r_section_open' => 'Remplissez-la, puis marquez-la terminée (avant le :date)',
     'r_month_s_light' => ':done sur :total sections marquées terminées · confirmer avant le :date',
+
+    // PosInnova (safety checks, step 2): "this looks unusual"
+    'w_title' => "Vérifiez ce rapport avant de le confirmer",
+    'w_intro' => "Ces chiffres partent au diocèse tels quels. Rien n'a encore été confirmé.",
+    'w_part' => "« :part » (:pv) dépasse « :whole » (:wv), qui le contient.",
+    'w_part_cell' => "« :part » dépasse « :whole » pour :cell (:pv contre :wv).",
+    'w_same' => "« :a » (:av) et « :b » (:bv) comptent la même chose mais diffèrent.",
+    'w_restate' => "Ce mois a déjà été envoyé au diocèse le :date avec d'autres chiffres. Confirmer lui envoie une correction (version :next) ; le diocèse garde les deux.",
+    'w_missing' => "{1} 1 ligne n'a pas de chiffre (:codes) : elle est déclarée « non enregistrée ».|[2,*] :n lignes n'ont pas de chiffre (:codes) : elles sont déclarées « non enregistrées ».",
+    'w_jump' => "« :line » vaut :now ce mois-ci, contre environ :avg par mois avant.",
+    'w_jumps_more' => "Et :n autres lignes loin des mois précédents.",
+    'w_tracer' => "« :product » est rattaché à plusieurs lignes traceurs (:lines) : son stock est compté dans chacune.",
+    'w_check' => "À vérifier :",
+    'confirmed_despite' => "{1} Confirmé après vérification d'1 avertissement|[2,*] Confirmé après vérification de :n avertissements",
 ];

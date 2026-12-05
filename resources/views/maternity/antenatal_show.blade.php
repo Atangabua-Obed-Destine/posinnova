@@ -43,6 +43,7 @@
                     <tr><th>@lang('lang_v1.edd')</th><td>{{ $r->edd ? @format_date($r->edd) : '-' }}</td></tr>
                     <tr><th>@lang('lang_v1.gravida')</th><td>{{ $r->gravida ?? '-' }}</td></tr>
                     <tr><th>@lang('lang_v1.para')</th><td>{{ $r->para ?? '-' }}</td></tr>
+                    <tr><th>@lang('checks.prior_visits')</th><td>{{ $r->prior_visits ?? '-' }}</td></tr>
                     <tr><th>@lang('lang_v1.blood_group_mother')</th><td>{{ $r->blood_group_mother ?: '-' }}</td></tr>
                     <tr><th>@lang('lang_v1.blood_group_father')</th><td>{{ $r->blood_group_father ?: '-' }}</td></tr>
                     <tr><th>@lang('lang_v1.hiv_status')</th><td>{{ $r->hiv_status ? __('lang_v1.' . $r->hiv_status) : '-' }}</td></tr>

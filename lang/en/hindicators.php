@@ -176,4 +176,18 @@ return [
     'tag_llin' => 'Long-lasting mosquito nets (LLIN)',
     'r_section_open' => 'Fill it, then mark it done (by :date)',
     'r_month_s_light' => ':done of :total sections marked done · confirm by :date',
+
+    // PosInnova (safety checks, step 2): "this looks unusual"
+    'w_title' => "Check this report before confirming it",
+    'w_intro' => "These figures go to the diocese as they are. Nothing has been confirmed yet.",
+    'w_part' => "\":part\" (:pv) is more than \":whole\" (:wv), which includes it.",
+    'w_part_cell' => "\":part\" is more than \":whole\" for :cell (:pv against :wv).",
+    'w_same' => "\":a\" (:av) and \":b\" (:bv) count the same thing but differ.",
+    'w_restate' => "This month was already sent to the diocese on :date with other figures. Confirming sends them a correction (version :next); the diocese keeps both.",
+    'w_missing' => "{1} 1 line has no figure (:codes): it is reported as \"not recorded\".|[2,*] :n lines have no figure (:codes): they are reported as \"not recorded\".",
+    'w_jump' => "\":line\" is :now this month, against about :avg a month before.",
+    'w_jumps_more' => "And :n other lines far from the months before.",
+    'w_tracer' => "\":product\" is matched to more than one tracer line (:lines): its stock is counted in each.",
+    'w_check' => "Please check:",
+    'confirmed_despite' => "{1} Confirmed after checking 1 warning|[2,*] Confirmed after checking :n warnings",
 ];

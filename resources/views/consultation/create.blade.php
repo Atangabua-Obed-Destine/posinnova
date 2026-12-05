@@ -249,7 +249,7 @@
             <div class="col-sm-6">
                 <div class="form-group">
                     {!! Form::label('chief_complaint', __('lang_v1.chief_complaint') . ':') !!}
-                    {!! Form::text('chief_complaint', $fv('chief_complaint'), ['class' => 'form-control', 'id' => 'chief_complaint', 'placeholder' => __('lang_v1.chief_complaint_placeholder')]) !!}
+                    {!! Form::text('chief_complaint', $fv('chief_complaint'), ['class' => 'form-control pi-caps', 'id' => 'chief_complaint', 'placeholder' => __('lang_v1.chief_complaint_placeholder')]) !!}
                     @include('consultation.partials.picker', ['list' => 'complaint', 'target' => '#chief_complaint', 'sep' => ', '])
                 </div>
             </div>
@@ -406,21 +406,21 @@
             <div class="col-sm-6">
                 <div class="form-group">
                     {!! Form::label('examination_notes', __('lang_v1.examination_notes') . ':') !!}
-                    {!! Form::textarea('examination_notes', $fv('examination_notes'), ['class' => 'form-control', 'rows' => 4, 'id' => 'examination_notes']) !!}
+                    {!! Form::textarea('examination_notes', $fv('examination_notes'), ['class' => 'form-control pi-caps', 'rows' => 4, 'id' => 'examination_notes']) !!}
                     @include('consultation.partials.picker', ['list' => 'exam_finding', 'target' => '#examination_notes', 'sep' => ', '])
                 </div>
             </div>
             <div class="col-sm-6">
                 <div class="form-group">
                     {!! Form::label('diagnosis', __('clinic.cons_provisional_diagnosis') . ':') !!}
-                    {!! Form::textarea('diagnosis', $fv('diagnosis'), ['class' => 'form-control', 'rows' => 4, 'id' => 'diagnosis', 'placeholder' => __('lang_v1.diagnosis_placeholder')]) !!}
+                    {!! Form::textarea('diagnosis', $fv('diagnosis'), ['class' => 'form-control pi-caps', 'rows' => 4, 'id' => 'diagnosis', 'placeholder' => __('lang_v1.diagnosis_placeholder')]) !!}
                     @include('consultation.partials.picker', ['list' => 'diagnosis', 'target' => '#diagnosis', 'sep' => "\n"])
                 </div>
             </div>
             <div class="col-sm-6 col-sm-offset-6">
                 <div class="form-group" style="margin-bottom:0;">
                     {!! Form::label('differential_diagnosis', __('clinic.cons_differential_diagnosis') . ':') !!}
-                    {!! Form::textarea('differential_diagnosis', $fv('differential_diagnosis'), ['class' => 'form-control', 'rows' => 2, 'id' => 'differential_diagnosis', 'placeholder' => __('clinic.cons_differential_diagnosis_ph')]) !!}
+                    {!! Form::textarea('differential_diagnosis', $fv('differential_diagnosis'), ['class' => 'form-control pi-caps', 'rows' => 2, 'id' => 'differential_diagnosis', 'placeholder' => __('clinic.cons_differential_diagnosis_ph')]) !!}
                     @include('consultation.partials.picker', ['list' => 'diagnosis', 'target' => '#differential_diagnosis', 'sep' => "\n"])
                 </div>
             </div>
@@ -559,7 +559,7 @@
                 </div>
                 <div class="form-group" style="margin-bottom:0;">
                     {!! Form::label('review_notes', __('clinic.cons_review_notes') . ':') !!}
-                    {!! Form::text('review_notes', $fv('review_notes'), ['class' => 'form-control', 'maxlength' => 191, 'id' => 'review_notes', 'placeholder' => __('clinic.cons_review_notes_ph')]) !!}
+                    {!! Form::text('review_notes', $fv('review_notes'), ['class' => 'form-control pi-caps', 'maxlength' => 191, 'id' => 'review_notes', 'placeholder' => __('clinic.cons_review_notes_ph')]) !!}
                 </div>
             </div>
         </div>
@@ -613,7 +613,7 @@
     @if ($correcting)
     <div id="corr_end" style="max-width:760px;margin:0 auto 20px;padding:16px;border-radius:12px;background:#fffaeb;border:1px solid #fec84b;">
         <label for="correction_reason" style="font-size:15px;color:#7a2e0e;"><i class="fas fa-question-circle"></i> @lang('clinic.corr_reason') <span style="color:#b42318;">*</span></label>
-        <textarea name="correction_reason" id="correction_reason" class="form-control" rows="2" maxlength="2000" aria-describedby="correction_reason_err correction_reason_help"
+        <textarea name="correction_reason" id="correction_reason" class="form-control pi-caps" rows="2" maxlength="2000" aria-describedby="correction_reason_err correction_reason_help"
             placeholder="{{ __('clinic.corr_reason_ph') }}">{{ old('correction_reason') }}</textarea>
         <div id="correction_reason_err" role="alert" hidden style="margin-top:6px;padding:8px 10px;border-radius:8px;background:#fef3f2;border:1px solid #fda29b;color:#b42318;font-weight:600;"><i class="fas fa-exclamation-circle"></i> @lang('clinic.corr_reason_required')</div>
         <p class="help-block" id="correction_reason_help" style="margin-bottom:12px;">@lang('clinic.corr_reason_help')</p>

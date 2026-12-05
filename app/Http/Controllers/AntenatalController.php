@@ -130,6 +130,7 @@ class AntenatalController extends Controller
         $request->validate(['contact_id' => 'required']);
 
         try {
+            $tx_level = DB::transactionLevel(); // PosInnova: the catch undoes only what this action began
             $business_id = $request->session()->get('user.business_id');
 
             $mother = Contact::where('business_id', $business_id)->onlyPatients()->with('patientDetails')->findOrFail($request->input('contact_id'));
@@ -143,6 +144,18 @@ class AntenatalController extends Controller
             $active = AntenatalRecord::forBusiness($business_id)->where('contact_id', $mother->id)->where('status', 'active')->exists();
             if ($active) {
                 return redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => __('lang_v1.active_pregnancy_exists')]);
+            }
+
+            // PosInnova (safety step 2): a woman already well into her pregnancy has often been seen elsewhere: her
+            // first visit here would be counted as ANC1 in the report to the diocese. Asked, not refused.
+            $lmpDate = \App\Utils\ClinicalChecks::when($request->input('lmp'));
+            $weeks = $lmpDate ? (int) floor($lmpDate->diffInDays(now()) / 7) : null;
+            $warnings = [];
+            if ($weeks !== null && $weeks >= 16 && ! $request->filled('prior_visits')) {
+                $warnings[] = \App\Utils\Unusual::warning('anc_prior', __('checks.w_prior_visits', ['weeks' => $weeks]));
+            }
+            if (! \App\Utils\Unusual::cleared($request, $warnings)) {
+                return \App\Utils\Unusual::ask($warnings, '#antenatal_form');
             }
 
             DB::beginTransaction();
@@ -160,6 +173,7 @@ class AntenatalController extends Controller
                 'edd' => $lmp ? AntenatalRecord::eddFromLmp($lmp) : null,
                 'gravida' => $request->input('gravida') ?: null,
                 'para' => $request->input('para') ?: null,
+                'prior_visits' => $request->filled('prior_visits') ? (int) $request->input('prior_visits') : null,
                 'blood_group_mother' => $request->input('blood_group_mother') ?: null,
                 'blood_group_father' => $request->input('blood_group_father') ?: null,
                 'hiv_status' => $request->input('hiv_status') ?: null,
@@ -167,6 +181,7 @@ class AntenatalController extends Controller
                 'notes' => $request->input('notes') ?: null,
                 'created_by' => $request->session()->get('user.id'),
             ]);
+            \App\Utils\Unusual::record($business_id, 'antenatal', $ref_no, $warnings, $request->input('unusual_reason'));
 
             DB::commit();
 
@@ -174,7 +189,9 @@ class AntenatalController extends Controller
 
             return redirect()->action([\App\Http\Controllers\AntenatalController::class, 'index'])->with('status', $output);
         } catch (\Exception $e) {
-            DB::rollBack();
+            if (DB::transactionLevel() > $tx_level) {
+                DB::rollBack();
+            }
             \Log::emergency('File:'.$e->getFile().'Line:'.$e->getLine().'Message:'.$e->getMessage());
 
             return redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => __('messages.something_went_wrong')]);
@@ -209,6 +226,7 @@ class AntenatalController extends Controller
         $request->validate(['visit_date' => 'required']);
 
         try {
+            $tx_level = DB::transactionLevel(); // PosInnova: the catch undoes only what this action began
             $business_id = $request->session()->get('user.business_id');
             $record = AntenatalRecord::forBusiness($business_id)->findOrFail($id);
 
@@ -221,7 +239,9 @@ class AntenatalController extends Controller
 
             DB::beginTransaction();
 
-            $next_number = (int) AntenatalVisit::where('antenatal_record_id', $record->id)->max('visit_number') + 1;
+            // PosInnova (safety step 2): numbered on from the visits she had elsewhere before (her first visit here
+            // after two elsewhere is ANC3, not ANC1)
+            $next_number = max((int) AntenatalVisit::where('antenatal_record_id', $record->id)->max('visit_number'), (int) $record->prior_visits) + 1;
 
             $visit = AntenatalVisit::create([
                 'antenatal_record_id' => $record->id,
@@ -264,7 +284,9 @@ class AntenatalController extends Controller
 
             $output = ['success' => true, 'msg' => __('lang_v1.anc_visit_recorded_success')];
         } catch (\Exception $e) {
-            DB::rollBack();
+            if (DB::transactionLevel() > $tx_level) {
+                DB::rollBack();
+            }
             \Log::emergency('File:'.$e->getFile().'Line:'.$e->getLine().'Message:'.$e->getMessage());
             $output = ['success' => false, 'msg' => __('messages.something_went_wrong')];
         }
@@ -287,6 +309,7 @@ class AntenatalController extends Controller
             return __('checks.lmp_too_old', ['weeks' => $weeks]);
         }
         foreach ([
+            $C::rangeRefusal($request->input('prior_visits'), 0, 15, __('checks.prior_visits'), true),
             $C::rangeRefusal($request->input('gravida'), 0, 25, __('checks.gravida'), true),
             $C::rangeRefusal($request->input('para'), 0, 25, __('checks.para'), true),
         ] as $r) {
