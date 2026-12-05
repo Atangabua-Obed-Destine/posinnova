@@ -6340,7 +6340,9 @@ class TransactionUtil extends Util
     public function updateExpense($request, $id, $business_id, $format_data = true)
     {
         $transaction_data = [];
+        // PosInnova (safety step 1): an expense only (any record's total and date could be rewritten through here)
         $transaction = Transaction::where('business_id', $business_id)
+                                ->whereIn('type', ['expense', 'expense_refund'])
                                 ->findOrFail($id);
 
         if ($request->has('ref_no')) {

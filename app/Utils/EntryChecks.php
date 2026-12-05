@@ -36,8 +36,10 @@ class EntryChecks
      *  - no more than the location holds, for a product whose stock is managed (with selling below zero
      *    allowed, the stock silently went negative).
      * Quantities may be typed in a sub-unit ($line['sub_unit_id']).
+     * $already_out (variation id => quantity) is what the record being edited took out already: the edit puts it
+     * back before taking the new quantities, so it counts as available.
      */
-    public static function stockOutRefusal($lines, $business_id, $location_id, ProductUtil $util, string $price_key = 'unit_price', bool $check_stock = true): ?string
+    public static function stockOutRefusal($lines, $business_id, $location_id, ProductUtil $util, string $price_key = 'unit_price', bool $check_stock = true, array $already_out = []): ?string
     {
         if (empty($lines) || ! is_array($lines)) {
             return null;
@@ -68,6 +70,19 @@ class EntryChecks
             $wanted[$vid] = ($wanted[$vid] ?? 0) + $qty;
         }
 
+        return self::stockShortfall($wanted, $business_id, $location_id, $util, $check_stock, $already_out);
+    }
+
+    /**
+     * Base-unit quantities wanted out of $location_id (variation id => quantity), already parsed: the products
+     * belong to the business and, when $check_stock, a managed product's quantity is no more than the location
+     * holds (plus $already_out, what the record being edited took out already).
+     */
+    public static function stockShortfall(array $wanted, $business_id, $location_id, ProductUtil $util, bool $check_stock = true, array $already_out = []): ?string
+    {
+        if (empty($wanted)) {
+            return null;
+        }
         $rows = Variation::join('products as p', 'p.id', '=', 'variations.product_id')
             ->leftJoin('variation_location_details as vld', function ($j) use ($location_id) {
                 $j->on('vld.variation_id', '=', 'variations.id')->where('vld.location_id', $location_id);
@@ -79,10 +94,11 @@ class EntryChecks
             return __('lang_v1.sale_product_invalid');
         }
         foreach ($rows as $row) {
-            if ($check_stock && $row->enable_stock && $wanted[$row->id] > (float) $row->qty_available + 0.0001) {
+            $held = (float) $row->qty_available + (float) ($already_out[$row->id] ?? 0);
+            if ($check_stock && $row->enable_stock && $wanted[$row->id] > $held + 0.0001) {
                 return __('lang_v1.adjustment_more_than_stock', [
                     'product' => $row->name,
-                    'qty' => $util->num_f((float) $row->qty_available, false, null, true),
+                    'qty' => $util->num_f($held, false, null, true),
                 ]);
             }
         }

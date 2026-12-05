@@ -507,6 +507,23 @@ class PayrollController extends Controller
         $bid = $this->biz();
         $u = new Util();
         $n = fn ($v) => (float) $u->num_uf((string) $v);
+        try {
+            $this->saveTaxRows($request, $bid, $n);
+        } catch (\App\Exceptions\RefusedEntry $e) {
+            return $this->back(false, $e->getMessage());
+        }
+
+        return $this->back(true, __('payroll.taxes_saved'));
+    }
+
+    /**
+     * PosInnova (safety step 1): the tax settings are saved only when each band can be true - rates from 0 to
+     * 100 %, amounts not below 0, a minimum not above its maximum - and the active bands of a group in force at
+     * the same time do not overlap (a pay in two bands was taxed by whichever the lookup met). Otherwise nothing
+     * is saved (RefusedEntry, the transaction rolled back).
+     */
+    private function saveTaxRows(Request $request, $bid, $n)
+    {
         DB::transaction(function () use ($request, $bid, $n) {
             foreach ((array) $request->input('groups', []) as $id => $row) {
                 $g = PayrollTaxGroup::where('business_id', $bid)->find($id);
@@ -525,11 +542,39 @@ class PayrollController extends Controller
                     'percentage' => $n($row['percentage'] ?? $b->percentage), 'employer_percentage' => $n($row['employer_percentage'] ?? $b->employer_percentage),
                     'fixed_amount' => $n($row['fixed_amount'] ?? $b->fixed_amount), 'employer_fixed_amount' => $n($row['employer_fixed_amount'] ?? $b->employer_fixed_amount),
                     'threshold' => $n($row['threshold'] ?? $b->threshold), 'status' => ! empty($row['status']),
-                ])->save();
+                ]);
+                $name = $b->title ?: ('#'.$b->id);
+                foreach (['percentage', 'employer_percentage'] as $f) {
+                    if ((float) $b->$f < 0 || (float) $b->$f > 100) {
+                        throw new \App\Exceptions\RefusedEntry(__('payroll.err_band_rate', ['band' => $name]));
+                    }
+                }
+                foreach (['min_amount', 'max_amount', 'fixed_amount', 'employer_fixed_amount', 'threshold'] as $f) {
+                    if ((float) $b->$f < 0) {
+                        throw new \App\Exceptions\RefusedEntry(__('payroll.err_band_negative', ['band' => $name]));
+                    }
+                }
+                if ((float) $b->max_amount < (float) $b->min_amount) {
+                    throw new \App\Exceptions\RefusedEntry(__('payroll.err_band_min_max', ['band' => $name]));
+                }
+                $b->save();
+            }
+
+            $groups = PayrollTaxSetting::where('business_id', $bid)->whereNotNull('tax_group_id')->where('status', 1)
+                ->get()->groupBy('tax_group_id');
+            foreach ($groups as $bands) {
+                $bands = $bands->sortBy(fn ($x) => (float) $x->min_amount)->values();
+                foreach ($bands as $i => $a) {
+                    foreach ($bands->slice($i + 1) as $c) {
+                        $dates = ($a->effective_to === null || $c->effective_from === null || (string) $c->effective_from <= (string) $a->effective_to)
+                            && ($c->effective_to === null || $a->effective_from === null || (string) $a->effective_from <= (string) $c->effective_to);
+                        if ($dates && (float) $c->min_amount < (float) $a->max_amount && (float) $a->min_amount < (float) $c->max_amount) {
+                            throw new \App\Exceptions\RefusedEntry(__('payroll.err_band_overlap', ['a' => $a->title ?: '#'.$a->id, 'b' => $c->title ?: '#'.$c->id]));
+                        }
+                    }
+                }
             }
         });
-
-        return $this->back(true, __('payroll.taxes_saved'));
     }
 
     public function addType(Request $request)

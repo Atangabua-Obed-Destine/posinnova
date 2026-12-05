@@ -120,4 +120,7 @@ return [
     'warn_not_in_ledger' => ':documents document(s) and :payments payment(s) dated in this month are not in the ledger. See Ledger health before closing.',
     'note_close' => 'Once closed, nothing can be posted into :month. Anything recorded later for these dates is posted on the day it is recorded instead. A month can be reopened, with a reason, while the year is open.',
     'note_reopen' => 'Reopening lets entries be posted into :month again, and its reported figures may then change. The reason is kept on the month.',
+    'give_reason_year' => "Give a reason for reopening the year (at least 3 characters).",
+    'year_end_done_reopen' => "The year-end closing of this year is completed: its closing entries are posted. Reverse the year-end closing first.",
+    'reopen_later_year_first' => "A later year is closed (:years). Reopen it first.",
 ];

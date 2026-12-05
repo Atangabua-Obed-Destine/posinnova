@@ -185,6 +185,11 @@ class MorgueController extends Controller
         try {
             $business_id = $request->session()->get('user.business_id');
 
+            // PosInnova (safety step 1): what cannot be true is refused; the patient linked is one of this business.
+            if ($refused = $this->intakeRefusal($request, $business_id)) {
+                return redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => $refused]);
+            }
+
             DB::beginTransaction();
 
             $ref_count = $this->commonUtil->setAndGetReferenceCount('morgue', $business_id);
@@ -244,6 +249,44 @@ class MorgueController extends Controller
         }
     }
 
+    /** PosInnova (safety step 1): why this body cannot be received, or null. */
+    private function intakeRefusal(Request $request, $business_id): ?string
+    {
+        $C = \App\Utils\ClinicalChecks::class;
+        $death = $C::when($request->input('date_of_death'));
+        foreach ([
+            $C::pastDateRefusal($request->input('date_of_death'), __('checks.the_date_of_death')),
+            $C::pastDateRefusal($request->input('received_at'), __('checks.the_reception_date'), $death ?: null, __('checks.the_death_lower')),
+            $C::rangeRefusal($request->input('deceased_age'), 0, 130, __('checks.deceased_age'), true),
+            $C::amountRefusal($request->filled('daily_storage_fee') ? $this->commonUtil->num_uf($request->input('daily_storage_fee')) : null, __('checks.fee')),
+            $C::amountRefusal($request->filled('preparation_fee') ? $this->commonUtil->num_uf($request->input('preparation_fee')) : null, __('checks.fee')),
+        ] as $r) {
+            if ($r) {
+                return $r;
+            }
+        }
+        if ($request->filled('contact_id')) {
+            $patient = \App\Contact::where('business_id', $business_id)->onlyPatients()->with('patientDetails')->find($request->input('contact_id'));
+            if (! $patient) {
+                return __('checks.deceased_not_of_business');
+            }
+            $dob = optional($patient->patientDetails)->date_of_birth;
+            if ($dob && $death && $death->lt(\Carbon\Carbon::parse($dob))) {
+                return __('checks.date_before', ['what' => __('checks.the_date_of_death'), 'other' => __('checks.the_birth_date_of', ['name' => $patient->name])]);
+            }
+            $here = MorgueRecord::forBusiness($business_id)->where('contact_id', $patient->id)->where('status', 'in_storage')->first();
+            if ($here) {
+                return __('checks.body_already_in_storage', ['name' => $patient->name, 'ref' => $here->ref_no]);
+            }
+        }
+        if ($request->filled('certified_by')
+            && ! \App\User::where('business_id', $business_id)->where('id', $request->input('certified_by'))->exists()) {
+            return __('checks.doctor_not_of_business');
+        }
+
+        return null;
+    }
+
     public function show($id)
     {
         $this->checkHospitalEnabled();
@@ -274,6 +317,11 @@ class MorgueController extends Controller
         try {
             $business_id = $request->session()->get('user.business_id');
             $record = MorgueRecord::forBusiness($business_id)->findOrFail($id);
+
+            // PosInnova (safety step 1): a visit that has happened, while the body was here
+            if ($refused = \App\Utils\ClinicalChecks::pastDateRefusal($request->input('visited_at'), __('checks.the_family_visit_date'), $record->received_at, __('checks.the_reception_lower'))) {
+                return redirect()->action([\App\Http\Controllers\MorgueController::class, 'show'], [$id])->with('status', ['success' => false, 'msg' => $refused]);
+            }
 
             MorgueFamilyVisit::create([
                 'morgue_record_id' => $record->id,
@@ -316,6 +364,12 @@ class MorgueController extends Controller
 
             if ($record->legal_hold) {
                 return redirect()->back()->with('status', ['success' => false, 'msg' => __('lang_v1.legal_hold_blocks_release')]);
+            }
+
+            // PosInnova (safety step 1): released at a time that has come, not before the body was received
+            // (the storage days were counted from it, possibly below zero)
+            if ($refused = \App\Utils\ClinicalChecks::pastDateRefusal($request->input('released_at'), __('checks.the_release_date'), $record->received_at, __('checks.the_reception_lower'))) {
+                return redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => $refused]);
             }
 
             DB::beginTransaction();

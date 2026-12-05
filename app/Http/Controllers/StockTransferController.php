@@ -717,8 +717,14 @@ class StockTransferController extends Controller
 
             $business_id = request()->session()->get('user.business_id');
 
+            // PosInnova: begun here so the rollBack of the catch below always undoes this edit's own transaction
+            DB::beginTransaction();
+
+            // PosInnova (safety step 1): a completed transfer cannot be edited (the screen hid it; a direct post
+            // moved its stock a second time).
             $sell_transfer = Transaction::where('business_id', $business_id)
                     ->where('type', 'sell_transfer')
+                    ->where('status', '!=', 'final')
                     ->findOrFail($id);
 
             $sell_transfer_before = $sell_transfer->replicate();
@@ -731,8 +737,6 @@ class StockTransferController extends Controller
                     ->first();
 
             $status = $request->input('status');
-
-            DB::beginTransaction();
 
             $input_data = $request->only(['transaction_date', 'additional_notes', 'shipping_charges', 'final_total']);
             $status = $request->input('status');
@@ -747,6 +751,13 @@ class StockTransferController extends Controller
             $sell_lines = [];
             $purchase_lines = [];
             $edited_purchase_lines = [];
+
+            // PosInnova (safety step 1): its products, quantities above 0, and when completed now, no more than the
+            // sending location holds (nothing moved before: only a transfer not completed can be edited).
+            if ($refused = \App\Utils\EntryChecks::stockOutRefusal($products, $business_id, $sell_transfer->location_id, $this->productUtil, 'unit_price', $status == 'completed')) {
+                throw new \App\Exceptions\RefusedEntry($refused);
+            }
+
             if (! empty($products)) {
                 foreach ($products as $product) {
                     $sell_line_arr = [
@@ -938,8 +949,23 @@ class StockTransferController extends Controller
 
             $status = $request->input('status');
 
+            // PosInnova (safety step 1): a completed transfer stays completed. The stored status is 'final', so the
+            // old test (!= 'completed') let a second "completed" move the stock again.
+            if ($sell_transfer->status == 'final' || ! in_array($status, ['pending', 'in_transit', 'completed'], true)) {
+                return ['success' => 0, 'msg' => __('lang_v1.transfer_already_completed')];
+            }
+            if ($status == 'completed') {
+                $wanted = [];
+                foreach ($sell_transfer->sell_lines as $sell_line) {
+                    $wanted[$sell_line->variation_id] = ($wanted[$sell_line->variation_id] ?? 0) + (float) $sell_line->quantity;
+                }
+                if ($refused = \App\Utils\EntryChecks::stockShortfall($wanted, $business_id, $sell_transfer->location_id, $this->productUtil)) {
+                    return ['success' => 0, 'msg' => $refused];
+                }
+            }
+
             DB::beginTransaction();
-            if ($status == 'completed' && $sell_transfer->status != 'completed') {
+            if ($status == 'completed' && $sell_transfer->status != 'final') {
                 foreach ($sell_transfer->sell_lines as $sell_line) {
                     if ($sell_line->product->enable_stock) {
                         $this->productUtil->decreaseProductQuantity(

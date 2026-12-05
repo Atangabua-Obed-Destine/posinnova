@@ -62,6 +62,21 @@ class NursingController extends Controller
         try {
             $admission = $this->admissionOrFail($admission_id);
 
+            // PosInnova (safety step 1): observed while admitted, at a time that has come, with values that can be true
+            $C = \App\Utils\ClinicalChecks::class;
+            $refused = $C::pastDateRefusal($request->input('observed_at'), __('checks.the_observation_time'), $admission->admission_date, __('checks.the_admission_lower'))
+                ?: $C::vitalsRefusal([
+                    'temperature' => $request->input('temperature'), 'pulse' => $request->input('pulse'),
+                    'resp_rate' => $request->input('respiratory_rate'), 'bp_systolic' => $request->input('bp_systolic'),
+                    'bp_diastolic' => $request->input('bp_diastolic'), 'spo2' => $request->input('spo2'),
+                    'weight' => $request->input('weight'),
+                ])
+                ?: $C::rangeRefusal($request->input('pain_score'), 0, 10, __('lang_v1.pain_score'), true);
+            if ($refused) {
+                return redirect()->action([\App\Http\Controllers\AdmissionController::class, 'show'], [$admission_id])
+                    ->with('status', ['success' => false, 'msg' => $refused])->with('open_tab', 'adm_vitals');
+            }
+
             NursingVital::create([
                 'business_id' => $admission->business_id,
                 'admission_id' => $admission->id,

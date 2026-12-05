@@ -417,4 +417,8 @@ return [
     'risk_B' => 'Groupe B, risque moyen : :rate %',
     'risk_C' => 'Groupe C, risque élevé : :rate %',
     'risk_hint' => 'À la charge de l\'employeur. Le groupe figure sur l\'immatriculation CNPS de l\'entreprise.',
+    'err_band_rate' => "Tranche :band : un taux doit être entre 0 et 100 %. Rien n'a été enregistré.",
+    'err_band_negative' => "Tranche :band : les montants ne peuvent pas être en dessous de 0. Rien n'a été enregistré.",
+    'err_band_min_max' => "Tranche :band : le salaire minimum est au-dessus du maximum. Rien n'a été enregistré.",
+    'err_band_overlap' => "Les tranches :a et :b couvrent les mêmes salaires en même temps : un salaire tomberait dans les deux. Rien n'a été enregistré.",
 ];

@@ -358,6 +358,56 @@ class ExpenseController extends Controller
      * @param  \Illuminate\Http\Request  $request
      * @return \Illuminate\Http\Response
      */
+    /**
+     * PosInnova (safety step 1): why this expense cannot be recorded, or null. An amount above 0, a date that has
+     * come (a recurring expense repeats from it), and the location, category, tax, contact and staff member of
+     * this business; payments not below 0. $new: the add screen, where the amount and date are always sent.
+     */
+    private function expenseRefusal(Request $request, $business_id, bool $new): ?string
+    {
+        if ($new || $request->has('final_total')) {
+            if (! ((float) $this->transactionUtil->num_uf((string) $request->input('final_total')) > 0)) {
+                return __('checks.expense_amount');
+            }
+        }
+        if ($request->filled('transaction_date')) {
+            try {
+                $date = \Carbon\Carbon::parse($this->transactionUtil->uf_date($request->input('transaction_date'), true));
+            } catch (\Exception $e) {
+                $date = null;
+            }
+            if (! $date) {
+                return __('checks.date_unreadable', ['what' => __('messages.date')]);
+            }
+            if ($date->gt(now()->endOfDay())) {
+                return __('checks.expense_future');
+            }
+        }
+        $own = [
+            'location_id' => fn ($v) => \App\BusinessLocation::where('business_id', $business_id)->where('id', $v)->exists(),
+            'expense_category_id' => fn ($v) => ExpenseCategory::where('business_id', $business_id)->where('id', $v)->exists(),
+            'expense_sub_category_id' => fn ($v) => ExpenseCategory::where('business_id', $business_id)->where('id', $v)->exists(),
+            'tax_id' => fn ($v) => TaxRate::where('business_id', $business_id)->where('id', $v)->exists(),
+            'contact_id' => fn ($v) => \App\Contact::where('business_id', $business_id)->where('id', $v)->exists(),
+            'expense_for' => fn ($v) => User::where('business_id', $business_id)->where('id', $v)->exists(),
+        ];
+        foreach ($own as $field => $ok) {
+            if ($request->filled($field) && ! $ok($request->input($field))) {
+                return __('checks.not_of_business');
+            }
+        }
+        if ($new && ! $request->filled('location_id')) {
+            return __('lang_v1.purchase_location_invalid');
+        }
+        foreach ((array) $request->input('payment', []) as $p) {
+            if (is_array($p) && isset($p['amount']) && (float) $this->transactionUtil->num_uf((string) $p['amount']) < 0) {
+                return __('checks.amount_negative', ['what' => __('sale.amount')]);
+            }
+        }
+
+        return null;
+    }
+
     public function store(Request $request)
     {
         if (! auth()->user()->can('expense.add')) {
@@ -378,6 +428,12 @@ class ExpenseController extends Controller
             ]);
 
             $user_id = $request->session()->get('user.id');
+
+            if ($refused = $this->expenseRefusal($request, $business_id, true)) {
+                $output = ['success' => 0, 'msg' => $refused];
+
+                return request()->ajax() ? $output : redirect()->back()->withInput()->with('status', $output);
+            }
 
             DB::beginTransaction();
 
@@ -497,6 +553,10 @@ class ExpenseController extends Controller
             //Check if subscribed or not
             if (!$this->moduleUtil->isSubscribed($business_id)) {
                 return $this->moduleUtil->expiredResponse(action([\App\Http\Controllers\ExpenseController::class, 'index']));
+            }
+
+            if ($refused = $this->expenseRefusal($request, $business_id, false)) {
+                return redirect()->back()->withInput()->with('status', ['success' => 0, 'msg' => $refused]);
             }
 
             $expense = $this->transactionUtil->updateExpense($request, $id, $business_id);

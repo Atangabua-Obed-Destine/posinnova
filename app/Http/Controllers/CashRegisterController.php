@@ -128,6 +128,24 @@ class CashRegisterController extends Controller
             $user_id = $request->session()->get('user.id');
             $business_id = $request->session()->get('user.business_id');
 
+            // PosInnova (safety step 1): an opening amount not below 0, a location of this business the cashier
+            // may use, and one open register per person - a second tab or a double click opened two, and the
+            // day's sales were split between them. The user row is locked so two clicks at once open one.
+            $permitted = auth()->user()->permitted_locations($business_id);
+            $location_ok = BusinessLocation::where('business_id', $business_id)->where('id', $request->input('location_id'))->exists()
+                && ($permitted == 'all' || in_array((int) $request->input('location_id'), array_map('intval', (array) $permitted), true));
+            if ($initial_amount < 0 || ! $location_ok) {
+                return redirect()->back()->withInput()->with('status', ['success' => 0,
+                    'msg' => $initial_amount < 0 ? __('checks.amount_negative', ['what' => __('cash_register.cash_in_hand')]) : __('lang_v1.purchase_location_invalid')]);
+            }
+            \DB::beginTransaction();
+            \App\User::where('id', $user_id)->lockForUpdate()->first();
+            if ($this->cashRegisterUtil->countOpenedRegister() != 0) {
+                \DB::commit();
+
+                return $this->afterOpenRedirect($sub_type);
+            }
+
             $register = CashRegister::create([
                 'business_id' => $business_id,
                 'user_id' => $user_id,
@@ -144,6 +162,7 @@ class CashRegisterController extends Controller
                     'transaction_type' => 'initial',
                 ]);
             }
+            \DB::commit();
 
             // PosInnova hospital shifts: welcome the cashier into the shift.
             if ($shift_enabled && ! empty($shift)) {
@@ -157,6 +176,9 @@ class CashRegisterController extends Controller
                 ])];
             }
         } catch (\Exception $e) {
+            if (\DB::transactionLevel() > 0) {
+                \DB::rollBack();
+            }
             \Log::emergency('File:'.$e->getFile().'Line:'.$e->getLine().'Message:'.$e->getMessage());
         }
 

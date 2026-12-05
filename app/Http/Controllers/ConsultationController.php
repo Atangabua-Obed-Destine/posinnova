@@ -276,6 +276,9 @@ class ConsultationController extends Controller
         if (mb_strlen($reason) < 3) {
             return redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => __('clinic.corr_reason_required')]);
         }
+        if ($refused = $this->vitalsRefused($request)) {
+            return $refused;
+        }
 
         try {
             $visit = Visit::forBusiness($business_id)->findOrFail($consultation->visit_id);
@@ -478,6 +481,9 @@ class ConsultationController extends Controller
             if ($is_final && ($need = $this->codesMissing($request, $business_id))) {
                 return $need;
             }
+            if ($refused = $this->vitalsRefused($request)) {
+                return $refused;
+            }
 
             DB::beginTransaction();
 
@@ -561,6 +567,9 @@ class ConsultationController extends Controller
             if ($is_final && ($need = $this->codesMissing($request, $business_id))) {
                 return $need;
             }
+            if ($refused = $this->vitalsRefused($request)) {
+                return $refused;
+            }
 
             DB::beginTransaction();
             // re-read under lock: two saves at once must not both finish it
@@ -626,6 +635,19 @@ class ConsultationController extends Controller
         return redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => __('phealth.dx_required')]);
     }
 
+    /** PosInnova (safety step 1): vital signs that cannot be true are refused (the same limits as triage). */
+    private function vitalsRefused(Request $request)
+    {
+        $v = [];
+        foreach (array_keys(\App\Utils\ClinicalChecks::VITALS) as $k) {
+            $v[$k] = $request->input('vitals_'.$k);
+        }
+        $refused = \App\Utils\ClinicalChecks::vitalsRefusal($v)
+            ?: \App\Utils\ClinicalChecks::amountRefusal($request->filled('consultation_fee') ? $this->commonUtil->num_uf($request->input('consultation_fee')) : null, __('checks.fee'));
+
+        return $refused ? redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => $refused]) : null;
+    }
+
     /** The fields of the consultation form (new or continued). */
     private function consultationFields(Request $request, $visit)
     {
@@ -655,7 +677,9 @@ class ConsultationController extends Controller
             'vitals_resp_rate' => $num('vitals_resp_rate'),
             'vitals_spo2' => $num('vitals_spo2'),
             // PosInnova: '' = not asked (NULL), 1 = pregnant, 0 = not pregnant
-            'pregnant' => in_array((string) $request->input('pregnant'), ['0', '1'], true) ? (int) $request->input('pregnant') : null,
+            // (safety step 1: never for a patient recorded as a man - it fed the pregnancy indicators)
+            'pregnant' => in_array((string) $request->input('pregnant'), ['0', '1'], true)
+                && \App\Utils\ClinicalChecks::sexOf($visit->patient) !== 'M' ? (int) $request->input('pregnant') : null,
             'examination_notes' => $request->input('examination_notes') ?: null,
             'diagnosis' => $request->input('diagnosis') ?: null,
             'differential_diagnosis' => $request->input('differential_diagnosis') ?: null,

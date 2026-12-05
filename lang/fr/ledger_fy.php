@@ -117,4 +117,7 @@ return [
     'warn_not_in_ledger' => ':documents document(s) et :payments paiement(s) datés de cette période ne sont pas en comptabilité. Consultez l\'état du grand livre avant de clôturer.',
     'note_close' => 'Une fois clôturé, plus rien ne peut être passé dans :month. Ce qui sera enregistré plus tard pour ces dates sera comptabilisé à la date de son enregistrement. Une période peut être rouverte, avec un motif, tant que l\'exercice est ouvert.',
     'note_reopen' => 'La réouverture permet de passer à nouveau des écritures dans :month, et ses chiffres publiés peuvent alors changer. Le motif est conservé sur la période.',
+    'give_reason_year' => "Indiquez le motif de la réouverture de l'exercice (au moins 3 caractères).",
+    'year_end_done_reopen' => "La clôture de fin d'exercice de cet exercice est terminée : ses écritures de clôture sont passées. Annulez d'abord la clôture de fin d'exercice.",
+    'reopen_later_year_first' => "Un exercice postérieur est clôturé (:years). Rouvrez-le d'abord.",
 ];

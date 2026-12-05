@@ -234,7 +234,7 @@ class FiscalYearController extends LedgerController
     /**
      * Reopen a closed fiscal year
      */
-    public function reopen($id)
+    public function reopen(Request $request, $id)
     {
         $this->allow('accounting-period-reopen');
         $to = route('ledger.fiscal-years.show', $id);
@@ -244,11 +244,29 @@ class FiscalYearController extends LedgerController
             return $this->err($to, __('ledger_fy.fiscal_year_not_closed'));
         }
 
+        // PosInnova (safety step 1): reopening a year changes figures already reported, so it needs a reason (kept
+        // in the year's note, like a month's), and it is refused while the year-end closing of this year is
+        // completed (its closing entries would stay posted in a year open again) or a later year is closed.
+        $reason = trim((string) $request->input('reason'));
+        if (mb_strlen($reason) < 3 && ! app()->bound('ledger.review_replay')) {
+            return $this->err($to, __('ledger_fy.give_reason_year'));
+        }
+        if (\App\Ledger\Models\YearEndClosing::where('fiscal_year_id', $fiscalYear->id)->completed()->exists()) {
+            return $this->err($to, __('ledger_fy.year_end_done_reopen'));
+        }
+        $later = FiscalYear::where('id', '!=', $fiscalYear->id)->whereDate('start_date', '>', $fiscalYear->start_date)
+            ->where('is_closed', true)->orderBy('start_date')->pluck('name');
+        if ($later->isNotEmpty()) {
+            return $this->err($to, __('ledger_fy.reopen_later_year_first', ['years' => $later->implode(', ')]));
+        }
+
+        $who = Auth::user()->username ?? ('#'.Auth::id());
         $fiscalYear->update([
             'is_closed' => false,
             'closed_by' => null,
             'closed_at' => null,
-            'closing_note' => null,
+            'closing_note' => trim(($fiscalYear->closing_note ? $fiscalYear->closing_note."\n" : '')
+                .__('ledger_fy.reopened_note', ['when' => now()->format('d/m/Y H:i'), 'user' => $who, 'reason' => mb_substr($reason, 0, 500)])),
         ]);
 
         return $this->ok($to, __('ledger_fy.fiscal_year_reopened_successfully'));

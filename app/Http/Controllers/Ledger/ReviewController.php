@@ -66,6 +66,9 @@ class ReviewController extends Controller
             $sub->headers->set('accept', 'text/html');
             $sub->headers->remove('X-Requested-With');
 
+            // PosInnova: lets an action know it is being replayed for the dialog (a form field could be posted by
+            // anyone; this is set only here): a reason typed in the dialog after the replay is not asked of it yet.
+            app()->instance('ledger.review_replay', true);
             $response = app(\Illuminate\Contracts\Http\Kernel::class)->handle($sub);
             app()->instance('request', $request);
 
@@ -97,6 +100,7 @@ class ReviewController extends Controller
         } catch (\Throwable $e) {
             $p['problems'][] = $e->getMessage();
         } finally {
+            app()->forgetInstance('ledger.review_replay');
             DB::rollBack();
             app()->instance('request', $request);
             $session->flush();

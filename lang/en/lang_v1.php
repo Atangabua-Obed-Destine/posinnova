@@ -2628,4 +2628,5 @@ return [
     'return_more_than_held' => "You cannot return more than is still held from this purchase line (:qty).",
     'transfer_same_location' => "The two locations of a transfer must be different.",
     'account_not_of_business' => "Choose an account of this business.",
+    'transfer_already_completed' => "This transfer is already completed: its stock has moved.",
 ];

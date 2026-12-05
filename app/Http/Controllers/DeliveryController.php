@@ -130,7 +130,16 @@ class DeliveryController extends Controller
         try {
             $business_id = $request->session()->get('user.business_id');
 
-            $mother = Contact::where('business_id', $business_id)->onlyPatients()->findOrFail($request->input('mother_contact_id'));
+            $mother = Contact::where('business_id', $business_id)->onlyPatients()->with('patientDetails')->findOrFail($request->input('mother_contact_id'));
+
+            // PosInnova (safety step 1): what cannot be true is refused. The pregnancy closed by this delivery is
+            // an open one of THIS mother (any record id was closed, even another business's); with none chosen,
+            // her open pregnancy is linked.
+            $antenatal_record_id = null;
+            $refused = $this->deliveryRefusal($request, $business_id, $mother, $antenatal_record_id);
+            if ($refused) {
+                return redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => $refused]);
+            }
 
             DB::beginTransaction();
 
@@ -146,7 +155,7 @@ class DeliveryController extends Controller
 
             $delivery = DeliveryRecord::create([
                 'business_id' => $business_id,
-                'antenatal_record_id' => $request->input('antenatal_record_id') ?: null,
+                'antenatal_record_id' => $antenatal_record_id,
                 'mother_contact_id' => $mother->id,
                 'admission_id' => $request->input('admission_id') ?: null,
                 'ref_no' => $ref_no,
@@ -167,7 +176,7 @@ class DeliveryController extends Controller
 
             //Mark the pregnancy as delivered.
             if ($delivery->antenatal_record_id) {
-                AntenatalRecord::where('id', $delivery->antenatal_record_id)->update(['status' => 'delivered']);
+                AntenatalRecord::forBusiness($business_id)->where('id', $delivery->antenatal_record_id)->update(['status' => 'delivered']);
             }
 
             //Bill the delivery fee to the mother (reuse Phase 8 billing).
@@ -217,6 +226,65 @@ class DeliveryController extends Controller
             ->findOrFail($id);
 
         return view('maternity.delivery_show')->with(compact('delivery'));
+    }
+
+    /**
+     * PosInnova (safety step 1): why this delivery cannot be recorded, or null. Sets $antenatal_record_id to the
+     * pregnancy it closes (the one chosen, or the mother's open one).
+     */
+    private function deliveryRefusal(Request $request, $business_id, Contact $mother, &$antenatal_record_id): ?string
+    {
+        $C = \App\Utils\ClinicalChecks::class;
+        $when = $C::when($request->input('delivery_date'));
+        if ($r = $C::pastDateRefusal($request->input('delivery_date'), __('checks.the_delivery_date'))) {
+            return $r;
+        }
+        if ($r = $C::motherRefusal($mother, $when)) {
+            return $r;
+        }
+        $dob = optional($mother->patientDetails)->date_of_birth;
+        if ($dob && $when && $when->lt(\Carbon::parse($dob))) {
+            return __('checks.date_before', ['what' => __('checks.the_delivery_date'), 'other' => __('checks.the_birth_date_of', ['name' => $mother->name])]);
+        }
+        if (! in_array($request->input('delivery_type'), ['normal', 'cs', 'forceps', 'vacuum', 'breech'], true)) {
+            return __('checks.delivery_type_invalid');
+        }
+
+        $weight = $C::number($request->input('baby_weight'));
+        if ($weight !== null && $weight !== false && $weight > 10) {
+            return __('checks.baby_weight_kg', ['weight' => $request->input('baby_weight')]);
+        }
+        foreach ([
+            $C::rangeRefusal($request->input('baby_weight'), 0.2, 10, __('checks.baby_weight')),
+            $C::rangeRefusal($request->input('apgar_1min'), 0, 10, __('checks.apgar'), true),
+            $C::rangeRefusal($request->input('apgar_5min'), 0, 10, __('checks.apgar'), true),
+            $C::amountRefusal($request->filled('fee') ? $this->commonUtil->num_uf($request->input('fee')) : null, __('checks.fee')),
+        ] as $r) {
+            if ($r) {
+                return $r;
+            }
+        }
+
+        $open = AntenatalRecord::forBusiness($business_id)->where('contact_id', $mother->id)->where('status', 'active');
+        if ($request->filled('antenatal_record_id')) {
+            $record = (clone $open)->find($request->input('antenatal_record_id'));
+            if (! $record) {
+                return __('checks.pregnancy_not_of_mother');
+            }
+        } else {
+            $record = $open->orderByDesc('id')->first();
+        }
+        if ($record && $record->lmp && $when && $when->lt($record->lmp)) {
+            return __('checks.date_before', ['what' => __('checks.the_delivery_date'), 'other' => __('checks.the_lmp_lower')]);
+        }
+        $antenatal_record_id = $record->id ?? null;
+
+        if ($request->filled('admission_id')
+            && ! \App\Admission::forBusiness($business_id)->where('contact_id', $mother->id)->where('id', $request->input('admission_id'))->exists()) {
+            return __('checks.admission_not_of_mother');
+        }
+
+        return null;
     }
 
     /**

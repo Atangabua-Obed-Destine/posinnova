@@ -426,4 +426,8 @@ return [
     'risk_B' => 'Group B, medium risk: :rate%',
     'risk_C' => 'Group C, high risk: :rate%',
     'risk_hint' => 'Paid by the employer. The group is on the business\'s CNPS registration.',
+    'err_band_rate' => "Band :band: a rate must be between 0 and 100 %. Nothing was saved.",
+    'err_band_negative' => "Band :band: amounts cannot be below 0. Nothing was saved.",
+    'err_band_min_max' => "Band :band: the lowest pay is above the highest. Nothing was saved.",
+    'err_band_overlap' => "Bands :a and :b cover the same pays at the same time: a pay would fall in both. Nothing was saved.",
 ];

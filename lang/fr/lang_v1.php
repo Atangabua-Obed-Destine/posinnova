@@ -2792,4 +2792,5 @@ return [
     'return_more_than_held' => "Vous ne pouvez pas retourner plus que ce qui reste de cette ligne d'achat (:qty).",
     'transfer_same_location' => "Les deux sites d'un transfert doivent être différents.",
     'account_not_of_business' => "Choisissez un compte de cette entreprise.",
+    'transfer_already_completed' => "Ce transfert est déjà terminé : son stock a été déplacé.",
 ];

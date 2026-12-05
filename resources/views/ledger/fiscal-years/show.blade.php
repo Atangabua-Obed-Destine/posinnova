@@ -177,7 +177,7 @@
 
                         @can('accounting-period-reopen')
                         @if($fiscalYear->is_closed)
-                        <form action="{{ route('ledger.fiscal-years.reopen', $fiscalYear->id) }}" method="POST" data-review="{{ __('ledger_fy.confirm_reopen_fiscal_year') }}" data-review-label="{{ __('ledger_fy.reopen_year') }}" data-review-class="btn-success" style="display: inline-block;">
+                        <form action="{{ route('ledger.fiscal-years.reopen', $fiscalYear->id) }}" method="POST" data-review="{{ __('ledger_fy.confirm_reopen_fiscal_year') }}" data-review-label="{{ __('ledger_fy.reopen_year') }}" data-review-reason="1" data-review-class="btn-success" style="display: inline-block;">
                             @csrf
                             <button type="submit" class="btn btn-success"><i class="fa fa-unlock"></i> @lang('ledger_fy.reopen_year')</button>
                         </form>

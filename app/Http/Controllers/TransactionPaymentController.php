@@ -61,6 +61,7 @@ class TransactionPaymentController extends Controller
     public function store(Request $request)
     {
         try {
+            $tx_level = DB::transactionLevel(); // PosInnova: the catch undoes only what this action began
             $business_id = $request->session()->get('user.business_id');
             $transaction_id = $request->input('transaction_id');
             $transaction = Transaction::where('business_id', $business_id)->with(['contact'])->findOrFail($transaction_id);
@@ -146,7 +147,7 @@ class TransactionPaymentController extends Controller
                 'msg' => __('purchase.payment_added_success'),
             ];
         } catch (\Exception $e) {
-            DB::rollBack();
+            if (DB::transactionLevel() > $tx_level) { DB::rollBack(); }
             $msg = __('messages.something_went_wrong');
 
             if (get_class($e) == \App\Exceptions\AdvanceBalanceNotAvailable::class) {
@@ -244,6 +245,7 @@ class TransactionPaymentController extends Controller
         }
 
         try {
+            $tx_level = DB::transactionLevel(); // PosInnova: the catch undoes only what this action began
             $business_id = request()->session()->get('user.business_id');
 
             $inputs = $request->only(['amount', 'method', 'note', 'card_number', 'card_holder_name',
@@ -271,6 +273,9 @@ class TransactionPaymentController extends Controller
                 $this->transactionUtil->updateCashDenominations($payment, $request->input('denominations'));
             }
 
+            // PosInnova: begun before the parent payment is changed (it stayed changed when the rest failed)
+            DB::beginTransaction();
+
             //Update parent payment if exists
             if (! empty($payment->parent_id)) {
                 $parent_payment = TransactionPayment::where('business_id', $business_id)->findOrFail($payment->parent_id);
@@ -290,8 +295,6 @@ class TransactionPaymentController extends Controller
                 $inputs['document'] = $document_name;
             }
 
-            DB::beginTransaction();
-
             $payment->update($inputs);
 
             //update payment status
@@ -309,7 +312,7 @@ class TransactionPaymentController extends Controller
                 'msg' => __('purchase.payment_updated_success'),
             ];
         } catch (\Exception $e) {
-            DB::rollBack();
+            if (DB::transactionLevel() > $tx_level) { DB::rollBack(); }
             \Log::emergency('File:'.$e->getFile().'Line:'.$e->getLine().'Message:'.$e->getMessage());
 
             $output = ['success' => false,
@@ -334,6 +337,7 @@ class TransactionPaymentController extends Controller
 
         if (request()->ajax()) {
             try {
+                $tx_level = DB::transactionLevel(); // PosInnova: the catch undoes only what this action began
                 // PosInnova: only a payment of this business (any business's payment used to be deleted)
                 $payment = TransactionPayment::where('business_id', request()->session()->get('user.business_id'))->findOrFail($id);
 
@@ -371,7 +375,7 @@ class TransactionPaymentController extends Controller
                     'msg' => __('purchase.payment_deleted_success'),
                 ];
             } catch (\Exception $e) {
-                DB::rollBack();
+                if (DB::transactionLevel() > $tx_level) { DB::rollBack(); }
 
                 \Log::emergency('File:'.$e->getFile().'Line:'.$e->getLine().'Message:'.$e->getMessage());
 

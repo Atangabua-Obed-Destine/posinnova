@@ -288,9 +288,12 @@ class CombinedPurchaseReturnController extends Controller
                                 ->where('type', 'purchase_return')
                                 ->findOrFail($purchase_return_id);
 
-            // PosInnova (safety step 1): products of this business, quantities above 0, prices not below 0. The stock
-            // limit is not checked here: the lines already returned are put back and taken again by this edit.
-            if ($refused = \App\Utils\EntryChecks::stockOutRefusal($products, $business_id, $purchase_return->location_id, $this->productUtil, 'unit_price', false)) {
+            // PosInnova (safety step 1): products of this business, quantities above 0, prices not below 0, and no
+            // more than the location holds - counting what this return took out already (the edit puts it back).
+            $already_out = PurchaseLine::where('transaction_id', $purchase_return->id)
+                ->selectRaw('variation_id, SUM(quantity_returned) as q')->groupBy('variation_id')
+                ->pluck('q', 'variation_id')->map(fn ($q) => (float) $q)->all();
+            if ($refused = \App\Utils\EntryChecks::stockOutRefusal($products, $business_id, $purchase_return->location_id, $this->productUtil, 'unit_price', true, $already_out)) {
                 throw new \App\Exceptions\RefusedEntry($refused);
             }
 
@@ -368,7 +371,7 @@ class CombinedPurchaseReturnController extends Controller
             \Log::emergency('File:'.$e->getFile().'Line:'.$e->getLine().'Message:'.$e->getMessage());
 
             $output = ['success' => 0,
-                'msg' => __('messages.something_went_wrong'),
+                'msg' => $e instanceof \App\Exceptions\RefusedEntry ? $e->getMessage() : __('messages.something_went_wrong'),
             ];
         }
 

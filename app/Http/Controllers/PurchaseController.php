@@ -686,6 +686,7 @@ class PurchaseController extends Controller
         }
 
         try {
+            $tx_level = DB::transactionLevel(); // PosInnova: the catch undoes only what this action began
             // PosInnova: only a purchase of this business (any id used to be accepted, and saved)
             $business_id = request()->session()->get('user.business_id');
             $transaction = Transaction::where('business_id', $business_id)->where('type', 'purchase')->findOrFail($id);
@@ -806,7 +807,7 @@ class PurchaseController extends Controller
                 'msg' => __('purchase.purchase_update_success'),
             ];
         } catch (\Exception $e) {
-            DB::rollBack();
+            if (DB::transactionLevel() > $tx_level) { DB::rollBack(); }
             \Log::emergency('File:'.$e->getFile().'Line:'.$e->getLine().'Message:'.$e->getMessage());
 
             $output = ['success' => 0,

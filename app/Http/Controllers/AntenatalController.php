@@ -132,7 +132,12 @@ class AntenatalController extends Controller
         try {
             $business_id = $request->session()->get('user.business_id');
 
-            $mother = Contact::where('business_id', $business_id)->onlyPatients()->findOrFail($request->input('contact_id'));
+            $mother = Contact::where('business_id', $business_id)->onlyPatients()->with('patientDetails')->findOrFail($request->input('contact_id'));
+
+            // PosInnova (safety step 1): what cannot be true is refused.
+            if ($refused = $this->pregnancyRefusal($request, $mother)) {
+                return redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => $refused]);
+            }
 
             //Block duplicate active pregnancy.
             $active = AntenatalRecord::forBusiness($business_id)->where('contact_id', $mother->id)->where('status', 'active')->exists();
@@ -207,6 +212,13 @@ class AntenatalController extends Controller
             $business_id = $request->session()->get('user.business_id');
             $record = AntenatalRecord::forBusiness($business_id)->findOrFail($id);
 
+            // PosInnova (safety step 1): visits only to an open pregnancy, on a date that has happened and is not
+            // before the last period, with values that can be true.
+            if ($refused = $this->visitRefusal($request, $record)) {
+                return redirect()->action([\App\Http\Controllers\AntenatalController::class, 'show'], [$id])->withInput()
+                    ->with('status', ['success' => false, 'msg' => $refused]);
+            }
+
             DB::beginTransaction();
 
             $next_number = (int) AntenatalVisit::where('antenatal_record_id', $record->id)->max('visit_number') + 1;
@@ -258,5 +270,70 @@ class AntenatalController extends Controller
         }
 
         return redirect()->action([\App\Http\Controllers\AntenatalController::class, 'show'], [$id])->with('status', $output);
+    }
+
+    /** PosInnova (safety step 1): why this pregnancy cannot be opened, or null. */
+    private function pregnancyRefusal(Request $request, Contact $mother): ?string
+    {
+        $C = \App\Utils\ClinicalChecks::class;
+        if ($r = $C::motherRefusal($mother)) {
+            return $r;
+        }
+        if ($r = $C::pastDateRefusal($request->input('lmp'), __('checks.the_lmp'), null, null, true)) {
+            return $r;
+        }
+        $lmp = $C::when($request->input('lmp'));
+        if ($lmp && ($weeks = (int) floor($lmp->diffInDays(now()) / 7)) > 45) {
+            return __('checks.lmp_too_old', ['weeks' => $weeks]);
+        }
+        foreach ([
+            $C::rangeRefusal($request->input('gravida'), 0, 25, __('checks.gravida'), true),
+            $C::rangeRefusal($request->input('para'), 0, 25, __('checks.para'), true),
+        ] as $r) {
+            if ($r) {
+                return $r;
+            }
+        }
+        $g = $C::number($request->input('gravida'));
+        $p = $C::number($request->input('para'));
+        if ($g && $p && $p > $g) {
+            return __('checks.para_above_gravida');
+        }
+
+        return null;
+    }
+
+    /** PosInnova (safety step 1): why this antenatal visit cannot be recorded, or null. */
+    private function visitRefusal(Request $request, AntenatalRecord $record): ?string
+    {
+        $C = \App\Utils\ClinicalChecks::class;
+        if ($record->status !== 'active') {
+            return __('checks.pregnancy_not_active', ['status' => \Lang::has('lang_v1.'.$record->status) ? __('lang_v1.'.$record->status) : $record->status]);
+        }
+        if ($r = $C::pastDateRefusal($request->input('visit_date'), __('checks.the_visit_date'), $record->lmp, __('checks.the_lmp_lower'), true)) {
+            return $r;
+        }
+        $visit_date = $C::when($request->input('visit_date'));
+        $next = $C::when($request->input('next_visit_date'));
+        if ($next === false) {
+            return __('checks.date_unreadable', ['what' => __('checks.the_next_visit_date')]);
+        }
+        if ($next && $visit_date && $next->lt($visit_date)) {
+            return __('checks.date_before', ['what' => __('checks.the_next_visit_date'), 'other' => __('checks.the_visit_date_lower')]);
+        }
+        foreach ([
+            $C::rangeRefusal($request->input('gestational_age_weeks'), 1, 45, __('checks.gestational_age'), true),
+            $C::rangeRefusal($request->input('weight'), 25, 250, __('checks.mother_weight')),
+            $C::rangeRefusal($request->input('fundal_height'), 1, 50, __('checks.fundal_height')),
+            $C::rangeRefusal($request->input('fetal_heart_rate'), 50, 250, __('checks.fetal_heart_rate'), true),
+            $C::vitalsRefusal($request->only(['bp_systolic', 'bp_diastolic'])),
+            $C::amountRefusal($request->filled('fee') ? $this->commonUtil->num_uf($request->input('fee')) : null, __('checks.fee')),
+        ] as $r) {
+            if ($r) {
+                return $r;
+            }
+        }
+
+        return null;
     }
 }

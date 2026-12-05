@@ -172,6 +172,21 @@ class AdmissionController extends Controller
             $patient = Contact::where('business_id', $business_id)->onlyPatients()->findOrFail($request->input('contact_id'));
             $ward = Ward::forBusiness($business_id)->findOrFail($request->input('ward_id'));
 
+            // PosInnova (safety step 1): an admission date that has come; the visit it comes from is one of this
+            // patient (any visit id was marked "admitted", even another business's) and the doctor one of this business.
+            $refused = \App\Utils\ClinicalChecks::pastDateRefusal($request->input('admission_date'), __('checks.the_admission_date'));
+            if (! $refused && $request->filled('visit_id')
+                && ! \App\Visit::forBusiness($business_id)->where('contact_id', $patient->id)->where('id', $request->input('visit_id'))->exists()) {
+                $refused = __('checks.visit_not_of_patient');
+            }
+            if (! $refused && $request->filled('admitting_doctor_id')
+                && ! \App\User::where('business_id', $business_id)->where('id', $request->input('admitting_doctor_id'))->exists()) {
+                $refused = __('checks.doctor_not_of_business');
+            }
+            if ($refused) {
+                return redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => $refused]);
+            }
+
             //Block double-admitting the same patient.
             $already = Admission::forBusiness($business_id)->active()->where('contact_id', $patient->id)->exists();
             if ($already) {
@@ -473,6 +488,11 @@ class AdmissionController extends Controller
 
             if ($admission->status !== 'active') {
                 return redirect()->action([\App\Http\Controllers\AdmissionController::class, 'show'], [$id]);
+            }
+
+            // PosInnova (safety step 1): a discharge still to come billed bed days that had not happened
+            if ($refused = \App\Utils\ClinicalChecks::pastDateRefusal($request->input('discharge_date'), __('lang_v1.discharge_date'))) {
+                return redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => $refused]);
             }
 
             DB::beginTransaction();
