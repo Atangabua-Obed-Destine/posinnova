@@ -215,6 +215,14 @@
         @endcomponent
     @endif
 
+    {{-- PosInnova: tests and scans asked to be done in another facility --}}
+    @php($out_rows = \App\Utils\OutsideTests::available() ? \App\ClinicOutsideTest::forBusiness($c->business_id)->where('consultation_id', $c->id)->with('partner')->orderBy('id')->get() : collect())
+    @if($out_rows->isNotEmpty())
+        @component('components.widget', ['class' => 'box-solid', 'title' => __('outside.box_title')])
+            @include('clinic.outside.partials.list', ['out_rows' => $out_rows])
+        @endcomponent
+    @endif
+
     @if($c->prescriptions->count() > 0)
         @component('components.widget', ['class' => 'box-solid', 'title' => __('lang_v1.prescription')])
             <div class="table-responsive">

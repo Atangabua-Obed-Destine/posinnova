@@ -350,6 +350,13 @@
                         </tbody>
                     </table>
                 </div>
+
+                {{-- PosInnova: tests and scans done in another facility --}}
+                @php($out_rows = \App\Utils\OutsideTests::available() ? \App\ClinicOutsideTest::forBusiness($contact->business_id)->where('contact_id', $contact->id)->with('partner')->orderByDesc('requested_at')->limit(30)->get() : collect())
+                @if($out_rows->isNotEmpty())
+                    <h4 class="tw-mt-4 tw-font-semibold" id="patient_outside_tests">@lang('outside.box_title')</h4>
+                    @include('clinic.outside.partials.list', ['out_rows' => $out_rows])
+                @endif
             </div>
             <div class="tab-pane" id="patient_admissions_tab">
                 <div class="table-responsive">

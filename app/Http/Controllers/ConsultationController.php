@@ -484,6 +484,10 @@ class ConsultationController extends Controller
             if ($refused = $this->vitalsRefused($request)) {
                 return $refused;
             }
+            [$outside_refused, $outside] = $this->readOutside($request, $business_id, $visit->contact_id);
+            if ($outside_refused) {
+                return $outside_refused;
+            }
 
             DB::beginTransaction();
 
@@ -506,6 +510,7 @@ class ConsultationController extends Controller
             \App\Utils\ClinicIcd10::saveFor($consultation, $request->input('dx'), auth()->id());
             $this->saveLabRequest($request, $consultation, $visit);
             $this->saveImagingRequests($request, $consultation, $visit);
+            $this->saveOutside($request, $consultation, $visit, $outside);
             // PosInnova: the examination form (ENT, eye...) and the photos / videos taken meanwhile
             ConsultationExamController::save($consultation, $request->input('exam'), auth()->id());
             ClinicAttachmentController::claimDraft($request->input('attach_token'), $consultation);
@@ -570,6 +575,10 @@ class ConsultationController extends Controller
             if ($refused = $this->vitalsRefused($request)) {
                 return $refused;
             }
+            [$outside_refused, $outside] = $this->readOutside($request, $business_id, $consultation->contact_id, $consultation->id);
+            if ($outside_refused) {
+                return $outside_refused;
+            }
 
             DB::beginTransaction();
             // re-read under lock: two saves at once must not both finish it
@@ -595,6 +604,7 @@ class ConsultationController extends Controller
             }
             $this->saveLabRequest($request, $consultation, $visit);
             $this->saveImagingRequests($request, $consultation, $visit);
+            $this->saveOutside($request, $consultation, $visit, $outside);
             ConsultationExamController::save($consultation, $request->input('exam'), auth()->id());
 
             if ($is_final) {
@@ -636,6 +646,27 @@ class ConsultationController extends Controller
     }
 
     /** PosInnova (safety step 1): vital signs that cannot be true are refused (the same limits as triage). */
+    /**
+     * PosInnova: what is to be done in another facility (App\Utils\OutsideTests), checked before anything is
+     * saved: [a redirect back with the reason, or null; the items].
+     */
+    private function readOutside(Request $request, $business_id, $contact_id, $consultation_id = null)
+    {
+        if (! \App\Utils\OutsideTests::available() || ! \App\Utils\OutsideTests::canRequest()) {
+            return [null, []];
+        }
+        [$why, $items] = \App\Utils\OutsideTests::read((int) $business_id, $request, $contact_id, $consultation_id);
+
+        return [$why ? redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => $why]) : null, $items];
+    }
+
+    private function saveOutside(Request $request, Consultation $consultation, $visit, array $items)
+    {
+        if ($items) {
+            \App\Utils\OutsideTests::save((int) $consultation->business_id, $consultation, $request, $items, (int) $request->session()->get('user.id'), $visit->location_id ?? null);
+        }
+    }
+
     private function vitalsRefused(Request $request)
     {
         $v = [];
@@ -1090,6 +1121,10 @@ class ConsultationController extends Controller
     private function saveLabRequest(Request $request, Consultation $consultation, $visit)
     {
         $test_ids = $request->input('lab_test_ids', []);
+        // PosInnova: a test ticked "done outside" is not asked of this lab (App\Utils\OutsideTests)
+        if (is_array($test_ids) && \App\Utils\OutsideTests::available() && \App\Utils\OutsideTests::canRequest()) {
+            $test_ids = array_values(array_diff(array_map('intval', $test_ids), array_map('intval', (array) $request->input('lab_outside_ids', []))));
+        }
         if (empty($test_ids) || ! is_array($test_ids) || ! auth()->user()->can('lab_request.create')) {
             return;
         }
@@ -1140,6 +1175,9 @@ class ConsultationController extends Controller
     private function saveImagingRequests(Request $request, Consultation $consultation, $visit)
     {
         $study_ids = $request->input('imaging_catalogue_ids', []);
+        if (is_array($study_ids) && \App\Utils\OutsideTests::available() && \App\Utils\OutsideTests::canRequest()) {
+            $study_ids = array_values(array_diff(array_map('intval', $study_ids), array_map('intval', (array) $request->input('imaging_outside_ids', []))));
+        }
         if (empty($study_ids) || ! is_array($study_ids) || ! auth()->user()->can('imaging_request.create')) {
             return;
         }

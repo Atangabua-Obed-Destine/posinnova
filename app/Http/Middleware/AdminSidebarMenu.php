@@ -563,6 +563,10 @@ class AdminSidebarMenu
                 if ($hosp_on('imaging') && $u->can('imaging_request.view')) {
                     $item(action([\App\Http\Controllers\ImagingController::class, 'index']), __('lang_v1.imaging'), 'scan', $seg1 == 'imaging-requests', 5.24);
                 }
+                // PosInnova: tests and scans done in another facility (App\Utils\OutsideTests)
+                if (\App\Utils\OutsideTests::available() && \App\Utils\OutsideTests::canView()) {
+                    $item(url('clinic/outside-tests'), __('outside.menu'), 'test-pipe', request()->is('clinic/outside-tests*'), 5.245);
+                }
                 if ($hosp_on('wards') && ($u->can('admission.view') || $u->can('admission.create'))) {
                     $item(action([\App\Http\Controllers\AdmissionController::class, 'index']), __('lang_v1.admissions'), 'bed', $seg1 == 'admissions', 5.25);
                 }

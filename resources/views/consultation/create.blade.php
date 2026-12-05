@@ -481,6 +481,10 @@
         // continuing: tests / studies already asked for in this consultation are marked
         $asked_tests = $lab_requests->flatMap->lines->pluck('lab_test_id')->filter()->flip()->all();
         $asked_studies = $imaging_requests->pluck('imaging_catalogue_id')->filter()->flip()->all();
+        // PosInnova: tests and scans done in another facility (App\Utils\OutsideTests)
+        $out_on = \App\Utils\OutsideTests::available() && \App\Utils\OutsideTests::canRequest();
+        $out_lab_old = array_map('intval', (array) old('lab_outside_ids', []));
+        $out_img_old = array_map('intval', (array) old('imaging_outside_ids', []));
     @endphp
     @if(auth()->user()->can('lab_request.create') && $lab_tests->isNotEmpty())
     <div class="cf-sec" id="cf_sec_lab" data-step="{{ __('clinic.cf_step_lab') }}">
@@ -496,6 +500,9 @@
                             @if($test->code) <small class="text-muted">({{ $test->code }})</small> @endif
                             @if (isset($asked_tests[$test->id])) <span class="label label-info" title="{{ __('clinic.cr_already_asked_help') }}">@lang('clinic.cr_already_asked')</span> @endif
                         </label>
+                        @if($out_on)
+                            <label class="out-tick" title="{{ __('outside.tick_help') }}"><input type="checkbox" name="lab_outside_ids[]" value="{{ $test->id }}" class="out-tick-box" @checked(in_array($test->id, $out_lab_old, true))> @lang('outside.tick')</label>
+                        @endif
                     </div>
                 </div>
             @endforeach
@@ -527,12 +534,20 @@
                             @if($study->modality) <small class="text-muted">({{ $study->modality }})</small> @endif
                             @if (isset($asked_studies[$study->id])) <span class="label label-info" title="{{ __('clinic.cr_already_asked_help') }}">@lang('clinic.cr_already_asked')</span> @endif
                         </label>
+                        @if($out_on)
+                            <label class="out-tick" title="{{ __('outside.tick_help') }}"><input type="checkbox" name="imaging_outside_ids[]" value="{{ $study->id }}" class="out-tick-box" @checked(in_array($study->id, $out_img_old, true))> @lang('outside.tick')</label>
+                        @endif
                     </div>
                 </div>
             @endforeach
         </div>
     @endcomponent
     </div>
+    @endif
+
+    {{-- PosInnova: tests and scans done in another facility --}}
+    @if($out_on)
+        @include('clinic.outside.partials.consult_box', ['out_contact_id' => $visit->contact_id, 'out_consultation' => $consultation ?? null])
     @endif
 
     {{-- PosInnova: management plan and the review (when to come back) --}}

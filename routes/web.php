@@ -801,8 +801,19 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::get('clinic/reports', [\App\Http\Controllers\ClinicReportController::class, 'index']);
     Route::get('clinic/reports/{key}', [\App\Http\Controllers\ClinicReportController::class, 'show'])->where('key', '[a-z_]+');
 
+    //PosInnova: tests and scans done in another facility (App\Utils\OutsideTests)
+    Route::get('clinic/outside-tests', [\App\Http\Controllers\OutsideTestController::class, 'index']);
+    Route::get('clinic/outside-tests/partners', [\App\Http\Controllers\OutsideTestController::class, 'partners']);
+    Route::post('clinic/outside-tests/partners', [\App\Http\Controllers\OutsideTestController::class, 'savePartner']);
+    Route::post('clinic/outside-tests/partners/{id}', [\App\Http\Controllers\OutsideTestController::class, 'savePartner'])->whereNumber('id');
+    Route::post('clinic/outside-tests/partners/{id}/toggle', [\App\Http\Controllers\OutsideTestController::class, 'togglePartner'])->whereNumber('id');
+    Route::get('clinic/outside-tests/{id}/slip', [\App\Http\Controllers\OutsideTestController::class, 'slip'])->whereNumber('id');
+    Route::get('clinic/outside-tests/{id}', [\App\Http\Controllers\OutsideTestController::class, 'show'])->whereNumber('id');
+    Route::post('clinic/outside-tests/{id}/result', [\App\Http\Controllers\OutsideTestController::class, 'saveResult'])->whereNumber('id');
+    Route::post('clinic/outside-tests/{id}/cancel', [\App\Http\Controllers\OutsideTestController::class, 'cancel'])->whereNumber('id');
+
     //Clinic settings (hospital module)
-    Route::post('clinic/attachments/{type}/{id}', [\App\Http\Controllers\ClinicAttachmentController::class, 'store'])->where('type', 'lab_request|imaging_request|consultation')->whereNumber('id');
+    Route::post('clinic/attachments/{type}/{id}', [\App\Http\Controllers\ClinicAttachmentController::class, 'store'])->where('type', 'lab_request|imaging_request|consultation|outside_test')->whereNumber('id');
     Route::get('clinic/exam-templates', [\App\Http\Controllers\ClinicExamTemplateController::class, 'index']);
     Route::get('clinic/exam-templates/guide', [\App\Http\Controllers\ClinicExamTemplateController::class, 'guide']);
     Route::get('clinic/exam-templates/create', [\App\Http\Controllers\ClinicExamTemplateController::class, 'create']);

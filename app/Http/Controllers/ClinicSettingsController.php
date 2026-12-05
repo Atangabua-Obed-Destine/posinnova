@@ -106,6 +106,9 @@ class ClinicSettingsController extends Controller
         if ($request->has('emergency_fee')) {
             $input['emergency_fee'] = $this->num_uf($request->input('emergency_fee'));
         }
+        if ($request->has('outside_slip_fee')) {
+            $input['outside_slip_fee'] = $this->num_uf($request->input('outside_slip_fee'));
+        }
         // only real Admins of this business can be ticked as also seeing patients
         $input['admin_doctors'] = array_values(array_intersect(
             array_map('intval', (array) $request->input('admin_doctors', [])),

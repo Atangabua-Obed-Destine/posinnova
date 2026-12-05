@@ -49,6 +49,12 @@
                     {!! Form::text('emergency_fee', $fmt($s['emergency_fee'] ?? 0), ['class' => 'form-control input_number', 'style' => 'max-width:220px;']) !!}
                     <p class="help-block">@lang('emergency.fee_setting_help')</p>
                 </div>
+                {{-- PosInnova: tests and scans done in another facility (App\Utils\OutsideTests) --}}
+                <div class="form-group">
+                    {!! Form::label('outside_slip_fee', __('outside.fee_setting') . ':') !!}
+                    {!! Form::text('outside_slip_fee', $fmt($s['outside_slip_fee'] ?? 0), ['class' => 'form-control input_number', 'style' => 'max-width:220px;']) !!}
+                    <p class="help-block">@lang('outside.fee_setting_help') <a href="{{ url('clinic/outside-tests/partners') }}">@lang('outside.partners_link')</a></p>
+                </div>
                 <div class="form-group">
                     <label>@lang('clinic.when_patients_pay'):</label>
                     <div class="radio">

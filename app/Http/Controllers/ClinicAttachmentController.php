@@ -32,6 +32,9 @@ class ClinicAttachmentController extends Controller
         if ($type == 'consultation') {
             return $u->can('consultation.create');
         }
+        if ($type == 'outside_test') {
+            return \App\Utils\OutsideTests::canRecord(); // the paper of a result done elsewhere
+        }
 
         return $u->can($type == 'lab_request' ? 'lab_result.enter' : 'imaging_result.enter') || $u->can('consultation.create');
     }
@@ -41,6 +44,9 @@ class ClinicAttachmentController extends Controller
         $u = auth()->user();
         if ($type == 'consultation') {
             return $u->can('consultation.view_own') || $u->can('consultation.view_all') || $u->can('consultation.create');
+        }
+        if ($type == 'outside_test') {
+            return \App\Utils\OutsideTests::canView();
         }
         $perms = $type == 'lab_request' ? ['lab_request.view', 'lab_result.view', 'lab_result.enter'] : ['imaging_request.view', 'imaging_result.view', 'imaging_result.enter'];
         $perms = array_merge($perms, ['consultation.view_own', 'consultation.view_all']);
@@ -97,6 +103,10 @@ class ClinicAttachmentController extends Controller
             $owner = null;
         } else {
             $owner = $this->owner($type, $id);
+        }
+        // a test done elsewhere and cancelled takes no paper
+        if ($type == 'outside_test' && $owner && $owner->status === 'cancelled') {
+            return response()->json(['success' => false, 'msg' => __('outside.err_cancelled')], 422);
         }
 
         $request->validate([

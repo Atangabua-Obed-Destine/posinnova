@@ -322,17 +322,36 @@ class Engine
      */
     private function testedInEpisode($q, array $tests, bool $tested): void
     {
-        $q->{$tested ? 'whereExists' : 'whereNotExists'}(function ($x) use ($tests) {
-            $x->select(DB::raw(1))->from('lab_requests as lr')->join('lab_request_lines as ll', 'll.lab_request_id', '=', 'lr.id')
-                ->where('lr.business_id', $this->b)->whereNull('lr.deleted_at')->whereIn('ll.lab_test_id', $tests)
-                ->where(function ($w) {
-                    $w->where(function ($v) {
-                        $v->whereNotNull('lr.visit_id')->whereColumn('lr.visit_id', 'co.visit_id');
-                    })->orWhere(function ($v) {
-                        $v->whereNull('lr.visit_id')->whereColumn('lr.contact_id', 'd.contact_id')
-                            ->whereRaw('ABS(TIMESTAMPDIFF(MINUTE, COALESCE(lr.requested_at, lr.created_at), d.diagnosed_at)) <= 4320');
+        $outside = Schema::hasTable('clinic_outside_tests');
+        $q->where(function ($any) use ($tests, $tested, $outside) {
+            $any->{$tested ? 'whereExists' : 'whereNotExists'}(function ($x) use ($tests) {
+                $x->select(DB::raw(1))->from('lab_requests as lr')->join('lab_request_lines as ll', 'll.lab_request_id', '=', 'lr.id')
+                    ->where('lr.business_id', $this->b)->whereNull('lr.deleted_at')->whereIn('ll.lab_test_id', $tests)
+                    ->where(function ($w) {
+                        $w->where(function ($v) {
+                            $v->whereNotNull('lr.visit_id')->whereColumn('lr.visit_id', 'co.visit_id');
+                        })->orWhere(function ($v) {
+                            $v->whereNull('lr.visit_id')->whereColumn('lr.contact_id', 'd.contact_id')
+                                ->whereRaw('ABS(TIMESTAMPDIFF(MINUTE, COALESCE(lr.requested_at, lr.created_at), d.diagnosed_at)) <= 4320');
+                        });
                     });
-                });
+            });
+            // a test asked to be done in another facility counts as tested too (same visit, or within 3 days)
+            if ($outside) {
+                $other = function ($x) use ($tests) {
+                    $x->select(DB::raw(1))->from('clinic_outside_tests as ot')->where('ot.business_id', $this->b)->where('ot.status', '!=', 'cancelled')
+                        ->whereIn('ot.lab_test_id', $tests)
+                        ->where(function ($w) {
+                            $w->where(function ($v) {
+                                $v->whereNotNull('ot.visit_id')->whereColumn('ot.visit_id', 'co.visit_id');
+                            })->orWhere(function ($v) {
+                                $v->whereColumn('ot.contact_id', 'd.contact_id')
+                                    ->whereRaw('ABS(TIMESTAMPDIFF(MINUTE, ot.requested_at, d.diagnosed_at)) <= 4320');
+                            });
+                        });
+                };
+                $tested ? $any->orWhereExists($other) : $any->whereNotExists($other);
+            }
         });
     }
 
@@ -379,6 +398,12 @@ class Engine
             ->where('r.business_id', $this->b)->whereIn('l.lab_test_id', $tests)
             ->whereNotNull('l.resulted_at')->whereBetween('l.resulted_at', [$this->from, $this->to])
             ->get(['r.contact_id', 'l.resulted_at', 'l.result_value', 'l.result_flag']);
+        // a result brought back from another facility counts as the patient being tested (never as this lab's work)
+        if (Schema::hasTable('clinic_outside_tests')) {
+            $rows = $rows->concat(DB::table('clinic_outside_tests')->where('business_id', $this->b)->where('status', 'received')
+                ->whereIn('lab_test_id', $tests)->whereBetween('result_date', [substr($this->from, 0, 10), substr($this->to, 0, 10)])
+                ->get(['contact_id', DB::raw('result_date as resulted_at'), DB::raw("CONCAT_WS(' ', result_flag, result_text) as result_value"), 'result_flag']));
+        }
         // contract 1.8: the number at the start of the result (Hb < 9 g/dl), the malaria species read in it
         if (isset($r['value_below']) || isset($r['value_at_least'])) {
             $rows = $rows->filter(function ($l) use ($r) {

@@ -117,6 +117,19 @@ class ClinicActivity
             }
         }
 
+        // PosInnova: results this doctor still awaits from another facility (asked a week ago or more)
+        if ($src['waiting'] && $user->can('consultation.create') && OutsideTests::available()) {
+            $late = \App\ClinicOutsideTest::forBusiness($business_id)->where('status', 'awaited')->where('requested_by', $user->id)
+                ->where('requested_at', '<=', now()->subDays(7))->count();
+            if ($late > 0) {
+                $items[] = [
+                    'key' => 'out', 'kind' => 'resume', 'group' => 'unfinished', 'icon' => 'fa-vial', 'color' => '#b54708',
+                    'title' => trans_choice('outside.act_title', $late, ['n' => $late]), 'sub' => __('outside.act_sub'),
+                    'action' => 'link', 'label' => __('outside.act_open'), 'url' => url('clinic/outside-tests?mine=1'), 'snooze' => true,
+                ];
+            }
+        }
+
         if (! empty($src['notify'])) {
             foreach (ClinicIcd10::toNotify($business_id, 10) as $d) {
                 $items[] = [
