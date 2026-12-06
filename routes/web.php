@@ -224,10 +224,18 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     // PosInnova: "Add a product" in the activity bubble (App\Utils\ProductAssistant)
     Route::get('/products/assistant', [\App\Http\Controllers\ProductAssistantController::class, 'setup']);
     Route::get('/products/assistant/find', [\App\Http\Controllers\ProductAssistantController::class, 'find']);
-    Route::post('/products/assistant/read', [\App\Http\Controllers\ProductAssistantController::class, 'read'])->middleware('throttle:10,1');
-    Route::post('/products/assistant/ask', [\App\Http\Controllers\ProductAssistantController::class, 'ask'])->middleware('throttle:20,1');
-    Route::post('/products/assistant/check', [\App\Http\Controllers\ProductAssistantController::class, 'check'])->middleware('throttle:60,1');
-    Route::post('/products/assistant/create', [\App\Http\Controllers\ProductAssistantController::class, 'create'])->middleware('throttle:20,1');
+    Route::post('/products/assistant/read', [\App\Http\Controllers\ProductAssistantController::class, 'read'])->middleware('throttle:10,1,padd-read');
+    Route::post('/products/assistant/ask', [\App\Http\Controllers\ProductAssistantController::class, 'ask'])->middleware('throttle:20,1,padd-ask');
+    Route::post('/products/assistant/check', [\App\Http\Controllers\ProductAssistantController::class, 'check'])->middleware('throttle:60,1,padd-check');
+    Route::post('/products/assistant/create', [\App\Http\Controllers\ProductAssistantController::class, 'create'])->middleware('throttle:20,1,padd-save');
+    // PosInnova: "Record a purchase" in the activity bubble (App\Utils\PurchaseAssistant)
+    Route::get('/purchases/assistant', [\App\Http\Controllers\PurchaseAssistantController::class, 'setup']);
+    Route::get('/purchases/assistant/suppliers', [\App\Http\Controllers\PurchaseAssistantController::class, 'suppliers']);
+    Route::get('/purchases/assistant/products', [\App\Http\Controllers\PurchaseAssistantController::class, 'products']);
+    Route::post('/purchases/assistant/read', [\App\Http\Controllers\PurchaseAssistantController::class, 'read'])->middleware('throttle:10,1,pbuy-read');
+    Route::post('/purchases/assistant/ask', [\App\Http\Controllers\PurchaseAssistantController::class, 'ask'])->middleware('throttle:20,1,pbuy-ask');
+    Route::post('/purchases/assistant/check', [\App\Http\Controllers\PurchaseAssistantController::class, 'check'])->middleware('throttle:90,1,pbuy-check');
+    Route::post('/purchases/assistant/create', [\App\Http\Controllers\PurchaseAssistantController::class, 'create'])->middleware('throttle:20,1,pbuy-save');
     Route::get('/products/get_per_unit_prices_rows', [ProductController::class, 'getPerUnitPricesRows']);
     Route::post('/products/product_form_part', [ProductController::class, 'getProductVariationFormPart']);
     Route::post('/products/get_product_variation_row', [ProductController::class, 'getProductVariationRow']);

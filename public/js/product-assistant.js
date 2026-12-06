@@ -14,6 +14,7 @@
     var S = null;                 // what the server says the flow needs (units, categories, …)
     var st = { step: 0, d: {}, image: null, imageUrl: null, answers: {}, said: '', check: null, busy: false, done: null };
     var findTimer = null, scan = null;
+    var hook = null;              // opened from "Record a purchase": {name, done(result), cancel()}; no stock step (the purchase brings it)
 
     /* ------------------------------------------------ small helpers */
     function esc(s) { var x = document.createElement('div'); x.textContent = s == null ? '' : String(s); return x.innerHTML; }
@@ -98,18 +99,19 @@
         });
         if (o.kind === 'service') { o.packs = []; }
         if (o.single === undefined) { o.single = 1; }
+        if (hook) { delete o.qty; delete o.qty_per; delete o.lot; delete o.expiry; }
         return o;
     }
-    function steps() { return isService() ? [1, 2, 3, 5] : [1, 2, 3, 4, 5]; }
+    function steps() { return isService() || hook ? [1, 2, 3, 5] : [1, 2, 3, 4, 5]; }
 
     /* ------------------------------------------------ opening and closing */
-    function show() {
-        panel.classList.remove('pi-ai-on');
-        var aiv = document.getElementById('pi_ai_view'); if (aiv) { aiv.hidden = true; }
+    function show(then) {
+        panel.classList.remove('pi-ai-on', 'pi-pb-on');
+        ['pi_ai_view', 'pi_pb_view'].forEach(function (id) { var v = document.getElementById(id); if (v) { v.hidden = true; } });
         panel.classList.add('pi-pa-on'); view.hidden = false;
         if (title) { title.textContent = L.title; }
         if (window.piActivityPlace) { window.piActivityPlace(); }
-        if (! S) { load(); } else { draw(); }
+        if (! S) { load(then); } else if (then) { then(); } else { draw(); }
     }
     function hide() {
         stopScan();
@@ -126,8 +128,18 @@
             if (then) { then(); } else { draw(); }
         });
     }
-    window.piAddProduct = function (text) {
+    window.piAddProduct = function (text, opts) {
         if (window.piActivityOpen) { window.piActivityOpen(); }
+        hook = opts && opts.done ? opts : null;
+        if (hook) {
+            // straight to step 1 with the name (one load of what the flow needs, then the step)
+            var start = function () {
+                st = { step: 0, d: { kind: 'stock', name: hook.name || '' }, image: null, imageUrl: null, answers: {}, said: '', check: null, busy: false, done: null };
+                goto(1);
+            };
+            show(start);
+            return;
+        }
         show();
         if (text) {
             var go = function () {
@@ -554,6 +566,14 @@
         if (st.image) { fd.append('image', st.image); }
         req('POST', C.url.create, fd, function (r) {
             st.busy = false;
+            if (r && r.ok && hook) {
+                var h = hook; hook = null;
+                st = { step: 0, d: {}, image: null, imageUrl: null, answers: {}, said: '', check: null, busy: false, done: null };
+                save(); hide();
+                try { window.dispatchEvent(new CustomEvent('pi:product-created', { detail: r })); } catch (x) {}
+                h.done(r);
+                return;
+            }
             if (r && r.ok) {
                 st.done = r; st.step = 6; st.d = {}; st.image = null; st.answers = {};
                 save(); draw(); body.scrollTop = 0;
@@ -569,8 +589,11 @@
     });
     nextBtn.addEventListener('click', nextStep);
     prevBtn.addEventListener('click', prevStep);
-    document.getElementById('pi_pa_back0').addEventListener('click', hide);
-    document.getElementById('pi_pa_open').addEventListener('click', function () { show(); });
+    document.getElementById('pi_pa_back0').addEventListener('click', function () {
+        if (hook) { var h = hook; hook = null; hide(); h.cancel(); return; }
+        hide();
+    });
+    document.getElementById('pi_pa_open').addEventListener('click', function () { hook = null; show(); });
     document.addEventListener('click', function (e) {
         var b = e.target.closest && e.target.closest('[data-pi-add-product]');
         if (b) { e.preventDefault(); window.piAddProduct(b.getAttribute('data-pi-add-product') || ''); }

@@ -329,149 +329,17 @@ class PurchaseController extends Controller
                 return $this->moduleUtil->expiredResponse(action([\App\Http\Controllers\PurchaseController::class, 'index']));
             }
 
-            $transaction_data = $request->only(['ref_no', 'status', 'contact_id', 'transaction_date', 'total_before_tax', 'location_id', 'discount_type', 'discount_amount', 'tax_id', 'tax_amount', 'shipping_details', 'shipping_charges', 'final_total', 'additional_notes', 'exchange_rate', 'pay_term_number', 'pay_term_type', 'purchase_order_ids']);
-
-            $exchange_rate = $transaction_data['exchange_rate'];
-            // PosInnova: only purchase orders of this business (their status is saved with no business check)
-            if (array_key_exists('purchase_order_ids', $transaction_data)) {
-                $transaction_data['purchase_order_ids'] = \App\Utils\EntryChecks::ownTransactionIds($transaction_data['purchase_order_ids'], $business_id, 'purchase_order');
-            }
-
-            //Reverse exchange rate and save it.
-            //$transaction_data['exchange_rate'] = $transaction_data['exchange_rate'];
-
-            //TODO: Check for "Undefined index: total_before_tax" issue
-            //Adding temporary fix by validating
-            $request->validate([
-                'status' => 'required',
-                'contact_id' => 'required',
-                'transaction_date' => 'required',
-                'total_before_tax' => 'required',
-                'location_id' => 'required',
-                'final_total' => 'required',
-                'document' => 'file|max:'.(config('constants.document_size_limit') / 1000),
-            ]);
-
-            $user_id = $request->session()->get('user.id');
-            $enable_product_editing = $request->session()->get('business.enable_editing_product_from_purchase');
-
-            //Update business exchange rate.
-            Business::update_business($business_id, ['p_exchange_rate' => ($transaction_data['exchange_rate'])]);
-
-            $currency_details = $this->transactionUtil->purchaseCurrencyDetails($business_id);
-
-            //unformat input values
-            $transaction_data['total_before_tax'] = $this->productUtil->num_uf($transaction_data['total_before_tax'], $currency_details) * $exchange_rate;
-
-            // If discount type is fixed them multiply by exchange rate, else don't
-            if ($transaction_data['discount_type'] == 'fixed') {
-                $transaction_data['discount_amount'] = $this->productUtil->num_uf($transaction_data['discount_amount'], $currency_details) * $exchange_rate;
-            } elseif ($transaction_data['discount_type'] == 'percentage') {
-                $transaction_data['discount_amount'] = $this->productUtil->num_uf($transaction_data['discount_amount'], $currency_details);
-            } else {
-                $transaction_data['discount_amount'] = 0;
-            }
-
-            $transaction_data['tax_amount'] = $this->productUtil->num_uf($transaction_data['tax_amount'], $currency_details) * $exchange_rate;
-            $transaction_data['shipping_charges'] = $this->productUtil->num_uf($transaction_data['shipping_charges'], $currency_details) * $exchange_rate;
-            $transaction_data['final_total'] = $this->productUtil->num_uf($transaction_data['final_total'], $currency_details) * $exchange_rate;
-
-            $transaction_data['business_id'] = $business_id;
-            $transaction_data['created_by'] = $user_id;
-            $transaction_data['type'] = 'purchase';
-            $transaction_data['payment_status'] = 'due';
-            $transaction_data['transaction_date'] = $this->productUtil->uf_date($transaction_data['transaction_date'], true);
-
-            //upload document
-            $transaction_data['document'] = $this->transactionUtil->uploadFile($request, 'document', 'documents');
-
-            $transaction_data['custom_field_1'] = $request->input('custom_field_1', null);
-            $transaction_data['custom_field_2'] = $request->input('custom_field_2', null);
-            $transaction_data['custom_field_3'] = $request->input('custom_field_3', null);
-            $transaction_data['custom_field_4'] = $request->input('custom_field_4', null);
-
-            $transaction_data['shipping_custom_field_1'] = $request->input('shipping_custom_field_1', null);
-            $transaction_data['shipping_custom_field_2'] = $request->input('shipping_custom_field_2', null);
-            $transaction_data['shipping_custom_field_3'] = $request->input('shipping_custom_field_3', null);
-            $transaction_data['shipping_custom_field_4'] = $request->input('shipping_custom_field_4', null);
-            $transaction_data['shipping_custom_field_5'] = $request->input('shipping_custom_field_5', null);
-
-            if ($request->input('additional_expense_value_1') != '') {
-                $transaction_data['additional_expense_key_1'] = $request->input('additional_expense_key_1');
-                $transaction_data['additional_expense_value_1'] = $this->productUtil->num_uf($request->input('additional_expense_value_1'), $currency_details) * $exchange_rate;
-            }
-
-            if ($request->input('additional_expense_value_2') != '') {
-                $transaction_data['additional_expense_key_2'] = $request->input('additional_expense_key_2');
-                $transaction_data['additional_expense_value_2'] = $this->productUtil->num_uf($request->input('additional_expense_value_2'), $currency_details) * $exchange_rate;
-            }
-
-            if ($request->input('additional_expense_value_3') != '') {
-                $transaction_data['additional_expense_key_3'] = $request->input('additional_expense_key_3');
-                $transaction_data['additional_expense_value_3'] = $this->productUtil->num_uf($request->input('additional_expense_value_3'), $currency_details) * $exchange_rate;
-            }
-
-            if ($request->input('additional_expense_value_4') != '') {
-                $transaction_data['additional_expense_key_4'] = $request->input('additional_expense_key_4');
-                $transaction_data['additional_expense_value_4'] = $this->productUtil->num_uf($request->input('additional_expense_value_4'), $currency_details) * $exchange_rate;
-            }
-
             DB::beginTransaction();
-
-            //Update reference count
-            $ref_count = $this->productUtil->setAndGetReferenceCount($transaction_data['type']);
-            //Generate reference number
-            if (empty($transaction_data['ref_no'])) {
-                $transaction_data['ref_no'] = $this->productUtil->generateReferenceNumber($transaction_data['type'], $ref_count);
-            }
-
-            // PosInnova (safety step 1): what a purchase line cannot be (see purchaseLinesRefusal)
-            if ($refused = $this->purchaseLinesRefusal($request->input('purchases'), $business_id, $currency_details)) {
-                DB::rollBack();
-
-                return redirect()->back()->with('status', ['success' => 0, 'msg' => $refused]);
-            }
-            // PosInnova (safety step 3): a cost far from the last one, or a lot expired or about to: checked first
-            // (the page asks before sending: PosConfirm.check)
-            $unusual = \App\Utils\MoneyChecks::purchase((int) $business_id, (array) $request->input('purchases', []), $request->input('transaction_date'));
-            if (! \App\Utils\Unusual::cleared($request, $unusual)) {
-                DB::rollBack();
-
-                return redirect()->back()->with('status', ['success' => 0, 'msg' => __('checks.not_checked')]);
-            }
-
-            $transaction = Transaction::create($transaction_data);
-
-            $purchase_lines = [];
-            $purchases = $request->input('purchases');
-
-            $this->productUtil->createOrUpdatePurchaseLines($transaction, $purchases, $currency_details, $enable_product_editing);
-
-            //Add Purchase payments
-            $this->transactionUtil->createOrUpdatePaymentLines($transaction, $request->input('payment'));
-
-            //update payment status
-            $payment_status = $this->transactionUtil->updatePaymentStatus($transaction->id, $transaction->final_total);
-
-            $transaction->payment_status = $payment_status;
-
-            if (! empty($transaction->purchase_order_ids)) {
-                $this->transactionUtil->updatePurchaseOrderStatus($transaction->purchase_order_ids);
-            }
-
-            //Adjust stock over selling if found
-            $this->productUtil->adjustStockOverSelling($transaction);
-
-            $this->transactionUtil->activityLog($transaction, 'added');
-            \App\Utils\Unusual::record((int) $business_id, 'purchase', (string) ($transaction->ref_no ?: $transaction->id), $unusual, $request->input('unusual_reason'));
-
-            PurchaseCreatedOrModified::dispatch($transaction);
-
+            $this->createPurchase($request, $business_id, $request->session()->get('user.id'));
             DB::commit();
 
             $output = ['success' => 1,
                 'msg' => __('purchase.purchase_add_success'),
             ];
+        } catch (\App\Exceptions\PurchaseFormException $e) {
+            DB::rollBack();
+
+            return redirect()->back()->with('status', ['success' => 0, 'msg' => $e->getMessage()]);
         } catch (\Exception $e) {
             DB::rollBack();
             \Log::emergency('File:'.$e->getFile().'Line:'.$e->getLine().'Message:'.$e->getMessage());
@@ -482,6 +350,149 @@ class PurchaseController extends Controller
         }
 
         return redirect('purchases')->with('status', $output);
+    }
+
+    /**
+     * PosInnova: the purchase itself, from the Add purchase form's fields (shared with "Record a purchase" in the
+     * activity bubble, App\Utils\PurchaseAssistant, which builds the same fields). Runs inside the caller's DB
+     * transaction; a reason the user can act on is a PurchaseFormException. $enable_product_editing: null = the
+     * business setting (update the product's cost / selling price from the purchase).
+     */
+    public function createPurchase(Request $request, $business_id, $user_id, $enable_product_editing = null)
+    {
+        $transaction_data = $request->only(['ref_no', 'status', 'contact_id', 'transaction_date', 'total_before_tax', 'location_id', 'discount_type', 'discount_amount', 'tax_id', 'tax_amount', 'shipping_details', 'shipping_charges', 'final_total', 'additional_notes', 'exchange_rate', 'pay_term_number', 'pay_term_type', 'purchase_order_ids']);
+
+        $exchange_rate = $transaction_data['exchange_rate'];
+        // PosInnova: only purchase orders of this business (their status is saved with no business check)
+        if (array_key_exists('purchase_order_ids', $transaction_data)) {
+            $transaction_data['purchase_order_ids'] = \App\Utils\EntryChecks::ownTransactionIds($transaction_data['purchase_order_ids'], $business_id, 'purchase_order');
+        }
+
+        //Reverse exchange rate and save it.
+        //$transaction_data['exchange_rate'] = $transaction_data['exchange_rate'];
+
+        //TODO: Check for "Undefined index: total_before_tax" issue
+        //Adding temporary fix by validating
+        $request->validate([
+            'status' => 'required',
+            'contact_id' => 'required',
+            'transaction_date' => 'required',
+            'total_before_tax' => 'required',
+            'location_id' => 'required',
+            'final_total' => 'required',
+            'document' => 'file|max:'.(config('constants.document_size_limit') / 1000),
+        ]);
+
+        $enable_product_editing = $enable_product_editing ?? $request->session()->get('business.enable_editing_product_from_purchase');
+
+        //Update business exchange rate.
+        Business::update_business($business_id, ['p_exchange_rate' => ($transaction_data['exchange_rate'])]);
+
+        $currency_details = $this->transactionUtil->purchaseCurrencyDetails($business_id);
+
+        //unformat input values
+        $transaction_data['total_before_tax'] = $this->productUtil->num_uf($transaction_data['total_before_tax'], $currency_details) * $exchange_rate;
+
+        // If discount type is fixed them multiply by exchange rate, else don't
+        if ($transaction_data['discount_type'] == 'fixed') {
+            $transaction_data['discount_amount'] = $this->productUtil->num_uf($transaction_data['discount_amount'], $currency_details) * $exchange_rate;
+        } elseif ($transaction_data['discount_type'] == 'percentage') {
+            $transaction_data['discount_amount'] = $this->productUtil->num_uf($transaction_data['discount_amount'], $currency_details);
+        } else {
+            $transaction_data['discount_amount'] = 0;
+        }
+
+        $transaction_data['tax_amount'] = $this->productUtil->num_uf($transaction_data['tax_amount'], $currency_details) * $exchange_rate;
+        $transaction_data['shipping_charges'] = $this->productUtil->num_uf($transaction_data['shipping_charges'], $currency_details) * $exchange_rate;
+        $transaction_data['final_total'] = $this->productUtil->num_uf($transaction_data['final_total'], $currency_details) * $exchange_rate;
+
+        $transaction_data['business_id'] = $business_id;
+        $transaction_data['created_by'] = $user_id;
+        $transaction_data['type'] = 'purchase';
+        $transaction_data['payment_status'] = 'due';
+        $transaction_data['transaction_date'] = $this->productUtil->uf_date($transaction_data['transaction_date'], true);
+
+        //upload document
+        $transaction_data['document'] = $this->transactionUtil->uploadFile($request, 'document', 'documents');
+
+        $transaction_data['custom_field_1'] = $request->input('custom_field_1', null);
+        $transaction_data['custom_field_2'] = $request->input('custom_field_2', null);
+        $transaction_data['custom_field_3'] = $request->input('custom_field_3', null);
+        $transaction_data['custom_field_4'] = $request->input('custom_field_4', null);
+
+        $transaction_data['shipping_custom_field_1'] = $request->input('shipping_custom_field_1', null);
+        $transaction_data['shipping_custom_field_2'] = $request->input('shipping_custom_field_2', null);
+        $transaction_data['shipping_custom_field_3'] = $request->input('shipping_custom_field_3', null);
+        $transaction_data['shipping_custom_field_4'] = $request->input('shipping_custom_field_4', null);
+        $transaction_data['shipping_custom_field_5'] = $request->input('shipping_custom_field_5', null);
+
+        if ($request->input('additional_expense_value_1') != '') {
+            $transaction_data['additional_expense_key_1'] = $request->input('additional_expense_key_1');
+            $transaction_data['additional_expense_value_1'] = $this->productUtil->num_uf($request->input('additional_expense_value_1'), $currency_details) * $exchange_rate;
+        }
+
+        if ($request->input('additional_expense_value_2') != '') {
+            $transaction_data['additional_expense_key_2'] = $request->input('additional_expense_key_2');
+            $transaction_data['additional_expense_value_2'] = $this->productUtil->num_uf($request->input('additional_expense_value_2'), $currency_details) * $exchange_rate;
+        }
+
+        if ($request->input('additional_expense_value_3') != '') {
+            $transaction_data['additional_expense_key_3'] = $request->input('additional_expense_key_3');
+            $transaction_data['additional_expense_value_3'] = $this->productUtil->num_uf($request->input('additional_expense_value_3'), $currency_details) * $exchange_rate;
+        }
+
+        if ($request->input('additional_expense_value_4') != '') {
+            $transaction_data['additional_expense_key_4'] = $request->input('additional_expense_key_4');
+            $transaction_data['additional_expense_value_4'] = $this->productUtil->num_uf($request->input('additional_expense_value_4'), $currency_details) * $exchange_rate;
+        }
+
+
+        //Update reference count
+        $ref_count = $this->productUtil->setAndGetReferenceCount($transaction_data['type']);
+        //Generate reference number
+        if (empty($transaction_data['ref_no'])) {
+            $transaction_data['ref_no'] = $this->productUtil->generateReferenceNumber($transaction_data['type'], $ref_count);
+        }
+
+        // PosInnova (safety step 1): what a purchase line cannot be (see purchaseLinesRefusal)
+        if ($refused = $this->purchaseLinesRefusal($request->input('purchases'), $business_id, $currency_details)) {
+            throw new \App\Exceptions\PurchaseFormException($refused);
+        }
+        // PosInnova (safety step 3): a cost far from the last one, or a lot expired or about to: checked first
+        // (the page asks before sending: PosConfirm.check)
+        $unusual = \App\Utils\MoneyChecks::purchase((int) $business_id, (array) $request->input('purchases', []), $request->input('transaction_date'));
+        if (! \App\Utils\Unusual::cleared($request, $unusual)) {
+            throw new \App\Exceptions\PurchaseFormException(__('checks.not_checked'));
+        }
+
+        $transaction = Transaction::create($transaction_data);
+
+        $purchase_lines = [];
+        $purchases = $request->input('purchases');
+
+        $this->productUtil->createOrUpdatePurchaseLines($transaction, $purchases, $currency_details, $enable_product_editing);
+
+        //Add Purchase payments
+        $this->transactionUtil->createOrUpdatePaymentLines($transaction, $request->input('payment'));
+
+        //update payment status
+        $payment_status = $this->transactionUtil->updatePaymentStatus($transaction->id, $transaction->final_total);
+
+        $transaction->payment_status = $payment_status;
+
+        if (! empty($transaction->purchase_order_ids)) {
+            $this->transactionUtil->updatePurchaseOrderStatus($transaction->purchase_order_ids);
+        }
+
+        //Adjust stock over selling if found
+        $this->productUtil->adjustStockOverSelling($transaction);
+
+        $this->transactionUtil->activityLog($transaction, 'added');
+        \App\Utils\Unusual::record((int) $business_id, 'purchase', (string) ($transaction->ref_no ?: $transaction->id), $unusual, $request->input('unusual_reason'));
+
+        PurchaseCreatedOrModified::dispatch($transaction);
+
+        return $transaction;
     }
 
     /**

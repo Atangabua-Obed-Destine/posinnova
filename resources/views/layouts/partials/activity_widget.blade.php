@@ -35,7 +35,14 @@
     } catch (\Throwable $e) {
         $pi_pa = false;
     }
-    if ($pi_pa && $pi_act === null) {
+    // "Record a purchase" (App\Utils\PurchaseAssistant): for everyone allowed to add purchases, the same way
+    $pi_pb = false;
+    try {
+        $pi_pb = \App\Utils\PurchaseAssistant::available(auth()->user(), session('user.business_id'));
+    } catch (\Throwable $e) {
+        $pi_pb = false;
+    }
+    if (($pi_pa || $pi_pb) && $pi_act === null) {
         $pi_act = ['items' => [], 'needs' => 0, 'total' => 0];
     }
     $pi_pos = ! empty($pos);
@@ -48,8 +55,8 @@
         'g_remind' => __('remind.group'), 'later' => __('remind.later'), 'later_title' => __('remind.later_title'),
     ];
     // only reminders (no clinic, no E-Ride): the bubble shows only while there is something to remind of
-    $pi_actl['remind_only'] = $pi_src && empty($pi_src['clinic']) && empty($pi_src['channel']) && ! $pi_pa;
-    $pi_actl['keep'] = $pi_pa;
+    $pi_actl['remind_only'] = $pi_src && empty($pi_src['clinic']) && empty($pi_src['channel']) && ! $pi_pa && ! $pi_pb;
+    $pi_actl['keep'] = $pi_pa || $pi_pb;
     $pi_links = [];
     $pi_cl = $pi_src['clinic'] ?? null;
     $pi_ch = $pi_src['channel'] ?? null;
@@ -231,6 +238,9 @@
                         @if ($pi_pa)
                             <button type="button" class="pi-ai-chip" data-pi-add-product="">{{ __('padd.open') }}</button>
                         @endif
+                        @if ($pi_pb)
+                            <button type="button" class="pi-ai-chip" data-pi-record-purchase="">{{ __('pbuy.open') }}</button>
+                        @endif
                     </div>
                 </div>
                 <form class="pi-ai-form" id="pi_ai_form">
@@ -240,8 +250,14 @@
                 <div class="pi-ai-foot"><span id="pi_ai_left"></span> · @lang('ai.note')</div>
             </div>
         @endif
+        @if ($pi_pa || $pi_pb)
+            @include('layouts.partials.assistant_styles')
+        @endif
         @if ($pi_pa)
             @include('layouts.partials.product_assistant')
+        @endif
+        @if ($pi_pb)
+            @include('layouts.partials.purchase_assistant')
         @endif
         <div class="pi-act-list" id="pi_act_list"></div>
         @if ($pi_rep)
@@ -407,7 +423,7 @@
         var phone = function () { return window.innerWidth < 768; };
         function placePanel() {
             if (phone()) { panel.style.left = panel.style.right = panel.style.top = panel.style.bottom = ''; return; }
-            var w = Math.min(panel.classList.contains('pi-pa-on') ? 420 : 360, window.innerWidth - 24), h = panel.offsetHeight || 420;
+            var w = Math.min(panel.classList.contains('pi-pa-on') || panel.classList.contains('pi-pb-on') ? 420 : 360, window.innerWidth - 24), h = panel.offsetHeight || 420;
             var r = root.getBoundingClientRect();
             var left = pos.right ? r.left - w - 6 : r.right + 6;
             left = clamp(left, 12, window.innerWidth - w - 12);
@@ -660,6 +676,10 @@
         function ask(text, page) {
             text = (text || '').trim();
             if (! text || busy) { return; }
+            // "record a purchase / I bought…": the purchase flow, filled from what was said
+            if (window.piRecordPurchase && /\b(record|add|enter|new|register)\b[^.?!]{0,30}\bpurchases?\b|\bi\s+(have\s+)?(bought|purchased)\b|\b(enregistr|ajout|nouvel)\w*[^.?!]{0,30}\bachats?\b|\bj['’]ai\s+achet/i.test(text)) {
+                hide(); window.piRecordPurchase(text); return;
+            }
             // "add / create a (new) product…": the guided flow, filled from what was said
             if (window.piAddProduct && /\b(add|create|register|new)\b[^.?!]{0,40}\b(product|item|medicine|drug)s?\b|\b(ajout|cr[ée]|enregistr|nouveau|nouvel)\w*[^.?!]{0,40}\b(produit|article|m[ée]dicament)s?\b/i.test(text)) {
                 hide(); window.piAddProduct(text); return;

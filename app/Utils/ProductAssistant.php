@@ -741,8 +741,8 @@ class ProductAssistant
         return ['ok' => true, 'html' => BusinessAssistant::html($out['answer']), 'left' => $r['left']];
     }
 
-    /** One call to the AI services (in their order), counted in the day's questions like the assistant's. */
-    protected function complete($user, $business_id, $system, $msg, $logged)
+    /** One call to the AI services (in their order), counted in the day's questions like the assistant's (also used by PurchaseAssistant). */
+    public function complete($user, $business_id, $system, $msg, $logged, $page = null)
     {
         if (! self::aiOn($business_id)) {
             return ['ok' => false, 'error' => 'off'];
@@ -750,7 +750,7 @@ class ProductAssistant
         if (BusinessAssistant::left($user, $business_id) <= 0) {
             return ['ok' => false, 'error' => 'limit', 'left' => 0];
         }
-        $row = ['business_id' => $business_id, 'user_id' => $user->id, 'page' => self::PAGE, 'question' => mb_substr($logged, 0, 1000), 'created_at' => now(), 'updated_at' => now()];
+        $row = ['business_id' => $business_id, 'user_id' => $user->id, 'page' => $page ?: self::PAGE, 'question' => mb_substr($logged, 0, 1000), 'created_at' => now(), 'updated_at' => now()];
         $errors = [];
         foreach (AiSettings::all()['providers'] as $p) {
             if (! $p['enabled'] || $p['key'] === '' || Cache::has('pi_ai_rest_' . $p['name'])) {

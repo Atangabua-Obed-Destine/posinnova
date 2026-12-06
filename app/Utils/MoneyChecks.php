@@ -189,10 +189,11 @@ class MoneyChecks
                 ->where('t.business_id', $bid)->where('t.type', 'purchase')->where('pl.variation_id', $vid)->where('pl.purchase_price_inc_tax', '>', 0)
                 ->when($purchase_id, fn ($q) => $q->where('t.id', '!=', (int) $purchase_id))
                 ->orderByDesc('t.transaction_date')->orderByDesc('pl.id')
-                ->first(['pl.purchase_price_inc_tax', 'pl.sub_unit_id']);
+                ->first(['pl.purchase_price_inc_tax']);
             if ($row) {
-                $m = $row->sub_unit_id ? (float) (DB::table('units')->where('id', $row->sub_unit_id)->value('base_unit_multiplier') ?: 1) : 1.0;
-                $last[$vid] = (float) $row->purchase_price_inc_tax / max($m, 0.0001);
+                // a purchase line keeps its cost per single unit already (a line bought in packs is divided by
+                // the pack size when it is saved: ProductUtil::createOrUpdatePurchaseLines)
+                $last[$vid] = (float) $row->purchase_price_inc_tax;
             }
         }
         $stored = [];
