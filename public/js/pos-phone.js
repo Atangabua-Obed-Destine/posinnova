@@ -31,6 +31,9 @@
     var renderTimer = null;
     var custTimer = null;
     var origPlaceholder = null;
+    // the sell screen shows the cart, or (opened on purpose) the products
+    var view = 'cart';
+    var flashV = null;
 
     function t(k, rep) {
         var s = L[k] || k;
@@ -172,15 +175,16 @@
             var grown = Object.keys(qty).filter(function (v) { return qty[v] > (prevQty[v] || 0); });
             if (grown.length === 1) {
                 lastAdd = { v: grown[0], before: prevQty[grown[0]] || 0 };
+                flashV = grown[0];
                 toast(t('added', { name: names[grown[0]] }));
                 vibrate(30);
             }
         }
         prevQty = qty;
 
-        if (screen === 'cart') { renderLines(); }
-        if (screen === 'pay') { $('#pi_ph_confirm').text(t('confirm', { total: money(totalNow()) })); updateCash(); }
-        if (n === 0 && (screen === 'cart' || screen === 'pay')) { show('sell'); }
+        if (screen === 'sell' && view === 'cart') { renderLines(); }
+        if (screen === 'pay') { buildReceipt(); $('#pi_ph_confirm').text(t('confirm', { total: money(totalNow()) })); updateCash(); }
+        if (n === 0 && screen === 'pay') { show('sell'); }
     }
     /* A tap on a tile shows at once: the tile's count goes up before the till has done its work
        (for a new product, before the server has answered). `want` holds what the seller asked for;
@@ -264,8 +268,9 @@
 
     function renderLines() {
         drawCustomer();
-        var h = '';
+        var out = [];
         rows().each(function () {
+            var h = '';
             var $tr = $(this);
             var idx = $tr.attr('data-row_index');
             var name = rowName(this);
@@ -273,7 +278,8 @@
             var price = readNum($tr.find('input.pos_unit_price_inc_tax'));
             var lineTotal = readNum($tr.find('input.pos_line_total')) || price * q;
             var stock = $.trim($tr.find('.row_in_stock_wrap').text()).replace(/\s+/g, ' ');
-            h += '<div class="pi-ph-line" data-row="' + esc(idx) + '"><div class="pi-ph-line-h"><div><b>' + esc(name) + '</b>' + (stock && stock !== '--' ? '<small>' + esc(stock) + '</small>' : '') + '</div>'
+            var vid = String($tr.find('input.row_variation_id').val());
+            h += '<div class="pi-ph-line' + (flashV === vid ? ' pi-ph-flash' : '') + '" data-row="' + esc(idx) + '"><div class="pi-ph-line-h"><div><b>' + esc(name) + '</b>' + (stock && stock !== '--' ? '<small>' + esc(stock) + '</small>' : '') + '</div>'
                 + '<button type="button" class="pi-ph-del" data-ph-line="del" aria-label="' + esc(t('remove', { name: name })) + '"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button></div>';
 
             // the unit the line is sold in, and one button to change it (the list opens in a sheet:
@@ -305,8 +311,53 @@
                 h += '<button type="button" class="pi-ph-linemore" data-ph-line="more">' + esc(t('line_more')) + '</button>';
             }
             h += '</div>';
+            out.push(h);
         });
-        $('#pi_ph_lines').html(h);
+        // the newest line on top: the seller sees what he just added without scrolling
+        $('#pi_ph_lines').html(out.reverse().join(''));
+        if (flashV) { flashV = null; var m = document.getElementById('pi_ph_main'); if (m) { m.scrollTop = 0; } }
+    }
+    function setView(v) {
+        view = v === 'browse' ? 'browse' : 'cart';
+        $ph.toggleClass('pi-ph-browse-on', view === 'browse');
+        $('#pi_ph_clearq').prop('hidden', true);
+        if (view === 'cart') { renderLines(); } else { sortTiles(); }
+    }
+
+    /* what is being charged, on the payment screen, to check before confirming: the customer,
+       each line (quantity, unit, price, amount), what changes the total, the total */
+    function buildReceipt() {
+        var line = function (label, amount, cls) {
+            return '<div class="pi-ph-rc-row' + (cls ? ' ' + cls : '') + '"><span>' + esc(label) + '</span><b>' + esc(amount) + '</b></div>';
+        };
+        var h = '<div class="pi-ph-rc-h">' + esc(t('check_sale')) + '</div>'
+            + '<div class="pi-ph-rc-cust">' + esc(t('customer')) + ': <b>' + esc(isWalkin() ? t('walk_in') : customerName()) + '</b></div>';
+        var sub = 0;
+        rows().each(function () {
+            var $tr = $(this);
+            var q = readNum($tr.find('input.pos_quantity'));
+            var price = readNum($tr.find('input.pos_unit_price_inc_tax'));
+            var lt = readNum($tr.find('input.pos_line_total')) || price * q;
+            sub += lt;
+            var $u = $tr.find('select.sub_unit option:selected');
+            var unit = $u.length ? $.trim($u.attr('data-unit_name') || $u.text()) : '';
+            h += '<div class="pi-ph-rc-line"><span class="pi-ph-rc-name">' + esc(rowName(this)) + '</span>'
+                + '<div class="pi-ph-rc-row"><span>' + esc((q % 1 ? q.toFixed(2) : q) + (unit ? ' ' + unit : '') + ' × ' + money(price)) + '</span><b>' + esc(money(lt)) + '</b></div></div>';
+        });
+        var extra = '';
+        var dType = $('#discount_type').val();
+        var dAmt = readNum($('#discount_amount'));
+        var disc = dAmt && typeof __calculate_amount === 'function' ? __calculate_amount(dType, dAmt, sub) : 0;
+        if (disc > 0) { extra += line(t('discount'), '− ' + money(disc)); }
+        var tax = num($('span#order_tax').first().text());
+        if ($('#tax_rate_id').val() && tax > 0) { extra += line(t('tax'), money(tax)); }
+        var ship = readNum($('input#shipping_charges'));
+        if (ship > 0) { extra += line(t('shipping'), money(ship)); }
+        var ro = num($('input#round_off_amount').val());
+        if (ro) { extra += line(t('round_off'), money(ro)); }
+        if (extra) { h += line(t('subtotal'), money(sub), 'pi-ph-rc-sub') + extra; }
+        h += line(t('total'), money(totalNow()), 'pi-ph-rc-total');
+        $('#pi_ph_receipt').html(h);
     }
     // the units a line can be sold in, each with its price, as the till's own select offers them
     function unitsOf($tr, price) {
@@ -345,7 +396,8 @@
         var $due = $('.contact_due_text').first();
         var due = $.trim($due.find('span').text());
         if (due && !$due.hasClass('hide')) {
-            out.push({ text: $.trim($due.find('strong').text()).replace(/:$/, '') + ': ' + due, warn: num(due) > 0 });
+            // short, so the amount is never cut off on a narrow phone: "Owes FCFA 5,000"
+            out.push({ text: num(due) > 0 ? t('owes', { amount: due }) : $.trim($due.find('strong').text()).replace(/:$/, '') + ': ' + due, warn: num(due) > 0 });
         }
         var adv = num($('#advance_balance').val());
         if (adv > 0) { out.push({ text: t('advance', { amount: money(adv) }), warn: false }); }
@@ -387,12 +439,13 @@
         document.documentElement.classList.toggle('pi-ph-focus', name !== 'sell');
         $ph.find('.pi-ph-screen').prop('hidden', true);
         $('#pi_ph_toast').prop('hidden', true);
-        if (name === 'cart') { $('#pi_ph_clearq').prop('hidden', true); renderLines(); $('#pi_ph_cart').prop('hidden', false); }
-        if (name === 'pay') { preparePay(); $('#pi_ph_pay').prop('hidden', false); }
+        // the cart is no longer a screen of its own: it is the sell screen's own view
+        if (name === 'cart') { name = screen = 'sell'; view = 'cart'; document.documentElement.classList.remove('pi-ph-focus'); }
+        if (name === 'pay') { buildReceipt(); preparePay(); $('#pi_ph_pay').prop('hidden', false); var b = $('#pi_ph_pay .pi-ph-body')[0]; if (b) { b.scrollTop = 0; } }
         if (name === 'sending') { $('#pi_ph_sending_p').prop('hidden', true); $('#pi_ph_sending').prop('hidden', false); }
         if (name === 'notsent') { $('#pi_ph_retry').text(t('try_again', { total: money(totalNow()) })); $('#pi_ph_notsent').prop('hidden', false); }
         if (name === 'done') { $('#pi_ph_done').prop('hidden', false); }
-        if (name === 'sell') { prevQty = null; render(); sortTiles(); }
+        if (name === 'sell') { prevQty = null; setView(view); render(); }
     }
 
     /* ----------------------------------------------------------------- pay */
@@ -760,6 +813,7 @@
             case 'more': openMore(); break;
             case 'scan': openScan(); break;
             case 'cart': show('cart'); break;
+            case 'browse': setView('browse'); var g = document.getElementById('product_list_body'); if (g) { g.scrollTop = 0; } break;
             case 'pay': if (rows().length) { show('pay'); } break;
             case 'sell': show('sell'); break;
             case 'undo': undo(); break;
@@ -874,11 +928,11 @@
                 }).observe(pl, { childList: true });
                 pl.addEventListener('click', tileTap, true);
             }
-            $('#customer_id').on('change', function () { if (!on) { return; } if (screen === 'cart') { renderLines(); } else { drawCustomer(); } });
+            $('#customer_id').on('change', function () { if (on) { drawCustomer(); } });
             $(document).ajaxComplete(function (e, xhr, o) {
                 if (!on || !o || !o.url) { return; }
                 // the customer's balance came back: show it on the cart
-                if (o.url.indexOf('/get-contact-due/') >= 0) { if (screen === 'cart') { renderLines(); } else { drawCustomer(); } }
+                if (o.url.indexOf('/get-contact-due/') >= 0) { drawCustomer(); }
                 // a new product's answer came back: if it was not added (refused, no connection),
                 // the tile goes back to what the cart really holds
                 var m = o.url.match(/get_product_row\/(\d+)\//);

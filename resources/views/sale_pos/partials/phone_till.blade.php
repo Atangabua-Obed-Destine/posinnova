@@ -42,15 +42,36 @@
                     {{ __('phonetill.scan') }}
                 </button>
             </div>
-            {{-- the customer, chosen before the products (his prices, his balance) --}}
-            <button type="button" class="pi-ph-custbar" data-ph="customer" id="pi_ph_custbar">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>
-                <span><b id="pi_ph_cbar_name"></b><small class="pi-ph-cust-bal" id="pi_ph_cbar_bal" hidden></small></span>
-                <em>{{ __('phonetill.change') }}</em>
-            </button>
+            {{-- the customer, chosen before the products (his prices, his balance); the products are
+                 opened on purpose, like a menu: the cart fills the screen otherwise --}}
+            <div class="pi-ph-row pi-ph-custrow">
+                <button type="button" class="pi-ph-custbar" data-ph="customer" id="pi_ph_custbar">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>
+                    <span><b id="pi_ph_cbar_name"></b><small class="pi-ph-cust-bal" id="pi_ph_cbar_bal" hidden></small></span>
+                    <em>{{ __('phonetill.change') }}</em>
+                </button>
+                <button type="button" class="pi-ph-browse pi-ph-browse-open" data-ph="browse"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg><span>{{ __('phonetill.products') }}</span></button>
+                <button type="button" class="pi-ph-browse pi-ph-browse-close" data-ph="cart"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span>{{ __('phonetill.cart') }}</span></button>
+            </div>
             <div class="pi-ph-cats" id="pi_ph_cats" role="group"></div>
         </header>
         <div class="pi-ph-grid" id="pi_ph_grid"></div>
+        <div class="pi-ph-main" id="pi_ph_main" aria-label="{{ __('phonetill.cart') }}">
+            <div class="pi-ph-listhead">
+                <b>{{ __('phonetill.cart') }} · <span class="pi-ph-count"></span></b>
+                <button type="button" class="pi-ph-link pi-ph-danger" data-ph="askclear">{{ __('phonetill.clear') }}</button>
+            </div>
+            <div class="pi-ph-clearq" id="pi_ph_clearq" hidden>
+                <span>{{ __('phonetill.clear_q') }}</span>
+                <button type="button" data-ph="keep">{{ __('phonetill.keep') }}</button>
+                <button type="button" class="pi-ph-red" data-ph="clear">{{ __('phonetill.remove_all') }}</button>
+            </div>
+            <div id="pi_ph_lines"></div>
+            <div class="pi-ph-cartempty">
+                <p>{{ __('phonetill.cart_empty') }}</p>
+                <button type="button" class="pi-ph-ghost" data-ph="browse"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg> {{ __('phonetill.browse') }}</button>
+            </div>
+        </div>
     </div>
 
     <div class="pi-ph-bar" id="pi_ph_bar">
@@ -68,33 +89,6 @@
         <button type="button" data-ph="undo">{{ __('phonetill.undo') }}</button>
     </div>
 
-    {{-- ============ CART ============ --}}
-    <section class="pi-ph-screen" id="pi_ph_cart" hidden aria-label="{{ __('phonetill.cart') }}">
-        <header class="pi-ph-top">
-            <button type="button" class="pi-ph-icon pi-ph-plain" data-ph="sell" aria-label="{{ __('phonetill.back') }}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
-            <h2>{{ __('phonetill.cart') }} · <span class="pi-ph-count"></span></h2>
-            <button type="button" class="pi-ph-link pi-ph-danger" data-ph="askclear">{{ __('phonetill.clear') }}</button>
-        </header>
-        <div class="pi-ph-clearq" id="pi_ph_clearq" hidden>
-            <span>{{ __('phonetill.clear_q') }}</span>
-            <button type="button" data-ph="keep">{{ __('phonetill.keep') }}</button>
-            <button type="button" class="pi-ph-red" data-ph="clear">{{ __('phonetill.remove_all') }}</button>
-        </div>
-        <div class="pi-ph-body">
-            <button type="button" class="pi-ph-cust" data-ph="customer">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>
-                <span><small>{{ __('phonetill.customer') }}</small><b id="pi_ph_cust_name"></b><small class="pi-ph-cust-bal" id="pi_ph_cust_bal" hidden></small></span>
-                <em>{{ __('phonetill.change') }}</em>
-            </button>
-            <div id="pi_ph_lines"></div>
-            <div class="pi-ph-sum"><span>{{ __('phonetill.total') }}</span><b class="pi-ph-total"></b></div>
-        </div>
-        <footer class="pi-ph-foot">
-            <button type="button" class="pi-ph-ghost" data-ph="sell">{{ __('phonetill.add_more') }}</button>
-            <button type="button" class="pi-ph-go" data-ph="pay">{{ __('phonetill.pay') }} · <span class="pi-ph-total"></span></button>
-        </footer>
-    </section>
-
     {{-- ============ PAY ============ --}}
     <section class="pi-ph-screen" id="pi_ph_pay" hidden aria-label="{{ __('phonetill.payment') }}">
         <header class="pi-ph-top">
@@ -103,6 +97,8 @@
             <span class="pi-ph-muted pi-ph-count"></span>
         </header>
         <div class="pi-ph-body">
+            {{-- what is being charged, to check before confirming --}}
+            <div class="pi-ph-receipt" id="pi_ph_receipt" aria-label="{{ __('phonetill.check_sale') }}"></div>
             <div class="pi-ph-due"><small>{{ __('phonetill.to_pay') }}</small><b class="pi-ph-total"></b></div>
             <label class="pi-ph-field" id="pi_ph_name_wrap" hidden>
                 <span>{{ __('phonetill.name_label') }} <em class="pi-ph-req">{{ __('phonetill.required') }}</em></span>
