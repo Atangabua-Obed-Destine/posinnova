@@ -99,4 +99,8 @@ return [
     'close' => 'Close',
     'no_results' => 'No product matches.',
     'out' => 'Out of stock',
+    'unit_title' => 'Selling unit',
+    'unit_change' => 'Change unit',
+    'advance' => 'Paid in advance: :amount',
+    'adding' => 'Adding…',
 ];

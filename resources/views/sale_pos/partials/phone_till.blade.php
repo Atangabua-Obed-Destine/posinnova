@@ -77,7 +77,7 @@
         <div class="pi-ph-body">
             <button type="button" class="pi-ph-cust" data-ph="customer">
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>
-                <span><small>{{ __('phonetill.customer') }}</small><b id="pi_ph_cust_name"></b></span>
+                <span><small>{{ __('phonetill.customer') }}</small><b id="pi_ph_cust_name"></b><small class="pi-ph-cust-bal" id="pi_ph_cust_bal" hidden></small></span>
                 <em>{{ __('phonetill.change') }}</em>
             </button>
             <div id="pi_ph_lines"></div>
@@ -177,6 +177,12 @@
         <input type="search" id="pi_ph_cq" class="pi-ph-input" placeholder="{{ __('phonetill.find_customer') }}" aria-label="{{ __('phonetill.find_customer') }}" autocomplete="off">
         <div class="pi-ph-clist" id="pi_ph_clist"></div>
         <button type="button" class="pi-ph-newcust" data-ph="newcustomer" id="pi_ph_newcust" hidden>{{ __('phonetill.new_customer') }}</button>
+    </div>
+    <div class="pi-ph-sheet" id="pi_ph_units" role="dialog" aria-label="{{ __('phonetill.unit_title') }}" hidden>
+        <div class="pi-ph-grab"></div>
+        <div class="pi-ph-sheet-h"><h2>{{ __('phonetill.unit_title') }}</h2><button type="button" class="pi-ph-x" data-ph="closesheet" aria-label="{{ __('phonetill.close') }}">×</button></div>
+        <p class="pi-ph-ulist-for" id="pi_ph_units_for"></p>
+        <div class="pi-ph-clist pi-ph-ulist" id="pi_ph_ulist"></div>
     </div>
     <div class="pi-ph-sheet" id="pi_ph_return" role="dialog" aria-label="{{ __('phonetill.sell_return') }}" hidden>
         <div class="pi-ph-grab"></div>

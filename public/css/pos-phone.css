@@ -220,3 +220,22 @@ html.pi-ph-on.pi-ph-focus #pi_act, html.pi-ph-on.pi-ph-focus #pi_act_panel { dis
 #pi_ph .pi-ph-toast.pi-ph-toast-warn { background: #b42318; z-index: 8; }
 #pi_ph .pi-ph-toast.pi-ph-toast-warn svg,
 #pi_ph .pi-ph-toast.pi-ph-toast-warn button { display: none; }
+
+/* products already in the cart come first when a list is drawn; a tap shows at once */
+#pi_ph #product_list_body > .product_list.pi-ph-first { order: -1; }
+#pi_ph .product_box.pi-ph-tap { animation: pi-ph-tap .22s ease-out; }
+@keyframes pi-ph-tap { 0% { transform: scale(1); } 40% { transform: scale(.95); background: #eef0fd; } 100% { transform: scale(1); } }
+
+/* the customer's balance on the cart */
+#pi_ph .pi-ph-cust .pi-ph-cust-bal { margin-top: 2px; font-weight: 700; color: #15803d; }
+#pi_ph .pi-ph-cust .pi-ph-cust-bal.warn { color: #b91c1c; }
+
+/* a line's selling unit: one button, the list in a sheet */
+#pi_ph .pi-ph-unitbtn { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px 12px; border-radius: 12px; border: 1.5px solid #c9d2d8; background: #fff; color: #16222b; text-align: left; }
+#pi_ph .pi-ph-unitbtn span { flex: 1; display: flex; flex-direction: column; line-height: 1.2; }
+#pi_ph .pi-ph-unitbtn small { font-size: 12px; color: #5b6d79; font-weight: 600; }
+#pi_ph .pi-ph-unitbtn b { font-size: 15px; }
+#pi_ph .pi-ph-unitbtn em { font-style: normal; color: #4f46e5; font-weight: 700; }
+#pi_ph .pi-ph-ulist-for { margin: 0; color: #3d4f5b; font-weight: 600; }
+#pi_ph .pi-ph-ulist { min-height: 0; }
+#pi_ph .pi-ph-ulist .pi-ph-uprice { flex: none; font-weight: 800; }

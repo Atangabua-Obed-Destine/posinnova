@@ -10,7 +10,7 @@
             <input type="hidden" id="is_overselling_allowed">
         @endif
         @if (!empty($pos_settings['enable_multi_location_sale']))
-            <input type="hidden" id="multi_location_sale_enabled" value="1">
+            <input type="hidden" id="multi_location_sale_enabled" value="1" data-locations="{{ count($business_locations ?? []) }}">
         @endif
         @if (session('business.enable_rp') == 1)
             <input type="hidden" id="reward_point_enabled">

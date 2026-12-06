@@ -165,6 +165,7 @@
             qty[v] = (qty[v] || 0) + readNum($(this).find('input.pos_quantity'));
             names[v] = rowName(this);
         });
+        settleWant(qty);
         badges(qty);
         if (prevQty && screen === 'sell') {
             var grown = Object.keys(qty).filter(function (v) { return qty[v] > (prevQty[v] || 0); });
@@ -180,9 +181,61 @@
         if (screen === 'pay') { $('#pi_ph_confirm').text(t('confirm', { total: money(totalNow()) })); updateCash(); }
         if (n === 0 && (screen === 'cart' || screen === 'pay')) { show('sell'); }
     }
+    /* A tap on a tile shows at once: the tile's count goes up before the till has done its work
+       (for a new product, before the server has answered). `want` holds what the seller asked for;
+       the real count takes over as soon as the till has it, and a refused or failed add drops it. */
+    var want = {};
+    var inflight = {};
+    var wantTimer = {};
+    function cartQty(v) {
+        var q = 0;
+        rows().each(function () { if (String($(this).find('input.row_variation_id').val()) === v) { q += readNum($(this).find('input.pos_quantity')); } });
+        return q;
+    }
+    function dropWant(v) {
+        delete want[v];
+        clearTimeout(wantTimer[v]);
+        badges(prevQty || {});
+    }
+    function tileTap(e) {
+        if (!on || screen !== 'sell') { return; }
+        var box = e.target && e.target.closest ? e.target.closest('.product_box') : null;
+        if (!box || !document.getElementById('product_list_body').contains(box)) { return; }
+        // the till's own handler (on the document) is not reached: the tap is passed on just below
+        e.stopPropagation();
+        e.preventDefault();
+        if ($('input#location_id').val() == '') { toastr.warning(LANG.select_location); return; }
+        var raw = $(box).data('variation_id');
+        var v = String(raw);
+        var have = cartQty(v);
+        if (!have) { inflight[v] = (inflight[v] || 0) + 1; }
+        want[v] = Math.max(want[v] || 0, have) + 1;
+        clearTimeout(wantTimer[v]);
+        wantTimer[v] = setTimeout(function () { inflight[v] = 0; dropWant(v); }, 20000);
+        badges(prevQty || {});
+        box.classList.remove('pi-ph-tap');
+        void box.offsetWidth;
+        box.classList.add('pi-ph-tap');
+        vibrate(15);
+        // let the screen show the tap first, then do the till's work
+        requestAnimationFrame(function () { setTimeout(function () { pos_product_row(raw); }, 0); });
+    }
+    function settleWant(qty) {
+        Object.keys(want).forEach(function (v) {
+            if ((qty[v] || 0) >= want[v]) { delete want[v]; clearTimeout(wantTimer[v]); }
+        });
+    }
+    // selected products first: put in order when a list is drawn (a search, a category, back from
+    // the cart), never under the seller's finger while he is tapping
+    function sortTiles() {
+        $('#product_list_body').children('.product_list').each(function () {
+            this.classList.toggle('pi-ph-first', !!this.querySelector('.product_box.pi-ph-in'));
+        });
+    }
     function badges(qty) {
         $('#product_list_body .product_box').each(function () {
-            var q = qty[String($(this).data('variation_id'))] || 0;
+            var v = String($(this).data('variation_id'));
+            var q = Math.max(qty[v] || 0, want[v] || 0);
             var $b = $(this).children('.pi-ph-badge');
             $(this).toggleClass('pi-ph-in', q > 0);
             if (q > 0) {
@@ -210,6 +263,9 @@
 
     function renderLines() {
         $('#pi_ph_cust_name').text(isWalkin() ? t('walk_in') : customerName());
+        var bal = customerBalance();
+        $('#pi_ph_cust_bal').prop('hidden', !bal.length).toggleClass('warn', bal.some(function (b) { return b.warn; }))
+            .text(bal.map(function (b) { return b.text; }).join(' · '));
         var h = '';
         rows().each(function () {
             var $tr = $(this);
@@ -222,19 +278,13 @@
             h += '<div class="pi-ph-line" data-row="' + esc(idx) + '"><div class="pi-ph-line-h"><div><b>' + esc(name) + '</b>' + (stock && stock !== '--' ? '<small>' + esc(stock) + '</small>' : '') + '</div>'
                 + '<button type="button" class="pi-ph-del" data-ph-line="del" aria-label="' + esc(t('remove', { name: name })) + '"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button></div>';
 
-            var $sel = $tr.find('select.sub_unit');
-            if ($sel.length && $sel.find('option').length > 1) {
-                var curMult = num($tr.find('input.base_unit_multiplier').val()) || 1;
-                h += '<div class="pi-ph-units" role="group">';
-                $sel.find('option').each(function () {
-                    var $o = $(this);
-                    var custom = num($o.attr('data-custom_price_inc_tax'));
-                    var p = custom > 0 ? custom : price / curMult * (num($o.attr('data-multiplier')) || 1);
-                    var onU = $o.is(':selected');
-                    h += '<button type="button" data-ph-line="unit" data-val="' + esc($o.val()) + '" aria-pressed="' + onU + '"' + (onU ? ' class="on"' : '') + '>'
-                        + esc($.trim($o.attr('data-unit_name') || $o.text())) + ' · ' + esc(money(p)) + '</button>';
-                });
-                h += '</div>';
+            // the unit the line is sold in, and one button to change it (the list opens in a sheet:
+            // a product offered in many units used to fill the whole screen with buttons)
+            var units = unitsOf($tr, price);
+            if (units.length > 1) {
+                var cur = units.filter(function (u) { return u.on; })[0] || units[0];
+                h += '<button type="button" class="pi-ph-unitbtn" data-ph-line="units" aria-label="' + esc(t('unit_change') + ': ' + cur.name) + '">'
+                    + '<span><small>' + esc(t('unit_title')) + '</small><b>' + esc(cur.name) + '</b></span><em>' + esc(t('change')) + '</em></button>';
             }
 
             var $lot = $tr.find('select.lot_number');
@@ -260,6 +310,50 @@
         });
         $('#pi_ph_lines').html(h);
     }
+    // the units a line can be sold in, each with its price, as the till's own select offers them
+    function unitsOf($tr, price) {
+        var $sel = $tr.find('select.sub_unit');
+        if (!$sel.length) { return []; }
+        var curMult = num($tr.find('input.base_unit_multiplier').val()) || 1;
+        var list = [];
+        $sel.find('option').each(function () {
+            var $o = $(this);
+            var custom = num($o.attr('data-custom_price_inc_tax'));
+            list.push({
+                v: String($o.val()),
+                name: $.trim($o.attr('data-unit_name') || $o.text()),
+                price: custom > 0 ? custom : price / curMult * (num($o.attr('data-multiplier')) || 1),
+                on: $o.is(':selected')
+            });
+        });
+        return list;
+    }
+    function openUnits(idx) {
+        var $tr = rowByIdx(idx);
+        if (!$tr.length) { return; }
+        var units = unitsOf($tr, readNum($tr.find('input.pos_unit_price_inc_tax')));
+        $('#pi_ph_units_for').text(rowName($tr[0]));
+        $('#pi_ph_ulist').attr('data-row', idx).html(units.map(function (u) {
+            return '<button type="button" data-ph-unit="' + esc(u.v) + '" aria-pressed="' + u.on + '"' + (u.on ? ' class="on"' : '') + '>'
+                + '<span><b>' + esc(u.name) + '</b></span><b class="pi-ph-uprice">' + esc(money(u.price)) + '</b></button>';
+        }).join(''));
+        openSheet('pi_ph_units');
+    }
+    // the customer's balance on the cart: what he owes (the till's own "Customer due", asked from the
+    // server when he is chosen) and what he paid in advance
+    function customerBalance() {
+        if (isWalkin()) { return []; }
+        var out = [];
+        var $due = $('.contact_due_text').first();
+        var due = $.trim($due.find('span').text());
+        if (due && !$due.hasClass('hide')) {
+            out.push({ text: $.trim($due.find('strong').text()).replace(/:$/, '') + ': ' + due, warn: num(due) > 0 });
+        }
+        var adv = num($('#advance_balance').val());
+        if (adv > 0) { out.push({ text: t('advance', { amount: money(adv) }), warn: false }); }
+        return out;
+    }
+
     // the till's own messages on a cart line ("Only 3 available", minimum price...), which the
     // computer cart shows next to the field and a phone would otherwise never see
     function lineProblems($tr) {
@@ -289,7 +383,7 @@
         if (name === 'sending') { $('#pi_ph_sending_p').prop('hidden', true); $('#pi_ph_sending').prop('hidden', false); }
         if (name === 'notsent') { $('#pi_ph_retry').text(t('try_again', { total: money(totalNow()) })); $('#pi_ph_notsent').prop('hidden', false); }
         if (name === 'done') { $('#pi_ph_done').prop('hidden', false); }
-        if (name === 'sell') { prevQty = null; render(); }
+        if (name === 'sell') { prevQty = null; render(); sortTiles(); }
     }
 
     /* ----------------------------------------------------------------- pay */
@@ -434,9 +528,10 @@
     }
 
     // the till refused one more than the stock (overselling off): said here, in the phone's own words place
-    $(document).on('pi:qty-refused', function (e, msg) {
+    $(document).on('pi:qty-refused', function (e, msg, $tr) {
         if (!on) { return; }
         lastAdd = null;
+        if ($tr && $tr.length) { dropWant(String($tr.find('input.row_variation_id').val())); }
         toast(msg || t('no_more_stock'), true);
         vibrate([60, 60, 60]);
     });
@@ -687,6 +782,7 @@
         var idx = $(this).closest('.pi-ph-line').attr('data-row');
         var $tr = rowByIdx(idx);
         if (!$tr.length) { return; }
+        if (a === 'units') { openUnits(idx); return; }
         if (a === 'inc') { $tr.find('.quantity-up').trigger('click'); }
         if (a === 'dec' && readNum($tr.find('input.pos_quantity')) > 1) { $tr.find('.quantity-down').trigger('click'); }
         if (a === 'del') { $tr.find('.pos_remove_row').trigger('click'); }
@@ -695,6 +791,18 @@
             try { form().validate().element($tr.find('input.pos_quantity')[0]); } catch (x) {}
         }
         if (a === 'more') { $('#row_edit_product_price_modal_' + idx).modal('show'); }
+        schedule();
+    });
+    $ph.on('click', '[data-ph-unit]', function (e) {
+        e.preventDefault();
+        var $tr = rowByIdx($('#pi_ph_ulist').attr('data-row'));
+        closeSheet();
+        if (!$tr.length) { return; }
+        var v = $(this).attr('data-ph-unit');
+        if (String($tr.find('select.sub_unit').val()) !== v) {
+            $tr.find('select.sub_unit').val(v).trigger('change');
+            try { form().validate().element($tr.find('input.pos_quantity')[0]); } catch (x) {}
+        }
         schedule();
     });
     $ph.on('change', 'select[data-ph-line="lot"]', function () {
@@ -746,10 +854,31 @@
             if (tb && window.MutationObserver) { new MutationObserver(schedule).observe(tb, { childList: true }); }
             var pl = document.getElementById('product_list_body');
             if (pl && window.MutationObserver) {
-                // tiles arrive page by page: mark the ones already in the cart
-                new MutationObserver(function () { if (on) { badges(prevQty || {}); } }).observe(pl, { childList: true });
+                // tiles arrive page by page: mark the ones already in the cart; a new list (search,
+                // category) also puts the ones in the cart first - a next page only adds below
+                var firstTile = null;
+                new MutationObserver(function () {
+                    if (!on) { return; }
+                    badges(prevQty || {});
+                    var f = pl.querySelector('.product_list');
+                    if (f !== firstTile) { firstTile = f; sortTiles(); }
+                }).observe(pl, { childList: true });
+                pl.addEventListener('click', tileTap, true);
             }
             $('#customer_id').on('change', function () { if (on && screen === 'cart') { renderLines(); } });
+            $(document).ajaxComplete(function (e, xhr, o) {
+                if (!on || !o || !o.url) { return; }
+                // the customer's balance came back: show it on the cart
+                if (o.url.indexOf('/get-contact-due/') >= 0 && screen === 'cart') { renderLines(); }
+                // a new product's answer came back: if it was not added (refused, no connection),
+                // the tile goes back to what the cart really holds
+                var m = o.url.match(/get_product_row\/(\d+)\//);
+                if (m && inflight[m[1]]) {
+                    inflight[m[1]]--;
+                    var v = m[1];
+                    setTimeout(function () { if (!inflight[v] && want[v] && cartQty(v) < want[v]) { dropWant(v); } }, 60);
+                }
+            });
             window.addEventListener('online', net);
             window.addEventListener('offline', net);
             setInterval(function () { if (on) { info(); } }, 30000);

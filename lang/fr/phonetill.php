@@ -99,4 +99,8 @@ return [
     'close' => 'Fermer',
     'no_results' => 'Aucun produit ne correspond.',
     'out' => 'Rupture de stock',
+    'unit_title' => 'Unité de vente',
+    'unit_change' => 'Changer d’unité',
+    'advance' => 'Avance payée : :amount',
+    'adding' => 'Ajout…',
 ];

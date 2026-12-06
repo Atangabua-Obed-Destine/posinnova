@@ -2861,6 +2861,11 @@ function pos_product_row(variation_id = null, purchase_line_id = null, weighing_
 
         //Multi-location sale: if enabled and product available in 2+ locations, ask cashier to pick
         var multi_loc_enabled = $('#multi_location_sale_enabled').length > 0;
+        //PosInnova: a seller who may sell from one branch only has nothing to choose:
+        //no need to ask the server first (a second round trip on every new product).
+        if (multi_loc_enabled && parseInt($('#multi_location_sale_enabled').attr('data-locations'), 10) === 1) {
+            multi_loc_enabled = false;
+        }
         var allow_oversell = $('#is_overselling_allowed').length > 0;
 
         if (multi_loc_enabled && variation_id) {
@@ -4745,7 +4750,37 @@ $(document).on('shown.bs.modal hidden.bs.modal', '#modal_payment', function() {
 /**
  * Saves the serialized form data from #add_pos_sell_form into LocalStorage.
  */
+//PosInnova: one tap used to save the whole form twice (pos_total_row and
+//calculate_balance_due both call this), each time serialising every field of
+//the form - about 90 ms of a 250 ms tap on a slow phone. The save now waits
+//150 ms and runs once for the whole burst. Clearing (sale done / form reset)
+//still happens at once, and a pending save is written out if the page is left.
+var pos_save_form_timer = null;
 function saveFormDataToLocalStorage() {
+    if (global_is_clear_local_storage) {
+        clearTimeout(pos_save_form_timer);
+        pos_save_form_timer = null;
+        return pos_save_form_now();
+    }
+    if (!pos_save_form_timer) {
+        pos_save_form_timer = setTimeout(pos_flush_form_save, 150);
+    }
+}
+function pos_flush_form_save() {
+    if (!pos_save_form_timer) {
+        return;
+    }
+    clearTimeout(pos_save_form_timer);
+    pos_save_form_timer = null;
+    pos_save_form_now();
+}
+window.addEventListener('pagehide', pos_flush_form_save);
+document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'hidden') {
+        pos_flush_form_save();
+    }
+});
+function pos_save_form_now() {
 
 
     // Check if global_is_clear_local_storage is true and reset it to false if so
