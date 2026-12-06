@@ -42,6 +42,12 @@
                     {{ __('phonetill.scan') }}
                 </button>
             </div>
+            {{-- the customer, chosen before the products (his prices, his balance) --}}
+            <button type="button" class="pi-ph-custbar" data-ph="customer" id="pi_ph_custbar">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>
+                <span><b id="pi_ph_cbar_name"></b><small class="pi-ph-cust-bal" id="pi_ph_cbar_bal" hidden></small></span>
+                <em>{{ __('phonetill.change') }}</em>
+            </button>
             <div class="pi-ph-cats" id="pi_ph_cats" role="group"></div>
         </header>
         <div class="pi-ph-grid" id="pi_ph_grid"></div>

@@ -167,6 +167,7 @@
         });
         settleWant(qty);
         badges(qty);
+        if (screen === 'sell') { drawCustomer(); }
         if (prevQty && screen === 'sell') {
             var grown = Object.keys(qty).filter(function (v) { return qty[v] > (prevQty[v] || 0); });
             if (grown.length === 1) {
@@ -262,10 +263,7 @@
     }
 
     function renderLines() {
-        $('#pi_ph_cust_name').text(isWalkin() ? t('walk_in') : customerName());
-        var bal = customerBalance();
-        $('#pi_ph_cust_bal').prop('hidden', !bal.length).toggleClass('warn', bal.some(function (b) { return b.warn; }))
-            .text(bal.map(function (b) { return b.text; }).join(' · '));
+        drawCustomer();
         var h = '';
         rows().each(function () {
             var $tr = $(this);
@@ -352,6 +350,17 @@
         var adv = num($('#advance_balance').val());
         if (adv > 0) { out.push({ text: t('advance', { amount: money(adv) }), warn: false }); }
         return out;
+    }
+
+    // the customer, on the products screen and on the cart
+    function drawCustomer() {
+        var name = isWalkin() ? t('walk_in') : customerName();
+        var bal = customerBalance();
+        var warn = bal.some(function (b) { return b.warn; });
+        var txt = bal.map(function (b) { return b.text; }).join(' · ');
+        $('#pi_ph_cust_name, #pi_ph_cbar_name').text(name);
+        $('#pi_ph_cust_bal, #pi_ph_cbar_bal').prop('hidden', !bal.length).toggleClass('warn', warn).text(txt);
+        $('#pi_ph_custbar').attr('aria-label', t('customer') + ': ' + name + (txt ? ' (' + txt + ')' : '') + ' · ' + t('change'));
     }
 
     // the till's own messages on a cart line ("Only 3 available", minimum price...), which the
@@ -865,11 +874,11 @@
                 }).observe(pl, { childList: true });
                 pl.addEventListener('click', tileTap, true);
             }
-            $('#customer_id').on('change', function () { if (on && screen === 'cart') { renderLines(); } });
+            $('#customer_id').on('change', function () { if (!on) { return; } if (screen === 'cart') { renderLines(); } else { drawCustomer(); } });
             $(document).ajaxComplete(function (e, xhr, o) {
                 if (!on || !o || !o.url) { return; }
                 // the customer's balance came back: show it on the cart
-                if (o.url.indexOf('/get-contact-due/') >= 0 && screen === 'cart') { renderLines(); }
+                if (o.url.indexOf('/get-contact-due/') >= 0) { if (screen === 'cart') { renderLines(); } else { drawCustomer(); } }
                 // a new product's answer came back: if it was not added (refused, no connection),
                 // the tile goes back to what the cart really holds
                 var m = o.url.match(/get_product_row\/(\d+)\//);

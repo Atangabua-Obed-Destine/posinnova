@@ -239,3 +239,14 @@ html.pi-ph-on.pi-ph-focus #pi_act, html.pi-ph-on.pi-ph-focus #pi_act_panel { dis
 #pi_ph .pi-ph-ulist-for { margin: 0; color: #3d4f5b; font-weight: 600; }
 #pi_ph .pi-ph-ulist { min-height: 0; }
 #pi_ph .pi-ph-ulist .pi-ph-uprice { flex: none; font-weight: 800; }
+
+/* the customer on the products screen: one slim button under the search */
+#pi_ph .pi-ph-custbar { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 12px; border-radius: 12px; border: 1px solid #dde4e8; background: #f8fafb; color: #16222b; text-align: left; }
+#pi_ph .pi-ph-custbar svg { flex: none; color: #5b6d79; }
+#pi_ph .pi-ph-custbar span { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
+#pi_ph .pi-ph-custbar b { font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#pi_ph .pi-ph-custbar .pi-ph-cust-bal { font-size: 12.5px; font-weight: 700; color: #15803d; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#pi_ph .pi-ph-custbar .pi-ph-cust-bal.warn { color: #b91c1c; }
+#pi_ph .pi-ph-custbar em { flex: none; font-style: normal; color: #4f46e5; font-weight: 700; font-size: 14px; }
+#pi_ph.pi-ph-readonly .pi-ph-custbar { pointer-events: none; }
+#pi_ph.pi-ph-readonly .pi-ph-custbar em { display: none; }
