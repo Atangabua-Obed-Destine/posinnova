@@ -330,13 +330,25 @@
 
         /* ------------------------------------------------ where it sits (drag, snap, remembered) */
         // the POS screen keeps its own spot: by default the empty top-right corner of its header, clear of the cart and the products
-        var K = POS ? { r: 'pi_act_pos_right', y: 'pi_act_pos_y' } : { r: 'pi_act_right', y: 'pi_act_y' };
-        var pos = { right: ls.get(K.r) !== '0', y: parseFloat(ls.get(K.y)) };
-        if (! (pos.y >= 0 && pos.y <= 0.95)) { pos.y = POS ? 0 : 0.72; }
+        // the phone till (html.pi-ph-on) keeps a spot of its own, between its top bar and its bottom bar
+        var phTill = function () { return POS && document.documentElement.classList.contains('pi-ph-on'); };
+        var keys = function () {
+            return phTill() ? { r: 'pi_act_ph_right', y: 'pi_act_ph_y' } : (POS ? { r: 'pi_act_pos_right', y: 'pi_act_pos_y' } : { r: 'pi_act_right', y: 'pi_act_y' });
+        };
+        var pos;
+        function loadPos() {
+            var k = keys();
+            pos = { right: ls.get(k.r) !== '0', y: parseFloat(ls.get(k.y)) };
+            if (! (pos.y >= 0 && pos.y <= 0.95)) { pos.y = phTill() ? 0.95 : (POS ? 0 : 0.72); }   // phone till: just above the bottom bar
+        }
+        loadPos();
         function bounds() {
             var cs = getComputedStyle(document.documentElement);
             var ticker = parseInt(cs.getPropertyValue('--posinnova-ticker-h'), 10) || 0;
             var st = document.getElementById('pi-status'); var sh = st && st.offsetParent !== null ? st.offsetHeight : 0;
+            if (phTill()) {   // clear of the till's top bar (60px) and its bottom bar with the total (84px)
+                return { top: 64, bottom: Math.max(64, window.innerHeight - BOX - 92) };
+            }
             return { top: 8, bottom: Math.max(8, window.innerHeight - BOX - 8 - ticker - sh) };
         }
         var clamp = function (v, a, b) { return Math.min(Math.max(v, a), b); };
@@ -350,6 +362,13 @@
             if (! panel.hidden) { placePanel(); }
         }
         window.addEventListener('resize', place);
+        // the till switches between phone and computer view: the bubble goes to that view's spot
+        if (POS && window.MutationObserver) {
+            var wasPh = phTill();
+            new MutationObserver(function () {
+                if (phTill() !== wasPh) { wasPh = phTill(); loadPos(); place(); }
+            }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+        }
 
         var drag = null, dragged = false;
         btn.addEventListener('pointerdown', function (e) {
@@ -371,7 +390,8 @@
             if (drag.moved) {
                 pos.right = root.offsetLeft + BOX / 2 > window.innerWidth / 2;
                 pos.y = clamp(root.offsetTop / window.innerHeight, 0, 0.95);
-                ls.set(K.r, pos.right ? '1' : '0'); ls.set(K.y, pos.y.toFixed(4));
+                var k = keys();
+                ls.set(k.r, pos.right ? '1' : '0'); ls.set(k.y, pos.y.toFixed(4));
                 dragged = true; root.classList.remove('pi-act-drag'); place();
             }
             drag = null;

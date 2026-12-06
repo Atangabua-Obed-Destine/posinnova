@@ -16,6 +16,7 @@ return [
     'empty_hint' => 'Tap a product or scan to start a sale',
     'added' => 'Added: :name',
     'undo' => 'Undo',
+    'no_more_stock' => 'Not enough stock for one more.',
     'back' => 'Back',
     'cart' => 'Cart',
     'clear' => 'Clear',

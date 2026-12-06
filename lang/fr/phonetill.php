@@ -16,6 +16,7 @@ return [
     'empty_hint' => 'Touchez un produit ou scannez pour commencer',
     'added' => 'Ajouté : :name',
     'undo' => 'Annuler',
+    'no_more_stock' => 'Stock insuffisant pour un de plus.',
     'back' => 'Retour',
     'cart' => 'Panier',
     'clear' => 'Vider',

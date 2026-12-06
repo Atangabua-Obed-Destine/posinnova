@@ -191,9 +191,10 @@
             } else { $b.remove(); }
         });
     }
-    function toast(text) {
+    function toast(text, warn) {
         $('#pi_ph_toast_t').text(text);
-        $('#pi_ph_toast').prop('hidden', false);
+        // a warning (not enough stock): red, no tick, nothing to undo
+        $('#pi_ph_toast').toggleClass('pi-ph-toast-warn', !!warn).prop('hidden', false);
         clearTimeout(toastTimer);
         toastTimer = setTimeout(function () { $('#pi_ph_toast').prop('hidden', true); }, 5000);
     }
@@ -431,6 +432,14 @@
             if (list.length) { err(list.join(' · ')); }
         }
     }
+
+    // the till refused one more than the stock (overselling off): said here, in the phone's own words place
+    $(document).on('pi:qty-refused', function (e, msg) {
+        if (!on) { return; }
+        lastAdd = null;
+        toast(msg || t('no_more_stock'), true);
+        vibrate([60, 60, 60]);
+    });
 
     /* ----------------------------------------------------------------- following the sale */
     $(document).on('pi:sale-sending', function () {

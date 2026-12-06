@@ -1939,6 +1939,16 @@ $(document).ready(function() {
         });
     });
 
+    // PosInnova: the + of a cart line stops at the stock when overselling is off (runs before the generic
+    // + handler of common.js, which only knows data-max)
+    $('table#pos_table').on('click', '.input-number .quantity-up', function(e) {
+        var $q = $(this).closest('.input-number').find('input.pos_quantity');
+        if ($q.length && !pos_qty_room($(this).closest('tr'), $q.data('step') || 1)) {
+            e.stopImmediatePropagation();
+            return false;
+        }
+    });
+
     $('table#pos_table').on('change', 'select.sub_unit', function() {
         var tr = $(this).closest('tr');
         var base_unit_selling_price = tr.find('input.hidden_base_unit_sell_price').val();
@@ -2648,6 +2658,29 @@ function pos_row_in_starting_unit($tr) {
     return !$su.length || $su[0].selectedIndex <= 0;
 }
 
+/**
+ * PosInnova: when overselling is off, a cart line carries its stock limit (data-rule-max-value, in the line's
+ * unit, kept up to date for lots, units and location changes). Adding to the line (a product tapped again, a
+ * scan, the + button) must not go past it: refused at once with "only X available", instead of a red error
+ * found at payment. No limit on the line (stock not tracked, overselling allowed, sales order): always room.
+ */
+function pos_qty_room($tr, add) {
+    var $q = $tr.find('input.pos_quantity');
+    var max = parseFloat($q.attr('data-rule-max-value'));
+    if ($q.length === 0 || isNaN(max)) {
+        return true;
+    }
+    if (__read_number($q) + (parseFloat(add) || 1) <= max + 1e-9) {
+        return true;
+    }
+    var msg = $q.attr('data-msg-max-value') || $q.attr('data-msg_max_default') || '';
+    if (!document.documentElement.classList.contains('pi-ph-on')) {
+        toastr.error(msg);   // the phone till says it in its own place (pos-phone.js)
+    }
+    $(document).trigger('pi:qty-refused', [msg, $tr]);
+    return false;
+}
+
 function pos_product_row(variation_id = null, purchase_line_id = null, weighing_scale_barcode = null, quantity = 1) {
 
     //Get item addition method
@@ -2697,6 +2730,11 @@ function pos_product_row(variation_id = null, purchase_line_id = null, weighing_
                 ) {
                     add_via_ajax = false;
                     is_added = true;
+
+                    // PosInnova: overselling off — not one more than the stock (the line stays as it is)
+                    if (!pos_qty_room($(this), 1)) {
+                        return false;
+                    }
 
                     //Increment product quantity
                     qty_element = $(this).find('.pos_quantity');

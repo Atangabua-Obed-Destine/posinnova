@@ -203,8 +203,7 @@ html.pi-ph-narrow:not(.pi-ph-on) #pi_ph_back_on {
 /* the never-hang message box sits above the phone bars */
 html.pi-ph-on #pi_sale_banner { bottom: 90px; }
 
-/* the activity bubble: parked above the bottom bar, clear of the header's More button */
-html.pi-ph-on #pi_act { top: auto !important; bottom: 92px !important; left: auto !important; right: 6px !important; }
+/* the activity bubble: placed and dragged by its own script, kept between the till's top and bottom bars */
 #pi_ph .pi-ph-otherpay { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; font-weight: 700; }
 #pi_ph .pi-ph-otherpay select { height: 52px; border: 1.5px solid #c9d2d8; border-radius: 12px; padding: 0 10px; font-size: 16px; background: #fff; }
 #pi_ph .pi-ph-otherpay select.on { border: 2px solid #4f46e5; background: #eef0fd; color: #4338ca; font-weight: 700; }
@@ -216,3 +215,8 @@ html.pi-ph-on.pi-ph-focus #pi_act, html.pi-ph-on.pi-ph-focus #pi_act_panel { dis
 #pi_ph.pi-ph-readonly .pi-ph-lot, #pi_ph.pi-ph-readonly .pi-ph-linemore, #pi_ph.pi-ph-readonly #pi_ph_cart [data-ph="sell"].pi-ph-ghost,
 #pi_ph.pi-ph-readonly .pi-ph-cust em { display: none !important; }
 #pi_ph.pi-ph-readonly .pi-ph-cust { pointer-events: none; }
+
+/* not enough stock (overselling off): a red warning above every screen, nothing to undo */
+#pi_ph .pi-ph-toast.pi-ph-toast-warn { background: #b42318; z-index: 8; }
+#pi_ph .pi-ph-toast.pi-ph-toast-warn svg,
+#pi_ph .pi-ph-toast.pi-ph-toast-warn button { display: none; }
