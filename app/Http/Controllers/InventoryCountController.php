@@ -821,6 +821,9 @@ class InventoryCountController extends Controller
         if ($session->status !== 'draft') {
             return response()->json(['success' => 0, 'msg' => __('inventory_count.session_not_editable')], 422);
         }
+        if ($this->outsideMyLocations($session)) {
+            return response()->json(['success' => 0, 'msg' => 'Unauthorized location'], 403);
+        }
 
         $line = InventoryCountSessionLine::where('session_id', $session->id)
             ->where('id', $request->input('line_id'))
@@ -948,6 +951,7 @@ class InventoryCountController extends Controller
             'lines_counted' => $session->lines_counted,
             'lines_total' => $session->lines_total,
             'diff' => $diff,
+            'expected' => self::expectedOf($line),   // what the variance is measured against (the screen shows it)
             'base_qty' => $base_qty,
             'multiplier' => $primary_mult,
             'breakdown' => $breakdown_out,
@@ -1415,6 +1419,15 @@ class InventoryCountController extends Controller
 
         DB::beginTransaction();
         try {
+            // PosInnova: hold the count while it is applied, so a double tap or two approvers at once cannot write
+            // its stock changes twice (both requests saw 'pending_approval' before either had finished).
+            $session = InventoryCountSession::where('id', $session->id)->lockForUpdate()->first();
+            if (! $session || $session->status !== 'pending_approval') {
+                DB::rollBack();
+
+                return response()->json(['success' => 0, 'msg' => __('inventory_count.not_pending_approval')], 422);
+            }
+
             $shortages = [];
             $surpluses = [];
             $promotions = []; // untracked lines with lot/expiry but no variance
@@ -1618,6 +1631,9 @@ class InventoryCountController extends Controller
 
         $business_id = $request->session()->get('user.business_id');
         $session = InventoryCountSession::where('business_id', $business_id)->findOrFail($id);
+        if ($this->outsideMyLocations($session)) {
+            return response()->json(['success' => 0, 'msg' => 'Unauthorized location'], 403);
+        }
 
         if ($session->status !== 'posted') {
             return response()->json(['success' => 0, 'msg' => __('inventory_count.purpose_toggle_only_posted')], 422);
@@ -1676,6 +1692,9 @@ class InventoryCountController extends Controller
         $user_id = $request->session()->get('user.id');
 
         $session = InventoryCountSession::where('business_id', $business_id)->findOrFail($id);
+        if ($this->outsideMyLocations($session)) {
+            return response()->json(['success' => 0, 'msg' => 'Unauthorized location'], 403);
+        }
         if ($session->status !== 'pending_approval') {
             return response()->json(['success' => 0, 'msg' => __('inventory_count.not_pending_approval')], 422);
         }
@@ -1710,6 +1729,9 @@ class InventoryCountController extends Controller
         $user_id = $request->session()->get('user.id');
 
         $session = InventoryCountSession::where('business_id', $business_id)->findOrFail($id);
+        if ($this->outsideMyLocations($session)) {
+            return response()->json(['success' => 0, 'msg' => 'Unauthorized location'], 403);
+        }
         if (! in_array($session->status, ['draft', 'pending_approval'])) {
             return response()->json(['success' => 0, 'msg' => __('inventory_count.session_not_editable')], 422);
         }
@@ -2016,9 +2038,56 @@ class InventoryCountController extends Controller
 
         $txn->stock_adjustment_lines()->createMany($adj_lines);
 
-        $this->transactionUtil->mapPurchaseSell($business, $txn->stock_adjustment_lines, 'stock_adjustment');
+        // PosInnova: take each shortage from the batches as they stand now, one line after the other. The count is
+        // the truth, so the approval must never be refused because the batches moved since the line was counted:
+        //  - from the counted batch, at most what it still holds (sales since the count may have used it up);
+        //  - the rest from the product's other batches (earliest first, as a sale takes them);
+        //  - whatever no batch holds (stock the system had without a batch behind it) only lowers that stock.
+        // Mapping it all on the line's own batch used to throw "Mismatch between stock adjustment and purchase
+        // quantity" and left the whole count unapprovable.
+        foreach ($txn->stock_adjustment_lines()->get() as $adj) {
+            $this->mapShortageLine($business, $adj, $location_id);
+        }
 
         return [$txn->id, $total_value];
+    }
+
+    /** What the received batches of a variation at a location still hold (one batch when $pl_id is given). */
+    protected function batchesLeft($business_id, $location_id, $product_id, $variation_id, $pl_id = null): float
+    {
+        $left = 'PL.quantity - (PL.quantity_sold + PL.quantity_adjusted + PL.quantity_returned + PL.mfg_quantity_used)';
+
+        return max(0.0, (float) DB::table('purchase_lines as PL')->join('transactions as t', 't.id', '=', 'PL.transaction_id')
+            ->where('t.business_id', $business_id)
+            ->whereRaw('COALESCE(PL.location_id, t.location_id) = ?', [$location_id])
+            ->whereIn('t.type', ['purchase', 'purchase_transfer', 'opening_stock', 'production_purchase'])
+            ->where('t.status', 'received')
+            ->where('PL.product_id', $product_id)->where('PL.variation_id', $variation_id)
+            ->when($pl_id, fn ($q) => $q->where('PL.id', $pl_id))
+            ->whereRaw("($left) > 0")
+            ->sum(DB::raw($left)));
+    }
+
+    /** One shortage line onto the batches (see createShortageTransaction). */
+    protected function mapShortageLine(array $business, $adj, $location_id): void
+    {
+        $qty = (float) $adj->quantity;
+        $part = function ($q, $lot) use ($adj) {
+            return (object) ['id' => $adj->id, 'product_id' => $adj->product_id, 'variation_id' => $adj->variation_id, 'quantity' => round($q, 4), 'lot_no_line_id' => $lot, 'location_id' => null];
+        };
+        if (! empty($adj->lot_no_line_id)) {
+            $in_batch = min($qty, $this->batchesLeft($business['id'], $location_id, $adj->product_id, $adj->variation_id, $adj->lot_no_line_id));
+            if ($in_batch > 0.00001) {
+                $this->transactionUtil->mapPurchaseSell($business, [$part($in_batch, $adj->lot_no_line_id)], 'stock_adjustment');
+                $qty -= $in_batch;
+            }
+        }
+        if ($qty > 0.00001) {
+            $elsewhere = min($qty, $this->batchesLeft($business['id'], $location_id, $adj->product_id, $adj->variation_id));
+            if ($elsewhere > 0.00001) {
+                $this->transactionUtil->mapPurchaseSell($business, [$part($elsewhere, null)], 'stock_adjustment');
+            }
+        }
     }
 
     /**
@@ -2149,6 +2218,14 @@ class InventoryCountController extends Controller
      * PosInnova (safety step 4): what a line is measured against. The quantity the system held for it when it
      * was counted (expected_at_count); for lines counted before that was kept, the start snapshot.
      */
+    /** PosInnova: whether the count's branch is outside the branches this user may work in. */
+    protected function outsideMyLocations($session): bool
+    {
+        $permitted = auth()->user()->permitted_locations();
+
+        return $permitted !== 'all' && ! in_array($session->location_id, $permitted);
+    }
+
     public static function expectedOf($line): float
     {
         return (float) ($line->expected_at_count ?? $line->theoretical_at_start);
@@ -2459,6 +2536,9 @@ class InventoryCountController extends Controller
 
         $business_id = $request->session()->get('user.business_id');
         $session = InventoryCountSession::where('business_id', $business_id)->findOrFail($id);
+        if ($this->outsideMyLocations($session)) {
+            return response()->json(['success' => 0, 'msg' => 'Unauthorized location'], 403);
+        }
 
         $sku = trim($request->input('sku'));
 
@@ -2521,6 +2601,9 @@ class InventoryCountController extends Controller
 
         $business_id = $request->session()->get('user.business_id');
         $session = InventoryCountSession::where('business_id', $business_id)->findOrFail($id);
+        if ($this->outsideMyLocations($session)) {
+            abort(403, 'Unauthorized location.');
+        }
 
         $rows = DB::table('inventory_count_session_lines as l')
             ->join('variations as v', 'v.id', '=', 'l.variation_id')
@@ -2536,7 +2619,7 @@ class InventoryCountController extends Controller
                 'pv.name as product_variation', 'v.name as variation_name',
                 'u.short_name as unit',
                 'l.lot_number', 'l.exp_date',
-                'l.theoretical_at_start', 'l.counted_qty',
+                DB::raw('COALESCE(l.expected_at_count, l.theoretical_at_start) as theoretical_at_start'), 'l.counted_qty',
             ])
             ->get();
 
@@ -2590,6 +2673,9 @@ class InventoryCountController extends Controller
         if ($session->status !== 'draft') {
             return response()->json(['success' => 0, 'msg' => __('inventory_count.session_not_editable')], 422);
         }
+        if ($this->outsideMyLocations($session)) {
+            return response()->json(['success' => 0, 'msg' => 'Unauthorized location'], 403);
+        }
 
         $path = $request->file('csv_file')->getRealPath();
         $fh = fopen($path, 'r');
@@ -2641,6 +2727,8 @@ class InventoryCountController extends Controller
         foreach ($skuRows as $sr) {
             $skuMap[$sr->sub_sku][] = (int) $sr->id;
         }
+        $base_units = DB::table('inventory_count_session_lines as l')->join('products as p', 'p.id', '=', 'l.product_id')
+            ->where('l.session_id', $session->id)->pluck('p.unit_id', 'l.product_id')->all();
 
         $applied = 0;
         $cleared = 0;
@@ -2702,6 +2790,12 @@ class InventoryCountController extends Controller
                 }
                 $was_counted = ! is_null($line->counted_qty);
                 $line->counted_qty = (float) $raw;
+                // PosInnova: the file counts in the base unit. Forget a unit or a mix counted on screen before, or the
+                // sheet would go on showing that (e.g. "2 card-10" = 20) over the imported figure, and the next touch
+                // of the box would save it back.
+                $line->counted_qty_input = (float) $raw;
+                $line->counted_unit_id = $base_units[$line->product_id] ?? null;
+                $line->counted_breakdown = null;
                 $line->counted_by = $user_id;
                 $line->counted_at = Carbon::now();
                 if (\Illuminate\Support\Facades\Schema::hasColumn('inventory_count_session_lines', 'expected_at_count')) {
@@ -2955,7 +3049,7 @@ class InventoryCountController extends Controller
             $session->reference_no = $reference_no;
             $session->status = 'draft';
             $session->scope_type = 'recount';
-            $session->scope_ids = json_encode($variation_ids);
+            $session->scope_ids = $variation_ids; // the model stores it as JSON (it was encoded twice)
             $session->scope_label = __('inventory_count.recount_scope_label', [
                 'count' => count($variation_ids),
                 'source' => $source_session_id,
@@ -2975,7 +3069,7 @@ class InventoryCountController extends Controller
                 ->whereIn('v.id', $variation_ids)
                 ->where('p.business_id', $business_id)
                 ->where('p.is_inactive', 0)
-                ->where('p.not_for_selling', 0)
+                ->where('p.enable_stock', 1) // as a count does: a flagged "not for selling" item was left out
                 ->select([
                     'v.id as variation_id',
                     'v.product_id',

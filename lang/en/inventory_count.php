@@ -85,6 +85,7 @@ return [
     'autosaved' => 'Saved',
     'autosaving' => 'Saving…',
     'save_failed' => 'Save failed — your network connection may be down. Retrying…',
+    'save_refused_reload' => 'Not saved. Reload the page to see this count as it is now.',
     'all' => 'All',
     'counted' => 'Counted',
     'uncounted' => 'Uncounted',

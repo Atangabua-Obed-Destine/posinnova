@@ -3,6 +3,13 @@
 
 @section('content')
 
+<style>
+    /* PosInnova: the count box, its unit and a mix must stay readable (they were squeezed to a digit and an arrow) */
+    #ic_session_table .counted-cell { min-width: 190px; }
+    #ic_session_table .counted-cell .actual-qty, #ic_session_table .counted-cell .ic-mix-qty { min-width: 78px; }
+    #ic_session_table .counted-cell .counted-unit, #ic_session_table .counted-cell .ic-mix-unit { min-width: 88px; max-width: none !important; }
+</style>
+
 @php
     $is_draft = $session->status === 'draft';
     $is_editable = $is_draft && $can_create;
@@ -288,7 +295,7 @@
                         <th class="text-right">@lang('lang_v1.profit_margin')</th>
                         <th class="text-right">@lang('inventory_count.theoretical_stock')</th>
                         <th class="text-right" style="width:160px;">@lang('product.alert_quantity')</th>
-                        <th class="text-right" style="width:120px;">@lang('inventory_count.actual_stock')</th>
+                        <th class="text-right" style="min-width:190px;">@lang('inventory_count.actual_stock')</th>
                         <th class="text-right">@lang('inventory_count.variance')</th>
                     </tr>
                 </thead>
@@ -599,6 +606,13 @@ $(function () {
         // server-side handler only honors our custom search_term param).
         initComplete: function () {
             $('#ic_session_table_wrapper .dataTables_filter').hide();
+            if (window.innerWidth < 768) {
+                var api = this.api();
+                api.columns().every(function () {
+                    if (['unit_cost', 'unit_sell', 'margin', 'alert_quantity', 'unit', 'sku'].indexOf(this.dataSrc()) > -1) this.visible(false, false);
+                });
+                api.columns.adjust().draw(false);
+            }
         },
         drawCallback: function () {
             // Cells that came back with existing mix-rows must lock the
@@ -661,17 +675,39 @@ $(function () {
         $('#ic_autosave_status').removeClass('text-muted text-success text-danger').addClass(cls || 'text-muted').text(text);
     }
 
+    // PosInnova: one save at a time per line (a later figure can never be overtaken by an earlier one), a failed
+    // save is only tried again when nothing newer was typed for that line, and a refusal (the count was submitted
+    // or cancelled elsewhere, the sign-in ran out) is shown instead of being retried for ever.
+    var busy = {};
+    var stopped = false;
+
+    function showServerFigures(lineId, resp) {
+        // The variance the approval will use: measured against what the system held when the line was counted.
+        var $input = $('#ic_session_table .actual-qty[data-line-id="' + lineId + '"]');
+        if (! $input.length || resp.expected === undefined || resp.expected === null) return;
+        $input.data('theoretical', resp.expected).attr('data-theoretical', resp.expected);
+        var $theo = $input.closest('tr').find('.theoretical-qty');
+        if ($theo.length && parseFloat($theo.data('qty')) !== parseFloat(resp.expected)) {
+            $theo.data('qty', resp.expected).text(__number_f(resp.expected, false, false, (typeof __quantity_precision !== 'undefined' ? __quantity_precision : 2)));
+        }
+        if (! (lineId in saveQueue) && resp.diff !== null && resp.diff !== undefined) {
+            renderDiff($input.closest('tr').find('.variance-cell'), parseFloat(resp.diff));
+        }
+    }
+
     function flushSaves() {
-        var lineIds = Object.keys(saveQueue);
+        if (stopped) return;
+        var lineIds = Object.keys(saveQueue).filter(function (id) { return ! busy[id]; });
         if (lineIds.length === 0) return;
 
-        var pending = saveQueue;
-        saveQueue = {};
+        var pending = {};
+        lineIds.forEach(function (id) { pending[id] = saveQueue[id]; delete saveQueue[id]; });
 
         setStatus(@json(__('inventory_count.autosaving')), 'text-muted');
 
         lineIds.forEach(function (lineId) {
             inflight++;
+            busy[lineId] = true;
             var payload = pending[lineId];
             // payload may be {qty, unit_id} or {breakdown:[...]} or a scalar
             // (legacy / scan path).
@@ -697,31 +733,63 @@ $(function () {
                 },
                 dataType: 'json'
             }).done(function (resp) {
+                inflight--;
+                delete busy[lineId];
                 if (resp.success) {
                     $('#ic_counted').text(resp.lines_counted);
                     var total = parseInt($('#ic_total').text(), 10) || 0;
                     var pct = total > 0 ? Math.round((resp.lines_counted / total) * 100) : 0;
                     $('#ic_progress_bar').css('width', pct + '%');
-                    inflight--;
-                    if (inflight === 0) setStatus(@json(__('inventory_count.autosaved')), 'text-success');
+                    showServerFigures(lineId, resp);
+                    if (inflight === 0 && Object.keys(saveQueue).length === 0) setStatus(@json(__('inventory_count.autosaved')), 'text-success');
                 } else {
-                    inflight--;
                     setStatus(resp.msg || 'Error', 'text-danger');
                 }
-            }).fail(function () {
+                if (Object.keys(saveQueue).length) { clearTimeout(saveTimer); saveTimer = setTimeout(flushSaves, 50); }
+            }).fail(function (xhr) {
                 inflight--;
-                // requeue for retry
-                saveQueue[lineId] = pending[lineId];
+                delete busy[lineId];
+                var code = xhr ? xhr.status : 0;
+                if (code >= 400 && code < 500 && code !== 408 && code !== 429) {
+                    // refused: trying again cannot help
+                    stopped = true;
+                    saveQueue = {};
+                    var msg = (xhr.responseJSON && xhr.responseJSON.msg) || '';
+                    if (code === 419 || code === 401) msg = @json(__('inventory_count.save_refused_reload'));
+                    setStatus((msg ? msg + ' — ' : '') + @json(__('inventory_count.save_refused_reload')), 'text-danger');
+                    toastr.error(msg || @json(__('inventory_count.save_refused_reload')));
+                    return;
+                }
+                // the network or the server failed: try again, unless a newer figure was typed meanwhile
+                if (! (lineId in saveQueue)) saveQueue[lineId] = pending[lineId];
                 setStatus(@json(__('inventory_count.save_failed')), 'text-danger');
-                setTimeout(flushSaves, 3000);
+                clearTimeout(saveTimer);
+                saveTimer = setTimeout(flushSaves, 3000);
             });
         });
+    }
+
+    // Resolves once every typed figure is saved (or gives up after `ms`), for Submit.
+    function whenSaved(ms) {
+        var d = $.Deferred(), waited = 0;
+        clearTimeout(saveTimer);
+        flushSaves();
+        (function tick() {
+            if (inflight === 0 && Object.keys(saveQueue).length === 0) return d.resolve();
+            if (stopped || waited >= ms) return d.reject();
+            waited += 150;
+            if (Object.keys(saveQueue).length && ! inflight) flushSaves();
+            setTimeout(tick, 150);
+        })();
+        return d.promise();
     }
 
     if (IS_EDITABLE) {
         // Reads the currently selected unit's multiplier from the dropdown
         // adjacent to the given .actual-qty input. Defaults to 1.
         function multiplierFor($input) {
+            // a mix: the box holds the total in the base unit already (it showed 12 tablets as +100 with cards chosen)
+            if ($input.closest('.counted-cell').find('.ic-mix-row').length) return 1;
             var $sel = $input.closest('.counted-cell').find('.counted-unit');
             if (! $sel.length) return 1;
             var m = parseFloat($sel.find('option:selected').data('multiplier'));
@@ -747,14 +815,16 @@ $(function () {
                 $variance.removeClass('text-success text-warning text-danger').addClass('text-muted').text('—');
                 return;
             }
-            var base = counted * mult;
-            var diff = +(base - theo).toFixed(4);
+            renderDiff($variance, +(counted * mult - theo).toFixed(4));
+        }
+
+        function renderDiff($variance, diff) {
             if (Math.abs(diff) < 0.0001) {
                 $variance.removeClass('text-warning text-danger text-muted').addClass('text-success').html('<i class="fa fa-check"></i>');
             } else {
                 var cls = diff < 0 ? 'text-danger' : 'text-warning';
                 var sign = diff > 0 ? '+' : '';
-                $variance.removeClass('text-success text-muted text-warning text-danger').addClass(cls).text(sign + diff.toFixed(2));
+                $variance.removeClass('text-success text-muted text-warning text-danger').addClass(cls).text(sign + (+diff.toFixed(4)));
             }
         }
 
@@ -776,6 +846,7 @@ $(function () {
             $input.data('multiplier', multiplierFor($input));
 
             refreshVariance($input);
+            setStatus(@json(__('inventory_count.autosaving')), 'text-muted');   // not saved yet: say so at once
 
             clearTimeout(saveTimer);
             saveTimer = setTimeout(flushSaves, 400);
@@ -862,6 +933,7 @@ $(function () {
             saveQueue[lineId] = {
                 breakdown: parts
             };
+            setStatus(@json(__('inventory_count.autosaving')), 'text-muted');
             clearTimeout(saveTimer);
             saveTimer = setTimeout(flushSaves, 400);
         }
@@ -897,9 +969,9 @@ $(function () {
                 $parts.find('.ic-mix-total').before(newMixRowHtml($cell, $cell.data('base-unit-id')));
             }
 
-            // Primary input becomes a read-only running total while mix is active.
+            // Primary input becomes a read-only running total while mix is active (in the base unit, so say so).
             $cell.find('.actual-qty').prop('readonly', true).addClass('ic-mix-display');
-            $cell.find('.counted-unit').prop('disabled', true);
+            $cell.find('.counted-unit').val(String($cell.data('base-unit-id'))).prop('disabled', true);
 
             flushMixToQueue($cell);
         });
@@ -1212,9 +1284,13 @@ $(function () {
 
     // ---------- Post ----------
     $('#ic_btn_post').on('click', function () {
-        // Flush pending edits first
-        flushSaves();
-        setTimeout(function () { $('#ic_post_modal').modal('show'); }, 200);
+        // PosInnova: every typed figure saved first, or the count would be submitted without the last ones
+        var $b = $(this).prop('disabled', true);
+        whenSaved(20000).done(function () {
+            $('#ic_post_modal').modal('show');
+        }).fail(function () {
+            toastr.error(@json(__('inventory_count.save_failed')));
+        }).always(function () { $b.prop('disabled', false); });
     });
 
     $('#ic_post_reason').on('change', function () {
@@ -1232,6 +1308,11 @@ $(function () {
         }
 
         var $btn = $(this).prop('disabled', true);
+        if (inflight > 0 || Object.keys(saveQueue).length) {
+            whenSaved(20000).done(function () { $btn.prop('disabled', false).trigger('click'); })
+                .fail(function () { toastr.error(@json(__('inventory_count.save_failed'))); $btn.prop('disabled', false); });
+            return;
+        }
         $.ajax({
             url: BASE_URL + '/' + SESSION_ID + '/post',
             type: 'POST',
