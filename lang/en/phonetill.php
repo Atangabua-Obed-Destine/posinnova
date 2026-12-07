@@ -84,6 +84,7 @@ return [
     'close_register' => 'Close register',
     'stock_check' => 'Stock check',
     'computer_view' => 'Computer view',
+    'receive_payment' => 'Receive a payment',
     'phone_view' => 'Phone view',
     'find_customer' => 'Name or phone number',
     'walk_in' => 'Walk-in customer',

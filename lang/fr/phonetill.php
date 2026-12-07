@@ -84,6 +84,7 @@ return [
     'close_register' => 'Fermer la caisse',
     'stock_check' => 'Contrôle du stock',
     'computer_view' => 'Vue ordinateur',
+    'receive_payment' => 'Recevoir un paiement',
     'phone_view' => 'Vue téléphone',
     'find_customer' => 'Nom ou numéro de téléphone',
     'walk_in' => 'Client de passage',

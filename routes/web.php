@@ -236,6 +236,11 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::post('/purchases/assistant/ask', [\App\Http\Controllers\PurchaseAssistantController::class, 'ask'])->middleware('throttle:20,1,pbuy-ask');
     Route::post('/purchases/assistant/check', [\App\Http\Controllers\PurchaseAssistantController::class, 'check'])->middleware('throttle:90,1,pbuy-check');
     Route::post('/purchases/assistant/create', [\App\Http\Controllers\PurchaseAssistantController::class, 'create'])->middleware('throttle:20,1,pbuy-save');
+    // "Receive a payment" from a customer who owes, in the activity bubble (App\Utils\CustomerPaymentAssistant)
+    Route::get('/payments/receive', [\App\Http\Controllers\CustomerPaymentAssistantController::class, 'setup']);
+    Route::get('/payments/receive/customers', [\App\Http\Controllers\CustomerPaymentAssistantController::class, 'customers']);
+    Route::post('/payments/receive/check', [\App\Http\Controllers\CustomerPaymentAssistantController::class, 'check'])->middleware('throttle:90,1,prcv-check');
+    Route::post('/payments/receive/create', [\App\Http\Controllers\CustomerPaymentAssistantController::class, 'create'])->middleware('throttle:20,1,prcv-save');
     Route::get('/products/get_per_unit_prices_rows', [ProductController::class, 'getPerUnitPricesRows']);
     Route::post('/products/product_form_part', [ProductController::class, 'getProductVariationFormPart']);
     Route::post('/products/get_product_variation_row', [ProductController::class, 'getProductVariationRow']);

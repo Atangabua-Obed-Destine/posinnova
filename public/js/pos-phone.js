@@ -668,6 +668,12 @@
             { k: '', sel: '#ht_rc_btn', icon: 'fa-bed' },
             { k: 'computer_view', icon: 'fa-desktop', fn: function () { try { localStorage.setItem('pi_ph_off', '1'); } catch (e) {} syncMode(); } }
         ];
+        // a customer paying what he owes: the bubble's "Receive a payment", with the till's customer chosen
+        if (window.piReceivePayment) {
+            till.splice(1, 0, { k: 'receive_payment', icon: 'fa-hand-holding-usd', fn: function () {
+                window.piReceivePayment({ contact_id: isWalkin() ? 0 : $('#customer_id').val() });
+            } });
+        }
         moreItems = [];
         var draw = function (list) {
             return list.filter(function (a) { return a.fn && !a.sel ? true : usable(a.sel); }).map(function (a) {
@@ -929,6 +935,11 @@
                 pl.addEventListener('click', tileTap, true);
             }
             $('#customer_id').on('change', function () { if (on) { drawCustomer(); } });
+            // a payment received from the till's customer (the bubble's "Receive a payment"): ask his balance again
+            window.addEventListener('pi:payment-received', function (e) {
+                var id = e.detail && e.detail.contact_id;
+                if (id && String(id) === String($('#customer_id').val()) && typeof get_contact_due === 'function') { get_contact_due(id); }
+            });
             $(document).ajaxComplete(function (e, xhr, o) {
                 if (!on || !o || !o.url) { return; }
                 // the customer's balance came back: show it on the cart
