@@ -964,7 +964,7 @@ return [
     'rep_checked_in' => 'Checked in',
     'rep_called_in' => 'Called in',
     'rep_median_wait' => 'Middle wait',
-    'rep_cash_note' => 'Every payment received on an invoice (patients, insurers and counter sales), minus the change handed back and refunds. The cash column should match the cash counted in the cash register.',
+    'rep_cash_note' => 'All the money that came in: payments on invoices (patients, insurers and counter sales) and deposits held for a stay, minus the change handed back, refunds and deposits given back. A bill paid from a deposit is not counted again. The cash column should match the cash counted in the cash register.',
     'rep_total_received' => 'Total received',
     'rep_payments_n' => ':n payments',
     'rep_other_methods' => 'Other methods',
@@ -2352,4 +2352,14 @@ return [
     'pub_age_unit' => "years or months",
     'pub_years' => "years",
     'pub_months' => "months (a baby)",
+    // PosInnova: changing the doctor, undoing one's own check-in
+    "void_ask_manager" => "Ask a manager (someone allowed to void charges) to cancel it. Whoever made the check-in can undo it within 30 minutes while nothing is paid.",
+    "chdoc_btn" => "Change doctor",
+    "chdoc_label" => "Another doctor",
+    "chdoc_not_waiting" => "Only a patient still waiting can be moved to another doctor.",
+    "chdoc_choose" => "Choose the doctor.",
+    "chdoc_same" => "The patient already waits for this doctor.",
+    "chdoc_done" => "The patient now waits for :doctor.",
+    "chdoc_fee_new" => "The fee follows this doctor's price: :amount.",
+    "chdoc_fee_kept" => "The fee already paid stays as it is.",
 ];

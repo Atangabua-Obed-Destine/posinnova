@@ -13,7 +13,15 @@
 </section>
 
 <section class="content">
-    <form method="POST" action="{{ action([\App\Http\Controllers\ClinicEmergencyController::class, 'store']) }}" id="em_form" data-record-confirm="default">
+    <form method="POST" action="{{ action([\App\Http\Controllers\ClinicEmergencyController::class, 'store']) }}" id="em_form">{{-- PosInnova: no "check before recording" here: seconds count, and an emergency is corrected afterwards (retriage, identify) --}}
+        {{-- PosInnova: the same unknown person already brought in? (ClinicEmergency::possibleDuplicate) --}}
+        @if (session('em_dup'))
+            <div class="alert alert-warning" id="em_dup_box" style="font-size:15px;">
+                <strong><i class="fas fa-user-friends"></i> {{ session('em_dup')['msg'] }}</strong>
+                <a href="{{ session('em_dup')['url'] }}" style="margin-left:6px;font-weight:700;">@lang('emergency.dup_open')</a>
+                <label style="display:block;margin-top:6px;"><input type="checkbox" name="not_duplicate" value="1"> @lang('emergency.dup_other')</label>
+            </div>
+        @endif
         @csrf
         @component('components.widget', ['class' => 'box-solid', 'title' => __('emergency.triage')])
             <div class="em-triage" role="radiogroup" aria-label="@lang('emergency.triage')">

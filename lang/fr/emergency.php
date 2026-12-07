@@ -73,4 +73,15 @@ return [
     'fee_setting' => 'Frais de consultation d\'urgence',
     'fee_setting_help' => 'Facturés à l\'enregistrement d\'une urgence, payés après. 0 = le prix de consultation du médecin ou de la clinique.',
     'fee_line' => 'Consultation d\'urgence',
+    // PosInnova: the quick window, duplicates
+    "quick_btn" => "Urgence",
+    "quick_title" => "Nouvelle urgence",
+    "quick_save" => "Enregistrer l'urgence",
+    "quick_board" => "Tableau des urgences",
+    "quick_open" => "L'ouvrir",
+    "age_ph" => "environ",
+    "pay_after" => "Urgence : soignée d'abord, paie après",
+    "dup_unknown" => "Peut-être la même personne : :name est arrivé(e) à :time (:file) et attend encore.",
+    "dup_open" => "Ouvrir cette urgence",
+    "dup_other" => "C'est une autre personne : ouvrir un nouveau dossier",
 ];

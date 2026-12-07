@@ -965,7 +965,7 @@ return [
     'rep_checked_in' => 'Enregistrés',
     'rep_called_in' => 'Appelés',
     'rep_median_wait' => 'Attente médiane',
-    'rep_cash_note' => 'Tous les paiements reçus sur des factures (patients, assureurs et ventes au comptoir), moins la monnaie rendue et les remboursements. La colonne espèces doit correspondre aux espèces comptées dans la caisse.',
+    'rep_cash_note' => "Tout l'argent entré : les paiements sur des factures (patients, assureurs et ventes au comptoir) et les cautions versées pour un séjour, moins la monnaie rendue, les remboursements et les cautions rendues. Une facture payée sur une caution n'est pas comptée deux fois. La colonne espèces doit correspondre aux espèces comptées dans la caisse.",
     'rep_total_received' => 'Total encaissé',
     'rep_payments_n' => ':n paiements',
     'rep_other_methods' => 'Autres modes',
@@ -2353,4 +2353,14 @@ return [
     'pub_age_unit' => "ans ou mois",
     'pub_years' => "ans",
     'pub_months' => "mois (un bébé)",
+    // PosInnova: changing the doctor, undoing one's own check-in
+    "void_ask_manager" => "Demandez à un responsable (autorisé à annuler des factures) de l'annuler. Qui a fait l'enregistrement peut le défaire dans les 30 minutes tant que rien n'est payé.",
+    "chdoc_btn" => "Changer de médecin",
+    "chdoc_label" => "Un autre médecin",
+    "chdoc_not_waiting" => "Seul un patient qui attend encore peut être envoyé à un autre médecin.",
+    "chdoc_choose" => "Choisissez le médecin.",
+    "chdoc_same" => "Le patient attend déjà ce médecin.",
+    "chdoc_done" => "Le patient attend maintenant :doctor.",
+    "chdoc_fee_new" => "Les frais suivent le prix de ce médecin : :amount.",
+    "chdoc_fee_kept" => "Les frais déjà payés restent tels quels.",
 ];

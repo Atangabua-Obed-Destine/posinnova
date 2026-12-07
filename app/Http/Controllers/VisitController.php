@@ -437,41 +437,7 @@ class VisitController extends Controller
             $fee_transaction = null;
             // a plan visit is already paid for by the month, a covered return visit by the first consultation
             if ($type == 'opd' && ! empty($location_id) && ! $plan_period && ! $covered_by) {
-                $billing = new HospitalBillingUtil();
-                // the doctor's own fee when they have one, else the clinic's price
-                $fee = \App\Utils\ClinicFees::price($business_id, $doctor_id, $package);
-                $doctor_name = $doctor_id ? ($doctors[$doctor_id] ?? null) : null;
-                if ($package && $fee > 0) {
-                    $service = \App\Utils\ClinicServices::forPackage($package, $user_id);
-                    $fee_transaction = $billing->chargePatientFee([
-                        'business_id' => $business_id,
-                        'contact_id' => $patient->id,
-                        'lines' => [['variation_id' => $service->id, 'product_id' => $service->product_id,
-                            'quantity' => 1, 'unit_price' => $fee,
-                            'note' => $visit->ref_no]],
-                        'charge_type' => 'consultation',
-                        'description' => implode(' · ', array_filter([__('clinic.package_product_name', ['name' => $package->name]), $doctor_name, $visit->ref_no])),
-                        'location_id' => $location_id,
-                        'visit_id' => $visit->id,
-                        'created_by' => $user_id,
-                        'reference_type' => 'visit',
-                    ]);
-                } elseif (! $package) {
-                    $default_fee = $fee;
-                    if ($default_fee > 0) {
-                        $fee_transaction = $billing->chargePatientFee([
-                            'business_id' => $business_id,
-                            'contact_id' => $patient->id,
-                            'amount' => $default_fee,
-                            'charge_type' => 'consultation',
-                            'description' => implode(' · ', array_filter([__('lang_v1.consultation_fee'), $doctor_name, $visit->ref_no])),
-                            'location_id' => $location_id,
-                            'visit_id' => $visit->id,
-                            'created_by' => $user_id,
-                            'reference_type' => 'visit',
-                        ]);
-                    }
-                }
+                $fee_transaction = $this->chargeVisitFee($visit, $patient, $doctor_id, $package, $location_id, $user_id, $doctors);
             }
             if ($fee_transaction) {
                 $visit->fee_transaction_id = $fee_transaction->id;
@@ -697,6 +663,124 @@ class VisitController extends Controller
         return redirect()->action([self::class, 'show'], [$visit->id])->with('status', $output);
     }
 
+    /**
+     * PosInnova: the consultation fee of a visit (the doctor's own price when they have one, else the clinic's; a
+     * package's price through its service). Null when there is nothing to charge. Used by check-in and when the
+     * patient is moved to another doctor before being seen.
+     */
+    private function chargeVisitFee(Visit $visit, $patient, $doctor_id, $package, $location_id, $user_id, $doctors)
+    {
+        $business_id = $visit->business_id;
+        $billing = new HospitalBillingUtil();
+        // the doctor's own fee when they have one, else the clinic's price
+        $fee = \App\Utils\ClinicFees::price($business_id, $doctor_id, $package);
+        $doctor_name = $doctor_id ? ($doctors[$doctor_id] ?? null) : null;
+        if ($package && $fee > 0) {
+            $service = \App\Utils\ClinicServices::forPackage($package, $user_id);
+            return $billing->chargePatientFee([
+                'business_id' => $business_id,
+                'contact_id' => $patient->id,
+                'lines' => [['variation_id' => $service->id, 'product_id' => $service->product_id,
+                    'quantity' => 1, 'unit_price' => $fee,
+                    'note' => $visit->ref_no]],
+                'charge_type' => 'consultation',
+                'description' => implode(' · ', array_filter([__('clinic.package_product_name', ['name' => $package->name]), $doctor_name, $visit->ref_no])),
+                'location_id' => $location_id,
+                'visit_id' => $visit->id,
+                'created_by' => $user_id,
+                'reference_type' => 'visit',
+            ]);
+        } elseif (! $package) {
+            $default_fee = $fee;
+            if ($default_fee > 0) {
+                return $billing->chargePatientFee([
+                    'business_id' => $business_id,
+                    'contact_id' => $patient->id,
+                    'amount' => $default_fee,
+                    'charge_type' => 'consultation',
+                    'description' => implode(' · ', array_filter([__('lang_v1.consultation_fee'), $doctor_name, $visit->ref_no])),
+                    'location_id' => $location_id,
+                    'visit_id' => $visit->id,
+                    'created_by' => $user_id,
+                    'reference_type' => 'visit',
+                ]);
+            }
+        }
+    
+        return null;
+    }
+
+    /**
+     * PosInnova: POST visits/{id}/doctor (doctor_id): the patient waits for another doctor (the first was called away,
+     * or the wrong one was chosen). Only before being seen. An unpaid fee follows the new doctor's price (the old
+     * invoice is replaced); a fee already paid stays as it is.
+     */
+    public function changeDoctor(Request $request, $id)
+    {
+        $this->checkHospitalEnabled();
+        if (! auth()->user()->can('visit.create') && ! auth()->user()->can('visit.receive_patients')) {
+            abort(403, 'Unauthorized action.');
+        }
+        $business_id = $request->session()->get('user.business_id');
+        $visit = Visit::forBusiness($business_id)->with('patient', 'package')->findOrFail($id);
+        $back = fn ($ok, $msg) => $request->ajax() ? ['success' => $ok, 'msg' => $msg]
+            : redirect()->back()->with('status', ['success' => $ok, 'msg' => $msg]);
+        if ($visit->status != 'open' || ! in_array($visit->queue_status, ['waiting', 'no_show'])) {
+            return $back(false, __('clinic.chdoc_not_waiting'));
+        }
+        $doctors = \App\Utils\ClinicQueue::doctors($business_id);
+        $doctor_id = (int) $request->input('doctor_id');
+        if (! isset($doctors[$doctor_id])) {
+            return $back(false, __('clinic.chdoc_choose'));
+        }
+        if ($doctor_id === (int) $visit->doctor_id) {
+            return $back(true, __('clinic.chdoc_same'));
+        }
+        $old_doctor = $doctors[(int) $visit->doctor_id] ?? '-';
+        $note = '';
+        try {
+            DB::beginTransaction();
+            $tx = $visit->fee_transaction_id ? Transaction::where('business_id', $business_id)->find($visit->fee_transaction_id) : null;
+            $new_fee = \App\Utils\ClinicFees::price($business_id, $doctor_id, $visit->package);
+            if ($tx && ! $visit->subscription_period_id && ! $visit->covered_by_visit_id && abs((float) $tx->final_total - (float) $new_fee) > 0.009) {
+                $paid = (float) $tx->payment_lines()->sum('amount');
+                $blocked = $paid > 0.0001 || \App\Utils\ClinicInsurance::voidBlocker($tx->id);
+                if ($blocked) {
+                    $note = ' '.__('clinic.chdoc_fee_kept');
+                } else {
+                    $r = \App\Utils\ClinicInsurance::voidFor($business_id, $tx->id);
+                    if ($r !== true) {
+                        DB::rollBack();
+
+                        return $back(false, is_array($r) ? ($r['msg'] ?? __('messages.something_went_wrong')) : __('messages.something_went_wrong'));
+                    }
+                    $r = (new TransactionUtil())->deleteSale($business_id, $tx->id);
+                    if (isset($r['success']) && ! $r['success']) {
+                        DB::rollBack();
+
+                        return $back(false, $r['msg'] ?? __('messages.something_went_wrong'));
+                    }
+                    VisitCharge::where('business_id', $business_id)->where('reference_id', $tx->id)->where('reference_type', 'visit')->delete();
+                    $visit->doctor_id = $doctor_id;
+                    $fee = $this->chargeVisitFee($visit, $visit->patient, $doctor_id, $visit->package, $visit->location_id, auth()->id(), $doctors);
+                    $visit->fee_transaction_id = optional($fee)->id;
+                    $note = ' '.__('clinic.chdoc_fee_new', ['amount' => $this->commonUtil->num_f((float) $new_fee, true)]);
+                }
+            }
+            $visit->doctor_id = $doctor_id;
+            $visit->save();
+            $this->commonUtil->activityLog($visit, 'doctor_changed', null, ['ref_no' => $visit->ref_no, 'from' => $old_doctor, 'to' => $doctors[$doctor_id]]);
+            DB::commit();
+        } catch (\Exception $e) {
+            DB::rollBack();
+            \Log::emergency('Change doctor File:'.$e->getFile().'Line:'.$e->getLine().'Message:'.$e->getMessage());
+
+            return $back(false, __('messages.something_went_wrong'));
+        }
+
+        return $back(true, __('clinic.chdoc_done', ['doctor' => $doctors[$doctor_id]]).$note);
+    }
+
     private function cancelCheckIn(Visit $visit, $business_id)
     {
         if ($visit->status != 'open' || ! in_array($visit->queue_status, ['waiting', 'no_show'])) {
@@ -708,8 +792,11 @@ class VisitController extends Controller
             : null;
 
         if ($transaction) {
-            if (! auth()->user()->can('hospital_charge.void')) {
-                return ['success' => false, 'msg' => __('clinic.void_needs_permission')];
+            // PosInnova: the person who made the check-in may undo her own mistake within 30 minutes, nothing paid
+            // (checked just below); anyone else needs the right to void charges, and is told so
+            $own = (int) $visit->opened_by === (int) auth()->id() && $visit->created_at && $visit->created_at->gt(now()->subMinutes(30));
+            if (! auth()->user()->can('hospital_charge.void') && ! $own) {
+                return ['success' => false, 'msg' => __('clinic.void_needs_permission').' '.__('clinic.void_ask_manager')];
             }
             $paid = (float) $transaction->payment_lines()->sum('amount');
             if ($paid - \App\Utils\ClinicInsurance::legacyInsurerPaid($transaction->id) > 0.0001) {

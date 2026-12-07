@@ -153,7 +153,7 @@
                         <a class="hd-row" href="{{ $r['url'] }}">
                             <span class="hd-no {{ $r['mine'] ? 'is-mine' : '' }}">{{ $r['no'] }}</span>
                             <span class="hd-main">
-                                <span class="hd-name" style="display:block;">{{ $r['name'] }}</span>
+                                <span class="hd-name" style="display:block;">@if (! empty($r['emergency']))<span style="background:{{ \App\Utils\ClinicEmergency::COLOURS[$r['emergency']] }};color:#fff;border-radius:6px;padding:1px 6px;font-size:11px;font-weight:700;margin-right:4px;">{{ __('emergency.tag', ['colour' => mb_strtoupper(\App\Utils\ClinicEmergency::label($r['emergency']))]) }}</span>@endif{{ $r['name'] }}</span>
                                 <span class="hd-meta" style="display:block;">{{ implode(' · ', array_filter([$r['file'], $r['mine'] ? __('clinic.dash_mine') : $r['doctor'], $r['booked'] ? __('clinic.dash_booked', ['time' => $r['booked']]) : null, $r['since'] ? __('clinic.dash_since', ['time' => $r['since']->format('H:i')]) : null])) }}</span>
                             </span>
                             <span class="hd-right">

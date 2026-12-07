@@ -85,6 +85,14 @@
         $f.find('[data-confirm-label]').each(function () {
             var $el = $(this);
             if ($el.closest('.hide, [hidden]').length || ($el.is('input[type=hidden]') && !$el.data('confirm-hidden-ok'))) { return; }
+            // PosInnova: a group of radio buttons is one choice: only the one picked, by its label (the emergency's
+            // triage was listed as "Triage Yes, Triage No, Triage No, Triage No")
+            if ($el.is(':radio')) {
+                if (!$el.is(':checked')) { return; }
+                var lbl = $el.data('confirm-value') || $.trim($el.closest('label').text()) || $.trim($('label[for="' + this.id + '"]').text());
+                opts.rows.push([$el.data('confirm-label'), lbl || t('yes')]);
+                return;
+            }
             var v = readValue(this);
             if (v !== '' && v !== null) { opts.rows.push([$el.data('confirm-label'), v]); }
         });

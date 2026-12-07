@@ -27,19 +27,19 @@
                 <div class="col-sm-2">
                     <div class="form-group">
                         {!! Form::label('deceased_age', __('lang_v1.age') . ':') !!}
-                        {!! Form::number('deceased_age', null, ['class' => 'form-control', 'min' => 0]) !!}
+                        {!! Form::number('deceased_age', $prefill['age'] ?? null, ['class' => 'form-control', 'min' => 0]) !!}
                     </div>
                 </div>
                 <div class="col-sm-2">
                     <div class="form-group">
                         {!! Form::label('deceased_sex', __('lang_v1.sex') . ':') !!}
-                        {!! Form::select('deceased_sex', ['' => __('messages.please_select'), 'M' => __('lang_v1.male'), 'F' => __('lang_v1.female'), 'Unknown' => __('lang_v1.unknown')], null, ['class' => 'form-control']) !!}
+                        {!! Form::select('deceased_sex', ['' => __('messages.please_select'), 'M' => __('lang_v1.male'), 'F' => __('lang_v1.female'), 'Unknown' => __('lang_v1.unknown')], $prefill['sex'] ?? null, ['class' => 'form-control']) !!}
                     </div>
                 </div>
                 <div class="col-sm-3">
                     <div class="form-group">
                         {!! Form::label('date_of_death', __('lang_v1.date_of_death') . ':*') !!}
-                        {!! Form::text('date_of_death', \Carbon::now()->format('Y-m-d H:i'), ['class' => 'form-control', 'required']) !!}
+                        {!! Form::text('date_of_death', $prefill['death_at'] ?? \Carbon::now()->format('Y-m-d H:i'), ['class' => 'form-control', 'required']) !!}
                     </div>
                 </div>
                 <div class="col-sm-3">
@@ -51,7 +51,7 @@
                 <div class="col-sm-6">
                     <div class="form-group">
                         {!! Form::label('cause_of_death', __('lang_v1.cause_of_death') . ':') !!}
-                        {!! Form::text('cause_of_death', null, ['class' => 'form-control']) !!}
+                        {!! Form::text('cause_of_death', $prefill['cause'] ?? null, ['class' => 'form-control']) !!}
                     </div>
                 </div>
                 <div class="col-sm-12">

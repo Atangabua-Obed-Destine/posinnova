@@ -215,9 +215,13 @@ class AdmissionController extends Controller
             $ref_count = $this->commonUtil->setAndGetReferenceCount('admission', $business_id);
             $ref_no = $this->commonUtil->generateReferenceNumber('admission', $ref_count, $business_id, 'ADM-');
 
+            // PosInnova: admitted straight from the waiting room (no visit given): today's check-in of this patient is
+            // the stay's visit. It used to stay "waiting" in the doctors' queues and on the home page for ever.
+            $visit_id = $request->input('visit_id') ?: optional(\App\Utils\ClinicQueue::activeCheckIn($business_id, $patient->id, \Carbon::today()->toDateString()))->id;
+
             $admission = Admission::create([
                 'business_id' => $business_id,
-                'visit_id' => $request->input('visit_id') ?: null,
+                'visit_id' => $visit_id ?: null,
                 'contact_id' => $patient->id,
                 'ward_id' => $ward->id,
                 'bed_id' => $bed->id ?? null,
@@ -237,7 +241,13 @@ class AdmissionController extends Controller
 
             //Mark the originating visit as admitted (if linked).
             if ($admission->visit_id) {
-                \App\Visit::where('id', $admission->visit_id)->update(['status' => 'admitted', 'type' => 'inpatient']);
+                // PosInnova: out of the queue (seen); an emergency stays an emergency (its board, the Ministry's count)
+                $v = \App\Visit::find($admission->visit_id);
+                $upd = ['status' => 'admitted', 'queue_status' => 'seen'];
+                if ($v && $v->type !== 'emergency') {
+                    $upd['type'] = 'inpatient';
+                }
+                \App\Visit::where('id', $admission->visit_id)->update($upd);
             }
 
             //Primary caretaker (optional).

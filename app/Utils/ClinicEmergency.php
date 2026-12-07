@@ -137,6 +137,32 @@ class ClinicEmergency
     }
 
     /** A patient who cannot be identified: a file now ("Unidentified male, about 30"), identified later. */
+    /**
+     * PosInnova: the same unknown person registered twice? An unidentified patient of the same sex and about the same
+     * age (7 years either way, or no age on either) brought in during the last two hours and still in care. Two staff
+     * (the gate, reception, a nurse) registering one arrival made two files, two queue lines and two fees.
+     * Returns the earlier emergency visit, or null.
+     */
+    public static function possibleDuplicate($business_id, $sex, $age)
+    {
+        $age = is_numeric($age) ? (int) $age : null;
+        $rows = Visit::forBusiness($business_id)->where('type', 'emergency')->where('status', 'open')
+            ->whereIn('queue_status', ['waiting', 'with_doctor'])
+            ->where('created_at', '>=', Carbon::now()->subHours(2))
+            ->whereHas('patient.patientDetails', fn ($q) => $q->where('is_unidentified', 1)->whereNull('identified_at')
+                ->where(fn ($w) => $sex ? $w->where('sex', $sex) : $w->whereNull('sex')))
+            ->with('patient.patientDetails')->orderByDesc('id')->get();
+        foreach ($rows as $v) {
+            $dob = optional($v->patient->patientDetails)->date_of_birth;
+            $their = $dob ? Carbon::parse($dob)->age : null;
+            if ($age === null || $their === null || abs($their - $age) <= 7) {
+                return $v;
+            }
+        }
+
+        return null;
+    }
+
     public static function unidentifiedPatient($business_id, $sex, $age, $description, $user_id)
     {
         $sex_label = mb_strtolower(__('emergency.sex_'.strtolower($sex ?: 'U')));

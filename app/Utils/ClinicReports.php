@@ -624,17 +624,58 @@ class ClinicReports
 
     // ================================================================== 6. cash received
 
-    public static function cash($b, $f)
+    /**
+     * PosInnova: the money that really came in (or went back out) between two moments, one row per payment:
+     *  - payments on sales and returns, except those paid from money already held (method "advance": no money came in
+     *    then, it came in as the deposit);
+     *  - deposits and other advances held for a patient (a payment on no invoice; one already split onto invoices is
+     *    counted through its parts above);
+     *  - advances given back (minus).
+     * Deposits used to be missing and their later use counted instead: a 50,000 admission deposit showed as the 8,000
+     * of it spent on the stay, while the till rightly expected the 50,000.
+     * Rows: paid_on, method, created_by, amount, is_return, type (sell|sell_return|advance|advance_refund), contact_id,
+     * is_patient, surname, first_name, last_name.
+     */
+    public static function moneyInRows($b, $from, $to, $patients_only = false)
     {
-        $insurer_contacts = DB::table('clinic_insurers')->where('business_id', $b)->pluck('contact_id')->all();
-        $rows = DB::table('transaction_payments as tp')
+        $sales = DB::table('transaction_payments as tp')
             ->join('transactions as t', 't.id', '=', 'tp.transaction_id')
             ->leftJoin('contacts as c', 'c.id', '=', 't.contact_id')
             ->leftJoin('users as u', 'u.id', '=', 'tp.created_by')
-            ->where('t.business_id', $b)->whereIn('t.type', ['sell', 'sell_return'])
-            ->whereBetween('tp.paid_on', self::between($f))
+            ->where('t.business_id', $b)->whereIn('t.type', ['sell', 'sell_return'])->where('t.status', '!=', 'draft')
+            ->where(fn ($q) => $q->whereNull('tp.method')->orWhere('tp.method', '!=', 'advance'))
+            ->whereBetween('tp.paid_on', [$from, $to])
+            ->when($patients_only, fn ($q) => $q->where('c.is_patient', 1))
             ->select('tp.paid_on', 'tp.method', 'tp.created_by', 'tp.amount', 'tp.is_return', 't.type', 't.contact_id', 'c.is_patient',
                 'u.surname', 'u.first_name', 'u.last_name')->get();
+        $held = DB::table('transaction_payments as tp')
+            ->join('contacts as c', 'c.id', '=', 'tp.payment_for')
+            ->leftJoin('users as u', 'u.id', '=', 'tp.created_by')
+            ->where('tp.business_id', $b)->whereNull('tp.transaction_id')->where('c.business_id', $b)
+            ->where(fn ($q) => $q->where(fn ($w) => $w->where('tp.is_advance', 1)->where('tp.payment_type', 'credit'))->orWhere('tp.payment_type', 'debit'))
+            ->whereNotExists(fn ($q) => $q->select(DB::raw(1))->from('transaction_payments as ch')->whereColumn('ch.parent_id', 'tp.id'))
+            ->whereBetween('tp.paid_on', [$from, $to])
+            ->when($patients_only, fn ($q) => $q->where('c.is_patient', 1))
+            ->select('tp.paid_on', 'tp.method', 'tp.created_by', 'tp.amount', DB::raw('0 as is_return'),
+                DB::raw("IF(tp.payment_type = 'debit', 'advance_refund', 'advance') as type"), 'tp.payment_for as contact_id', 'c.is_patient',
+                'u.surname', 'u.first_name', 'u.last_name')->get();
+
+        return $sales->concat($held)->values();
+    }
+
+    /** The signed amount of a row of moneyInRows (change handed back, returns and advances given back go out). */
+    public static function moneyInAmount($p): float
+    {
+        $sign = (in_array($p->type, ['sell_return', 'advance_refund'], true) ? -1 : 1) * ($p->is_return ? -1 : 1);
+
+        return $sign * (float) $p->amount;
+    }
+
+    public static function cash($b, $f)
+    {
+        $insurer_contacts = DB::table('clinic_insurers')->where('business_id', $b)->pluck('contact_id')->all();
+        [$from, $to] = self::between($f);
+        $rows = self::moneyInRows($b, $from, $to);
         $methods = (new Util())->payment_types(null, true, $b);
 
         $grid = [];
@@ -644,21 +685,20 @@ class ClinicReports
         $refunds = 0;
         $count = 0;
         foreach ($rows as $p) {
-            // change handed back (is_return) and refunds on returns go out of the drawer
-            $sign = ($p->type == 'sell_return' ? -1 : 1) * ($p->is_return ? -1 : 1);
-            $amt = $sign * (float) $p->amount;
+            // change handed back (is_return), refunds on returns and advances given back go out of the drawer
+            $amt = self::moneyInAmount($p);
             $day = substr($p->paid_on, 0, 10);
             $m = $p->method ?: 'other';
             $grid[$day][$m] = ($grid[$day][$m] ?? 0) + $amt;
             $by_method[$m] = ($by_method[$m] ?? 0) + $amt;
             $u = $by_user[$p->created_by] ?? ['name' => self::userName($p->first_name, $p->surname, $p->last_name), 'n' => 0, 'total' => 0];
             $u['total'] += $amt;
-            if (! $p->is_return && $p->type == 'sell') {
+            if (! $p->is_return && in_array($p->type, ['sell', 'advance'], true)) {
                 $u['n']++;
                 $count++;
             }
             $by_user[$p->created_by] = $u;
-            if ($p->type == 'sell_return') {
+            if (in_array($p->type, ['sell_return', 'advance_refund'], true)) {
                 $refunds += (float) $p->amount;
             }
             $payer = in_array($p->contact_id, $insurer_contacts) ? 'insurers' : ($p->is_patient ? 'patients' : 'counter');

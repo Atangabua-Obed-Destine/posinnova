@@ -73,4 +73,15 @@ return [
     'fee_setting' => 'Emergency consultation fee',
     'fee_setting_help' => 'Billed when an emergency is registered, paid after. 0 = the doctor\'s or the clinic\'s consultation price.',
     'fee_line' => 'Emergency consultation',
+    // PosInnova: the quick window, duplicates
+    "quick_btn" => "Emergency",
+    "quick_title" => "New emergency",
+    "quick_save" => "Register the emergency",
+    "quick_board" => "Emergency board",
+    "quick_open" => "Open it",
+    "age_ph" => "about",
+    "pay_after" => "Emergency: treated first, pays after",
+    "dup_unknown" => "Maybe the same person: :name was brought in at :time (:file) and is still waiting.",
+    "dup_open" => "Open that emergency",
+    "dup_other" => "It is another person: register a new file",
 ];

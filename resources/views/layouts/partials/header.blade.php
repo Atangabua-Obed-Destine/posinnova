@@ -118,6 +118,14 @@
                 @if (Module::has('Essentials'))
                     @includeIf('essentials::layouts.partials.header_part')
                 @endif
+                {{-- PosInnova: an emergency from any page, in one tap (layouts/partials/emergency_quick) --}}
+                @if (in_array('hospital', (array) (session('business.enabled_modules') ?: []), true) && (auth()->user()->can('emergency.register') || auth()->user()->can('visit.receive_patients')) && ! request()->is('clinic/emergency/create'))
+                    <button type="button" id="pi_em_btn" data-toggle="modal" data-target="#pi_em_modal" title="@lang('emergency.quick_title') (F2)"
+                        class="tw-inline-flex tw-items-center tw-gap-1 tw-py-1.5 tw-px-3 tw-rounded-lg tw-text-sm tw-font-semibold tw-text-white"
+                        style="background:#d92d20;border:1px solid rgba(255,255,255,.35);">
+                        <i class="fas fa-ambulance" aria-hidden="true"></i><span class="hidden-xs">@lang('emergency.quick_btn')</span>
+                    </button>
+                @endif
                 <details class="tw-dw-dropdown tw-relative tw-inline-block tw-text-left">
                     <summary
                         class="tw-inline-flex tw-transition-all tw-ring-1 tw-ring-white/10 hover:tw-text-white tw-cursor-pointer tw-duration-200 tw-bg-@if(!empty(session('business.theme_color'))){{session('business.theme_color')}}@else{{'primary'}}@endif-800 hover:tw-bg-@if(!empty(session('business.theme_color'))){{session('business.theme_color')}}@else{{'primary'}}@endif-700 tw-py-1.5 tw-px-3 tw-rounded-lg tw-items-center tw-justify-center tw-text-sm tw-font-medium tw-text-white tw-gap-1">

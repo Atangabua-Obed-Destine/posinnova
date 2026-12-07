@@ -32,7 +32,12 @@
         <div class="tw-flex tw-flex-wrap tw-items-center tw-justify-between tw-gap-4">
             <div>
                 <p class="tw-text-xl tw-font-semibold tw-text-gray-900 tw-mb-1">
-                    {{ optional($visit->patient)->name }}
+                    {{-- PosInnova: the name opens the patient's file (a doctor had no way there from the visit) --}}
+                    @if ($visit->patient && auth()->user()->can('patient.view'))
+                        <a href="{{ action([\App\Http\Controllers\PatientController::class, 'show'], [$visit->contact_id]) }}" id="visit_patient_link" class="tw-text-gray-900 hover:tw-underline">{{ $visit->patient->name }}</a>
+                    @else
+                        {{ optional($visit->patient)->name }}
+                    @endif
                     <small class="tw-text-gray-500">{{ optional($pd)->file_number ? '· ' . $pd->file_number : '' }}</small>
                 </p>
                 <p class="tw-text-sm tw-text-gray-500 tw-mb-0">
@@ -165,6 +170,19 @@
                             @endcan
                         @endif
                         @can('visit.create')
+                            {{-- PosInnova: another doctor before being seen (the first was called away, or the wrong one was chosen) --}}
+                            @php $chdoc = \App\Utils\ClinicQueue::doctors(session('user.business_id')); @endphp
+                            @if (count($chdoc) > 1)
+                                <form method="POST" action="{{ action([\App\Http\Controllers\VisitController::class, 'changeDoctor'], [$visit->id]) }}" id="visit_chdoc_form" style="display:inline-flex;gap:4px;align-items:center;">
+                                    @csrf
+                                    <select name="doctor_id" class="form-control input-sm" aria-label="@lang('clinic.chdoc_label')" style="width:auto;" required>
+                                        @foreach ($chdoc as $did => $dname)
+                                            <option value="{{ $did }}" @if ((int) $did === (int) $visit->doctor_id) selected @endif>{{ $dname }}</option>
+                                        @endforeach
+                                    </select>
+                                    <button type="submit" class="tw-dw-btn tw-dw-btn-sm tw-dw-btn-outline"><i class="fas fa-exchange-alt"></i> @lang('clinic.chdoc_btn')</button>
+                                </form>
+                            @endif
                             <form method="POST" action="{{ action([\App\Http\Controllers\VisitController::class, 'cancel'], [$visit->id]) }}" style="display:inline;" class="js-confirm" data-confirm="{{ __('clinic.cancel_checkin_confirm') }}">
                                 @csrf
                                 <button type="submit" class="tw-dw-btn tw-dw-btn-sm tw-dw-btn-outline tw-dw-btn-error"><i class="fas fa-ban"></i> @lang('clinic.cancel_checkin')</button>

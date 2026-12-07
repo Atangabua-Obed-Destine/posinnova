@@ -19,9 +19,10 @@
                     @if ($v->appointment)<span class="label label-info" style="margin-left:4px;"><i class="fas fa-calendar-check"></i> {{ __('clinic.appt_booked_at', ['time' => $v->appointment->start]) }}</span>@endif
                 </div>
                 <div class="dq-meta">
-                    {{ optional($v->package)->name ?: '-' }}
-                    @if ($show_doctor) · <i class="fas fa-user-md"></i> {{ optional($v->doctor)->user_full_name ?: '-' }}@endif
-                    · @lang('clinic.checked_in_at') {{ optional($v->checked_in_at)->format('H:i') }}
+                    {{-- PosInnova: the package only when there is one (a lone "-" opened every line) --}}
+                    @if (optional($v->package)->name){{ $v->package->name }} · @endif
+                    @if ($show_doctor)<i class="fas fa-user-md"></i> {{ optional($v->doctor)->user_full_name ?: __('emergency.any_doctor') }} · @endif
+                    @lang('clinic.checked_in_at') {{ optional($v->checked_in_at)->format('H:i') }}
                     @if ($v->checked_in_at)
                         @php $waited = $v->checked_in_at->diffInMinutes(now()); @endphp
                         ({{ $waited < 60 ? __('clinic.waited_min', ['n' => $waited]) : __('clinic.rep_h_min', ['h' => intdiv($waited, 60), 'm' => sprintf('%02d', $waited % 60)]) }})
@@ -47,6 +48,8 @@
                     @endif
                     @if ($v->pay_blocks)
                         <span class="text-warning"><i class="fas fa-lock"></i> @lang('clinic.waiting_for_payment')</span>
+                    @elseif ($v->pay_override_at && $em)
+                        <span style="color:#7a271a;font-weight:600;"><i class="fas fa-ambulance"></i> @lang('emergency.pay_after')</span>
                     @elseif ($v->pay_override_at)
                         <span class="text-muted"><i class="fas fa-door-open"></i> @lang('clinic.let_through_short')</span>
                     @endif

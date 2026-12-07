@@ -118,7 +118,10 @@ class ClinicDashboard
             $active = $waiting->merge($with_doctor)->filter(function ($v) use ($personal, $user) {
                 return ! $personal || $v->doctor_id == $user->id;
             })->sortBy(function ($v) use ($user) {
-                return ($v->doctor_id == $user->id ? '0' : '1').($v->queue_status == 'with_doctor' ? '0' : '1').sprintf('%06d', $v->queue_no);
+                // PosInnova: emergencies first (by triage colour), as in the doctors' queue
+                $em = $v->type === 'emergency' ? '0'.(int) ($v->triage_level ?: 4) : '9';
+
+                return $em.($v->doctor_id == $user->id ? '0' : '1').($v->queue_status == 'with_doctor' ? '0' : '1').sprintf('%06d', $v->queue_no);
             })->values();
             $d['panels']['queue'] = [
                 'title' => $personal ? __('clinic.dash_my_queue') : __('clinic.dash_waiting_room'),
@@ -141,6 +144,7 @@ class ClinicDashboard
                         'since' => $v->checked_in_at ? Carbon::parse($v->checked_in_at) : null,
                         'booked' => $v->appointment ? substr($v->appointment->start_time, 0, 5) : null,
                         'unpaid' => $unpaid,
+                        'emergency' => $v->type === 'emergency' ? (int) ($v->triage_level ?: 4) : 0,
                         // the front desk takes vitals after payment: flag who still needs them
                         'no_vitals' => ! $v->hasVitals() && $v->queue_status == 'waiting' && ! $unpaid && $user->can('visit.record_vitals'),
                     ];
@@ -253,13 +257,9 @@ class ClinicDashboard
                     DB::raw("(SELECT COALESCE(SUM(t.final_total), 0) FROM transactions t WHERE $sells) as invoiced"),
                     DB::raw("(SELECT COALESCE(SUM(IF(tp.is_return = 1, -1 * tp.amount, tp.amount)), 0) FROM transaction_payments tp JOIN transactions t ON t.id = tp.transaction_id WHERE $sells) as paid"))
                 ->havingRaw('invoiced - paid > 0.004')->orderByRaw('invoiced - paid DESC')->limit(300)->get();
-            $received = DB::table('transaction_payments as tp')->join('transactions as t', 't.id', '=', 'tp.transaction_id')
-                ->join('contacts as c', 'c.id', '=', 't.contact_id')
-                ->where('t.business_id', $business_id)->where('t.type', 'sell')->where('t.status', 'final')->where('c.is_patient', 1)
-                // a range rather than DATE(paid_on), so only today's payments are read (paid_on index)
-                ->where('tp.paid_on', '>=', $today->copy()->startOfDay())
-                ->where('tp.paid_on', '<', $today->copy()->addDay()->startOfDay())
-                ->sum(DB::raw('IF(tp.is_return = 1, -1 * tp.amount, tp.amount)'));
+            // PosInnova: the money that really came in today, deposits included (ClinicReports::moneyInRows)
+            $received = ClinicReports::moneyInRows($business_id, $today->copy()->startOfDay()->toDateTimeString(), $today->copy()->endOfDay()->toDateTimeString(), true)
+                ->sum(fn ($p) => ClinicReports::moneyInAmount($p));
             $url = action([\App\Http\Controllers\ClinicAccountController::class, 'index']);
             $d['tiles'][] = ['key' => 'received', 'icon' => 'cash', 'tone' => 'green', 'url' => $url,
                 'label' => __('clinic.dash_received_today'), 'money' => (float) $received];

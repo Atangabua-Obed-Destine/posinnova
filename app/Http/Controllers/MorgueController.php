@@ -164,8 +164,31 @@ class MorgueController extends Controller
         if ($request->filled('contact_id')) {
             $preselected_patient = Contact::where('business_id', $business_id)->onlyPatients()->with('patientDetails')->find($request->input('contact_id'));
         }
+        // PosInnova: what the file and the death certificate already say (age, sex, cause, time), not typed again
+        $prefill = [];
+        if ($preselected_patient) {
+            $pd = $preselected_patient->patientDetails;
+            if ($pd && $pd->date_of_birth) {
+                $prefill['age'] = \Carbon::parse($pd->date_of_birth)->age;
+            }
+            if ($pd && in_array($pd->sex, ['M', 'F'], true)) {
+                $prefill['sex'] = $pd->sex;
+            }
+            $cd = \Illuminate\Support\Facades\DB::table('clinic_documents')->where('business_id', $business_id)->where('contact_id', $preselected_patient->id)
+                ->where('type', 'death_certificate')->whereNull('voided_at')->orderByDesc('id')->value('data');
+            $cd = $cd ? json_decode($cd, true) : null;
+            if ($cd) {
+                $prefill['cause'] = trim(implode(' ; ', array_filter([$cd['cause_a'] ?? null, $cd['cause_b'] ?? null])));
+                if (! empty($cd['death_at'])) {
+                    try {
+                        $prefill['death_at'] = \Carbon::parse($cd['death_at'])->format('Y-m-d H:i');
+                    } catch (\Throwable $e) {
+                    }
+                }
+            }
+        }
 
-        return view('morgue.create')->with(compact('slots', 'default_daily_fee', 'preselected_patient'));
+        return view('morgue.create')->with(compact('slots', 'default_daily_fee', 'preselected_patient', 'prefill'));
     }
 
     public function store(Request $request)

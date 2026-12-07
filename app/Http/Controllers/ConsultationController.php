@@ -1007,9 +1007,12 @@ class ConsultationController extends Controller
         }
 
         $variation_ids = collect($rows)->pluck('variation_id')->filter()->map(fn ($v) => (int) $v)->unique()->all();
+        // PosInnova: aliased — pluck('p.id', 'v.id') selects two columns both named "id", the database hands back only
+        // the variation's, and every prescription was saved with the variation id as its product (another medicine's
+        // name on the dispensary as soon as a business's product and variation ids differ).
         $products = empty($variation_ids) ? collect() : DB::table('variations as v')->join('products as p', 'p.id', '=', 'v.product_id')
             ->where('p.business_id', $consultation->business_id)->whereIn('v.id', $variation_ids)
-            ->pluck('p.id', 'v.id');
+            ->select('v.id as vid', 'p.id as pid')->pluck('pid', 'vid');
         $product_names = empty($variation_ids) ? collect() : DB::table('variations as v')->join('products as p', 'p.id', '=', 'v.product_id')
             ->where('p.business_id', $consultation->business_id)->whereIn('v.id', $variation_ids)
             ->select('v.id', DB::raw("CONCAT(p.name, IF(v.name IS NULL OR v.name = 'DUMMY', '', CONCAT(' ', v.name))) as n"))->pluck('n', 'v.id');

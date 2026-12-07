@@ -88,6 +88,9 @@
                     </div>
                 </div>
                 <div class="col-sm-4"><p class="help-block" style="margin-top:6px">@lang('inpatient.deposit_help')</p></div>
+                @else
+                {{-- PosInnova: whoever admits without taking money is told who takes the deposit --}}
+                <div class="col-sm-12"><p class="help-block" id="adm_deposit_elsewhere"><i class="fas fa-info-circle"></i> @lang('inpatient.deposit_by_cashier')</p></div>
                 @endcan
                 <div class="col-sm-12">
                     <div class="form-group">

@@ -55,6 +55,21 @@ class ClinicEmergencyController extends Controller
     public function store(Request $request)
     {
         $business_id = $this->guard();
+        $json = $request->ajax() || $request->wantsJson();   // the quick window on every page (layouts/partials/emergency_quick)
+        // PosInnova: the same unknown person registered a second time? Asked once; "another person" goes on.
+        if ($request->input('who') === 'unknown' && ! $request->boolean('not_duplicate')) {
+            $dup = ClinicEmergency::possibleDuplicate($business_id, in_array($request->input('sex'), ['M', 'F'], true) ? $request->input('sex') : null, $request->input('age'));
+            if ($dup) {
+                $msg = __('emergency.dup_unknown', ['name' => optional($dup->patient)->name, 'time' => $dup->created_at->format('H:i'),
+                    'file' => optional(optional($dup->patient)->patientDetails)->file_number ?: '-']);
+                if ($json) {
+                    return response()->json(['success' => false, 'duplicate' => true, 'msg' => $msg, 'url' => action([\App\Http\Controllers\VisitController::class, 'show'], [$dup->id])]);
+                }
+
+                return redirect()->back()->withInput()->with('em_dup', ['msg' => $msg, 'url' => action([\App\Http\Controllers\VisitController::class, 'show'], [$dup->id])])
+                    ->with('status', ['success' => false, 'msg' => $msg]);
+            }
+        }
         try {
             $visit = ClinicEmergency::register($business_id, [
                 'unknown' => $request->input('who') === 'unknown',
@@ -64,16 +79,27 @@ class ClinicEmergencyController extends Controller
                 'arrival_mode' => $request->input('arrival_mode'), 'doctor_id' => $request->input('doctor_id'),
             ] + $request->only(Visit::VITALS), auth()->id());
         } catch (AdmissionBillException $e) {
+            if ($json) {
+                return response()->json(['success' => false, 'msg' => $e->getMessage()], 422);
+            }
+
             return redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => $e->getMessage()]);
         } catch (\Exception $e) {
             \Log::emergency('Emergency register File:'.$e->getFile().'Line:'.$e->getLine().'Message:'.$e->getMessage());
+            if ($json) {
+                return response()->json(['success' => false, 'msg' => __('messages.something_went_wrong')], 500);
+            }
 
             return redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => __('messages.something_went_wrong')]);
         }
         $file = optional(optional($visit->patient)->patientDetails)->file_number;
+        $msg = __('emergency.saved', ['colour' => ClinicEmergency::label($visit->triage_level), 'file' => $file ?: '-']);
+        if ($json) {
+            return response()->json(['success' => true, 'msg' => $msg, 'visit_id' => $visit->id,
+                'board' => action([self::class, 'index']), 'visit' => action([\App\Http\Controllers\VisitController::class, 'show'], [$visit->id])]);
+        }
 
-        return redirect()->action([self::class, 'index'])->with('status', ['success' => true,
-            'msg' => __('emergency.saved', ['colour' => ClinicEmergency::label($visit->triage_level), 'file' => $file ?: '-'])]);
+        return redirect()->action([self::class, 'index'])->with('status', ['success' => true, 'msg' => $msg]);
     }
 
     /** POST clinic/emergency/{visit}/triage: triage_level (a nurse re-assesses). */

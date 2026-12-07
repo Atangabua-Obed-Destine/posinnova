@@ -136,4 +136,5 @@ return [
 
     'cmd_posted' => ':n journée(s) facturée(s).',
     'bill_no_access' => 'La facture du séjour est vue par la caisse et la direction. Vous pouvez enregistrer un soin donné au patient : il va sur la facture.',
+    "deposit_by_cashier" => "La caution est encaissée par la caisse, sur la facture du séjour (Hospitalisations > le patient > Facture > Caution).",
 ];

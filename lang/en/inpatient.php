@@ -148,4 +148,5 @@ return [
     // the nightly job
     'cmd_posted' => ':n bed day(s) posted.',
     'bill_no_access' => 'The bill of the stay is seen by the cashier and the managers. You can record a service given to the patient: it goes on the bill.',
+    "deposit_by_cashier" => "The deposit is taken by the cashier, on the stay's bill (Admissions > the patient > Bill > Deposit).",
 ];

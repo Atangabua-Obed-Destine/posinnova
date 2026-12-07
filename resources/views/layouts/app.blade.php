@@ -132,6 +132,10 @@
             @include('layouts.partials.appt_review')
             @include('layouts.partials.activity_widget', ['pos' => $pos_layout])
             @include('layouts.partials.report_help')
+            {{-- PosInnova: an emergency from any page (the red header button, F2) --}}
+            @if (in_array('hospital', (array) (session('business.enabled_modules') ?: []), true) && auth()->check() && (auth()->user()->can('emergency.register') || auth()->user()->can('visit.receive_patients')) && ! request()->is('clinic/emergency/create'))
+                @include('layouts.partials.emergency_quick')
+            @endif
         @endif
 
         @include('home.todays_profit_modal')
