@@ -25,7 +25,7 @@ use Illuminate\Support\Facades\DB;
  * what was typed and answers a step's question; it never saves anything.
  *
  * Draft: supplier_id | supplier_new {name, mobile} | market (1: bought at the market, no supplier to name),
- * location_id, date (Y-m-d), lines [{vid, qty, unit_id, cost (for that unit), lot, expiry (Y-m-d), price (new
+ * location_id, date (Y-m-d), lines [{vid, qty, unit_id, cost (for that unit) or total (for the line: kept as typed, the cost worked out), lot, expiry (Y-m-d), price (new
  * selling price of that unit, optional)}], pay (all|part|none), amount, method, ref (the supplier's invoice
  * number), note. Costs are what the business paid for the unit bought (a carton, a box, a bottle).
  */
@@ -371,6 +371,8 @@ class PurchaseAssistant
             $unit = collect($it['units'])->firstWhere('id', (int) ($l['unit_id'] ?? $it['unit_id'])) ?: collect($it['units'])->firstWhere('id', $it['unit_id']);
             $qty = self::num($l['qty'] ?? null);
             $cost = self::num($l['cost'] ?? null);
+            // only the line's total known (e.g. 23 bottles for 138,000): the total is kept as typed, the cost of one worked out from it
+            $typed = self::num($l['total'] ?? null);
             $label = $it['name'];
             if (! $qty || $qty <= 0) {
                 $errors[] = ['step' => 2, 'msg' => __('pbuy.e_qty', ['item' => $label])];
@@ -381,6 +383,14 @@ class PurchaseAssistant
                 $errors[] = ['step' => 2, 'msg' => __('pbuy.e_qty_whole', ['item' => $label, 'unit' => $unit['name']])];
 
                 continue;
+            }
+            if ($typed !== null) {
+                if ($typed < 0) {
+                    $errors[] = ['step' => 2, 'msg' => __('pbuy.e_total', ['item' => $label])];
+
+                    continue;
+                }
+                $cost = round($typed / $qty, 6);
             }
             if ($cost === null || $cost < 0) {
                 $errors[] = ['step' => 2, 'msg' => __('pbuy.e_cost', ['item' => $label, 'unit' => $unit['name']])];
@@ -418,9 +428,9 @@ class PurchaseAssistant
                 $warnings[] = ['step' => 2, 'msg' => __('pbuy.w_twice', ['item' => $label])];
             }
             $seen[$it['vid']] = true;
-            $amount = round($qty * $cost, 4);
+            $amount = $typed !== null ? round($typed, 4) : round($qty * $cost, 4);
             $total += $amount;
-            $lines[] = ['item' => $it, 'unit' => $unit, 'qty' => $qty, 'cost' => $cost, 'amount' => $amount, 'lot' => $lot, 'expiry' => $exp, 'price' => $price, 'sell' => $sell];
+            $lines[] = ['item' => $it, 'unit' => $unit, 'qty' => $qty, 'cost' => $cost, 'amount' => $amount, 'lot' => $lot, 'expiry' => $exp, 'price' => $price, 'sell' => $sell, 'by_total' => $typed !== null];
         }
         $total = round($total, 4);
 
@@ -477,7 +487,7 @@ class PurchaseAssistant
     protected function fmtIn($n)
     {
         $dec = session('currency.decimal_separator') ?: '.';
-        $s = number_format((float) $n, 4, '.', '');
+        $s = number_format((float) $n, 6, '.', '');   // costs keep 6 decimals (purchase_lines), a cost worked out from a total stays exact
         $s = rtrim(rtrim($s, '0'), '.');
 
         return str_replace('.', $dec, $s === '' || $s === '-0' ? '0' : $s);
@@ -525,7 +535,8 @@ class PurchaseAssistant
         $prices = [];
         foreach ($p['lines'] as $l) {
             $u = $l['unit'];
-            $sub = [$fq($l['qty']) . ' ' . $u['name'] . ($u['size'] != 1 ? ' (' . $fq($u['size']) . ')' : '') . ' × ' . $f($l['cost'])];
+            $sub = [$fq($l['qty']) . ' ' . $u['name'] . ($u['size'] != 1 ? ' (' . $fq($u['size']) . ')' : '') . ' × ' . $f($l['cost'])
+                . (! empty($l['by_total']) ? ' (' . __('pbuy.s_from_total') . ')' : '')];
             if ($l['lot'] !== '' || $l['expiry']) {
                 $sub[] = trim(($l['lot'] !== '' ? __('pbuy.s_lot') . ' ' . $l['lot'] : '') . ($l['expiry'] ? ' · ' . __('pbuy.s_exp') . ' ' . $this->util->format_date($l['expiry']->toDateString()) : ''), ' ·');
             }
@@ -747,8 +758,9 @@ class PurchaseAssistant
             $it = $found[0] ?? null;
             $qty = self::num($l['qty'] ?? null);
             $cost = self::num($l['cost'] ?? null);
-            if ($cost === null && $qty && self::num($l['total'] ?? null)) {
-                $cost = round(self::num($l['total']) / $qty, 4);
+            $said_total = $cost === null && $qty ? self::num($l['total'] ?? null) : null;
+            if ($said_total !== null) {
+                $cost = round($said_total / $qty, 4);
             }
             if (! $it) {
                 $missing[] = ['name' => $name, 'qty' => $qty, 'cost' => $cost, 'unit' => mb_substr((string) ($l['unit'] ?? ''), 0, 40)];
@@ -769,7 +781,10 @@ class PurchaseAssistant
             if ($qty) {
                 $line['qty'] = $qty;
             }
-            if ($cost !== null) {
+            if ($said_total !== null) {
+                $line['total'] = $said_total;
+                $line['by'] = 'total';
+            } elseif ($cost !== null) {
                 $line['cost'] = $cost;
             }
             if (! empty($l['lot'])) {

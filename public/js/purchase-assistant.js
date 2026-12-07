@@ -81,7 +81,16 @@
         for (var j = 0; j < it.units.length; j++) { if (String(it.units[j].id) === String(it.unit_id)) { return it.units[j]; } }
         return it.units[0] || { id: it.unit_id, name: '', size: 1, decimal: false };
     }
-    function lineTotal(l) { var q = num(l.qty), c = num(l.cost); return q && c !== null ? q * c : 0; }
+    function byTotal(l) { return l.by === 'total'; }
+    function costOf(l) {
+        if (byTotal(l)) { var q = num(l.qty), tt = num(l.total); return q > 0 && tt !== null ? tt / q : null; }
+        return num(l.cost);
+    }
+    function lineTotal(l) {
+        if (byTotal(l)) { return num(l.total) || 0; }
+        var q = num(l.qty), c = num(l.cost); return q && c !== null ? q * c : 0;
+    }
+    function plain(n) { return n === null || n === undefined || isNaN(n) ? '' : String(Math.round(n * 100) / 100); }
     function total() { return lines().reduce(function (s, l) { return s + lineTotal(l); }, 0); }
     function loc() {
         if (! d().location_id && S && S.locations.length) { d().location_id = S.locations[0].id; }
@@ -95,7 +104,8 @@
         if (o.supplier_id) { delete o.supplier_new; delete o.market; }
         else if (o.market) { delete o.supplier_new; }
         o.lines = (o.lines || []).map(function (l) {
-            var x = { vid: l.vid, qty: l.qty, unit_id: l.unit_id, cost: l.cost };
+            var x = { vid: l.vid, qty: l.qty, unit_id: l.unit_id };
+            if (byTotal(l)) { x.total = l.total; } else { x.cost = l.cost; }
             if (l.lot) { x.lot = l.lot; }
             if (l.expiry) { x.expiry = l.expiry; }
             if (l.price !== undefined && l.price !== null && String(l.price).trim() !== '') { x.price = l.price; }
@@ -167,7 +177,9 @@
             for (var i = 0; i < lines().length; i++) {
                 var l = lines()[i];
                 if (! (num(l.qty) > 0)) { mark('pi_pb_q' + i); return; }
-                if (num(l.cost) === null || num(l.cost) < 0) { mark('pi_pb_c' + i); return; }
+                if (byTotal(l)) {
+                    if (num(l.total) === null || num(l.total) < 0) { mark('pi_pb_t' + i); return; }
+                } else if (num(l.cost) === null || num(l.cost) < 0) { mark('pi_pb_c' + i); return; }
             }
         }
         if (st.step === 4 && d().pay === 'part' && ! (num(d().amount) > 0)) { mark('pi_pb_amount'); return; }
@@ -299,20 +311,38 @@
             h += '<div class="pi-pa-f"><span class="pi-pa-lbl">' + esc(L.unit) + '</span><div style="min-height:44px;display:flex;align-items:center;font-size:14px">' + esc(u.name) + '</div></div>';
         }
         h += '</div>';
-        h += field('pi_pb_c' + i, t('cost_per', { unit: u.name }), '<input class="pi-pa-in" id="pi_pb_c' + i + '" data-li="' + i + '" data-lk="cost" inputmode="decimal" value="' + esc(l.cost == null ? '' : l.cost) + '"'
+        // the cost of one OR the total paid for the line: the one typed is kept, the other is worked out (and shown grey)
+        var bt = byTotal(l);
+        var cv = bt ? plain(costOf(l)) : (l.cost == null ? '' : l.cost);
+        var tv = bt ? (l.total == null ? '' : l.total) : (lineTotal(l) ? plain(lineTotal(l)) : '');
+        h += '<div class="pi-pa-row">' + field('pi_pb_c' + i, t('cost_per', { unit: u.name }), '<input class="pi-pa-in' + (bt ? ' pi-pb-auto' : '') + '" id="pi_pb_c' + i + '" data-li="' + i + '" data-lk="cost" inputmode="decimal" value="' + esc(cv) + '"'
             + (it.cost ? ' placeholder="' + esc(fmt(it.cost * u.size)) + '"' : '') + '>');
+        h += field('pi_pb_t' + i, L.total_for, '<input class="pi-pa-in' + (bt ? '' : ' pi-pb-auto') + '" id="pi_pb_t' + i + '" data-li="' + i + '" data-lk="total" inputmode="decimal" value="' + esc(tv) + '">') + '</div>';
         if (S.lots || S.expiry) {
             h += '<div class="pi-pa-row">';
             if (S.lots) { h += field('pi_pb_l' + i, L.lot, '<input class="pi-pa-in" id="pi_pb_l' + i + '" data-li="' + i + '" data-lk="lot" value="' + esc(l.lot || '') + '" autocomplete="off">'); }
             if (S.expiry) { h += field('pi_pb_e' + i, L.expiry, '<input type="date" class="pi-pa-in" id="pi_pb_e' + i + '" data-li="' + i + '" data-lk="expiry" value="' + esc(l.expiry || '') + '">'); }
             h += '</div>';
         }
-        h += '<div class="pi-pb-lsum" id="pi_pb_ls' + i + '">' + esc(lineTotal(l) ? t('line_total', { amount: money(lineTotal(l)) }) : '') + '</div>';
+        h += '<div class="pi-pb-lsum" id="pi_pb_ls' + i + '">' + esc(calcLine(l)) + '</div>';
         return h + '</div>';
+    }
+    // how the line's figures were worked out, so the person sees the sum
+    function calcLine(l) {
+        var q = num(l.qty), c = costOf(l), tt = lineTotal(l);
+        if (byTotal(l)) { return q > 0 && num(l.total) !== null ? t('calc_each', { total: money(tt), qty: fq(q), cost: money(c) }) : ''; }
+        if (q > 0 && c !== null) { return t('calc_total', { qty: fq(q), cost: money(c), total: money(tt) }); }
+        return L.calc_hint;
     }
     function refreshTotals() {
         var tb = document.getElementById('pi_pb_total'); if (tb) { tb.textContent = money(total()); }
-        lines().forEach(function (l, i) { var e = document.getElementById('pi_pb_ls' + i); if (e) { e.textContent = lineTotal(l) ? t('line_total', { amount: money(lineTotal(l)) }) : ''; } });
+        lines().forEach(function (l, i) {
+            var e = document.getElementById('pi_pb_ls' + i); if (e) { e.textContent = calcLine(l); }
+            // the field not typed in follows (never the one being typed in)
+            var ce = document.getElementById('pi_pb_c' + i), te = document.getElementById('pi_pb_t' + i), bt = byTotal(l);
+            if (ce) { ce.classList.toggle('pi-pb-auto', bt); if (bt && document.activeElement !== ce) { ce.value = plain(costOf(l)); } }
+            if (te) { te.classList.toggle('pi-pb-auto', ! bt); if (! bt && document.activeElement !== te) { te.value = lineTotal(l) ? plain(lineTotal(l)) : ''; } }
+        });
     }
     function flashLine() {
         if (st.flash === null) { return; }
@@ -372,7 +402,7 @@
         lines().forEach(function (l, i) {
             var it = item(l), u = unitOf(l), now = (it.prices && it.prices[u.id]) || 0;
             var c = '<div class="pi-pb-lhead"><div><b>' + esc(it.name) + '</b><small>' + esc(now > 0 ? t('pr_now', { unit: u.name, price: money(now) }) : L.pr_noprice) + ' · '
-                + esc(t('pr_cost', { cost: money(num(l.cost) || 0) })) + '</small></div></div>';
+                + esc(t('pr_cost', { cost: money(costOf(l) || 0) })) + '</small></div></div>';
             c += '<div class="pi-pb-earn" id="pi_pb_earn' + i + '"></div>';
             c += field('pi_pb_p' + i, t('pr_new', { unit: u.name }), '<input class="pi-pa-in" id="pi_pb_p' + i + '" data-li="' + i + '" data-lk="price" inputmode="decimal" value="' + esc(l.price == null ? '' : l.price) + '"'
                 + (now > 0 ? ' placeholder="' + esc(t('pr_keep', { price: fmt(now) })) + '"' : '') + '>');
@@ -383,7 +413,7 @@
     function earn() {
         lines().forEach(function (l, i) {
             var el = document.getElementById('pi_pb_earn' + i); if (! el) { return; }
-            var it = item(l), u = unitOf(l), price = num(l.price) || ((it.prices && it.prices[u.id]) || 0), cost = num(l.cost);
+            var it = item(l), u = unitOf(l), price = num(l.price) || ((it.prices && it.prices[u.id]) || 0), cost = costOf(l);
             if (! price || cost === null) { el.textContent = ''; return; }
             var e = price - cost;
             el.textContent = e < 0 ? t('pr_loss', { amount: money(-e) }) : t('pr_earn', { amount: money(e) });
@@ -574,7 +604,10 @@
         if (el.dataset.sn) { d().supplier_new[el.dataset.sn] = el.value; save(); return; }
         if (el.dataset.li !== undefined && el.tagName === 'INPUT') {
             var l = lines()[+el.dataset.li]; if (! l) { return; }
-            l[el.dataset.lk] = el.value; save();
+            l[el.dataset.lk] = el.value;
+            if (el.dataset.lk === 'cost') { l.by = 'cost'; delete l.total; }
+            if (el.dataset.lk === 'total') { l.by = 'total'; l.cost = ''; }
+            save();
             if (st.step === 2) { refreshTotals(); }
             if (st.step === 3) { earn(); }
             return;
@@ -591,7 +624,7 @@
         if (el.tagName === 'SELECT' && el.dataset.li !== undefined) {
             var l = lines()[+el.dataset.li]; if (! l) { return; }
             // a cost typed for the old unit follows to the new one (the same cost per single piece)
-            var was = unitOf(l), c = num(l.cost);
+            var was = unitOf(l), c = byTotal(l) ? null : num(l.cost);
             l.unit_id = +el.value;
             var now = unitOf(l);
             if (c !== null && was && now && was.size && now.size !== was.size) { l.cost = Math.round(c / was.size * now.size * 100) / 100; }

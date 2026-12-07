@@ -102,6 +102,7 @@
     .pi-pb-lhead b { font-size: 14px; line-height: 1.3; }
     .pi-pb-lhead small { display: block; color: #475467; font-size: 12px; }
     .pi-pb-lsum { font-size: 12.5px; color: #475467; text-align: right; }
+    .pi-pa-in.pi-pb-auto { background: #f2f4f7; color: #475467; }
     .pi-pb-total { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; align-items: center; background: #f0fdfa; border: 1px solid #99f6e4;
         border-radius: 10px; padding: 8px 12px; font-size: 14px; color: #134e4a; }
     .pi-pb-total b { font-size: 16px; }
