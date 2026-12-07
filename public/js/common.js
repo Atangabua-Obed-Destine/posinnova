@@ -539,8 +539,43 @@ $(document).on('keypress', 'input.input_number', function (event) {
 });
 
 //Select all input values on click
-$(document).on('click', 'input', function (event) {
-    $(this).select();
+// PosInnova: only the click/tap that comes INTO the box selects its value (typing then replaces it);
+// a click/tap in a box already being typed in places the cursor there, so a value can be corrected.
+// On a phone, tapping inside text that is selected keeps it selected (the copy/paste menu): there the second
+// tap clears the selection made here itself, the cursor at the end of the value.
+$(document).on('pointerdown mousedown', 'input', function (e) {
+    this._piHadFocus = document.activeElement === this;
+    if (e.type === 'pointerdown') {
+        this._piTouch = !! (e.originalEvent && e.originalEvent.pointerType && e.originalEvent.pointerType !== 'mouse');
+    }
+});
+$(document).on('input blur', 'input', function () {
+    this._piSelected = false;
+});
+$(document).on('click', 'input', function () {
+    var el = this;
+    if (el._piHadFocus) {
+        if (el._piTouch && el._piSelected) {
+            el._piSelected = false;
+            setTimeout(function () {
+                var len = (el.value || '').length;
+                try {
+                    el.setSelectionRange(len, len);
+                } catch (err) {
+                    // number boxes have no selection API: setting the value again puts the cursor at its end
+                    var v = el.value;
+                    el.value = '';
+                    el.value = v;
+                }
+            }, 0);
+        }
+        return;
+    }
+    if (/^(checkbox|radio|file|date|datetime-local|time|month|week|color|range|button|submit|reset|image|hidden)$/i.test(el.type || '')) {
+        return;
+    }
+    $(el).select();
+    el._piSelected = true;
 });
 
 $(document).on('click', '.toggle-font-size', function (event) {
