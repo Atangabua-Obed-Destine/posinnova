@@ -665,6 +665,11 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::post('/bulk-items/{id}/toggle', [\App\Http\Controllers\BulkItemController::class, 'toggle'])->whereNumber('id');
     Route::post('/bulk-items/{id}', [\App\Http\Controllers\BulkItemController::class, 'update'])->whereNumber('id');
     Route::get('/inventory-count', [\App\Http\Controllers\InventoryCountController::class, 'index']);
+    // PosInnova: while a count goes on - the till's watch, a manager's "allow it", paused products for the notice; pause switch
+    Route::get('/inventory-count/watch', [\App\Http\Controllers\InventoryCountPauseController::class, 'watch'])->middleware('throttle:120,1');
+    Route::get('/inventory-count/paused', [\App\Http\Controllers\InventoryCountPauseController::class, 'paused'])->middleware('throttle:60,1');
+    Route::post('/inventory-count/pause/allow', [\App\Http\Controllers\InventoryCountPauseController::class, 'allow'])->middleware('throttle:20,1');
+    Route::post('/inventory-count/{id}/toggle-pause', [\App\Http\Controllers\InventoryCountController::class, 'togglePause'])->whereNumber('id');
     Route::get('/inventory-count/blank-pdf', [\App\Http\Controllers\InventoryCountController::class, 'blankPdf']);
     Route::get('/inventory-count/recount-queue', [\App\Http\Controllers\InventoryCountController::class, 'recountQueue']);
     Route::post('/inventory-count/recount-queue/create', [\App\Http\Controllers\InventoryCountController::class, 'createRecountSession']);

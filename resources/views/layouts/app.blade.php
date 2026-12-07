@@ -101,6 +101,7 @@
                 @yield('vue')
             </div>
             <div class="tw-flex-1 tw-overflow-y-auto tw-h-screen" id="scrollable-container">
+                @include('layouts.partials.count_notice')
                 @yield('content')
                 @if (!$pos_layout)
                 

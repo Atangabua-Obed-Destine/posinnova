@@ -270,6 +270,7 @@ class InventoryCountController extends Controller
                 'scope_label' => $scope_label,
                 'reference_no' => $ref_no,
                 'status' => 'draft',
+                'pause_sales' => \App\Utils\InventoryCountPause::ready() && $request->boolean('pause_sales') ? 1 : 0,
                 'started_by' => $user_id,
                 'started_at' => Carbon::now(),
                 'lines_total' => 0, // updated after fan-out
@@ -377,8 +378,10 @@ class InventoryCountController extends Controller
                 ->get(['p.name', 'l.lot_number', 'l.not_applied']);
         }
 
+        $allowances = \App\Utils\InventoryCountPause::allowances((int) $session->id);
+
         return view('inventory_count.session')
-            ->with(compact('session', 'reasons', 'can_create', 'can_post', 'can_cancel', 'can_approve', 'can_edit_price', 'variance_summary', 'not_applied'));
+            ->with(compact('session', 'reasons', 'can_create', 'can_post', 'can_cancel', 'can_approve', 'can_edit_price', 'variance_summary', 'not_applied', 'allowances'));
     }
 
     /**
@@ -1559,9 +1562,14 @@ class InventoryCountController extends Controller
             $surplus_value = 0.0;
 
             if (! empty($shortages)) {
-                [$shortage_txn_id, $shortage_value] = $this->createShortageTransaction(
-                    $business_id, $user_id, $location_id, $shortages, $notes_block, $business, $count_purpose
-                );
+                \App\Utils\InventoryCountPause::$bypass = true;   // the count's own correction, not a sale
+                try {
+                    [$shortage_txn_id, $shortage_value] = $this->createShortageTransaction(
+                        $business_id, $user_id, $location_id, $shortages, $notes_block, $business, $count_purpose
+                    );
+                } finally {
+                    \App\Utils\InventoryCountPause::$bypass = false;
+                }
             }
 
             if (! empty($surpluses)) {
@@ -1742,6 +1750,29 @@ class InventoryCountController extends Controller
 
             return response()->json(['success' => 0, 'msg' => trans('messages.something_went_wrong')], 500);
         }
+    }
+
+    /**
+     * PosInnova: switch "pause sales of the products being counted" on or off for a count in progress.
+     */
+    public function togglePause(Request $request, $id)
+    {
+        if (! auth()->user()->can('inventory_count.create')) {
+            return response()->json(['success' => 0, 'msg' => __('inventory_count.e_forbidden')], 403);
+        }
+        $session = InventoryCountSession::where('business_id', $request->session()->get('user.business_id'))->findOrFail($id);
+        if ($this->outsideMyLocations($session)) {
+            return response()->json(['success' => 0, 'msg' => __('inventory_count.e_location')], 403);
+        }
+        if ($session->status !== 'draft' || ! \App\Utils\InventoryCountPause::ready()) {
+            return response()->json(['success' => 0, 'msg' => __('inventory_count.session_not_editable')], 422);
+        }
+        $session->pause_sales = $session->pause_sales ? 0 : 1;
+        $session->save();
+        \App\Utils\InventoryCountPause::forget();
+
+        return response()->json(['success' => 1, 'pause_sales' => (bool) $session->pause_sales,
+            'msg' => $session->pause_sales ? __('inventory_count.pause_on_msg') : __('inventory_count.pause_off_msg')]);
     }
 
     /**

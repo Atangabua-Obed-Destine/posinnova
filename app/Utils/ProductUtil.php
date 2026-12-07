@@ -414,6 +414,10 @@ class ProductUtil extends Util
 
         //Check if stock is enabled or not.
         if ($product->enable_stock == 1 && $qty_difference != 0) {
+            if ($qty_difference < 0) {
+                // PosInnova: stock leaving a branch while its count is paused (App\Utils\InventoryCountPause)
+                \App\Utils\InventoryCountPause::guard($location_id, $variation_id, -$qty_difference);
+            }
             $variation = Variation::where('id', $variation_id)
                             ->where('product_id', $product_id)
                             ->first();
@@ -459,6 +463,8 @@ class ProductUtil extends Util
 
         //Check if stock is enabled or not.
         if ($product->enable_stock == 1) {
+            // PosInnova: stock leaving a branch while its count is paused (App\Utils\InventoryCountPause)
+            \App\Utils\InventoryCountPause::guard($location_id, $variation_id, $qty_difference);
             //Decrement Quantity in variations location table
             $details = VariationLocationDetails::where('variation_id', $variation_id)
                 ->where('product_id', $product_id)

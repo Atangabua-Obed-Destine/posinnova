@@ -269,8 +269,9 @@ class StockCheckAssistant
             });
         } catch (\Throwable $e) {
             \Log::emergency('Stock check: ' . $e->getFile() . ':' . $e->getLine() . ' ' . $e->getMessage());
+            $msg = $e instanceof \App\Exceptions\PurchaseSellMismatch ? $e->getMessage() : __('messages.something_went_wrong');
 
-            return ['ok' => false, 'errors' => [['step' => 3, 'msg' => __('messages.something_went_wrong')]], 'warnings' => []];
+            return ['ok' => false, 'errors' => [['step' => 3, 'msg' => $msg]], 'warnings' => []];
         }
         $fq = fn ($n) => $this->util->num_f($n, false, null, true);
         $now = (float) DB::table('variation_location_details')->where('variation_id', $p['it']['vid'])->where('location_id', $p['at']['id'])->value('qty_available');

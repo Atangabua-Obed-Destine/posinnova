@@ -89,6 +89,42 @@
             </div>
         </div>
 
+        @if(\App\Utils\InventoryCountPause::ready() && $session->status === 'draft')
+            <hr>
+            <div id="ic_pause_box" class="alert {{ $session->pause_sales ? 'alert-warning' : 'alert-info' }}" style="margin-bottom:0;">
+                <i class="fa {{ $session->pause_sales ? 'fa-pause-circle' : 'fa-info-circle' }}"></i>
+                {{ $session->pause_sales ? __('inventory_count.pause_on_text') : __('inventory_count.pause_off_text') }}
+                @if($is_editable)
+                    <button type="button" id="ic_pause_toggle" class="btn btn-xs btn-default" style="margin-left:8px;">
+                        {{ $session->pause_sales ? __('inventory_count.pause_turn_off') : __('inventory_count.pause_turn_on') }}
+                    </button>
+                @endif
+            </div>
+        @endif
+
+        @if(isset($allowances) && $allowances->count())
+            <hr>
+            <div class="alert alert-warning" style="margin-bottom:0;" id="ic_allowances">
+                <strong><i class="fa fa-unlock"></i> @lang('inventory_count.allowed_title')</strong>
+                <table class="table table-condensed" style="margin:6px 0 4px;background:transparent;">
+                    <tr>
+                        <th>@lang('inventory_count.product')</th><th class="text-right">@lang('inventory_count.allowed_qty')</th>
+                        <th>@lang('inventory_count.allowed_seller')</th><th>@lang('inventory_count.allowed_manager')</th><th>@lang('inventory_count.allowed_when')</th>
+                    </tr>
+                    @foreach($allowances as $a)
+                        <tr>
+                            <td>{{ $a->product }}@if($a->ptype === 'variable') - {{ $a->vname }}@endif</td>
+                            <td class="text-right">{{ (float) $a->used_qty > 0 ? rtrim(rtrim(number_format((float) $a->used_qty, 4), '0'), '.') : __('inventory_count.allowed_none') }}</td>
+                            <td>{{ $a->seller ?: '—' }}</td>
+                            <td>{{ $a->manager ?: '—' }}</td>
+                            <td>{{ \Carbon\Carbon::parse($a->created_at)->format('Y-m-d H:i') }}</td>
+                        </tr>
+                    @endforeach
+                </table>
+                <small>@lang('inventory_count.allowed_help')</small>
+            </div>
+        @endif
+
         @if($session->status === 'draft' && $session->rejection_notes)
             <hr>
             <div class="alert alert-danger" style="margin-bottom:0;">
@@ -1346,6 +1382,18 @@ $(function () {
         }).fail(function (xhr) {
             toastr.error((xhr.responseJSON && xhr.responseJSON.msg) || @json(__('messages.something_went_wrong')));
             $btn.prop('disabled', false);
+        });
+    });
+
+    // ---------- PosInnova: pause sales of the products being counted, on or off ----------
+    $('#ic_pause_toggle').on('click', function () {
+        var $b = $(this).prop('disabled', true);
+        $.post(BASE_URL + '/' + SESSION_ID + '/toggle-pause', { _token: '{{ csrf_token() }}' }).done(function (r) {
+            if (r.success) { toastr.success(r.msg); setTimeout(function () { window.location.reload(); }, 700); }
+            else { toastr.error(r.msg); $b.prop('disabled', false); }
+        }).fail(function (x) {
+            toastr.error((x.responseJSON && x.responseJSON.msg) || @json(__('messages.something_went_wrong')));
+            $b.prop('disabled', false);
         });
     });
 

@@ -91,6 +91,15 @@
                     </div>
                 </div>
                 <p class="text-muted tw-mt-2 tw-mb-0"><small>@lang('inventory_count.scope_help')</small></p>
+                @if(\App\Utils\InventoryCountPause::ready())
+                    <div class="checkbox tw-mt-2 tw-mb-0">
+                        <label>
+                            <input type="checkbox" name="pause_sales" value="1" id="ic_pause_sales">
+                            <strong>@lang('inventory_count.pause_label')</strong>
+                        </label>
+                        <br><small class="text-muted">@lang('inventory_count.pause_help', ['minutes' => \App\Utils\InventoryCountPause::ALLOW_MINUTES])</small>
+                    </div>
+                @endif
             </form>
         @endcomponent
         @endif

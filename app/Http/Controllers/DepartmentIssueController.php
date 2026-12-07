@@ -253,7 +253,7 @@ class DepartmentIssueController extends Controller
 
             return redirect()->back()->with('status', [
                 'success' => 0,
-                'msg' => __('messages.something_went_wrong'),
+                'msg' => $e instanceof \App\Exceptions\PurchaseSellMismatch ? $e->getMessage() : __('messages.something_went_wrong'),
             ]);
         }
     }
@@ -349,7 +349,7 @@ class DepartmentIssueController extends Controller
 
             return [
                 'success' => false,
-                'msg' => __('messages.something_went_wrong'),
+                'msg' => $e instanceof \App\Exceptions\PurchaseSellMismatch ? $e->getMessage() : __('messages.something_went_wrong'),
             ];
         }
     }
