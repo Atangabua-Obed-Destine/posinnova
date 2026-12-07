@@ -4,7 +4,8 @@
 // district hospitals in Cameroon: outpatient, inpatient, maternity, paediatrics, emergencies.
 // Used by the coded-diagnosis picker (search on code, en, fr, kw), the monthly MINSANTE/DHIS2
 // morbidity report (`group`) and the weekly MAPE/IDSR notifiable-disease report (`mape`).
-// U07.1 / U07.2 are the WHO emergency codes for COVID-19.
+// U07.1 / U07.2 are the WHO emergency codes for COVID-19. Every code here is codable in WHO ICD-10 2019
+// (no 3-character heading that has subdivisions): the rest of ICD-10 comes from icd10_who_2019.tsv.
 // Keys: code, en (WHO English title), fr (CIM-10 French title), kw (search synonyms EN/FR),
 // group (morbidity report line), mape (notifiable disease key or null).
 
@@ -15,9 +16,9 @@ return [
     ['code' => 'B50.9', 'en' => 'Plasmodium falciparum malaria, unspecified', 'fr' => 'Paludisme à Plasmodium falciparum, sans précision', 'kw' => 'palu simple falciparum tdr positif goutte épaisse ge uncomplicated malaria', 'group' => 'malaria_simple', 'mape' => null],
     ['code' => 'B50.0', 'en' => 'Plasmodium falciparum malaria with cerebral complications', 'fr' => 'Paludisme à Plasmodium falciparum avec complications cérébrales', 'kw' => 'palu grave neuropaludisme neuropalu paludisme cérébral cerebral malaria coma convulsions severe', 'group' => 'malaria_severe', 'mape' => null],
     ['code' => 'B50.8', 'en' => 'Other severe and complicated Plasmodium falciparum malaria', 'fr' => 'Autres formes graves et compliquées de paludisme à Plasmodium falciparum', 'kw' => 'palu grave paludisme grave severe malaria anémie sévère prostration hypoglycémie artésunate', 'group' => 'malaria_severe', 'mape' => null],
-    ['code' => 'B51', 'en' => 'Plasmodium vivax malaria', 'fr' => 'Paludisme à Plasmodium vivax', 'kw' => 'palu vivax malaria', 'group' => 'malaria_simple', 'mape' => null],
-    ['code' => 'B52', 'en' => 'Plasmodium malariae malaria', 'fr' => 'Paludisme à Plasmodium malariae', 'kw' => 'palu malariae quarte', 'group' => 'malaria_simple', 'mape' => null],
-    ['code' => 'B53', 'en' => 'Other parasitologically confirmed malaria', 'fr' => 'Autres formes de paludisme confirmées par examen parasitologique', 'kw' => 'palu ovale confirmé', 'group' => 'malaria_simple', 'mape' => null],
+    ['code' => 'B51.9', 'en' => 'Plasmodium vivax malaria without complication', 'fr' => 'Paludisme à Plasmodium vivax, sans complication', 'kw' => 'palu vivax malaria', 'group' => 'malaria_simple', 'mape' => null],
+    ['code' => 'B52.9', 'en' => 'Plasmodium malariae malaria without complication', 'fr' => 'Paludisme à Plasmodium malariae, sans complication', 'kw' => 'palu malariae quarte', 'group' => 'malaria_simple', 'mape' => null],
+    ['code' => 'B53.8', 'en' => 'Other parasitologically confirmed malaria, not elsewhere classified', 'fr' => 'Autres paludismes, confirmés par examen parasitologique, non classés ailleurs', 'kw' => 'palu ovale confirmé', 'group' => 'malaria_simple', 'mape' => null],
     ['code' => 'O98.6', 'en' => 'Protozoal diseases complicating pregnancy, childbirth and the puerperium', 'fr' => 'Maladies dues à des protozoaires compliquant la grossesse, l\'accouchement et la puerpéralité', 'kw' => 'palu grossesse paludisme femme enceinte malaria in pregnancy tpi', 'group' => 'malaria_pregnancy', 'mape' => null],
 
     // ---------------------------------------------------------------- Typhoid, diarrhoea, dysentery, cholera
@@ -57,7 +58,7 @@ return [
     ['code' => 'A18.2', 'en' => 'Tuberculous peripheral lymphadenopathy', 'fr' => 'Adénopathie tuberculeuse périphérique', 'kw' => 'adénite tuberculeuse ganglion tb extrapulmonaire', 'group' => 'tb', 'mape' => null],
 
     // ---------------------------------------------------------------- HIV
-    ['code' => 'B20', 'en' => 'HIV disease resulting in infectious and parasitic diseases', 'fr' => 'Immunodéficience humaine virale [VIH], à l\'origine de maladies infectieuses et parasitaires', 'kw' => 'vih sida hiv aids infection opportuniste io', 'group' => 'hiv', 'mape' => null],
+    ['code' => 'B20.9', 'en' => 'HIV disease resulting in unspecified infectious or parasitic disease', 'fr' => 'Maladie par VIH à l\'origine d\'une maladie infectieuse ou parasitaire non précisée', 'kw' => 'vih sida hiv aids infection opportuniste io', 'group' => 'hiv', 'mape' => null],
     ['code' => 'B20.0', 'en' => 'HIV disease resulting in mycobacterial infection', 'fr' => 'Maladie par VIH à l\'origine d\'infections mycobactériennes', 'kw' => 'vih tb coinfection tb/vih', 'group' => 'hiv', 'mape' => null],
     ['code' => 'B24', 'en' => 'Unspecified human immunodeficiency virus [HIV] disease', 'fr' => 'Immunodéficience humaine virale [VIH], sans précision', 'kw' => 'vih sida hiv aids pvvih arv', 'group' => 'hiv', 'mape' => null],
     ['code' => 'Z21', 'en' => 'Asymptomatic human immunodeficiency virus [HIV] infection status', 'fr' => 'Infection asymptomatique par le virus de l\'immunodéficience humaine [VIH]', 'kw' => 'vih positif séropositif hiv positive arv pvvih', 'group' => 'hiv', 'mape' => null],
@@ -100,7 +101,7 @@ return [
     ['code' => 'B26.9', 'en' => 'Mumps without complication', 'fr' => 'Oreillons sans complication', 'kw' => 'oreillons mumps parotidite', 'group' => 'other_infection', 'mape' => null],
     ['code' => 'B06.9', 'en' => 'Rubella without complication', 'fr' => 'Rubéole sans complication', 'kw' => 'rubéole rubella', 'group' => 'other_infection', 'mape' => null],
     ['code' => 'B04', 'en' => 'Monkeypox', 'fr' => 'Variole du singe', 'kw' => 'mpox monkeypox variole du singe orthopoxvirose', 'group' => 'other_infection', 'mape' => 'mpox'],
-    ['code' => 'A90', 'en' => 'Dengue fever [classical dengue]', 'fr' => 'Dengue [dengue classique]', 'kw' => 'dengue', 'group' => 'other_infection', 'mape' => 'dengue'],
+    ['code' => 'A97.9', 'en' => 'Dengue, unspecified', 'fr' => 'Dengue, sans précision', 'kw' => 'dengue', 'group' => 'other_infection', 'mape' => 'dengue'],
     ['code' => 'A95.9', 'en' => 'Yellow fever, unspecified', 'fr' => 'Fièvre jaune, sans précision', 'kw' => 'fièvre jaune yellow fever fj ictère fébrile', 'group' => 'other_infection', 'mape' => 'yellow_fever'],
     ['code' => 'A98.3', 'en' => 'Marburg virus disease', 'fr' => 'Maladie à virus de Marburg', 'kw' => 'marburg fièvre hémorragique fhv', 'group' => 'other_infection', 'mape' => 'vhf'],
     ['code' => 'A98.4', 'en' => 'Ebola virus disease', 'fr' => 'Maladie à virus Ebola', 'kw' => 'ebola mve fièvre hémorragique fhv', 'group' => 'other_infection', 'mape' => 'vhf'],
@@ -477,7 +478,7 @@ return [
     ['code' => 'R07.4', 'en' => 'Chest pain, unspecified', 'fr' => 'Douleur thoracique, sans précision', 'kw' => 'douleur thoracique mal à la poitrine chest pain', 'group' => 'symptoms', 'mape' => null],
     ['code' => 'R10.4', 'en' => 'Other and unspecified abdominal pain', 'fr' => 'Douleurs abdominales, autres et non précisées', 'kw' => 'douleur abdominale mal de ventre colique abdominal pain', 'group' => 'symptoms', 'mape' => null],
     ['code' => 'R11', 'en' => 'Nausea and vomiting', 'fr' => 'Nausées et vomissements', 'kw' => 'vomissements nausées vomiting', 'group' => 'symptoms', 'mape' => null],
-    ['code' => 'R17', 'en' => 'Unspecified jaundice', 'fr' => 'Ictère, sans précision', 'kw' => 'ictère jaunisse yeux jaunes jaundice', 'group' => 'symptoms', 'mape' => null],
+    ['code' => 'R17.0', 'en' => 'Jaundice (hyperbilirubinaemia with mention of jaundice), not elsewhere classified', 'fr' => 'Ictère (hyperbilirubinémie avec mention d\'ictère), non classé ailleurs', 'kw' => 'ictère jaunisse yeux jaunes jaundice', 'group' => 'symptoms', 'mape' => null],
     ['code' => 'R21', 'en' => 'Rash and other nonspecific skin eruption', 'fr' => 'Rash et autres éruptions cutanées non spécifiques', 'kw' => 'éruption cutanée boutons rash', 'group' => 'symptoms', 'mape' => null],
     ['code' => 'R31', 'en' => 'Unspecified haematuria', 'fr' => 'Hématurie, sans précision', 'kw' => 'hématurie sang dans les urines', 'group' => 'symptoms', 'mape' => null],
     ['code' => 'R40.2', 'en' => 'Coma, unspecified', 'fr' => 'Coma, sans précision', 'kw' => 'coma inconscient glasgow', 'group' => 'symptoms', 'mape' => null],

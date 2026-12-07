@@ -47,8 +47,9 @@ return [
 
     // ---- coded diagnoses (App\Utils\ClinicIcd10)
     'dx_label' => 'Coded diagnoses (ICD-10)',
-    'dx_search_ph' => 'Search a disease or a code: malaria, palu, HTA, B54…',
-    'dx_no_match' => 'No code found. Try another word, in English or French.',
+    'dx_search_ph' => 'Search any disease or code (all of ICD-10): malaria, palu, HTA, B54…',
+    'dx_no_match' => 'No code found. Try another word, in English or French, or the code itself.',
+    'dx_used_here' => 'Often used here',
     'dx_main' => 'Main',
     'dx_make_main' => 'Make it the main diagnosis',
     'dx_confirmed' => 'Confirmed',

@@ -47,8 +47,9 @@ return [
 
     // ---- diagnostics codés
     'dx_label' => 'Diagnostics codés (CIM-10)',
-    'dx_search_ph' => 'Cherchez une maladie ou un code : paludisme, palu, HTA, B54…',
-    'dx_no_match' => 'Aucun code trouvé. Essayez un autre mot, en français ou en anglais.',
+    'dx_search_ph' => 'Cherchez toute maladie ou tout code (toute la CIM-10) : paludisme, palu, HTA, B54…',
+    'dx_no_match' => 'Aucun code trouvé. Essayez un autre mot, en français ou en anglais, ou le code lui-même.',
+    'dx_used_here' => 'Souvent utilisé ici',
     'dx_main' => 'Principal',
     'dx_make_main' => 'En faire le diagnostic principal',
     'dx_confirmed' => 'Confirmé',

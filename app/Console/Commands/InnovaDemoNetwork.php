@@ -603,16 +603,16 @@ class InnovaDemoNetwork extends Command
             return;
         }
 
-        $w = ['J06.9' => 18, 'J18.9' => $u5 ? 9 : 4, 'A09' => $u5 ? 14 : 8, 'I10' => $age >= 40 ? 18 : 0, 'E11.9' => $age >= 40 ? 8 : 0, 'N39.0' => $p['sex'] === 'F' ? 8 : 3,
+        $w = ['J06.9' => 18, 'J18.9' => $u5 ? 9 : 4, 'A09.9' => $u5 ? 14 : 8, 'I10' => $age >= 40 ? 18 : 0, 'E11.9' => $age >= 40 ? 8 : 0, 'N39.0' => $p['sex'] === 'F' ? 8 : 3,
             'A01.0' => 4, 'K29.7' => $age >= 15 ? 7 : 0, 'D50.9' => 3, 'S61.9' => 3, 'T14.9' => 3, 'K02.9' => 2, 'H66.9' => $u5 ? 4 : 1, 'B35.9' => 2, 'B82.9' => $age < 15 ? 5 : 1,
             'A64' => $age >= 18 ? 2 : 0, 'F32.9' => $age >= 18 ? 1 : 0, 'M17.9' => $age >= 50 ? 4 : 0, 'E44.0' => $u5 ? 1.2 : 0, 'J45.9' => 1, 'A15.0' => 0.25, 'B24' => $age >= 15 ? 0.6 : 0];
         $code = $this->pick($w);
-        $cons = $this->consultation($p, $visit, $when, $doctor, ['J06.9' => 'Cough and catarrh', 'J18.9' => 'Cough and fast breathing', 'A09' => 'Diarrhoea', 'I10' => 'Headache',
+        $cons = $this->consultation($p, $visit, $when, $doctor, ['J06.9' => 'Cough and catarrh', 'J18.9' => 'Cough and fast breathing', 'A09.9' => 'Diarrhoea', 'I10' => 'Headache',
             'E11.9' => 'Thirst, frequent urination', 'N39.0' => 'Burning urination', 'A01.0' => 'Fever and abdominal pain', 'K29.7' => 'Epigastric pain', 'D50.9' => 'Weakness',
             'S61.9' => 'Cut on the hand', 'T14.9' => 'Injury', 'K02.9' => 'Toothache', 'H66.9' => 'Ear pain', 'B35.9' => 'Itching skin', 'B82.9' => 'Abdominal pain',
             'A64' => 'Discharge', 'F32.9' => 'Low mood, poor sleep', 'M17.9' => 'Knee pain', 'E44.0' => 'Weight loss', 'J45.9' => 'Wheezing', 'A15.0' => 'Chronic cough', 'B24' => 'Weight loss'][$code] ?? 'Complaint',
             [[$code, 'confirmed']], $preg);
-        $tests = ['A09' => 'stool', 'E11.9' => 'glu', 'N39.0' => 'uri', 'A01.0' => 'widal', 'D50.9' => 'hb', 'B24' => 'hiv'];
+        $tests = ['A09.9' => 'stool', 'E11.9' => 'glu', 'N39.0' => 'uri', 'A01.0' => 'widal', 'D50.9' => 'hb', 'B24' => 'hiv'];
         if (isset($tests[$code])) {
             $this->lab($p, $visit, $cons, $when, $tests[$code], $code === 'D50.9' ? number_format(mt_rand(60, 115) / 10, 1).' g/dl' : ($code === 'B24' ? 'Reactive' : 'Abnormal'));
         }
@@ -623,7 +623,7 @@ class InnovaDemoNetwork extends Command
             $this->lab($p, $visit, $cons, $when, 'hiv', $this->chance(0.04) ? 'Reactive' : 'Non reactive');
         }
         $meds = ['J06.9' => ['pcm' => 10, 'amox' => $this->chance(0.4) ? 15 : 0], 'J18.9' => $u5 ? ['amox_susp' => 1, 'pcm_syrup' => 1] : ['amox' => 21, 'ceftri' => $this->chance(0.3) ? 3 : 0],
-            'A09' => ['ors' => 4, 'zinc' => $u5 ? 10 : 0, 'metro' => $u5 ? 0 : 15], 'I10' => ['amlo' => 30], 'E11.9' => ['metformin' => 60, 'glib' => $this->chance(0.4) ? 30 : 0],
+            'A09.9' => ['ors' => 4, 'zinc' => $u5 ? 10 : 0, 'metro' => $u5 ? 0 : 15], 'I10' => ['amlo' => 30], 'E11.9' => ['metformin' => 60, 'glib' => $this->chance(0.4) ? 30 : 0],
             'N39.0' => ['cipro' => 10], 'A01.0' => ['cipro' => 14, 'pcm' => 10], 'K29.7' => ['omep' => 14], 'D50.9' => ['iron' => 30], 'S61.9' => ['pcm' => 10], 'T14.9' => ['ibu' => 10],
             'K02.9' => ['ibu' => 10, 'amox' => 15], 'H66.9' => $u5 ? ['amox_susp' => 1] : ['amox' => 15], 'B82.9' => ['albend' => 1], 'A64' => ['doxy' => 14],
             'J45.9' => ['salbu' => 1], 'M17.9' => ['ibu' => 20], 'F32.9' => [], 'B35.9' => [], 'E44.0' => ['iron' => 30], 'A15.0' => [], 'B24' => ['cotri' => 30]][$code] ?? ['pcm' => 10];

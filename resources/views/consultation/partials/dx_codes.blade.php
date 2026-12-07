@@ -10,7 +10,7 @@
         'main' => __('phealth.dx_main'), 'make_main' => __('phealth.dx_make_main'), 'confirmed' => __('phealth.dx_confirmed'), 'suspected' => __('phealth.dx_suspected'),
         'new' => __('phealth.dx_new_case'), 'remove' => __('messages.delete'), 'suggest' => __('phealth.dx_suggest'), 'add' => __('phealth.dx_add'),
         'mape_now' => __('phealth.dx_mape_now'), 'mape_week' => __('phealth.dx_mape_week'), 'none' => __('phealth.dx_no_match'),
-        'certainty' => __('phealth.dx_certainty'),
+        'certainty' => __('phealth.dx_certainty'), 'used' => __('phealth.dx_used_here'),
     ];
 @endphp
 <div class="dx-wrap" id="dx_wrap">
@@ -43,6 +43,7 @@
     .dx-tag { font-size: 11px; font-weight: 700; border-radius: 999px; padding: 1px 8px; }
     .dx-tag-now { background: #b42318; color: #fff; }
     .dx-tag-week { background: #fedf89; color: #7a2e0e; }
+    .dx-tag-used { background: #ecfdf3; color: #067647; font-weight: 600; }
     .dx-mape { margin-top: 8px; border-radius: 10px; padding: 8px 10px; font-weight: 600; }
     .dx-mape.is-now { background: #fef3f2; border: 1px solid #f04438; color: #912018; }
     .dx-mape.is-week { background: #fffaeb; border: 1px solid #fedf89; color: #7a2e0e; }
@@ -122,6 +123,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }).autocomplete('instance')._renderItem = function (ul, item) {
         if (item.none) { return $('<li class="ui-state-disabled">').append('<div>' + esc(T.none) + '</div>').appendTo(ul); }
         var tag = item.mape ? ' <span class="dx-tag ' + (item.immediate ? 'dx-tag-now' : 'dx-tag-week') + '">' + esc(item.mape_label) + '</span>' : '';
+        if (item.used) { tag += ' <span class="dx-tag dx-tag-used">' + esc(T.used) + '</span>'; }
         return $('<li>').append('<div><span class="dx-ac-code">' + esc(item.code) + '</span>' + esc(item.title) + tag + '<span class="dx-ac-other">' + esc(item.other) + '</span></div>').appendTo(ul);
     };
 
