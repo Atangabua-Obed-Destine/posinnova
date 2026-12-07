@@ -208,6 +208,16 @@ class HospitalBillingUtil extends Util
         if ($lab_request->fee_charged) {
             return;
         }
+        // PosInnova: a test asked "done here" before the hospital set its price: billed when the price is set (SharedTests)
+        if (SharedTests::available() && ($pending = SharedTests::pendingIds((int) $lab_request->business_id, 'lab'))
+            && $lab_request->lines->whereIn('lab_test_id', $pending)->isNotEmpty()) {
+            if (! $lab_request->price_pending) {
+                $lab_request->price_pending = 1;
+                $lab_request->save();
+            }
+
+            return;
+        }
 
         $total = $lab_request->lines->sum('fee');
         if ($total <= 0) {
@@ -259,6 +269,16 @@ class HospitalBillingUtil extends Util
     public function chargeImagingRequest($imaging_request, $created_by = null)
     {
         if ($imaging_request->fee_charged) {
+            return;
+        }
+        // PosInnova: an exam asked "done here" before the hospital set its price: billed when the price is set (SharedTests)
+        if (SharedTests::available() && $imaging_request->imaging_catalogue_id
+            && in_array((int) $imaging_request->imaging_catalogue_id, SharedTests::pendingIds((int) $imaging_request->business_id, 'imaging'), true)) {
+            if (! $imaging_request->price_pending) {
+                $imaging_request->price_pending = 1;
+                $imaging_request->save();
+            }
+
             return;
         }
 

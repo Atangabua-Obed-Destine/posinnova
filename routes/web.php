@@ -766,6 +766,12 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
 
     //Laboratory
     Route::resource('lab-tests', \App\Http\Controllers\LabTestController::class)->except(['show']);
+    // PosInnova: the shared list of tests and scans, what this hospital does and at what price (App\Utils\SharedTests)
+    Route::get('clinic/tests-offered', [\App\Http\Controllers\SharedTestController::class, 'index']);
+    Route::post('clinic/tests-offered', [\App\Http\Controllers\SharedTestController::class, 'save']);
+    Route::post('clinic/tests-offered/{kind}/{id}/price', [\App\Http\Controllers\SharedTestController::class, 'price'])->where('kind', 'lab|imaging')->whereNumber('id');
+    Route::post('clinic/tests-offered/{kind}/{id}/not-here', [\App\Http\Controllers\SharedTestController::class, 'notHere'])->where('kind', 'lab|imaging')->whereNumber('id');
+    Route::get('clinic/shared-tests/search', [\App\Http\Controllers\SharedTestController::class, 'search']);
     Route::get('lab-requests/{id}/result', [\App\Http\Controllers\LabRequestController::class, 'enterResult']);
     Route::post('lab-requests/{id}/result', [\App\Http\Controllers\LabRequestController::class, 'saveResult']);
     Route::post('lab-requests/{id}/validate', [\App\Http\Controllers\LabRequestController::class, 'validateResult']);

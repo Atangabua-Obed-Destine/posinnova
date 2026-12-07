@@ -652,7 +652,11 @@ class AdminSidebarMenu
                                 $sub->url(action([\App\Http\Controllers\ClinicFeeController::class, 'index']), __('clinic.fee_title'),
                                     ['icon' => '', 'active' => request()->segment(1) == 'clinic' && request()->segment(2) == 'fees']);
                             }
-                            if ($u->can('lab_test.manage_catalogue')) {
+                            // PosInnova: the shared list of tests and scans, what this hospital does and its prices
+                            if (\App\Utils\SharedTests::available() && ($u->can('lab_test.manage_catalogue') || $u->can('imaging.manage_catalogue'))) {
+                                $sub->url(url('clinic/tests-offered'), __('shared_tests.menu'),
+                                    ['icon' => '', 'active' => request()->segment(1) == 'lab-tests' || request()->segment(1) == 'imaging-catalogue' || (request()->segment(1) == 'clinic' && request()->segment(2) == 'tests-offered')]);
+                            } elseif ($u->can('lab_test.manage_catalogue')) {
                                 $sub->url(action([\App\Http\Controllers\LabTestController::class, 'index']), __('lang_v1.lab_test_catalogue'),
                                     ['icon' => '', 'active' => request()->segment(1) == 'lab-tests']);
                             }

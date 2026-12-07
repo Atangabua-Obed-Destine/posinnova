@@ -67,6 +67,9 @@ class LabRequestController extends Controller
                 ])
                 // PosInnova: is the fee paid (invoice total and what was paid on it)
                 ->addSelect(\App\Utils\ClinicRequestPayment::listSelects('lab_requests', '(SELECT COALESCE(SUM(lrl.fee), 0) FROM lab_request_lines lrl WHERE lrl.lab_request_id = lab_requests.id)'));
+            if (\App\Utils\SharedTests::available()) {
+                $query->addSelect('lab_requests.price_pending');
+            }
 
             if (! empty(request()->input('status'))) {
                 $query->where('lab_requests.status', request()->input('status'));
@@ -93,6 +96,10 @@ class LabRequestController extends Controller
                     return '<span class="label '.$cls.'">'.__('lang_v1.lab_status_'.$row->status).'</span>';
                 })
                 ->addColumn('payment', function ($row) {
+                    // PosInnova: asked "done here" before the hospital set its price (App\Utils\SharedTests)
+                    if (! empty($row->price_pending)) {
+                        return '<span class="label label-warning" title="'.e(__('shared_tests.badge_pending_help')).'">'.__('shared_tests.badge_pending').'</span>';
+                    }
                     return \App\Utils\ClinicRequestPayment::badge(\App\Utils\ClinicRequestPayment::ofRow($row), $this->commonUtil);
                 })
                 ->addColumn('action', function ($row) {

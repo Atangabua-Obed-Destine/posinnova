@@ -106,6 +106,10 @@ class LabTestController extends Controller
             $validated['is_active'] = 1;
 
             LabTest::create($validated);
+            // PosInnova: a test that is on the shared list is linked to it (statistics, the doctor's search)
+            if (\App\Utils\SharedTests::available()) {
+                \App\Utils\SharedTests::linkExisting((int) $business_id);
+            }
 
             $output = ['success' => true, 'msg' => __('lang_v1.lab_test_added_success')];
         } catch (\Illuminate\Validation\ValidationException $e) {
@@ -161,6 +165,7 @@ class LabTestController extends Controller
                 'result_options' => 'nullable|string|max:500',
             ]);
 
+            $was_pending = ! empty($lab_test->price_pending);
             $lab_test->fill([
                 'name' => $validated['name'],
                 'code' => $validated['code'] ?? null,
@@ -173,6 +178,10 @@ class LabTestController extends Controller
                 'is_active' => $request->has('is_active') ? 1 : 0,
             ]);
             $lab_test->save();
+            // PosInnova: a test asked "done here" gets its price here: the requests that waited are billed (SharedTests)
+            if ($was_pending && $lab_test->is_active && (float) $lab_test->fee > 0) {
+                \DB::transaction(fn () => \App\Utils\SharedTests::setPrice((int) $business_id, 'lab', (int) $lab_test->id, (float) $lab_test->fee, (int) auth()->id()));
+            }
 
             $output = ['success' => true, 'msg' => __('lang_v1.lab_test_updated_success')];
         } catch (\Illuminate\Validation\ValidationException $e) {

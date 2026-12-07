@@ -35,7 +35,15 @@ class Activity
             $count = null;
         }
 
-        return ($clinic || $channel || $remind || $hi || $count) ? ['clinic' => $clinic, 'channel' => $channel, 'remind' => $remind, 'hi' => $hi, 'count' => $count] : null;
+        // tests and scans a doctor asked "done here" before the hospital priced them; slips for the doctor (SharedTests)
+        $tests = null;
+        try {
+            $tests = SharedTests::activitySources($user, $business_id);
+        } catch (\Throwable $e) {
+            $tests = null;
+        }
+
+        return ($clinic || $channel || $remind || $hi || $count || $tests) ? ['clinic' => $clinic, 'channel' => $channel, 'remind' => $remind, 'hi' => $hi, 'count' => $count, 'tests' => $tests] : null;
     }
 
     /** Reminders are on unless the business switched them off (Business settings). */
@@ -79,6 +87,13 @@ class Activity
                 $items = array_merge($items, CountActivity::items($user, $business_id, $src['count']));
             } catch (\Throwable $e) {
                 \Illuminate\Support\Facades\Log::warning('Activity: inventory count items failed', ['error' => $e->getMessage()]);
+            }
+        }
+        if (! empty($src['tests'])) {
+            try {
+                $items = array_merge($items, SharedTests::activityItems($user, $business_id, $src['tests']));
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Activity: shared tests items failed', ['error' => $e->getMessage()]);
             }
         }
         if (! empty($src['hi'])) {

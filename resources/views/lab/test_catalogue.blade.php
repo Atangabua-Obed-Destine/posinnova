@@ -9,6 +9,13 @@
     </section>
 
     <section class="content">
+        {{-- PosInnova: most tests come from the shared list (App\Utils\SharedTests); here, the hospital's own as well --}}
+        @if(\App\Utils\SharedTests::available())
+            <div class="alert alert-info" id="stp_catalogue_note" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+                <span><i class="fas fa-list-check"></i> @lang('shared_tests.catalogue_note')</span>
+                <a href="{{ url('clinic/tests-offered?kind=lab') }}" class="btn btn-default btn-sm" style="margin-left:auto">@lang('shared_tests.menu')</a>
+            </div>
+        @endif
         @component('components.widget', ['class' => 'box-primary', 'title' => __('lang_v1.all_lab_tests')])
             @slot('tool')
                 <div class="box-tools">

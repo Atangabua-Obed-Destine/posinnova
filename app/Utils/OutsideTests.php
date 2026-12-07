@@ -114,8 +114,9 @@ class OutsideTests
             }
         }
         // typed: what this hospital does not do at all
-        $ours = DB::table('lab_tests')->where('business_id', $bid)->whereNull('deleted_at')->pluck('name')->merge(
-            DB::table('imaging_catalogue')->where('business_id', $bid)->whereNull('deleted_at')->pluck('name'))
+        // (only what it does: a test switched off is not done here)
+        $ours = DB::table('lab_tests')->where('business_id', $bid)->whereNull('deleted_at')->where('is_active', 1)->pluck('name')->merge(
+            DB::table('imaging_catalogue')->where('business_id', $bid)->whereNull('deleted_at')->where('is_active', 1)->pluck('name'))
             ->map(fn ($n) => mb_strtolower(self::clean($n)))->flip();
         foreach ((array) $r->input('outside_free', []) as $row) {
             $name = self::clean($row['name'] ?? '');

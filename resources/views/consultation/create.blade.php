@@ -486,18 +486,32 @@
         $out_lab_old = array_map('intval', (array) old('lab_outside_ids', []));
         $out_img_old = array_map('intval', (array) old('imaging_outside_ids', []));
     @endphp
-    @if(auth()->user()->can('lab_request.create') && $lab_tests->isNotEmpty())
+    @php
+        // PosInnova: the shared list of tests and scans (App\Utils\SharedTests): what is not set up here can be found
+        $stp_on = \App\Utils\SharedTests::available();
+        $lab_old = array_map('intval', (array) old('lab_test_ids', []));
+        $img_old = array_map('intval', (array) old('imaging_catalogue_ids', []));
+        $lab_groups = $lab_tests->count() > 12 ? $lab_tests->sortBy(fn ($t) => mb_strtolower(($t->category ?: 'zzz').' '.$t->name))->groupBy(fn ($t) => $t->category ?: '') : collect(['' => $lab_tests]);
+        $img_groups = $imaging_catalogue->count() > 12 ? $imaging_catalogue->sortBy(fn ($t) => mb_strtolower(($t->modality ?: 'zzz').' '.$t->name))->groupBy(fn ($t) => $t->modality ?: '') : collect(['' => $imaging_catalogue]);
+    @endphp
+    @if(auth()->user()->can('lab_request.create') && ($lab_tests->isNotEmpty() || $stp_on))
     <div class="cf-sec" id="cf_sec_lab" data-step="{{ __('clinic.cf_step_lab') }}">
     @component('components.widget', ['class' => 'box-solid', 'title' => __('lang_v1.request_lab_tests')])
         <p class="cf-hint">@lang('clinic.cf_hint_lab')</p>
+        @if($lab_tests->isEmpty())
+            <p class="alert alert-warning small" id="stp_none_lab" style="padding:6px 10px">@lang('shared_tests.none_set_up_lab')</p>
+        @endif
+        @foreach($lab_groups as $grp => $tests_in)
+        @if($grp !== '' && $lab_groups->count() > 1)<h5 class="stp-cat-h">{{ $grp }}</h5>@endif
         <div class="row">
-            @foreach($lab_tests as $test)
+            @foreach($tests_in as $test)
                 <div class="col-sm-4">
-                    <div class="checkbox">
+                    <div class="checkbox" data-find="{{ \App\Utils\SharedTests::norm($test->name.' '.$test->code.' '.$test->category) }}">
                         <label>
-                            <input type="checkbox" name="lab_test_ids[]" value="{{ $test->id }}">
+                            <input type="checkbox" name="lab_test_ids[]" value="{{ $test->id }}" @checked(in_array($test->id, $lab_old, true))>
                             {{ $test->name }}
                             @if($test->code) <small class="text-muted">({{ $test->code }})</small> @endif
+                            @if(! empty($test->price_pending)) <span class="label label-warning" title="{{ __('shared_tests.badge_pending_help') }}">@lang('shared_tests.badge_pending')</span> @endif
                             @if (isset($asked_tests[$test->id])) <span class="label label-info" title="{{ __('clinic.cr_already_asked_help') }}">@lang('clinic.cr_already_asked')</span> @endif
                         </label>
                         @if($out_on)
@@ -507,6 +521,10 @@
                 </div>
             @endforeach
         </div>
+        @endforeach
+        @if($stp_on)
+            @include('clinic.shared_tests.partials.finder', ['stp_kind' => 'lab'])
+        @endif
         <div class="row">
             <div class="col-sm-12">
                 <div class="form-group">
@@ -520,18 +538,24 @@
     @endif
 
     {{-- Imaging requests --}}
-    @if(\App\Utils\ClinicSettings::sectionOn(session('user.business_id'), 'imaging') && auth()->user()->can('imaging_request.create') && $imaging_catalogue->isNotEmpty())
+    @if(\App\Utils\ClinicSettings::sectionOn(session('user.business_id'), 'imaging') && auth()->user()->can('imaging_request.create') && ($imaging_catalogue->isNotEmpty() || $stp_on))
     <div class="cf-sec" id="cf_sec_img" data-step="{{ __('clinic.cf_step_img') }}">
     @component('components.widget', ['class' => 'box-solid', 'title' => __('lang_v1.request_imaging')])
         <p class="cf-hint">@lang('clinic.cf_hint_img')</p>
+        @if($imaging_catalogue->isEmpty())
+            <p class="alert alert-warning small" id="stp_none_imaging" style="padding:6px 10px">@lang('shared_tests.none_set_up_img')</p>
+        @endif
+        @foreach($img_groups as $grp => $studies_in)
+        @if($grp !== '' && $img_groups->count() > 1)<h5 class="stp-cat-h">{{ $grp }}</h5>@endif
         <div class="row">
-            @foreach($imaging_catalogue as $study)
+            @foreach($studies_in as $study)
                 <div class="col-sm-4">
-                    <div class="checkbox">
+                    <div class="checkbox" data-find="{{ \App\Utils\SharedTests::norm($study->name.' '.$study->code.' '.$study->modality) }}">
                         <label>
-                            <input type="checkbox" name="imaging_catalogue_ids[]" value="{{ $study->id }}">
+                            <input type="checkbox" name="imaging_catalogue_ids[]" value="{{ $study->id }}" @checked(in_array($study->id, $img_old, true))>
                             {{ $study->name }}
                             @if($study->modality) <small class="text-muted">({{ $study->modality }})</small> @endif
+                            @if(! empty($study->price_pending)) <span class="label label-warning" title="{{ __('shared_tests.badge_pending_help') }}">@lang('shared_tests.badge_pending')</span> @endif
                             @if (isset($asked_studies[$study->id])) <span class="label label-info" title="{{ __('clinic.cr_already_asked_help') }}">@lang('clinic.cr_already_asked')</span> @endif
                         </label>
                         @if($out_on)
@@ -541,6 +565,10 @@
                 </div>
             @endforeach
         </div>
+        @endforeach
+        @if($stp_on)
+            @include('clinic.shared_tests.partials.finder', ['stp_kind' => 'imaging'])
+        @endif
     @endcomponent
     </div>
     @endif
@@ -1164,8 +1192,8 @@ $(document).ready(function () {
                 [K.codes, (window.ConsultForm && ConsultForm.dxText ? ConsultForm.dxText() : '') || K.no_codes, (window.ConsultForm && ConsultForm.dxText && ConsultForm.dxText()) ? 'strong' : 'warn'],
                 [K.differential, val('differential_diagnosis')],
                 [K.rx, rx() || K.none],
-                [K.lab, names('input[name="lab_test_ids[]"]').join('\n')],
-                [K.img, names('input[name="imaging_catalogue_ids[]"]').join('\n')],
+                [K.lab, names('input[name="lab_test_ids[]"]').concat(window.StpPicks ? StpPicks.text('lab') : []).join('\n')],
+                [K.img, names('input[name="imaging_catalogue_ids[]"]').concat(window.StpPicks ? StpPicks.text('imaging') : []).join('\n')],
                 [K.plan, val('management_plan')],
                 [K.review, val('review_date') ? val('review_date').split('-').reverse().join('/') + (val('review_notes') ? ' · ' + val('review_notes') : '') : ''],
                 [K.referral, val('referral_to')],

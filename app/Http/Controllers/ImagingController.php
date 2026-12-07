@@ -114,6 +114,10 @@ class ImagingController extends Controller
             $validated['is_active'] = 1;
 
             ImagingCatalogue::create($validated);
+            // PosInnova: an exam that is on the shared list is linked to it (the doctor's search)
+            if (\App\Utils\SharedTests::available()) {
+                \App\Utils\SharedTests::linkExisting((int) $business_id);
+            }
 
             $output = ['success' => true, 'msg' => __('lang_v1.imaging_added_success')];
         } catch (\Illuminate\Validation\ValidationException $e) {
@@ -164,6 +168,7 @@ class ImagingController extends Controller
                 'report_template' => 'nullable|string|max:20000',
             ]);
 
+            $was_pending = ! empty($imaging->price_pending);
             $imaging->fill([
                 'name' => $validated['name'],
                 'code' => $validated['code'] ?? null,
@@ -173,6 +178,10 @@ class ImagingController extends Controller
                 'is_active' => $request->has('is_active') ? 1 : 0,
             ]);
             $imaging->save();
+            // PosInnova: an exam asked "done here" gets its price here: the requests that waited are billed (SharedTests)
+            if ($was_pending && $imaging->is_active && (float) $imaging->fee > 0) {
+                DB::transaction(fn () => \App\Utils\SharedTests::setPrice((int) $business_id, 'imaging', (int) $imaging->id, (float) $imaging->fee, (int) auth()->id()));
+            }
 
             $output = ['success' => true, 'msg' => __('lang_v1.imaging_updated_success')];
         } catch (\Illuminate\Validation\ValidationException $e) {
@@ -246,6 +255,9 @@ class ImagingController extends Controller
                 ])
                 // PosInnova: is the fee paid (invoice total and what was paid on it)
                 ->addSelect(\App\Utils\ClinicRequestPayment::listSelects('imaging_requests', 'COALESCE(imaging_requests.fee, 0)'));
+            if (\App\Utils\SharedTests::available()) {
+                $query->addSelect('imaging_requests.price_pending');
+            }
 
             if (! empty(request()->input('status'))) {
                 $query->where('imaging_requests.status', request()->input('status'));
@@ -262,6 +274,10 @@ class ImagingController extends Controller
                         : '<span class="label label-default">'.__('lang_v1.imaging_status_pending').'</span>';
                 })
                 ->addColumn('payment', function ($row) {
+                    // PosInnova: asked "done here" before the hospital set its price (App\Utils\SharedTests)
+                    if (! empty($row->price_pending)) {
+                        return '<span class="label label-warning" title="'.e(__('shared_tests.badge_pending_help')).'">'.__('shared_tests.badge_pending').'</span>';
+                    }
                     return \App\Utils\ClinicRequestPayment::badge(\App\Utils\ClinicRequestPayment::ofRow($row), $this->commonUtil);
                 })
                 ->addColumn('action', function ($row) {

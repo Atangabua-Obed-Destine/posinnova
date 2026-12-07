@@ -208,6 +208,10 @@ class InnovaDemoNetwork extends Command
             $labIds[$k] = DB::table('lab_tests')->insertGetId(['business_id' => $bid, 'name' => $n, 'code' => $code, 'category' => $cat, 'fee' => $fee, 'is_active' => 1,
                 'created_by' => $owner, 'created_at' => $now, 'updated_at' => $now]);
         }
+        // the shared list of tests knows them (App\Utils\SharedTests)
+        if (\App\Utils\SharedTests::available()) {
+            \App\Utils\SharedTests::linkExisting($bid);
+        }
 
         // wards and beds
         $wardDefs = $hospital ? ['medical' => ['Medical ward', 20], 'paeds' => ['Paediatric ward', 15], 'maternity' => ['Maternity ward', 15], 'surgical' => ['Surgical ward', 12]]

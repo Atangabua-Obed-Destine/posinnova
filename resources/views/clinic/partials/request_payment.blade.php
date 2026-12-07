@@ -20,6 +20,15 @@
     // asked once per request: after someone chose to go on, that choice (shown below) covers later saves
     $needs = \App\Utils\ClinicRequestPayment::needsDecision($pay) && empty($req->unpaid_ack_at);
 @endphp
+@if(! empty($req->price_pending))
+    {{-- PosInnova: asked "done here" before the hospital set its price (App\Utils\SharedTests) --}}
+    <div class="req-price-pending" style="background:#fffbeb; border:2px solid #f59e0b; color:#92400e; border-radius:10px; padding:10px 14px; margin-bottom:10px;">
+        <i class="fas fa-tag"></i> <strong>@lang('shared_tests.badge_pending')</strong> · @lang('shared_tests.req_pending_text')
+        @if(\App\Utils\SharedTests::canManage($req instanceof \App\ImagingRequest ? 'imaging' : 'lab'))
+            <a href="{{ url('clinic/tests-offered?kind='.($req instanceof \App\ImagingRequest ? 'imaging' : 'lab').'#stp_pending') }}" class="btn btn-warning btn-xs" style="margin-left:8px">@lang('shared_tests.act_price_btn')</a>
+        @endif
+    </div>
+@endif
 <div class="req-pay" data-state="{{ $pay['state'] }}" style="background:{{ $tone[0] }}; border:1px solid {{ $tone[1] }}; color:{{ $tone[2] }}; border-radius:10px; padding:10px 14px; margin-bottom:14px;">
     <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
         <i class="fas {{ $tone[3] }}"></i>

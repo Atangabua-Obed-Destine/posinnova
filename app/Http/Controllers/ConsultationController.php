@@ -22,6 +22,9 @@ class ConsultationController extends Controller
 
     protected $moduleUtil;
 
+    /** PosInnova: shared-list tests the doctor said "we do it here" (App\Utils\SharedTests), by kind. */
+    private $picksHere = ['lab' => [], 'imaging' => []];
+
     public function __construct(Util $commonUtil, ModuleUtil $moduleUtil)
     {
         $this->commonUtil = $commonUtil;
@@ -508,6 +511,7 @@ class ConsultationController extends Controller
 
             $this->savePrescriptions($request, $consultation);
             \App\Utils\ClinicIcd10::saveFor($consultation, $request->input('dx'), auth()->id());
+            \App\Utils\SharedTests::markAsked((int) $business_id, $this->picksHere, auth()->id());
             $this->saveLabRequest($request, $consultation, $visit);
             $this->saveImagingRequests($request, $consultation, $visit);
             $this->saveOutside($request, $consultation, $visit, $outside);
@@ -602,6 +606,7 @@ class ConsultationController extends Controller
             if ($request->has('dx_present')) {
                 \App\Utils\ClinicIcd10::saveFor($consultation, $request->input('dx'), auth()->id());
             }
+            \App\Utils\SharedTests::markAsked((int) $business_id, $this->picksHere, auth()->id());
             $this->saveLabRequest($request, $consultation, $visit);
             $this->saveImagingRequests($request, $consultation, $visit);
             $this->saveOutside($request, $consultation, $visit, $outside);
@@ -652,6 +657,14 @@ class ConsultationController extends Controller
      */
     private function readOutside(Request $request, $business_id, $contact_id, $consultation_id = null)
     {
+        // PosInnova: tests and exams found in the whole shared list (App\Utils\SharedTests) join the form's own
+        // ticks first: "done elsewhere" ones are then read below with the others, "done here" ones wait for a price
+        $this->picksHere = ['lab' => [], 'imaging' => []];
+        [$why, $here] = \App\Utils\SharedTests::resolvePicks($request, (int) $business_id, auth()->id());
+        if ($why) {
+            return [redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => $why]), []];
+        }
+        $this->picksHere = $here;
         if (! \App\Utils\OutsideTests::available() || ! \App\Utils\OutsideTests::canRequest()) {
             return [null, []];
         }
@@ -1134,40 +1147,51 @@ class ConsultationController extends Controller
 
         $business_id = $consultation->business_id;
 
-        $tests = \App\LabTest::forBusiness($business_id)->whereIn('id', $test_ids)->get();
+        // only what the hospital does (a test switched off, or only on the shared list, is done elsewhere)
+        $tests = \App\LabTest::forBusiness($business_id)->active()->whereIn('id', $test_ids)->get();
         if ($tests->isEmpty()) {
             return;
         }
 
-        $ref_count = $this->commonUtil->setAndGetReferenceCount('lab_request', $business_id);
-        $ref_no = $this->commonUtil->generateReferenceNumber('lab_request', $ref_count, $business_id, 'LAB-');
+        // PosInnova: tests still waiting for their price (App\Utils\SharedTests) go on a request of their own, so the
+        // others are billed now and this one when the hospital sets the price
+        $pending = \App\Utils\SharedTests::pendingIds((int) $business_id, 'lab');
+        $groups = $pending ? $tests->partition(fn ($t) => ! in_array((int) $t->id, $pending, true)) : [$tests];
 
-        $lab_request = \App\LabRequest::create([
-            'business_id' => $business_id,
-            'visit_id' => $consultation->visit_id,
-            'consultation_id' => $consultation->id,
-            'contact_id' => $consultation->contact_id,
-            'requested_by' => $request->session()->get('user.id'),
-            'location_id' => $visit->location_id ?? null,
-            'ref_no' => $ref_no,
-            'status' => 'pending',
-            'clinical_notes' => $request->input('lab_clinical_notes') ?: null,
-            'requested_at' => now(),
-        ]);
+        foreach ($groups as $group) {
+            if ($group->isEmpty()) {
+                continue;
+            }
+            $ref_count = $this->commonUtil->setAndGetReferenceCount('lab_request', $business_id);
+            $ref_no = $this->commonUtil->generateReferenceNumber('lab_request', $ref_count, $business_id, 'LAB-');
 
-        foreach ($tests as $test) {
-            \App\LabRequestLine::create([
-                'lab_request_id' => $lab_request->id,
-                'lab_test_id' => $test->id,
-                'test_name' => $test->name,
-                'normal_range' => $test->normal_range,
-                'unit' => $test->unit,
-                'fee' => $test->fee,
+            $lab_request = \App\LabRequest::create([
+                'business_id' => $business_id,
+                'visit_id' => $consultation->visit_id,
+                'consultation_id' => $consultation->id,
+                'contact_id' => $consultation->contact_id,
+                'requested_by' => $request->session()->get('user.id'),
+                'location_id' => $visit->location_id ?? null,
+                'ref_no' => $ref_no,
+                'status' => 'pending',
+                'clinical_notes' => $request->input('lab_clinical_notes') ?: null,
+                'requested_at' => now(),
             ]);
-        }
 
-        //Bill the lab fee to the patient (Phase 8).
-        (new \App\Utils\HospitalBillingUtil())->chargeLabRequest($lab_request->load('lines'), $request->session()->get('user.id'));
+            foreach ($group as $test) {
+                \App\LabRequestLine::create([
+                    'lab_request_id' => $lab_request->id,
+                    'lab_test_id' => $test->id,
+                    'test_name' => $test->name,
+                    'normal_range' => $test->normal_range,
+                    'unit' => $test->unit,
+                    'fee' => $test->fee,
+                ]);
+            }
+
+            //Bill the lab fee to the patient (Phase 8); one waiting for a price is only marked so.
+            (new \App\Utils\HospitalBillingUtil())->chargeLabRequest($lab_request->load('lines'), $request->session()->get('user.id'));
+        }
     }
 
     /**
@@ -1187,7 +1211,7 @@ class ConsultationController extends Controller
 
         $business_id = $consultation->business_id;
 
-        $studies = \App\ImagingCatalogue::forBusiness($business_id)->whereIn('id', $study_ids)->get();
+        $studies = \App\ImagingCatalogue::forBusiness($business_id)->active()->whereIn('id', $study_ids)->get();
 
         foreach ($studies as $study) {
             $ref_count = $this->commonUtil->setAndGetReferenceCount('imaging_request', $business_id);
