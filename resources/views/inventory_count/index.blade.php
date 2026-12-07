@@ -363,10 +363,10 @@ $(function () {
                 if (resp.success) {
                     window.location.href = resp.redirect;
                 } else {
-                    toastr.error(resp.msg || 'Error');
+                    toastr.error(resp.msg || @json(__('messages.something_went_wrong')));
                 }
             },
-            error: function () { toastr.error('Network error'); }
+            error: function () { toastr.error(@json(__('inventory_count.network_error'))); }
         });
     });
 
@@ -385,11 +385,11 @@ $(function () {
                     toastr.success(resp.msg);
                     location.reload();
                 } else {
-                    toastr.error(resp.msg || 'Error');
+                    toastr.error(resp.msg || @json(__('messages.something_went_wrong')));
                     $btn.prop('disabled', false);
                 }
             },
-            error: function () { toastr.error('Network error'); $btn.prop('disabled', false); }
+            error: function () { toastr.error(@json(__('inventory_count.network_error'))); $btn.prop('disabled', false); }
         });
     });
 });

@@ -174,7 +174,7 @@ $(function () {
             toastr.error(@json(__('inventory_count.recount_single_location_only')));
             return;
         }
-        if (! confirm(@json(__('inventory_count.create_recount_session') + '?'))) { return; }
+        if (! confirm(@json(__('inventory_count.create_recount_session')) + ' ?')) { return; }
         $.ajax({
             url: '{{ url("inventory-count/recount-queue/create") }}',
             type: 'POST',
@@ -185,7 +185,7 @@ $(function () {
                 toastr.success(r.msg);
                 if (r.redirect) { window.location = r.redirect; }
             } else {
-                toastr.error(r.msg || 'Error');
+                toastr.error(r.msg || @json(__('messages.something_went_wrong')));
                 $('#rq_btn_create').prop('disabled', false);
             }
         }).fail(function (xhr) {
@@ -219,7 +219,7 @@ $(function () {
                 toastr.success(r.msg);
                 setTimeout(function () { window.location.reload(); }, 600);
             } else {
-                toastr.error(r.msg || 'Error');
+                toastr.error(r.msg || @json(__('messages.something_went_wrong')));
                 $('#rq_dismiss_confirm').prop('disabled', false);
             }
         }).fail(function () {

@@ -93,7 +93,7 @@
             <hr>
             <div class="alert alert-danger" style="margin-bottom:0;">
                 <strong><i class="fa fa-times-circle"></i> @lang('inventory_count.previously_rejected'):</strong>
-                {{ optional($session->rejected_by)->first_name }} {{ optional($session->rejected_by)->surname }}
+                {{ optional($session->rejectedBy)->first_name }} {{ optional($session->rejectedBy)->surname }}
                 @ {{ optional($session->rejected_at)->format('Y-m-d H:i') }}
                 <br>
                 <em>{{ $session->rejection_notes }}</em>
@@ -134,12 +134,12 @@
                 <div class="col-md-6">
                     <strong>@lang('inventory_count.posted_at'):</strong>
                     {{ optional($session->posted_at)->format('Y-m-d H:i') }}
-                    by {{ optional($session->postedBy)->first_name }} {{ optional($session->postedBy)->surname }}
+                    @lang('inventory_count.by') {{ optional($session->postedBy)->first_name }} {{ optional($session->postedBy)->surname }}
                     @if($session->approved_by)
                         <br>
                         <strong>@lang('inventory_count.approved_at'):</strong>
                         {{ optional($session->approved_at)->format('Y-m-d H:i') }}
-                        by {{ optional($session->approvedBy)->first_name }} {{ optional($session->approvedBy)->surname }}
+                        @lang('inventory_count.by') {{ optional($session->approvedBy)->first_name }} {{ optional($session->approvedBy)->surname }}
                     @endif
                 </div>
                 <div class="col-md-3 text-danger">
@@ -169,6 +169,17 @@
                     @endif
                 </div>
             </div>
+            @if(isset($not_applied) && $not_applied->count())
+                <div class="alert alert-warning tw-mt-2 tw-mb-0">
+                    <i class="fa fa-info-circle"></i>
+                    <strong>@lang('inventory_count.not_applied_title', ['count' => $not_applied->count()])</strong>
+                    <ul style="margin:4px 0 0 18px;padding:0;">
+                        @foreach($not_applied as $na)
+                            <li>{{ $na->name ?? '—' }}@if($na->lot_number) ({{ $na->lot_number }})@endif — @lang('inventory_count.not_applied_'.$na->not_applied)</li>
+                        @endforeach
+                    </ul>
+                </div>
+            @endif
             @if(($variance_summary['zero_cost_lines'] ?? 0) > 0)
                 <div class="alert alert-warning tw-mt-2 tw-mb-0">
                     <i class="fa fa-exclamation-triangle"></i>
@@ -569,6 +580,7 @@ $(function () {
     var SESSION_ID = {{ (int) $session->id }};
     var IS_EDITABLE = @json($is_editable);
     var BASE_URL = '{{ url('inventory-count') }}';
+    var IC_T = {!! json_encode(['qty' => __('inventory_count.qty_placeholder'), 'remove' => __('inventory_count.remove'), 'not_found' => __('inventory_count.not_found'), 'choose_csv' => __('inventory_count.choose_csv_first'), 'upload_failed' => __('inventory_count.upload_failed'), 'base_unit' => __('inventory_count.base_unit')], JSON_HEX_TAG | JSON_HEX_APOS | JSON_UNESCAPED_UNICODE) !!};
 
     // ---------- DataTable ----------
     var dt = $('#ic_session_table').DataTable({
@@ -743,7 +755,7 @@ $(function () {
                     showServerFigures(lineId, resp);
                     if (inflight === 0 && Object.keys(saveQueue).length === 0) setStatus(@json(__('inventory_count.autosaved')), 'text-success');
                 } else {
-                    setStatus(resp.msg || 'Error', 'text-danger');
+                    setStatus(resp.msg || @json(__('messages.something_went_wrong')), 'text-danger');
                 }
                 if (Object.keys(saveQueue).length) { clearTimeout(saveTimer); saveTimer = setTimeout(flushSaves, 50); }
             }).fail(function (xhr) {
@@ -888,12 +900,12 @@ $(function () {
 
         function newMixRowHtml($cell, defaultUnitId) {
             return '<div class="ic-mix-row input-group input-group-sm" style="margin-top:3px;">'
-                + '<input type="number" step="any" min="0" class="form-control input-sm ic-mix-qty" placeholder="qty" />'
+                + '<input type="number" step="any" min="0" class="form-control input-sm ic-mix-qty" placeholder="' + IC_T.qty + '" />'
                 + '<select class="form-control input-sm ic-mix-unit" style="max-width:90px;">'
                 + mixUnitOptionsHtml($cell, defaultUnitId)
                 + '</select>'
                 + '<span class="input-group-btn">'
-                + '<button type="button" class="btn btn-default btn-sm ic-mix-remove" title="Remove"><i class="fa fa-times"></i></button>'
+                + '<button type="button" class="btn btn-default btn-sm ic-mix-remove" title="' + IC_T.remove + '"><i class="fa fa-times"></i></button>'
                 + '</span></div>';
         }
 
@@ -928,7 +940,7 @@ $(function () {
             // a read-only display.
             $input.val(+total.toFixed(4));
             refreshVariance($input);
-            $totalEl.text('= ' + (+total.toFixed(4)) + ' (base unit)');
+            $totalEl.text('= ' + (+total.toFixed(4)) + ' (' + IC_T.base_unit + ')');
 
             saveQueue[lineId] = {
                 breakdown: parts
@@ -1130,11 +1142,11 @@ $(function () {
                     $('#ic_add_lot_modal').modal('hide');
                     dt.ajax.reload(null, false);
                 } else {
-                    toastr.error(resp.msg || 'Error');
+                    toastr.error(resp.msg || @json(__('messages.something_went_wrong')));
                 }
             }).fail(function (xhr) {
                 $btn.prop('disabled', false);
-                var msg = (xhr.responseJSON && (xhr.responseJSON.msg || (xhr.responseJSON.errors && Object.values(xhr.responseJSON.errors)[0][0]))) || 'Error';
+                var msg = (xhr.responseJSON && (xhr.responseJSON.msg || (xhr.responseJSON.errors && Object.values(xhr.responseJSON.errors)[0][0]))) || @json(__('messages.something_went_wrong'));
                 toastr.error(msg);
             });
         });
@@ -1212,11 +1224,11 @@ $(function () {
                     $('#ic_edit_lot_modal').modal('hide');
                     dt.ajax.reload(null, false);
                 } else {
-                    toastr.error(resp.msg || 'Error');
+                    toastr.error(resp.msg || @json(__('messages.something_went_wrong')));
                 }
             }).fail(function (xhr) {
                 $btn.prop('disabled', false);
-                var msg = (xhr.responseJSON && (xhr.responseJSON.msg || (xhr.responseJSON.errors && Object.values(xhr.responseJSON.errors)[0][0]))) || 'Error';
+                var msg = (xhr.responseJSON && (xhr.responseJSON.msg || (xhr.responseJSON.errors && Object.values(xhr.responseJSON.errors)[0][0]))) || @json(__('messages.something_went_wrong'));
                 toastr.error(msg);
             });
         });
@@ -1257,12 +1269,12 @@ $(function () {
                     setTimeout(function () { $cell.removeClass('has-success'); }, 1500);
                     dt.ajax.reload(null, false);
                 } else {
-                    toastr.error(resp.msg || 'Error');
+                    toastr.error(resp.msg || @json(__('messages.something_went_wrong')));
                     $nameInput.val($nameInput.data('orig'));
                     if ($skuInput.length) { $skuInput.val($skuInput.data('orig')); }
                 }
             }).fail(function (xhr) {
-                var msg = (xhr.responseJSON && (xhr.responseJSON.msg || (xhr.responseJSON.errors && Object.values(xhr.responseJSON.errors)[0][0]))) || 'Error';
+                var msg = (xhr.responseJSON && (xhr.responseJSON.msg || (xhr.responseJSON.errors && Object.values(xhr.responseJSON.errors)[0][0]))) || @json(__('messages.something_went_wrong'));
                 toastr.error(msg);
                 $nameInput.val($nameInput.data('orig'));
                 if ($skuInput.length) { $skuInput.val($skuInput.data('orig')); }
@@ -1328,11 +1340,11 @@ $(function () {
                 toastr.success(resp.msg);
                 setTimeout(function () { window.location.href = resp.redirect; }, 800);
             } else {
-                toastr.error(resp.msg || 'Error');
+                toastr.error(resp.msg || @json(__('messages.something_went_wrong')));
                 $btn.prop('disabled', false);
             }
         }).fail(function (xhr) {
-            toastr.error((xhr.responseJSON && xhr.responseJSON.msg) || 'Error');
+            toastr.error((xhr.responseJSON && xhr.responseJSON.msg) || @json(__('messages.something_went_wrong')));
             $btn.prop('disabled', false);
         });
     });
@@ -1375,7 +1387,7 @@ $(function () {
                 dataType: 'json'
             }).done(function (resp) {
                 if (! resp.success) {
-                    $('#ic_scan_status').html('<span class="text-danger"><i class="fa fa-times"></i> ' + (resp.msg || 'Not found') + '</span>');
+                    $('#ic_scan_status').html('<span class="text-danger"><i class="fa fa-times"></i> ' + (resp.msg || IC_T.not_found) + '</span>');
                     return;
                 }
 
@@ -1417,7 +1429,7 @@ $(function () {
 
                 $input.val('').focus();
             }).fail(function () {
-                $('#ic_scan_status').html('<span class="text-danger">Network error</span>');
+                $('#ic_scan_status').html('<span class="text-danger">' + @json(__('inventory_count.network_error')) + '</span>');
             });
         });
     }
@@ -1427,7 +1439,7 @@ $(function () {
         $('#ic_csv_form').on('submit', function (e) {
             e.preventDefault();
             var file = $('#ic_csv_file')[0].files[0];
-            if (! file) { toastr.warning('Choose a CSV file first'); return; }
+            if (! file) { toastr.warning(IC_T.choose_csv); return; }
 
             var fd = new FormData();
             fd.append('_token', '{{ csrf_token() }}');
@@ -1445,7 +1457,7 @@ $(function () {
                 dataType: 'json'
             }).done(function (resp) {
                 if (! resp.success) {
-                    $('#ic_csv_result').html('<span class="text-danger">' + (resp.msg || 'Error') + '</span>');
+                    $('#ic_csv_result').html('<span class="text-danger">' + (resp.msg || @json(__('messages.something_went_wrong'))) + '</span>');
                     return;
                 }
                 var html = '<div class="alert alert-success" style="padding:6px 10px;margin:0;">'
@@ -1471,7 +1483,7 @@ $(function () {
                 $('#ic_csv_file').val('');
             }).fail(function (xhr) {
                 $('#ic_csv_result').html('<span class="text-danger">'
-                    + ((xhr.responseJSON && xhr.responseJSON.msg) || 'Upload failed') + '</span>');
+                    + ((xhr.responseJSON && xhr.responseJSON.msg) || IC_T.upload_failed) + '</span>');
             });
         });
     }
@@ -1498,11 +1510,11 @@ $(function () {
                 toastr.success(resp.msg);
                 window.location.href = resp.redirect;
             } else {
-                toastr.error(resp.msg || 'Error');
+                toastr.error(resp.msg || @json(__('messages.something_went_wrong')));
                 $btn.prop('disabled', false);
             }
         }).fail(function (xhr) {
-            toastr.error((xhr.responseJSON && xhr.responseJSON.msg) || 'Error');
+            toastr.error((xhr.responseJSON && xhr.responseJSON.msg) || @json(__('messages.something_went_wrong')));
             $btn.prop('disabled', false);
         });
     });
@@ -1529,11 +1541,11 @@ $(function () {
                 toastr.success(resp.msg);
                 window.location.href = resp.redirect;
             } else {
-                toastr.error(resp.msg || 'Error');
+                toastr.error(resp.msg || @json(__('messages.something_went_wrong')));
                 $btn.prop('disabled', false);
             }
         }).fail(function (xhr) {
-            toastr.error((xhr.responseJSON && xhr.responseJSON.msg) || 'Error');
+            toastr.error((xhr.responseJSON && xhr.responseJSON.msg) || @json(__('messages.something_went_wrong')));
             $btn.prop('disabled', false);
         });
     });
@@ -1574,11 +1586,11 @@ $(function () {
                 $cell.addClass('has-success');
                 setTimeout(function () { $cell.removeClass('has-success'); }, 1500);
             } else {
-                toastr.error(resp.msg || 'Error');
+                toastr.error(resp.msg || @json(__('messages.something_went_wrong')));
                 $input.val($input.data('orig'));
             }
         }).fail(function (xhr) {
-            toastr.error((xhr.responseJSON && xhr.responseJSON.msg) || 'Error');
+            toastr.error((xhr.responseJSON && xhr.responseJSON.msg) || @json(__('messages.something_went_wrong')));
             $input.val($input.data('orig'));
         }).always(function () {
             $btn.prop('disabled', false).find('i').removeClass('fa-spinner fa-spin').addClass('fa-check');
@@ -1620,11 +1632,11 @@ $(function () {
                     dt.ajax.reload(null, false);
                 }
             } else {
-                toastr.error(resp.msg || 'Error');
+                toastr.error(resp.msg || @json(__('messages.something_went_wrong')));
                 $input.val($input.data('orig'));
             }
         }).fail(function (xhr) {
-            toastr.error((xhr.responseJSON && xhr.responseJSON.msg) || 'Error');
+            toastr.error((xhr.responseJSON && xhr.responseJSON.msg) || @json(__('messages.something_went_wrong')));
             $input.val($input.data('orig'));
         }).always(function () {
             $btn.prop('disabled', false).find('i').removeClass('fa-spinner fa-spin').addClass('fa-check');
@@ -1661,11 +1673,11 @@ $(function () {
                 $cell.addClass('has-success');
                 setTimeout(function () { $cell.removeClass('has-success'); }, 1500);
             } else {
-                toastr.error(resp.msg || 'Error');
+                toastr.error(resp.msg || @json(__('messages.something_went_wrong')));
                 $input.val($input.data('orig'));
             }
         }).fail(function (xhr) {
-            toastr.error((xhr.responseJSON && xhr.responseJSON.msg) || 'Error');
+            toastr.error((xhr.responseJSON && xhr.responseJSON.msg) || @json(__('messages.something_went_wrong')));
             $input.val($input.data('orig'));
         }).always(function () {
             $btn.prop('disabled', false).find('i').removeClass('fa-spinner fa-spin').addClass('fa-check');
@@ -1702,11 +1714,11 @@ $(function () {
                     dt.ajax.reload(null, false);
                 }
             } else {
-                toastr.error(resp.msg || 'Error');
+                toastr.error(resp.msg || @json(__('messages.something_went_wrong')));
                 $sel.val(orig);
             }
         }).fail(function (xhr) {
-            toastr.error((xhr.responseJSON && xhr.responseJSON.msg) || 'Error');
+            toastr.error((xhr.responseJSON && xhr.responseJSON.msg) || @json(__('messages.something_went_wrong')));
             $sel.val(orig);
         }).always(function () {
             $sel.prop('disabled', false);
@@ -1739,7 +1751,7 @@ $(function () {
             dataType: 'json'
         }).done(function (resp) {
             $('#ic_unit_prices_loading').hide();
-            if (!resp.success) { toastr.error(resp.msg || 'Error'); return; }
+            if (!resp.success) { toastr.error(resp.msg || @json(__('messages.something_went_wrong'))); return; }
             var rows = '';
             $.each(resp.units, function (i, u) {
                 var disabled = u.is_base ? 'disabled' : '';
@@ -1765,7 +1777,7 @@ $(function () {
             icApplyUnitColVisibility();
         }).fail(function (xhr) {
             $('#ic_unit_prices_loading').hide();
-            toastr.error((xhr.responseJSON && xhr.responseJSON.msg) || 'Error');
+            toastr.error((xhr.responseJSON && xhr.responseJSON.msg) || @json(__('messages.something_went_wrong')));
         });
     });
 
@@ -1800,10 +1812,10 @@ $(function () {
                     $row.find('.ic-unit-price-input[data-type="inc"]').val(icFmt(resp.price_inc_tax));
                 }
             } else {
-                toastr.error(resp.msg || 'Error');
+                toastr.error(resp.msg || @json(__('messages.something_went_wrong')));
             }
         }).fail(function (xhr) {
-            toastr.error((xhr.responseJSON && xhr.responseJSON.msg) || 'Error');
+            toastr.error((xhr.responseJSON && xhr.responseJSON.msg) || @json(__('messages.something_went_wrong')));
         }).always(function () {
             $btn.prop('disabled', false).find('i').removeClass('fa-spinner fa-spin').addClass('fa-check');
         });
@@ -1834,10 +1846,10 @@ $(function () {
                 toastr.success(resp.msg);
                 $row.find('.ic-unit-price-input').val('');
             } else {
-                toastr.error(resp.msg || 'Error');
+                toastr.error(resp.msg || @json(__('messages.something_went_wrong')));
             }
         }).fail(function (xhr) {
-            toastr.error((xhr.responseJSON && xhr.responseJSON.msg) || 'Error');
+            toastr.error((xhr.responseJSON && xhr.responseJSON.msg) || @json(__('messages.something_went_wrong')));
         }).always(function () {
             $btn.prop('disabled', false).find('i').removeClass('fa-spinner fa-spin').addClass('fa-times');
         });

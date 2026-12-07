@@ -138,6 +138,7 @@ class InventoryCountController extends Controller
                 $agg = DB::table('inventory_count_session_lines')
                     ->whereIn('session_id', $posted_ids)
                     ->whereNotNull('counted_qty')
+                    ->when(self::hasNotApplied(), fn ($q) => $q->whereNull('not_applied'))
                     ->selectRaw('session_id,
                         SUM(CASE WHEN counted_qty - COALESCE(expected_at_count, theoretical_at_start) < -0.0001 THEN 1 ELSE 0 END) as shortage_lines,
                         SUM(CASE WHEN counted_qty - COALESCE(expected_at_count, theoretical_at_start) <  -0.0001 THEN ABS(counted_qty - COALESCE(expected_at_count, theoretical_at_start)) ELSE 0 END) as shortage_units,
@@ -351,6 +352,7 @@ class InventoryCountController extends Controller
             $rows = DB::table('inventory_count_session_lines')
                 ->where('session_id', $session->id)
                 ->whereNotNull('counted_qty')
+                ->when(self::hasNotApplied(), fn ($q) => $q->whereNull('not_applied'))
                 ->selectRaw('counted_qty - COALESCE(expected_at_count, theoretical_at_start) as diff, unit_cost')
                 ->get();
             foreach ($rows as $r) {
@@ -368,8 +370,15 @@ class InventoryCountController extends Controller
             }
         }
 
+        $not_applied = collect();
+        if ($session->status === 'posted' && self::hasNotApplied()) {
+            $not_applied = DB::table('inventory_count_session_lines as l')->leftJoin('products as p', 'p.id', '=', 'l.product_id')
+                ->where('l.session_id', $session->id)->whereNotNull('l.not_applied')
+                ->get(['p.name', 'l.lot_number', 'l.not_applied']);
+        }
+
         return view('inventory_count.session')
-            ->with(compact('session', 'reasons', 'can_create', 'can_post', 'can_cancel', 'can_approve', 'can_edit_price', 'variance_summary'));
+            ->with(compact('session', 'reasons', 'can_create', 'can_post', 'can_cancel', 'can_approve', 'can_edit_price', 'variance_summary', 'not_applied'));
     }
 
     /**
@@ -409,6 +418,7 @@ class InventoryCountController extends Controller
                 'l.exp_date',
                 DB::raw('COALESCE(l.expected_at_count, l.theoretical_at_start) as theoretical_at_start'),
                 'l.counted_qty',
+                self::hasNotApplied() ? 'l.not_applied' : DB::raw('NULL as not_applied'),
                 'l.counted_unit_id',
                 'l.counted_qty_input',
                 'l.counted_breakdown',
@@ -732,7 +742,7 @@ class InventoryCountController extends Controller
                         // qty+unit rows without re-querying the server.
                         $html .= '<span class="input-group-btn">'
                             . '<button type="button" class="btn btn-default btn-sm ic-mix-toggle" '
-                            . 'title="Counted in more than one unit? Click + to add another.">'
+                            . 'title="' . e(__('inventory_count.mix_toggle_help')) . '">'
                             . '<i class="fa fa-plus"></i></button>'
                             . '</span>';
                         $html .= '<script type="application/json" class="ic-unit-opts">'
@@ -764,7 +774,7 @@ class InventoryCountController extends Controller
                         }
                         $html .= '</select>'
                             . '<span class="input-group-btn">'
-                            . '<button type="button" class="btn btn-default btn-sm ic-mix-remove" title="Remove"><i class="fa fa-times"></i></button>'
+                            . '<button type="button" class="btn btn-default btn-sm ic-mix-remove" title="' . e(__('inventory_count.remove')) . '"><i class="fa fa-times"></i></button>'
                             . '</span></div>';
                     }
                     $html .= '<div class="ic-mix-total small text-muted" style="margin-top:2px;"></div>';
@@ -777,6 +787,10 @@ class InventoryCountController extends Controller
             ->addColumn('variance', function ($row) {
                 if ($row->counted_qty === null) {
                     return '<span class="variance-cell text-muted">—</span>';
+                }
+                if (! empty($row->not_applied)) {
+                    return '<span class="variance-cell label label-default" title="'.e(__('inventory_count.not_applied_'.$row->not_applied)).'">'
+                        .e(__('inventory_count.not_applied')).'</span>';
                 }
                 $diff = round((float) $row->counted_qty - (float) $row->theoretical_at_start, 4);
                 if (abs($diff) < 0.0001) {
@@ -802,7 +816,7 @@ class InventoryCountController extends Controller
     public function saveLine(Request $request, $id)
     {
         if (! auth()->user()->can('inventory_count.create')) {
-            return response()->json(['success' => 0, 'msg' => 'Forbidden'], 403);
+            return response()->json(['success' => 0, 'msg' => __('inventory_count.e_forbidden')], 403);
         }
 
         $request->validate([
@@ -822,7 +836,7 @@ class InventoryCountController extends Controller
             return response()->json(['success' => 0, 'msg' => __('inventory_count.session_not_editable')], 422);
         }
         if ($this->outsideMyLocations($session)) {
-            return response()->json(['success' => 0, 'msg' => 'Unauthorized location'], 403);
+            return response()->json(['success' => 0, 'msg' => __('inventory_count.e_location')], 403);
         }
 
         $line = InventoryCountSessionLine::where('session_id', $session->id)
@@ -881,7 +895,7 @@ class InventoryCountController extends Controller
                 if ($q <= 0) continue;
                 $resolved = $resolveUnit($p['unit_id'] ?? 0);
                 if (! $resolved) {
-                    return response()->json(['success' => 0, 'msg' => 'Invalid unit in breakdown'], 422);
+                    return response()->json(['success' => 0, 'msg' => __('inventory_count.e_unit')], 422);
                 }
                 $total += $q * $resolved['multiplier'];
                 $parts_out[] = [
@@ -914,7 +928,7 @@ class InventoryCountController extends Controller
             if ($req_unit_id !== null && $req_unit_id !== '' && $base_unit_id) {
                 $resolved = $resolveUnit($req_unit_id);
                 if (! $resolved) {
-                    return response()->json(['success' => 0, 'msg' => 'Invalid unit for this product'], 422);
+                    return response()->json(['success' => 0, 'msg' => __('inventory_count.e_unit')], 422);
                 }
                 $chosen_unit_id = $resolved['unit_id'];
                 $multiplier = $resolved['multiplier'];
@@ -1056,7 +1070,7 @@ class InventoryCountController extends Controller
     public function addLot(Request $request, $id)
     {
         if (! auth()->user()->can('inventory_count.create')) {
-            return response()->json(['success' => 0, 'msg' => 'Forbidden'], 403);
+            return response()->json(['success' => 0, 'msg' => __('inventory_count.e_forbidden')], 403);
         }
 
         $request->validate([
@@ -1078,7 +1092,7 @@ class InventoryCountController extends Controller
 
         $permitted = auth()->user()->permitted_locations();
         if ($permitted !== 'all' && ! in_array($session->location_id, $permitted)) {
-            return response()->json(['success' => 0, 'msg' => 'Unauthorized location'], 403);
+            return response()->json(['success' => 0, 'msg' => __('inventory_count.e_location')], 403);
         }
 
         // Restrict to variations already on this session's sheet — keeps
@@ -1087,12 +1101,12 @@ class InventoryCountController extends Controller
             ->where('variation_id', (int) $request->input('variation_id'))
             ->first();
         if (! $existing) {
-            return response()->json(['success' => 0, 'msg' => 'Product is not part of this count session'], 422);
+            return response()->json(['success' => 0, 'msg' => __('inventory_count.e_not_on_count')], 422);
         }
 
         $product = Product::select(['id', 'unit_id', 'sub_unit_ids'])->find($existing->product_id);
         if (! $product) {
-            return response()->json(['success' => 0, 'msg' => 'Product not found'], 422);
+            return response()->json(['success' => 0, 'msg' => __('inventory_count.e_product_missing')], 422);
         }
         $base_unit_id = (int) $product->unit_id;
         $sub_ids = is_array($product->sub_unit_ids)
@@ -1103,14 +1117,14 @@ class InventoryCountController extends Controller
         $chosen_unit_id = $base_unit_id;
         if ($req_unit_id !== $base_unit_id) {
             if (! in_array($req_unit_id, $sub_ids, true)) {
-                return response()->json(['success' => 0, 'msg' => 'Invalid unit for this product'], 422);
+                return response()->json(['success' => 0, 'msg' => __('inventory_count.e_unit')], 422);
             }
             $u = Unit::where('business_id', $business_id)
                 ->where('id', $req_unit_id)
                 ->where('base_unit_id', $base_unit_id)
                 ->first();
             if (! $u) {
-                return response()->json(['success' => 0, 'msg' => 'Invalid unit for this product'], 422);
+                return response()->json(['success' => 0, 'msg' => __('inventory_count.e_unit')], 422);
             }
             $m = (float) $u->base_unit_multiplier;
             $multiplier = $m > 0 ? $m : 1.0;
@@ -1126,7 +1140,7 @@ class InventoryCountController extends Controller
             try {
                 $exp_date = Carbon::parse($exp_date_raw)->toDateString();
             } catch (\Exception $e) {
-                return response()->json(['success' => 0, 'msg' => 'Invalid expiry date'], 422);
+                return response()->json(['success' => 0, 'msg' => __('inventory_count.invalid_exp_date')], 422);
             }
         }
 
@@ -1151,8 +1165,29 @@ class InventoryCountController extends Controller
             ], 422);
         }
 
+        // PosInnova: stock delivered during the count (a purchase or transfer received after the sheet was made) is a
+        // batch the system already holds but the sheet does not list. When the lot typed is such a batch, the new row
+        // is tied to it and measured against what it holds, so the delivery is not added a second time at approval.
+        $linked = null;
+        if ($lot_in !== null) {
+            $on_sheet = InventoryCountSessionLine::where('session_id', $session->id)->whereNotNull('purchase_line_id')->pluck('purchase_line_id')->all();
+            $linked = DB::table('purchase_lines as pl')->join('transactions as t', 't.id', '=', 'pl.transaction_id')
+                ->where('t.business_id', $business_id)->whereRaw('COALESCE(pl.location_id, t.location_id) = ?', [$session->location_id])
+                ->whereIn('t.type', ['purchase', 'purchase_transfer', 'opening_stock', 'production_purchase'])->where('t.status', 'received')
+                ->where('pl.variation_id', (int) $request->input('variation_id'))->where('pl.lot_number', $lot_in)
+                ->when($exp_date, fn ($q) => $q->whereDate('pl.exp_date', $exp_date))
+                ->whereRaw('(pl.quantity_sold + pl.quantity_adjusted + pl.quantity_returned) < pl.quantity')
+                ->when($on_sheet, fn ($q) => $q->whereNotIn('pl.id', $on_sheet))
+                ->orderByDesc('pl.id')->first(['pl.id', 'pl.exp_date', 'pl.purchase_price_inc_tax']);
+            if ($linked && $exp_date === null && $linked->exp_date) {
+                $exp_date = substr((string) $linked->exp_date, 0, 10);
+            }
+        }
+
         $unit_cost = $request->input('unit_cost');
-        if ($unit_cost === null || $unit_cost === '') {
+        if (($unit_cost === null || $unit_cost === '') && $linked && (float) $linked->purchase_price_inc_tax > 0) {
+            $unit_cost = (float) $linked->purchase_price_inc_tax;
+        } elseif ($unit_cost === null || $unit_cost === '') {
             $unit_cost = (float) $existing->unit_cost;
             if ($unit_cost <= 0) {
                 $unit_cost = $this->lookupUnitCost($existing->variation_id, $session->location_id);
@@ -1167,7 +1202,7 @@ class InventoryCountController extends Controller
             $line->session_id = $session->id;
             $line->product_id = $existing->product_id;
             $line->variation_id = $existing->variation_id;
-            $line->purchase_line_id = null; // new lot — PurchaseLine created at approval
+            $line->purchase_line_id = $linked ? (int) $linked->id : null; // else a new lot — its PurchaseLine is created at approval
             $line->lot_number = $request->input('lot_number') ?: null;
             $line->exp_date = $exp_date;
             $line->theoretical_at_start = 0;
@@ -1178,6 +1213,14 @@ class InventoryCountController extends Controller
             $line->counted_by = $user_id;
             $line->counted_at = Carbon::now();
             $line->save();
+            // what the system holds for it now (a linked batch; unlabelled batches of this expiry not on the sheet)
+            if (\Illuminate\Support\Facades\Schema::hasColumn('inventory_count_session_lines', 'expected_at_count')) {
+                $now_qty = $this->systemQtyNow($line, $session);
+                if ($now_qty !== null) {
+                    $line->expected_at_count = $now_qty;
+                    $line->save();
+                }
+            }
 
             $session->increment('lines_total');
             $session->increment('lines_counted');
@@ -1193,8 +1236,9 @@ class InventoryCountController extends Controller
 
         return response()->json([
             'success' => 1,
-            'msg' => __('inventory_count.lot_added_successfully'),
+            'msg' => $linked ? __('inventory_count.lot_added_linked', ['qty' => (float) $line->expected_at_count]) : __('inventory_count.lot_added_successfully'),
             'line_id' => $line->id,
+            'linked' => (bool) $linked,
             'lines_total' => $session->lines_total,
             'lines_counted' => $session->lines_counted,
         ]);
@@ -1213,7 +1257,7 @@ class InventoryCountController extends Controller
     public function updateLot(Request $request, $id)
     {
         if (! auth()->user()->can('inventory_count.create')) {
-            return response()->json(['success' => 0, 'msg' => 'Forbidden'], 403);
+            return response()->json(['success' => 0, 'msg' => __('inventory_count.e_forbidden')], 403);
         }
 
         $request->validate([
@@ -1230,7 +1274,7 @@ class InventoryCountController extends Controller
 
         $permitted = auth()->user()->permitted_locations();
         if ($permitted !== 'all' && ! in_array($session->location_id, $permitted)) {
-            return response()->json(['success' => 0, 'msg' => 'Unauthorized location'], 403);
+            return response()->json(['success' => 0, 'msg' => __('inventory_count.e_location')], 403);
         }
 
         $line = InventoryCountSessionLine::where('session_id', $session->id)
@@ -1246,7 +1290,7 @@ class InventoryCountController extends Controller
             try {
                 $exp_date = Carbon::parse($exp_raw)->toDateString();
             } catch (\Exception $e) {
-                return response()->json(['success' => 0, 'msg' => 'Invalid expiry date'], 422);
+                return response()->json(['success' => 0, 'msg' => __('inventory_count.invalid_exp_date')], 422);
             }
         }
 
@@ -1436,7 +1480,25 @@ class InventoryCountController extends Controller
                 ->whereNotNull('counted_qty')
                 ->get();
 
+            // PosInnova: a line whose product was corrected again after it was counted (another count, a quick stock
+            // check) is not applied — that difference has been put right already, applying it again would double it.
+            // Nor a line whose product was deleted meanwhile. Both are marked on the line and shown on the count.
+            $not_applied = [];
             foreach ($lines as $line) {
+                if ($why = $this->notAppliedReason($line, $session)) {
+                    $not_applied[$line->id] = $why;
+                }
+            }
+            if ($not_applied && self::hasNotApplied()) {
+                foreach ($not_applied as $lid => $why) {
+                    DB::table('inventory_count_session_lines')->where('id', $lid)->update(['not_applied' => $why]);
+                }
+            }
+
+            foreach ($lines as $line) {
+                if (isset($not_applied[$line->id])) {
+                    continue;
+                }
                 $diff = round((float) $line->counted_qty - self::expectedOf($line), 4);
 
                 if (abs($diff) < 0.0001) {
@@ -1477,7 +1539,7 @@ class InventoryCountController extends Controller
                 }
             }
 
-            if (empty($shortages) && empty($surpluses) && empty($promotions)) {
+            if (empty($shortages) && empty($surpluses) && empty($promotions) && empty($not_applied)) {
                 DB::rollBack();
                 return response()->json([
                     'success' => 0,
@@ -1577,6 +1639,12 @@ class InventoryCountController extends Controller
             $session->approved_by = $user_id;
             $session->approved_at = Carbon::now();
             $session->approval_notes = $request->input('approval_notes');
+            if ($not_applied) {
+                $names = DB::table('inventory_count_session_lines as l')->leftJoin('products as p', 'p.id', '=', 'l.product_id')
+                    ->whereIn('l.id', array_keys($not_applied))->pluck('p.name')->filter()->unique()->implode(', ');
+                $session->approval_notes = trim(($session->approval_notes ? $session->approval_notes."\n" : '')
+                    .__('inventory_count.not_applied_note', ['count' => count($not_applied), 'products' => $names ?: '—']));
+            }
             $session->count_purpose = $count_purpose;
             $session->shortage_transaction_id = $shortage_txn_id;
             $session->surplus_transaction_id = $surplus_txn_id;
@@ -1596,8 +1664,10 @@ class InventoryCountController extends Controller
                 'msg' => __('inventory_count.inventory_count_posted_successfully', [
                     'shortages' => count($shortages),
                     'surpluses' => count($surpluses),
-                ]),
-                'redirect' => action([self::class, 'index'], ['location_id' => $location_id]),
+                ]).($not_applied ? ' '.__('inventory_count.not_applied_short', ['count' => count($not_applied)]) : ''),
+                // lines left out: open the count, where they are listed, instead of the list
+                'redirect' => $not_applied ? action([self::class, 'show'], $session->id) : action([self::class, 'index'], ['location_id' => $location_id]),
+                'not_applied' => count($not_applied),
                 'shortage_txn_id' => $shortage_txn_id,
                 'surplus_txn_id' => $surplus_txn_id,
                 'shortage_value' => $shortage_value,
@@ -1632,7 +1702,7 @@ class InventoryCountController extends Controller
         $business_id = $request->session()->get('user.business_id');
         $session = InventoryCountSession::where('business_id', $business_id)->findOrFail($id);
         if ($this->outsideMyLocations($session)) {
-            return response()->json(['success' => 0, 'msg' => 'Unauthorized location'], 403);
+            return response()->json(['success' => 0, 'msg' => __('inventory_count.e_location')], 403);
         }
 
         if ($session->status !== 'posted') {
@@ -1693,7 +1763,7 @@ class InventoryCountController extends Controller
 
         $session = InventoryCountSession::where('business_id', $business_id)->findOrFail($id);
         if ($this->outsideMyLocations($session)) {
-            return response()->json(['success' => 0, 'msg' => 'Unauthorized location'], 403);
+            return response()->json(['success' => 0, 'msg' => __('inventory_count.e_location')], 403);
         }
         if ($session->status !== 'pending_approval') {
             return response()->json(['success' => 0, 'msg' => __('inventory_count.not_pending_approval')], 422);
@@ -1730,7 +1800,7 @@ class InventoryCountController extends Controller
 
         $session = InventoryCountSession::where('business_id', $business_id)->findOrFail($id);
         if ($this->outsideMyLocations($session)) {
-            return response()->json(['success' => 0, 'msg' => 'Unauthorized location'], 403);
+            return response()->json(['success' => 0, 'msg' => __('inventory_count.e_location')], 403);
         }
         if (! in_array($session->status, ['draft', 'pending_approval'])) {
             return response()->json(['success' => 0, 'msg' => __('inventory_count.session_not_editable')], 422);
@@ -1958,8 +2028,8 @@ class InventoryCountController extends Controller
         }
 
         $order_labels = [
-            'sku' => 'SKU', 'product' => 'Product', 'category' => 'Category',
-            'unit' => 'Unit', 'theoretical' => 'Theoretical Stock', 'expiry' => 'Expiry',
+            'sku' => __('product.sku'), 'product' => __('sale.product'), 'category' => __('product.category'),
+            'unit' => __('product.unit'), 'theoretical' => __('inventory_count.theoretical_stock'), 'expiry' => __('lang_v1.expiry'),
         ];
         $active_order = null;
         if ($request->filled('order_by') && isset($order_labels[$request->input('order_by')])) {
@@ -2218,6 +2288,59 @@ class InventoryCountController extends Controller
      * PosInnova (safety step 4): what a line is measured against. The quantity the system held for it when it
      * was counted (expected_at_count); for lines counted before that was kept, the start snapshot.
      */
+    /** PosInnova: whether the lines table has the not_applied column yet (deploy order). */
+    public static function hasNotApplied(): bool
+    {
+        static $has = null;
+
+        return $has ??= \Illuminate\Support\Facades\Schema::hasColumn('inventory_count_session_lines', 'not_applied');
+    }
+
+    /**
+     * PosInnova: why a counted line must not be applied at approval, or null.
+     *  'deleted'         the product (variation) no longer exists;
+     *  'corrected_since' after the line was counted, the same stock was corrected by another count's approval or a
+     *                    quick stock check (recount adjustments, count surpluses "RC+/"). For a line on one batch:
+     *                    that batch taken down (seen in the adjustment's batch links) or the same lot added; for any
+     *                    other line: any such correction of the product at this branch.
+     * Ordinary movements (sales, purchases, returns, transfers, write-offs) are not corrections: they are real and the
+     * line's difference is applied on top of them, as always.
+     */
+    protected function notAppliedReason($line, $session): ?string
+    {
+        if (! DB::table('variations')->where('id', $line->variation_id)->whereNull('deleted_at')->exists()
+            || ! DB::table('products')->where('id', $line->product_id)->exists()) {
+            return 'deleted';
+        }
+        if (empty($line->counted_at)) {
+            return null;
+        }
+        $since = \Carbon\Carbon::parse($line->counted_at)->toDateTimeString();
+        $bid = (int) $session->business_id;
+        $loc = (int) $session->location_id;
+        $shortage = DB::table('stock_adjustment_lines as sal')->join('transactions as t', 't.id', '=', 'sal.transaction_id')
+            ->where('t.business_id', $bid)->where('t.location_id', $loc)->where('t.type', 'stock_adjustment')
+            ->whereIn('t.adjustment_type', ['recount_shortage', 'recount_migration'])->where('t.created_at', '>', $since)
+            ->when($session->shortage_transaction_id, fn ($q) => $q->where('t.id', '!=', $session->shortage_transaction_id));
+        $surplus = DB::table('purchase_lines as pl')->join('transactions as t', 't.id', '=', 'pl.transaction_id')
+            ->where('t.business_id', $bid)->whereRaw('COALESCE(pl.location_id, t.location_id) = ?', [$loc])
+            ->where('t.type', 'opening_stock')->where('t.ref_no', 'like', 'RC+/%')->where('t.created_at', '>', $since)
+            ->where('pl.variation_id', $line->variation_id)
+            ->when($session->surplus_transaction_id, fn ($q) => $q->where('t.id', '!=', $session->surplus_transaction_id));
+        if ($line->purchase_line_id) {
+            $shortage->join('transaction_sell_lines_purchase_lines as m', 'm.stock_adjustment_line_id', '=', 'sal.id')
+                ->where('m.purchase_line_id', $line->purchase_line_id);
+            $line->lot_number === null || $line->lot_number === ''
+                ? $surplus->where(fn ($q) => $q->whereNull('pl.lot_number')->orWhere('pl.lot_number', ''))
+                : $surplus->where('pl.lot_number', $line->lot_number);
+            $line->exp_date ? $surplus->whereDate('pl.exp_date', substr((string) $line->exp_date, 0, 10)) : $surplus->whereNull('pl.exp_date');
+        } else {
+            $shortage->where('sal.variation_id', $line->variation_id);
+        }
+
+        return ($shortage->exists() || $surplus->exists()) ? 'corrected_since' : null;
+    }
+
     /** PosInnova: whether the count's branch is outside the branches this user may work in. */
     protected function outsideMyLocations($session): bool
     {
@@ -2484,6 +2607,7 @@ class InventoryCountController extends Controller
             ->join('product_variations as pv', 'pv.id', '=', 'v.product_variation_id')
             ->where('l.session_id', $session->id)
             ->whereNotNull('l.counted_qty')
+            ->when(self::hasNotApplied(), fn ($q) => $q->whereNull('l.not_applied'))
             ->whereRaw('ABS(l.counted_qty - COALESCE(l.expected_at_count, l.theoretical_at_start)) > 0.0001')
             ->orderBy('p.name')
             ->select([
@@ -2529,7 +2653,7 @@ class InventoryCountController extends Controller
     public function scanLookup(Request $request, $id)
     {
         if (! auth()->user()->can('inventory_count.create')) {
-            return response()->json(['success' => 0, 'msg' => 'Forbidden'], 403);
+            return response()->json(['success' => 0, 'msg' => __('inventory_count.e_forbidden')], 403);
         }
 
         $request->validate(['sku' => 'required|string|max:191']);
@@ -2537,7 +2661,7 @@ class InventoryCountController extends Controller
         $business_id = $request->session()->get('user.business_id');
         $session = InventoryCountSession::where('business_id', $business_id)->findOrFail($id);
         if ($this->outsideMyLocations($session)) {
-            return response()->json(['success' => 0, 'msg' => 'Unauthorized location'], 403);
+            return response()->json(['success' => 0, 'msg' => __('inventory_count.e_location')], 403);
         }
 
         $sku = trim($request->input('sku'));
@@ -2661,7 +2785,7 @@ class InventoryCountController extends Controller
     public function csvImport(Request $request, $id)
     {
         if (! auth()->user()->can('inventory_count.create')) {
-            return response()->json(['success' => 0, 'msg' => 'Forbidden'], 403);
+            return response()->json(['success' => 0, 'msg' => __('inventory_count.e_forbidden')], 403);
         }
 
         $request->validate(['csv_file' => 'required|file|mimes:csv,txt|max:5120']);
@@ -2674,13 +2798,13 @@ class InventoryCountController extends Controller
             return response()->json(['success' => 0, 'msg' => __('inventory_count.session_not_editable')], 422);
         }
         if ($this->outsideMyLocations($session)) {
-            return response()->json(['success' => 0, 'msg' => 'Unauthorized location'], 403);
+            return response()->json(['success' => 0, 'msg' => __('inventory_count.e_location')], 403);
         }
 
         $path = $request->file('csv_file')->getRealPath();
         $fh = fopen($path, 'r');
         if (! $fh) {
-            return response()->json(['success' => 0, 'msg' => 'Cannot read file'], 422);
+            return response()->json(['success' => 0, 'msg' => __('inventory_count.e_file_read')], 422);
         }
 
         // Strip UTF-8 BOM
@@ -2692,7 +2816,7 @@ class InventoryCountController extends Controller
         $header = fgetcsv($fh);
         if (! $header) {
             fclose($fh);
-            return response()->json(['success' => 0, 'msg' => 'Empty CSV'], 422);
+            return response()->json(['success' => 0, 'msg' => __('inventory_count.e_csv_empty')], 422);
         }
         $header = array_map(fn ($h) => strtolower(trim((string) $h)), $header);
         $idx_line = array_search('line_id', $header, true);
@@ -2858,6 +2982,7 @@ class InventoryCountController extends Controller
         $lines = DB::table('inventory_count_session_lines')
             ->where('session_id', $session->id)
             ->whereNotNull('counted_qty')
+            ->when(self::hasNotApplied(), fn ($q) => $q->whereNull('not_applied'))
             ->get();
 
         $variation_ids = [];
@@ -3201,7 +3326,7 @@ class InventoryCountController extends Controller
     public function updateSellPrice(Request $request, $id)
     {
         if (! auth()->user()->can('product.update')) {
-            return response()->json(['success' => 0, 'msg' => 'Forbidden'], 403);
+            return response()->json(['success' => 0, 'msg' => __('inventory_count.e_forbidden')], 403);
         }
 
         $request->validate([
@@ -3234,7 +3359,7 @@ class InventoryCountController extends Controller
             }
             $allowed = array_map('intval', array_merge([(int) $product->unit_id], $sub_unit_ids ?: []));
             if (! in_array($unit_id, $allowed, true)) {
-                return response()->json(['success' => 0, 'msg' => 'Invalid unit for this product'], 422);
+                return response()->json(['success' => 0, 'msg' => __('inventory_count.e_unit')], 422);
             }
 
             if ($price_raw === '') {
@@ -3276,7 +3401,7 @@ class InventoryCountController extends Controller
 
         // Base price path
         if ($price_raw === '') {
-            return response()->json(['success' => 0, 'msg' => 'Price required'], 422);
+            return response()->json(['success' => 0, 'msg' => __('inventory_count.e_price_required')], 422);
         }
         $price = $this->productUtil->num_uf($price_raw);
         if ($inc_tax) {
@@ -3321,7 +3446,7 @@ class InventoryCountController extends Controller
     public function updateAlertQuantity(Request $request, $id)
     {
         if (! auth()->user()->can('inventory_count.create') || ! auth()->user()->can('product.update')) {
-            return response()->json(['success' => 0, 'msg' => 'Forbidden'], 403);
+            return response()->json(['success' => 0, 'msg' => __('inventory_count.e_forbidden')], 403);
         }
 
         $request->validate([
@@ -3342,7 +3467,7 @@ class InventoryCountController extends Controller
             ->where('id', (int) $request->input('product_id'))
             ->first();
         if (! $product) {
-            return response()->json(['success' => 0, 'msg' => 'Product not found'], 404);
+            return response()->json(['success' => 0, 'msg' => __('inventory_count.e_product_missing')], 404);
         }
 
         $raw = trim((string) $request->input('alert_quantity', ''));
@@ -3371,7 +3496,7 @@ class InventoryCountController extends Controller
     public function updateUnitCost(Request $request, $id)
     {
         if (! auth()->user()->can('inventory_count.create')) {
-            return response()->json(['success' => 0, 'msg' => 'Forbidden'], 403);
+            return response()->json(['success' => 0, 'msg' => __('inventory_count.e_forbidden')], 403);
         }
 
         $request->validate([
@@ -3392,7 +3517,7 @@ class InventoryCountController extends Controller
             ->where('id', (int) $request->input('line_id'))
             ->first();
         if (! $line) {
-            return response()->json(['success' => 0, 'msg' => 'Line not found'], 404);
+            return response()->json(['success' => 0, 'msg' => __('inventory_count.e_line_missing')], 404);
         }
 
         $new_cost = $this->productUtil->num_uf((string) $request->input('unit_cost'));
@@ -3422,7 +3547,7 @@ class InventoryCountController extends Controller
     public function updateProductUnit(Request $request, $id)
     {
         if (! auth()->user()->can('inventory_count.create') || ! auth()->user()->can('product.update')) {
-            return response()->json(['success' => 0, 'msg' => 'Forbidden'], 403);
+            return response()->json(['success' => 0, 'msg' => __('inventory_count.e_forbidden')], 403);
         }
 
         $request->validate([
@@ -3443,7 +3568,7 @@ class InventoryCountController extends Controller
             ->where('id', (int) $request->input('product_id'))
             ->first();
         if (! $product) {
-            return response()->json(['success' => 0, 'msg' => 'Product not found'], 404);
+            return response()->json(['success' => 0, 'msg' => __('inventory_count.e_product_missing')], 404);
         }
 
         // Block multi-unit products from being mutated here.
@@ -3467,7 +3592,7 @@ class InventoryCountController extends Controller
             ->where('id', (int) $request->input('unit_id'))
             ->first();
         if (! $unit) {
-            return response()->json(['success' => 0, 'msg' => 'Unit not found'], 404);
+            return response()->json(['success' => 0, 'msg' => __('inventory_count.e_unit_missing')], 404);
         }
 
         $product->unit_id = $unit->id;
@@ -3491,7 +3616,7 @@ class InventoryCountController extends Controller
     public function updateProductInfo(Request $request, $id)
     {
         if (! auth()->user()->can('inventory_count.create') || ! auth()->user()->can('product.update')) {
-            return response()->json(['success' => 0, 'msg' => 'Forbidden'], 403);
+            return response()->json(['success' => 0, 'msg' => __('inventory_count.e_forbidden')], 403);
         }
 
         $request->validate([
@@ -3514,14 +3639,14 @@ class InventoryCountController extends Controller
             ->where('id', (int) $request->input('product_id'))
             ->first();
         if (! $product) {
-            return response()->json(['success' => 0, 'msg' => 'Product not found'], 404);
+            return response()->json(['success' => 0, 'msg' => __('inventory_count.e_product_missing')], 404);
         }
 
         $variation = \App\Variation::where('product_id', $product->id)
             ->where('id', (int) $request->input('variation_id'))
             ->first();
         if (! $variation) {
-            return response()->json(['success' => 0, 'msg' => 'Variation not found'], 404);
+            return response()->json(['success' => 0, 'msg' => __('inventory_count.e_product_missing')], 404);
         }
 
         $new_sku = trim((string) $request->input('sku'));
@@ -3589,7 +3714,7 @@ class InventoryCountController extends Controller
     public function unitPricesGrid(Request $request, $id)
     {
         if (! auth()->user()->can('product.update')) {
-            return response()->json(['success' => 0, 'msg' => 'Forbidden'], 403);
+            return response()->json(['success' => 0, 'msg' => __('inventory_count.e_forbidden')], 403);
         }
 
         $business_id = $request->session()->get('user.business_id');

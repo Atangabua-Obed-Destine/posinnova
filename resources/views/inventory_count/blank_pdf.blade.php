@@ -41,10 +41,10 @@
 <div class="header-meta">
     {{ $location->name }} —
     @lang('inventory_count.date'): {{ $generated_at->format('Y-m-d H:i') }}
-    @if($hide_theoretical) — <strong>BLIND COUNT</strong> @endif
-    @if(!empty($active_filter)) — Filter: <strong>{{ ucfirst($active_filter) }}</strong> @endif
-    @if(!empty($active_search)) — Search: <strong>{{ $active_search }}</strong> @endif
-    @if(!empty($active_order)) — Sorted by: <strong>{{ $active_order }}</strong> @endif
+    @if($hide_theoretical) — <strong>@lang('inventory_count.blind_count')</strong> @endif
+    @if(!empty($active_filter)) — @lang('inventory_count.pdf_filter'): <strong>{{ ['counted' => __('inventory_count.counted'), 'uncounted' => __('inventory_count.uncounted'), 'variance' => __('inventory_count.variances')][$active_filter] ?? ucfirst($active_filter) }}</strong> @endif
+    @if(!empty($active_search)) — @lang('inventory_count.pdf_search'): <strong>{{ $active_search }}</strong> @endif
+    @if(!empty($active_order)) — @lang('inventory_count.pdf_sorted_by'): <strong>{{ $active_order }}</strong> @endif
 </div>
 
 <table class="header-fields">
@@ -62,15 +62,8 @@
 
 @if(!empty($any_multi_unit))
     <div class="unit-notice">
-        <strong>Unit reminder:</strong>
-        The <em>Unit</em> column shows the product's base unit first, with any
-        alternative units allowed by the system in parentheses (e.g.
-        <em>Tab &nbsp; card-10 (×10)</em>). Always write the counted quantity
-        in the <strong>base unit</strong> when possible. If you count in an
-        alternative unit, write the unit name next to the number — for
-        example <strong>&ldquo;5 card-10&rdquo;</strong> instead of just
-        &ldquo;5&rdquo; — so the operator entering the count in the system
-        selects the correct unit and the conversion is applied.
+        <strong>@lang('inventory_count.unit_reminder_title')</strong>
+        {!! __('inventory_count.unit_reminder_text') !!}
     </div>
 @endif
 
@@ -102,7 +95,7 @@
                 <td class="unit">
                     <strong>{{ $r->unit }}</strong>
                     @if(!empty($r->unit_alternatives))
-                        <small>or {{ implode(', ', $r->unit_alternatives) }}</small>
+                        <small>@lang('inventory_count.or') {{ implode(', ', $r->unit_alternatives) }}</small>
                     @endif
                 </td>
                 @if(!empty($lot_tracking))
