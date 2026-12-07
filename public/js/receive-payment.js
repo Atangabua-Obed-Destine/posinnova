@@ -1,15 +1,20 @@
-/* PosInnova: "Receive a payment" in the activity bubble (layouts/partials/receive_payment, App\Utils\CustomerPaymentAssistant).
-   Steps: 1 who is paying (the customers who owe, biggest first, or a search), 2 the payment (everything, part of it
-   applied to the oldest invoices first, or the invoices ticked; how they paid), 3 check (summary from the server,
-   tick, save), 4 done (receipt, WhatsApp thank-you). window.piReceivePayment({contact_id}) opens it, with that
-   customer already chosen (the phone till's "More"). */
+/* PosInnova: "Receive a payment" and "Pay a supplier" in the activity bubble (layouts/partials/receive_payment,
+   App\Utils\CustomerPaymentAssistant / SupplierPaymentAssistant): the same flow for both sides, one per config
+   (window.PI_RP, window.PI_PP; C.p is the prefix of its element ids, C.on its panel class).
+   Steps: 1 who (the contacts owed / owing the most, or a search), 2 the payment (everything, part of it applied to
+   the oldest first, or the ones ticked; how it was paid), 3 check (summary from the server, tick, save), 4 done
+   (receipt, WhatsApp message). window[C.fn]({contact_id}) opens it with that contact already chosen (the phone
+   till's "More" for a customer). */
 (function () {
-    var C = window.PI_RP;
-    var view = document.getElementById('pi_rp_view');
-    if (! C || ! view) { return; }
+[window.PI_RP, window.PI_PP].forEach(function (C) {
+    if (! C || C.started) { return; }
+    var P = C.p;
+    var view = document.getElementById(P + '_view');
+    if (! view) { return; }
+    C.started = true;
     var L = C.L;
-    var panel = document.getElementById('pi_act_panel'), body = document.getElementById('pi_rp_body');
-    var navBox = document.getElementById('pi_rp_nav'), prevBtn = document.getElementById('pi_rp_prev'), nextBtn = document.getElementById('pi_rp_next');
+    var panel = document.getElementById('pi_act_panel'), body = document.getElementById(P + '_body');
+    var navBox = document.getElementById(P + '_nav'), prevBtn = document.getElementById(P + '_prev'), nextBtn = document.getElementById(P + '_next');
     var title = document.getElementById('pi_act_title'), title0 = title ? title.textContent : '';
     var S = null;
     function fresh() { return { step: 1, d: { mode: 'all', picks: [] }, cust: null, q: '', rows: null, check: null, busy: false, done: null }; }
@@ -96,15 +101,16 @@
 
     /* ------------------------------------------------ opening and closing */
     function show(then) {
-        panel.classList.remove('pi-ai-on', 'pi-pa-on', 'pi-pb-on');
-        ['pi_ai_view', 'pi_pa_view', 'pi_pb_view'].forEach(function (id) { var v = document.getElementById(id); if (v) { v.hidden = true; } });
-        panel.classList.add('pi-rp-on'); view.hidden = false;
+        // one flow at a time in the panel: the others (and the chat) are closed
+        panel.className.split(/\s+/).forEach(function (c) { if (/^pi-[a-z]+-on$/.test(c)) { panel.classList.remove(c); } });
+        [].forEach.call(panel.querySelectorAll('.pi-pa-view, .pi-ai-view'), function (v) { if (v !== view) { v.hidden = true; } });
+        panel.classList.add(C.on, 'pi-flow-on'); view.hidden = false;
         if (title) { title.textContent = L.title; }
         if (window.piActivityPlace) { window.piActivityPlace(); }
         load(then);
     }
     function hide() {
-        panel.classList.remove('pi-rp-on'); view.hidden = true;
+        panel.classList.remove(C.on, 'pi-flow-on'); view.hidden = true;
         if (title) { title.textContent = title0; }
         if (window.piActivityPlace) { window.piActivityPlace(); }
     }
@@ -127,7 +133,7 @@
             draw(); body.scrollTop = 0;
         });
     }
-    window.piReceivePayment = function (o) {
+    window[C.fn] = function (o) {
         if (window.piActivityOpen) { window.piActivityOpen(); }
         st = fresh();
         var id = o && o.contact_id ? +o.contact_id : 0;
@@ -137,21 +143,21 @@
     /* ------------------------------------------------ steps */
     function goto(n) { st.step = n; st.check = null; draw(); body.scrollTop = 0; }
     function nextStep() {
-        if (st.step === 1) { if (! st.cust) { mark('pi_rp_q'); } return; }
+        if (st.step === 1) { if (! st.cust) { mark(P + '_q'); } return; }
         if (st.step === 2) {
             if (d().mode === 'part') {
                 var a = num(d().amount);
-                if (! (a > 0) || a > owed() + 0.004) { mark('pi_rp_amount'); return; }
+                if (! (a > 0) || a > owed() + 0.004) { mark(P + '_amount'); return; }
             }
-            if (d().mode === 'pick' && ! d().picks.length) { var e = document.getElementById('pi_rp_inv'); if (e) { e.scrollIntoView({ block: 'center' }); } return; }
+            if (d().mode === 'pick' && ! d().picks.length) { var e = document.getElementById(P + '_inv'); if (e) { e.scrollIntoView({ block: 'center' }); } return; }
             goto(3);
         }
     }
     function draw() {
         var n = st.step;
         var names = { 1: L.st1, 2: L.st2, 3: L.st3 };
-        document.getElementById('pi_rp_stepname').textContent = n <= 3 ? t('step_of', { n: n, name: names[n] }) : '';
-        [].forEach.call(document.querySelectorAll('#pi_rp_prog i'), function (b, i) { b.className = i < n ? 'on' : ''; });
+        document.getElementById(P + '_stepname').textContent = n <= 3 ? t('step_of', { n: n, name: names[n] }) : '';
+        [].forEach.call(document.querySelectorAll('#' + P + '_prog i'), function (b, i) { b.className = i < n ? 'on' : ''; });
         navBox.hidden = n !== 2;
         nextBtn.textContent = L.to_check;
         body.innerHTML = [null, step1, step2, step3, step4][n]();
@@ -164,8 +170,8 @@
     function step1() {
         var h = '<div class="pi-pb-total"><span>' + esc(S.owed_count ? t('owed_all', { amount: '' }) : L.owed_none) + '</span>'
             + (S.owed_count ? '<b>' + esc(money(S.owed_total)) + '</b>' : '') + '</div>';
-        var c = field('pi_rp_q', L.search, '<input class="pi-pa-in" id="pi_rp_q" placeholder="' + esc(L.search_ph) + '" autocomplete="off" value="' + esc(st.q || '') + '">');
-        c += '<div class="pi-pb-res" id="pi_rp_res">' + (st.q ? '' : rows(S.debtors, true)) + '</div>';
+        var c = field(P + '_q', L.search, '<input class="pi-pa-in" id="' + P + '_q" placeholder="' + esc(L.search_ph) + '" autocomplete="off" value="' + esc(st.q || '') + '">');
+        c += '<div class="pi-pb-res" id="' + P + '_res">' + (st.q ? '' : rows(S.debtors, true)) + '</div>';
         return h + '<div class="pi-pa-card">' + c + '</div>' + why(L.why1);
     }
     function rows(list, top) {
@@ -180,13 +186,13 @@
     }
     function find() {
         clearTimeout(qTimer);
-        var q = (st.q || '').trim(), box = document.getElementById('pi_rp_res');
+        var q = (st.q || '').trim(), box = document.getElementById(P + '_res');
         if (! box) { return; }
         if (! q) { box.innerHTML = rows(S.debtors, true); return; }
         var seq = ++qSeq;
         qTimer = setTimeout(function () {
             req('GET', C.url.customers, { q: q }, function (r) {
-                var b = document.getElementById('pi_rp_res');
+                var b = document.getElementById(P + '_res');
                 if (! b || seq !== qSeq) { return; }
                 st.rows = (r && r.rows) || [];
                 b.innerHTML = st.rows.length ? rows(st.rows, false) : '<div style="font-size:13px;color:#475467">' + esc(L.none_found) + '</div>';
@@ -204,9 +210,9 @@
                 return '<button type="button" class="pi-pa-chip" data-act="mode" data-v="' + k + '" aria-pressed="' + (m === k) + '">' + esc(k === 'all' ? t('m_all', { amount: fmt(c.due) }) : L['m_' + k]) + '</button>';
             }).join('') + '</div></div>';
         if (m === 'part') {
-            h += field('pi_rp_amount', L.amount, '<input class="pi-pa-in" id="pi_rp_amount" data-k="amount" inputmode="decimal" autocomplete="off" value="' + esc(d().amount == null ? '' : d().amount) + '">');
+            h += field(P + '_amount', L.amount, '<input class="pi-pa-in" id="' + P + '_amount" data-k="amount" inputmode="decimal" autocomplete="off" value="' + esc(d().amount == null ? '' : d().amount) + '">');
         }
-        h += '<div class="pi-pb-big" id="pi_rp_big"></div><div class="pi-pa-ok" id="pi_rp_left"></div></div>';
+        h += '<div class="pi-pb-big" id="' + P + '_big"></div><div class="pi-pa-ok" id="' + P + '_left"></div></div>';
 
         // the invoices, oldest first: what this payment does to each
         var inv = '<b style="font-size:12px;color:#475467">' + esc(m === 'pick' ? L.pick_hint : L.pays_off) + '</b>';
@@ -220,7 +226,7 @@
             }
         });
         if (st.cust.more) { inv += '<small style="color:#475467">' + esc(t('more_inv', { n: st.cust.more })) + '</small>'; }
-        h += '<div class="pi-pa-card pi-pb-res" id="pi_rp_inv">' + inv + '</div>';
+        h += '<div class="pi-pa-card pi-pb-res" id="' + P + '_inv">' + inv + '</div>';
 
         // how they paid
         var mm = method();
@@ -229,20 +235,20 @@
         }).join('') + '</div></div>';
         var more = '';
         if (S.locations.length > 1) {
-            more += field('pi_rp_loc', L.where, '<select class="pi-pa-sel" id="pi_rp_loc" data-k="location_id">' + S.locations.map(function (x) {
+            more += field(P + '_loc', L.where, '<select class="pi-pa-sel" id="' + P + '_loc" data-k="location_id">' + S.locations.map(function (x) {
                 return '<option value="' + x.id + '"' + (String(x.id) === String(loc()) ? ' selected' : '') + '>' + esc(x.name) + '</option>';
             }).join('') + '</select>');
         }
-        more += field('pi_rp_date', L.date, '<input type="date" class="pi-pa-in" id="pi_rp_date" data-k="date" max="' + esc(S.today) + '" value="' + esc(d().date || S.today) + '">');
-        more += field('pi_rp_ref', L.ref, '<input class="pi-pa-in" id="pi_rp_ref" data-k="ref" placeholder="' + esc(L.ref_ph) + '" value="' + esc(d().ref || '') + '" autocomplete="off">');
-        more += field('pi_rp_note', L.note, '<input class="pi-pa-in" id="pi_rp_note" data-k="note" value="' + esc(d().note || '') + '" autocomplete="off">');
+        more += field(P + '_date', L.date, '<input type="date" class="pi-pa-in" id="' + P + '_date" data-k="date" max="' + esc(S.today) + '" value="' + esc(d().date || S.today) + '">');
+        more += field(P + '_ref', L.ref, '<input class="pi-pa-in" id="' + P + '_ref" data-k="ref" placeholder="' + esc(L.ref_ph) + '" value="' + esc(d().ref || '') + '" autocomplete="off">');
+        more += field(P + '_note', L.note, '<input class="pi-pa-in" id="' + P + '_note" data-k="note" value="' + esc(d().note || '') + '" autocomplete="off">');
         p += '<details class="pi-pa-more"' + (d().ref || d().note || (d().date && d().date !== S.today) ? ' open' : '') + '><summary>' + esc(L.more) + '</summary><div class="pi-pa-card" style="border:0;padding:6px 0 0">' + more + '</div></details>';
         h += '<div class="pi-pa-card">' + p + '</div>';
         return h + why(L.why2);
     }
     // the figures that follow the typing: the amount, what each invoice gets, what is left
     function live() {
-        var a = amount(), s = split(), o = owed(), big = document.getElementById('pi_rp_big'), left = document.getElementById('pi_rp_left');
+        var a = amount(), s = split(), o = owed(), big = document.getElementById(P + '_big'), left = document.getElementById(P + '_left');
         // the amount in big (in "part of it" the box typed in already shows it)
         if (big) { big.innerHTML = d().mode === 'part' ? '' : '<span>' + esc(L.amount) + '</span><b>' + esc(money(a)) + '</b>'; big.hidden = d().mode === 'part'; }
         if (left) {
@@ -285,8 +291,8 @@
             h += '<div class="pi-pa-warn"><b>' + esc(L.warn_t) + '</b><ul>' + r.warnings.map(function (w) { return '<li>' + esc(w.msg) + '</li>'; }).join('') + '</ul></div>';
         }
         h += '<div class="pi-pb-line-sum">' + esc(r.summary.line) + (r.summary.register ? '<br>' + esc(r.summary.register) : '') + '</div>';
-        h += '<label class="pi-pa-check"><input type="checkbox" id="pi_rp_tick"> <span>' + esc(L.tick) + '</span></label>';
-        h += '<button type="button" class="pi-pa-btn go wide" id="pi_rp_save" data-act="save" disabled>' + esc(L.tick_first) + '</button>';
+        h += '<label class="pi-pa-check"><input type="checkbox" id="' + P + '_tick"> <span>' + esc(L.tick) + '</span></label>';
+        h += '<button type="button" class="pi-pa-btn go wide" id="' + P + '_save" data-act="save" disabled>' + esc(L.tick_first) + '</button>';
         h += '<button type="button" class="pi-pa-btn wide" data-act="goto" data-v="2">' + esc(L.back) + '</button>';
         return h;
     }
@@ -300,11 +306,11 @@
     function saveIt(btn) {
         if (st.busy) { return; }
         st.busy = true; btn.disabled = true; btn.textContent = L.saving;
-        req('POST', C.url.create, { draft: payload(), checked: document.getElementById('pi_rp_tick').checked ? 1 : 0 }, function (r) {
+        req('POST', C.url.create, { draft: payload(), checked: document.getElementById(P + '_tick').checked ? 1 : 0 }, function (r) {
             st.busy = false;
             if (r && r.ok) {
                 st.done = r; st.step = 4; draw(); body.scrollTop = 0;
-                try { window.dispatchEvent(new CustomEvent('pi:payment-received', { detail: r })); } catch (x) {}
+                try { window.dispatchEvent(new CustomEvent(C.evt, { detail: r })); } catch (x) {}
                 if (window.piActivityRefresh) { window.piActivityRefresh(); }
             } else {
                 st.check = r && r.errors ? { errors: r.errors, warnings: r.warnings || [] } : { errors: [{ msg: L.network }] };
@@ -338,13 +344,13 @@
     body.addEventListener('input', function (e) {
         var el = e.target;
         el.classList.remove('bad');
-        if (el.id === 'pi_rp_q') { st.q = el.value; find(); return; }
+        if (el.id === P + '_q') { st.q = el.value; find(); return; }
         if (el.dataset.k && el.tagName === 'INPUT') { d()[el.dataset.k] = el.value; if (st.step === 2) { live(); } }
     });
     body.addEventListener('change', function (e) {
         var el = e.target;
-        if (el.id === 'pi_rp_tick') {
-            var b = document.getElementById('pi_rp_save');
+        if (el.id === P + '_tick') {
+            var b = document.getElementById(P + '_save');
             b.disabled = ! el.checked; b.textContent = el.checked ? L.save : L.tick_first;
             return;
         }
@@ -361,7 +367,7 @@
     body.addEventListener('keydown', function (e) {
         if (e.key !== 'Enter' || e.target.tagName !== 'INPUT') { return; }
         e.preventDefault();
-        if (e.target.id === 'pi_rp_q') { var r = st.q ? (st.rows || []) : (S.debtors || []); if (r.length === 1 || (r.length && st.q)) { pickCustomer(r[0].id); } return; }
+        if (e.target.id === P + '_q') { var r = st.q ? (st.rows || []) : (S.debtors || []); if (r.length === 1 || (r.length && st.q)) { pickCustomer(r[0].id); } return; }
         if (st.step === 2) { nextStep(); }
     });
     body.addEventListener('click', function (e) {
@@ -369,10 +375,10 @@
         if (! b || b.disabled) { return; }
         var a = b.dataset.act;
         if (a === 'cust') { pickCustomer(+b.dataset.id); }
-        if (a === 'custclear') { st.cust = null; st.d = { mode: 'all', picks: [], location_id: d().location_id }; goto(1); var q = document.getElementById('pi_rp_q'); if (q) { q.focus(); } }
+        if (a === 'custclear') { st.cust = null; st.d = { mode: 'all', picks: [], location_id: d().location_id }; goto(1); var q = document.getElementById(P + '_q'); if (q) { q.focus(); } }
         if (a === 'mode') {
             d().mode = b.dataset.v; draw();
-            if (d().mode === 'part') { var am = document.getElementById('pi_rp_amount'); if (am) { am.focus(); } }
+            if (d().mode === 'part') { var am = document.getElementById(P + '_amount'); if (am) { am.focus(); } }
         }
         if (a === 'method') { d().method = b.dataset.v; [].forEach.call(body.querySelectorAll('[data-act=method]'), function (x) { x.setAttribute('aria-pressed', String(x === b)); }); }
         if (a === 'goto') { goto(+b.dataset.v); }
@@ -382,10 +388,11 @@
     });
     nextBtn.addEventListener('click', nextStep);
     prevBtn.addEventListener('click', function () { goto(1); });
-    document.getElementById('pi_rp_back0').addEventListener('click', hide);
-    document.getElementById('pi_rp_open').addEventListener('click', function () { st = fresh(); show(); });
+    document.getElementById(P + '_back0').addEventListener('click', hide);
+    document.getElementById(P + '_open').addEventListener('click', function () { st = fresh(); show(); });
     document.addEventListener('click', function (e) {
-        var b = e.target.closest && e.target.closest('[data-pi-receive-payment]');
-        if (b) { e.preventDefault(); window.piReceivePayment({ contact_id: b.getAttribute('data-pi-receive-payment') || 0 }); }
+        var b = e.target.closest && e.target.closest('[' + C.attr + ']');
+        if (b) { e.preventDefault(); window[C.fn]({ contact_id: b.getAttribute(C.attr) || 0 }); }
     });
+});
 })();

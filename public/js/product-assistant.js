@@ -106,16 +106,17 @@
 
     /* ------------------------------------------------ opening and closing */
     function show(then) {
-        panel.classList.remove('pi-ai-on', 'pi-pb-on', 'pi-rp-on');
-        ['pi_ai_view', 'pi_pb_view', 'pi_rp_view'].forEach(function (id) { var v = document.getElementById(id); if (v) { v.hidden = true; } });
-        panel.classList.add('pi-pa-on'); view.hidden = false;
+        // one flow at a time in the panel: the others (and the chat) are closed
+        panel.className.split(/\s+/).forEach(function (c) { if (/^pi-[a-z]+-on$/.test(c)) { panel.classList.remove(c); } });
+        [].forEach.call(panel.querySelectorAll('.pi-pa-view, .pi-ai-view'), function (v) { if (v !== view) { v.hidden = true; } });
+        panel.classList.add('pi-pa-on', 'pi-flow-on'); view.hidden = false;
         if (title) { title.textContent = L.title; }
         if (window.piActivityPlace) { window.piActivityPlace(); }
         if (! S) { load(then); } else if (then) { then(); } else { draw(); }
     }
     function hide() {
         stopScan();
-        panel.classList.remove('pi-pa-on'); view.hidden = true;
+        panel.classList.remove('pi-pa-on', 'pi-flow-on'); view.hidden = true;
         if (title) { title.textContent = title0; }
         if (window.piActivityPlace) { window.piActivityPlace(); }
     }

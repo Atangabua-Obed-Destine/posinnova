@@ -1,0 +1,56 @@
+<?php
+
+// PosInnova: "Change a price" in the activity bubble (App\Utils\PriceAssistant, public/js/stock-price-assistant.js)
+return [
+    'open' => 'Change a price',
+    'title' => 'Change a price',
+    'back_activity' => 'Back',
+    'step_of' => 'Step :n of 3 · :name',
+    'st1' => 'Which product',
+    'st2' => 'New price',
+    'st3' => 'Check and save',
+    'next' => 'Continue',
+    'back' => 'Back',
+    'to_check' => 'Check',
+    'loading' => 'One moment…',
+    'network' => 'The connection failed. Check the internet and try again.',
+
+    'search' => 'Find the product',
+    'search_ph' => 'Name or code',
+    'none_found' => 'No product found.',
+    'why1' => 'The new price is used at the till at once.',
+
+    'now' => 'Now :price',
+    'cost' => 'costs you :cost',
+    'follows' => 'follows the single price',
+    'new' => 'New price of 1 :unit',
+    'keep' => 'Keep :price',
+    'earn' => 'You earn :amount on each (:pct%)',
+    'lose' => 'You LOSE :amount on each',
+    'why2' => 'Leave a box empty to keep that price. A pack with no price of its own follows the single price × its size.',
+
+    'checking' => 'Checking…',
+    'summary_intro' => 'Here are the new prices. Check them, then tick and save.',
+    'fix_t' => 'Please fix this first:',
+    'goto' => 'Go there',
+    'change' => 'Change',
+    'warn_t' => 'Please look at this:',
+    'tick' => 'I have checked these prices.',
+    'tick_first' => 'Tick the box first',
+    'save' => 'Save the new price',
+    'saving' => 'Saving…',
+
+    'done' => 'Price changed',
+    'done_line' => ':name: the till sells at the new price now.',
+    'go_edit' => 'Open the product',
+    'another' => 'Change another price',
+
+    'sec_follow' => 'Packs that follow the single price',
+    's_line' => 'The change is kept in the product\'s history and in the owner\'s Month-end checks.',
+    'e_product' => 'Choose the product.',
+    'e_price' => 'The price of 1 :unit must be more than 0.',
+    'e_nothing' => 'Type at least one new price.',
+    'e_tick' => 'Tick the box to say you have checked.',
+    'w_below_cost' => '1 :unit at :price is below what it costs you (:cost): you lose on each one sold.',
+    'w_big' => '1 :unit from :from to :to is a big change. Make sure it is right.',
+];

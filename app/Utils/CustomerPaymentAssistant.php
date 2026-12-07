@@ -28,10 +28,25 @@ use Illuminate\Support\Facades\DB;
  *
  * Draft: contact_id, mode (all|part|pick), amount (part), picks [transaction ids] (pick), method,
  * location_id, date (Y-m-d), ref (Mobile Money / transfer / cheque number), note.
+ *
+ * The other side, paying what the business owes a supplier, is SupplierPaymentAssistant: the same flow with
+ * the constants below changed.
  */
 class CustomerPaymentAssistant
 {
     public const LIST_MAX = 100;   // invoices shown (all of them count)
+
+    public const LANG = 'prcv';                 // its texts
+
+    public const PAY_PERM = 'sell.payments';    // who may use it
+
+    public const VIEW_PERM = 'customer.view';   // sees all the contacts (else the ones they added)
+
+    public const TYPES = ['customer', 'both'];  // the contacts
+
+    public const DOC = 'sell';                  // what is paid (with the opening balance); the payment's due_payment_type
+
+    public const TO_REGISTER = true;            // goes into the open cash register
 
     protected $util;
 
@@ -43,7 +58,7 @@ class CustomerPaymentAssistant
     public static function available($user, $business_id)
     {
         try {
-            return $user && $business_id && $user->can('sell.payments');
+            return $user && $business_id && $user->can(static::PAY_PERM);
         } catch (\Throwable $e) {
             return false;
         }
@@ -69,7 +84,7 @@ class CustomerPaymentAssistant
             'owed_total' => (float) ($sum->total ?? 0), 'owed_count' => (int) ($sum->n ?? 0),
             'owed_total_f' => $this->util->num_f((float) ($sum->total ?? 0)),
             'debtors' => $this->customers($user, $business_id, ''),
-            'register' => (bool) ClinicCashier::openRegister($user->id),
+            'register' => static::TO_REGISTER && (bool) ClinicCashier::openRegister($user->id),
         ];
     }
 
@@ -99,8 +114,8 @@ class CustomerPaymentAssistant
     /** The customers this person may see: all of them, or (customer.view_own / no view right) the ones they added; never the walk-in customer. */
     protected function customerQuery($user, $business_id)
     {
-        $q = Contact::where('contacts.business_id', $business_id)->whereIn('contacts.type', ['customer', 'both'])->where('contacts.is_default', 0);
-        if (! $user->can('customer.view')) {
+        $q = Contact::where('contacts.business_id', $business_id)->whereIn('contacts.type', static::TYPES)->where('contacts.is_default', 0);
+        if (! $user->can(static::VIEW_PERM)) {
             $q->where('contacts.created_by', $user->id);
         }
 
@@ -112,7 +127,9 @@ class CustomerPaymentAssistant
     {
         return DB::table('transactions as t')->where('t.business_id', $business_id)
             ->where(function ($w) {
-                $w->where(fn ($x) => $x->where('t.type', 'sell')->where('t.status', 'final'))->orWhere('t.type', 'opening_balance');
+                // a sale once final; a purchase as soon as it is recorded (as the supplier's Pay does)
+                $w->where(fn ($x) => static::DOC === 'sell' ? $x->where('t.type', 'sell')->where('t.status', 'final') : $x->where('t.type', static::DOC))
+                    ->orWhere('t.type', 'opening_balance');
             })
             ->where('t.payment_status', '!=', 'paid');
     }
@@ -128,11 +145,11 @@ class CustomerPaymentAssistant
     {
         $q = $this->dueTransactions($business_id)
             ->join('contacts as c', 'c.id', '=', 't.contact_id')
-            ->whereIn('c.type', ['customer', 'both'])->where('c.is_default', 0)
+            ->whereIn('c.type', static::TYPES)->where('c.is_default', 0)
             ->selectRaw('t.contact_id, SUM(GREATEST(t.final_total - ' . self::paidSql() . ', 0)) due, MIN(t.transaction_date) oldest')
             ->groupBy('t.contact_id')
             ->havingRaw('due > 0.004');
-        if (! $user->can('customer.view')) {
+        if (! $user->can(static::VIEW_PERM)) {
             $q->where('c.created_by', $user->id);
         }
         if ($ids !== null) {
@@ -186,15 +203,17 @@ class CustomerPaymentAssistant
     {
         return $this->dueTransactions($business_id)->where('t.contact_id', $contact_id)
             ->select('t.id', 't.type', 't.invoice_no', 't.ref_no', 't.transaction_date', 't.final_total', DB::raw(self::paidSql() . ' as paid'),
-                DB::raw("(SELECT GROUP_CONCAT(p.name ORDER BY tsl.id SEPARATOR ', ') FROM transaction_sell_lines tsl JOIN products p ON p.id = tsl.product_id WHERE tsl.transaction_id = t.id AND tsl.parent_sell_line_id IS NULL) as items"))
+                DB::raw(static::DOC === 'sell'
+                    ? "(SELECT GROUP_CONCAT(p.name ORDER BY tsl.id SEPARATOR ', ') FROM transaction_sell_lines tsl JOIN products p ON p.id = tsl.product_id WHERE tsl.transaction_id = t.id AND tsl.parent_sell_line_id IS NULL) as items"
+                    : "(SELECT GROUP_CONCAT(p.name ORDER BY pl.id SEPARATOR ', ') FROM purchase_lines pl JOIN products p ON p.id = pl.product_id WHERE pl.transaction_id = t.id) as items"))
             ->orderBy('t.transaction_date')->orderBy('t.id')
             ->get()
             ->map(function ($r) {
                 $due = round((float) $r->final_total - (float) $r->paid, 4);
-                $what = $r->type === 'opening_balance' ? __('prcv.opening_balance') : (string) $r->items;
+                $what = $r->type === 'opening_balance' ? __(static::LANG . '.opening_balance') : (string) $r->items;
 
                 return [
-                    'id' => (int) $r->id, 'no' => $r->type === 'opening_balance' ? __('prcv.opening_balance') : ($r->invoice_no ?: $r->ref_no),
+                    'id' => (int) $r->id, 'no' => $r->type === 'opening_balance' ? __(static::LANG . '.opening_balance') : (static::DOC === 'sell' ? ($r->invoice_no ?: $r->ref_no) : ($r->ref_no ?: $r->invoice_no)),
                     'date' => $this->util->format_date(substr($r->transaction_date, 0, 10)),
                     'total' => (float) $r->final_total, 'paid' => (float) $r->paid, 'due' => $due,
                     'what' => mb_strlen($what) > 70 ? mb_substr($what, 0, 67) . '...' : $what,
@@ -259,11 +278,11 @@ class CustomerPaymentAssistant
         // 1. who
         $c = ! empty($d['contact_id']) ? $this->customer($user, $business_id, $d['contact_id']) : null;
         if (! $c) {
-            return ['ok' => false, 'errors' => [['step' => 1, 'msg' => __('prcv.e_customer')]], 'warnings' => []];
+            return ['ok' => false, 'errors' => [['step' => 1, 'msg' => __(static::LANG . '.e_customer')]], 'warnings' => []];
         }
         $all = $this->invoices($business_id, $c['id']);
         if (! $all) {
-            return ['ok' => false, 'errors' => [['step' => 1, 'msg' => __('prcv.e_owes_nothing', ['name' => $c['name']])]], 'warnings' => []];
+            return ['ok' => false, 'errors' => [['step' => 1, 'msg' => __(static::LANG . '.e_owes_nothing', ['name' => $c['name']])]], 'warnings' => []];
         }
         $owed = $c['due'];
 
@@ -278,16 +297,16 @@ class CustomerPaymentAssistant
                 }
             }
             if (! $split) {
-                $errors[] = ['step' => 2, 'msg' => __('prcv.e_pick')];
+                $errors[] = ['step' => 2, 'msg' => __(static::LANG . '.e_pick')];
             }
             $amount = round(array_sum(array_column($split, 'pay')), 4);
         } else {
             $amount = $mode === 'all' ? $owed : self::num($d['amount'] ?? null);
             if ($amount === null || $amount <= 0) {
-                $errors[] = ['step' => 2, 'msg' => __('prcv.e_amount')];
+                $errors[] = ['step' => 2, 'msg' => __(static::LANG . '.e_amount')];
                 $amount = 0;
             } elseif ($amount > $owed + 0.004) {
-                $errors[] = ['step' => 2, 'msg' => __('prcv.e_too_much', ['name' => $c['name'], 'owed' => $f($owed) . ' ' . $cur])];
+                $errors[] = ['step' => 2, 'msg' => __(static::LANG . '.e_too_much', ['name' => $c['name'], 'owed' => $f($owed) . ' ' . $cur])];
             } else {
                 $left = round($amount, 4);
                 foreach ($all as $inv) {
@@ -308,7 +327,7 @@ class CustomerPaymentAssistant
             $loc = (int) array_key_first($locs);
         }
         if (! isset($locs[$loc])) {
-            $errors[] = ['step' => 2, 'msg' => __('prcv.e_location')];
+            $errors[] = ['step' => 2, 'msg' => __(static::LANG . '.e_location')];
         }
         $methods = $loc && isset($locs[$loc]) ? $this->methods($loc, $business_id) : [];
         $method = (string) ($d['method'] ?? '');
@@ -316,14 +335,14 @@ class CustomerPaymentAssistant
             $method = 'cash';
         }
         if (! isset($methods[$method])) {
-            $errors[] = ['step' => 2, 'msg' => __('prcv.e_method')];
+            $errors[] = ['step' => 2, 'msg' => __(static::LANG . '.e_method')];
         }
         $date = ! empty($d['date']) ? self::date($d['date']) : now()->startOfDay();
         if (! $date || $date->gt(now()->endOfDay())) {
-            $errors[] = ['step' => 2, 'msg' => __('prcv.e_date')];
+            $errors[] = ['step' => 2, 'msg' => __(static::LANG . '.e_date')];
             $date = $date ?: now()->startOfDay();
         } elseif ($date->lt(now()->subDays(30)->startOfDay())) {
-            $warnings[] = ['step' => 2, 'msg' => __('prcv.w_old_date', ['date' => $this->util->format_date($date->toDateString())])];
+            $warnings[] = ['step' => 2, 'msg' => __(static::LANG . '.w_old_date', ['date' => $this->util->format_date($date->toDateString())])];
         }
         $ref = trim(mb_substr(strip_tags((string) ($d['ref'] ?? '')), 0, 60));
         $note = trim(mb_substr(strip_tags((string) ($d['note'] ?? '')), 0, 500));
@@ -331,12 +350,12 @@ class CustomerPaymentAssistant
         // the same customer, the same amount, the same day: perhaps received already
         if (! $errors && TransactionPayment::where('business_id', $business_id)->where('payment_for', $c['id'])->whereNull('parent_id')
             ->whereDate('paid_on', $date->toDateString())->whereRaw('ABS(amount - ?) < 0.01', [$amount])->exists()) {
-            $warnings[] = ['step' => 3, 'msg' => __('prcv.w_same_day', ['name' => $c['name'], 'amount' => $f($amount) . ' ' . $cur])];
+            $warnings[] = ['step' => 3, 'msg' => __(static::LANG . '.w_same_day', ['name' => $c['name'], 'amount' => $f($amount) . ' ' . $cur])];
         }
 
         $plan = ['customer' => $c, 'amount' => $amount, 'owed' => $owed, 'split' => $split, 'loc' => $loc, 'location' => $locs[$loc] ?? '',
             'method' => $method, 'method_name' => $methods[$method] ?? $method, 'date' => $date, 'ref' => $ref, 'note' => $note,
-            'register' => (bool) ClinicCashier::openRegister($user->id)];
+            'register' => static::TO_REGISTER && (bool) ClinicCashier::openRegister($user->id)];
 
         return [
             'ok' => ! $errors, 'errors' => $errors, 'warnings' => $warnings,
@@ -361,30 +380,30 @@ class CustomerPaymentAssistant
         $cur = session('currency.symbol') ?: 'FCFA';
         $left = max(0, round($p['owed'] - $p['amount'], 4));
 
-        $pay = [[__('prcv.s_customer'), $p['customer']['name']], [__('prcv.s_owed_before'), $f($p['owed']) . ' ' . $cur],
-            [__('prcv.s_received'), $f($p['amount']) . ' ' . $cur], [__('prcv.s_method'), $p['method_name'] . ($p['ref'] !== '' ? ' · ' . $p['ref'] : '')],
-            [__('prcv.s_date'), $this->util->format_date($p['date']->toDateString())]];
+        $pay = [[__(static::LANG . '.s_customer'), $p['customer']['name']], [__(static::LANG . '.s_owed_before'), $f($p['owed']) . ' ' . $cur],
+            [__(static::LANG . '.s_received'), $f($p['amount']) . ' ' . $cur], [__(static::LANG . '.s_method'), $p['method_name'] . ($p['ref'] !== '' ? ' · ' . $p['ref'] : '')],
+            [__(static::LANG . '.s_date'), $this->util->format_date($p['date']->toDateString())]];
         if (count($this->locations(auth()->user(), session('user.business_id'))) > 1) {
-            $pay[] = [__('prcv.s_branch'), $p['location']];
+            $pay[] = [__(static::LANG . '.s_branch'), $p['location']];
         }
         if ($p['note'] !== '') {
-            $pay[] = [__('prcv.s_note'), $p['note']];
+            $pay[] = [__(static::LANG . '.s_note'), $p['note']];
         }
         $applied = [];
         foreach ($p['split'] as $s) {
             $rest = round($s['due'] - $s['pay'], 4);
             $applied[] = [$s['no'] . ' · ' . $s['date'], $f($s['pay']) . ' ' . $cur,
-                $rest > 0.004 ? __('prcv.s_part', ['left' => $f($rest)]) : __('prcv.s_cleared')];
+                $rest > 0.004 ? __(static::LANG . '.s_part', ['left' => $f($rest)]) : __(static::LANG . '.s_cleared')];
         }
 
         return [
             'sections' => [
-                ['title' => __('prcv.sec_payment'), 'step' => 2, 'rows' => $pay],
-                ['title' => __('prcv.sec_applied'), 'step' => 2, 'rows' => $applied, 'items' => true],
+                ['title' => __(static::LANG . '.sec_payment'), 'step' => 2, 'rows' => $pay],
+                ['title' => __(static::LANG . '.sec_applied'), 'step' => 2, 'rows' => $applied, 'items' => true],
             ],
-            'line' => $left > 0.004 ? __('prcv.s_left', ['name' => $p['customer']['name'], 'amount' => $f($left) . ' ' . $cur])
-                : __('prcv.s_all_paid', ['name' => $p['customer']['name']]),
-            'register' => $p['register'] && $p['method'] !== '' ? __('prcv.s_register') : '',
+            'line' => $left > 0.004 ? __(static::LANG . '.s_left', ['name' => $p['customer']['name'], 'amount' => $f($left) . ' ' . $cur])
+                : __(static::LANG . '.s_all_paid', ['name' => $p['customer']['name']]),
+            'register' => $p['register'] && $p['method'] !== '' ? __(static::LANG . '.s_register') : '',
         ];
     }
 
@@ -402,7 +421,7 @@ class CustomerPaymentAssistant
 
         try {
             $parent = DB::transaction(function () use ($user, $business_id, $p, $paid_on) {
-                $fields = ['contact_id' => $p['customer']['id'], 'due_payment_type' => 'sell', 'method' => $p['method'],
+                $fields = ['contact_id' => $p['customer']['id'], 'due_payment_type' => static::DOC, 'method' => $p['method'],
                     'note' => $p['note'] !== '' ? $p['note'] : null, 'paid_on' => $paid_on->toDateTimeString()];
                 // the number of the Mobile Money / transfer / cheque / card payment, where that way of paying keeps it
                 if ($p['ref'] !== '') {
@@ -433,7 +452,9 @@ class CustomerPaymentAssistant
                 // into the open cash register, as a payment taken at the till; each invoice's share to the books
                 // now (they are inserted without Eloquent: the scheduled ledger:sync would post them only later)
                 foreach (TransactionPayment::where('parent_id', $parent->id)->get(['id', 'transaction_id', 'amount']) as $ch) {
-                    ClinicCashier::postToRegister($user->id, $ch->transaction_id, $parent->method, $ch->amount);
+                    if (static::TO_REGISTER) {
+                        ClinicCashier::postToRegister($user->id, $ch->transaction_id, $parent->method, $ch->amount);
+                    }
                     try {
                         \App\Ledger\Services\LedgerSync::queue('payment', (int) $ch->id, (int) $business_id);
                     } catch (\Throwable $e) {
@@ -453,7 +474,7 @@ class CustomerPaymentAssistant
         $cur = session('currency.symbol') ?: 'FCFA';
         $left = max(0, round($p['owed'] - $p['amount'], 4));
         $biz = \App\Business::where('id', $business_id)->value('name');
-        $text = __($left > 0.004 ? 'prcv.wa_text_left' : 'prcv.wa_text_paid', [
+        $text = __(static::LANG . ($left > 0.004 ? '.wa_text_left' : '.wa_text_paid'), [
             'name' => $p['customer']['name'], 'amount' => $f($p['amount']) . ' ' . $cur, 'method' => $p['method_name'],
             'date' => $this->util->format_date($p['date']->toDateString()), 'left' => $f($left) . ' ' . $cur, 'business' => $biz,
         ]);
@@ -471,7 +492,7 @@ class CustomerPaymentAssistant
             'name' => $p['customer']['name'], 'contact_id' => $p['customer']['id'], 'left' => $left > 0.004 ? $f($left) . ' ' . $cur : null,
             'n' => count($p['split']), 'register' => $p['register'],
             'receipt' => url('payments/view-payment/' . $parent->id), 'whatsapp' => $wa,
-            'contact' => $user->can('customer.view') || $user->can('customer.view_own') ? url('contacts/' . $p['customer']['id']) : null,
+            'contact' => $user->can(static::VIEW_PERM) || $user->can(static::VIEW_PERM . '_own') ? url('contacts/' . $p['customer']['id']) : null,
         ];
     }
 }

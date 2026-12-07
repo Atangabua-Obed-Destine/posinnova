@@ -1,0 +1,56 @@
+<?php
+
+// PosInnova : « Changer un prix » dans la bulle d'activité (App\Utils\PriceAssistant, public/js/stock-price-assistant.js)
+return [
+    'open' => 'Changer un prix',
+    'title' => 'Changer un prix',
+    'back_activity' => 'Retour',
+    'step_of' => 'Étape :n sur 3 · :name',
+    'st1' => 'Quel produit',
+    'st2' => 'Nouveau prix',
+    'st3' => 'Vérifier et enregistrer',
+    'next' => 'Continuer',
+    'back' => 'Retour',
+    'to_check' => 'Vérifier',
+    'loading' => 'Un instant…',
+    'network' => 'La connexion a échoué. Vérifiez internet et réessayez.',
+
+    'search' => 'Trouver le produit',
+    'search_ph' => 'Nom ou code',
+    'none_found' => 'Aucun produit trouvé.',
+    'why1' => 'Le nouveau prix est utilisé à la caisse tout de suite.',
+
+    'now' => 'Actuellement :price',
+    'cost' => 'vous coûte :cost',
+    'follows' => 'suit le prix unitaire',
+    'new' => 'Nouveau prix de 1 :unit',
+    'keep' => 'Garder :price',
+    'earn' => 'Vous gagnez :amount sur chacun (:pct %)',
+    'lose' => 'Vous PERDEZ :amount sur chacun',
+    'why2' => 'Laissez une case vide pour garder ce prix. Un paquet sans prix propre suit le prix unitaire × sa taille.',
+
+    'checking' => 'Vérification…',
+    'summary_intro' => 'Voici les nouveaux prix. Vérifiez, puis cochez et enregistrez.',
+    'fix_t' => 'Corrigez d\'abord ceci :',
+    'goto' => 'Y aller',
+    'change' => 'Changer',
+    'warn_t' => 'Regardez ceci :',
+    'tick' => 'J\'ai vérifié ces prix.',
+    'tick_first' => 'Cochez d\'abord la case',
+    'save' => 'Enregistrer le nouveau prix',
+    'saving' => 'Enregistrement…',
+
+    'done' => 'Prix changé',
+    'done_line' => ':name : la caisse vend au nouveau prix maintenant.',
+    'go_edit' => 'Ouvrir le produit',
+    'another' => 'Changer un autre prix',
+
+    'sec_follow' => 'Paquets qui suivent le prix unitaire',
+    's_line' => 'Le changement est gardé dans l\'historique du produit et dans les contrôles de fin de mois du propriétaire.',
+    'e_product' => 'Choisissez le produit.',
+    'e_price' => 'Le prix de 1 :unit doit être supérieur à 0.',
+    'e_nothing' => 'Tapez au moins un nouveau prix.',
+    'e_tick' => 'Cochez la case pour dire que vous avez vérifié.',
+    'w_below_cost' => '1 :unit à :price est en dessous de ce qu\'il vous coûte (:cost) : vous perdez sur chaque vente.',
+    'w_big' => '1 :unit de :from à :to, c\'est un gros changement. Assurez-vous que c\'est juste.',
+];

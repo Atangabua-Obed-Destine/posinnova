@@ -241,6 +241,24 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::get('/payments/receive/customers', [\App\Http\Controllers\CustomerPaymentAssistantController::class, 'customers']);
     Route::post('/payments/receive/check', [\App\Http\Controllers\CustomerPaymentAssistantController::class, 'check'])->middleware('throttle:90,1,prcv-check');
     Route::post('/payments/receive/create', [\App\Http\Controllers\CustomerPaymentAssistantController::class, 'create'])->middleware('throttle:20,1,prcv-save');
+    // "Pay a supplier" what the business owes (App\Utils\SupplierPaymentAssistant, the same flow from the other side)
+    Route::get('/payments/pay-supplier', [\App\Http\Controllers\SupplierPaymentAssistantController::class, 'setup']);
+    Route::get('/payments/pay-supplier/customers', [\App\Http\Controllers\SupplierPaymentAssistantController::class, 'customers']);
+    Route::post('/payments/pay-supplier/check', [\App\Http\Controllers\SupplierPaymentAssistantController::class, 'check'])->middleware('throttle:90,1,ppay-check');
+    Route::post('/payments/pay-supplier/create', [\App\Http\Controllers\SupplierPaymentAssistantController::class, 'create'])->middleware('throttle:20,1,ppay-save');
+    // "Record an expense" (App\Utils\ExpenseAssistant)
+    Route::get('/expenses/assistant', [\App\Http\Controllers\ExpenseAssistantController::class, 'setup']);
+    Route::post('/expenses/assistant/check', [\App\Http\Controllers\ExpenseAssistantController::class, 'check'])->middleware('throttle:90,1,pexp-check');
+    Route::post('/expenses/assistant/create', [\App\Http\Controllers\ExpenseAssistantController::class, 'create'])->middleware('throttle:20,1,pexp-save');
+    // "Check stock" and "Change a price" (App\Utils\StockCheckAssistant, App\Utils\PriceAssistant)
+    Route::get('/products/quick-stock', [\App\Http\Controllers\StockPriceAssistantController::class, 'stockSetup']);
+    Route::get('/products/quick-stock/products', [\App\Http\Controllers\StockPriceAssistantController::class, 'stockProducts']);
+    Route::post('/products/quick-stock/check', [\App\Http\Controllers\StockPriceAssistantController::class, 'stockCheck'])->middleware('throttle:90,1,pstk-check');
+    Route::post('/products/quick-stock/create', [\App\Http\Controllers\StockPriceAssistantController::class, 'stockCreate'])->middleware('throttle:20,1,pstk-save');
+    Route::get('/products/quick-price', [\App\Http\Controllers\StockPriceAssistantController::class, 'priceSetup']);
+    Route::get('/products/quick-price/products', [\App\Http\Controllers\StockPriceAssistantController::class, 'priceProducts']);
+    Route::post('/products/quick-price/check', [\App\Http\Controllers\StockPriceAssistantController::class, 'priceCheck'])->middleware('throttle:90,1,pprc-check');
+    Route::post('/products/quick-price/create', [\App\Http\Controllers\StockPriceAssistantController::class, 'priceCreate'])->middleware('throttle:20,1,pprc-save');
     Route::get('/products/get_per_unit_prices_rows', [ProductController::class, 'getPerUnitPricesRows']);
     Route::post('/products/product_form_part', [ProductController::class, 'getProductVariationFormPart']);
     Route::post('/products/get_product_variation_row', [ProductController::class, 'getProductVariationRow']);

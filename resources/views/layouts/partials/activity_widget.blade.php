@@ -49,7 +49,26 @@
     } catch (\Throwable $e) {
         $pi_rp = false;
     }
-    if (($pi_pa || $pi_pb || $pi_rp) && $pi_act === null) {
+    // "Pay a supplier" (App\Utils\SupplierPaymentAssistant) and "Record an expense" (App\Utils\ExpenseAssistant)
+    $pi_pp = false;
+    $pi_xp = false;
+    try {
+        $pi_pp = \App\Utils\SupplierPaymentAssistant::available(auth()->user(), session('user.business_id'));
+        $pi_xp = \App\Utils\ExpenseAssistant::available(auth()->user(), session('user.business_id'));
+    } catch (\Throwable $e) {
+        $pi_pp = $pi_pp ?: false;
+    }
+    // "Check stock" (App\Utils\StockCheckAssistant) and "Change a price" (App\Utils\PriceAssistant)
+    $pi_sc = false;
+    $pi_cp = false;
+    try {
+        $pi_sc = \App\Utils\StockCheckAssistant::available(auth()->user(), session('user.business_id'));
+        $pi_cp = \App\Utils\PriceAssistant::available(auth()->user(), session('user.business_id'));
+    } catch (\Throwable $e) {
+        $pi_sc = $pi_sc ?: false;
+    }
+    $pi_flows = $pi_pa || $pi_pb || $pi_rp || $pi_pp || $pi_xp || $pi_sc || $pi_cp;
+    if ($pi_flows && $pi_act === null) {
         $pi_act = ['items' => [], 'needs' => 0, 'total' => 0];
     }
     $pi_pos = ! empty($pos);
@@ -62,8 +81,8 @@
         'g_remind' => __('remind.group'), 'later' => __('remind.later'), 'later_title' => __('remind.later_title'),
     ];
     // only reminders (no clinic, no E-Ride): the bubble shows only while there is something to remind of
-    $pi_actl['remind_only'] = $pi_src && empty($pi_src['clinic']) && empty($pi_src['channel']) && ! $pi_pa && ! $pi_pb && ! $pi_rp;
-    $pi_actl['keep'] = $pi_pa || $pi_pb || $pi_rp;
+    $pi_actl['remind_only'] = $pi_src && empty($pi_src['clinic']) && empty($pi_src['channel']) && ! $pi_flows;
+    $pi_actl['keep'] = $pi_flows;
     $pi_links = [];
     $pi_cl = $pi_src['clinic'] ?? null;
     $pi_ch = $pi_src['channel'] ?? null;
@@ -251,6 +270,18 @@
                         @if ($pi_rp)
                             <button type="button" class="pi-ai-chip" data-pi-receive-payment="">{{ __('prcv.open') }}</button>
                         @endif
+                        @if ($pi_xp)
+                            <button type="button" class="pi-ai-chip" data-pi-record-expense="">{{ __('pexp.open') }}</button>
+                        @endif
+                        @if ($pi_pp)
+                            <button type="button" class="pi-ai-chip" data-pi-pay-supplier="">{{ __('ppay.open') }}</button>
+                        @endif
+                        @if ($pi_sc)
+                            <button type="button" class="pi-ai-chip" data-pi-check-stock="">{{ __('pstk.open') }}</button>
+                        @endif
+                        @if ($pi_cp)
+                            <button type="button" class="pi-ai-chip" data-pi-change-price="">{{ __('pprc.open') }}</button>
+                        @endif
                     </div>
                 </div>
                 <form class="pi-ai-form" id="pi_ai_form">
@@ -260,7 +291,7 @@
                 <div class="pi-ai-foot"><span id="pi_ai_left"></span> · @lang('ai.note')</div>
             </div>
         @endif
-        @if ($pi_pa || $pi_pb || $pi_rp)
+        @if ($pi_flows)
             @include('layouts.partials.assistant_styles')
         @endif
         @if ($pi_pa)
@@ -270,7 +301,16 @@
             @include('layouts.partials.purchase_assistant')
         @endif
         @if ($pi_rp)
-            @include('layouts.partials.receive_payment')
+            @include('layouts.partials.receive_payment', ['side' => 'customer'])
+        @endif
+        @if ($pi_xp)
+            @include('layouts.partials.expense_assistant')
+        @endif
+        @if ($pi_pp)
+            @include('layouts.partials.receive_payment', ['side' => 'supplier'])
+        @endif
+        @if ($pi_sc || $pi_cp)
+            @include('layouts.partials.stock_price_assistant', ['sp_stock' => $pi_sc, 'sp_price' => $pi_cp])
         @endif
         <div class="pi-act-list" id="pi_act_list"></div>
         @if ($pi_rep)
@@ -436,7 +476,7 @@
         var phone = function () { return window.innerWidth < 768; };
         function placePanel() {
             if (phone()) { panel.style.left = panel.style.right = panel.style.top = panel.style.bottom = ''; return; }
-            var w = Math.min(panel.classList.contains('pi-pa-on') || panel.classList.contains('pi-pb-on') || panel.classList.contains('pi-rp-on') ? 420 : 360, window.innerWidth - 24), h = panel.offsetHeight || 420;
+            var w = Math.min(panel.classList.contains('pi-flow-on') || panel.classList.contains('pi-pa-on') || panel.classList.contains('pi-pb-on') ? 420 : 360, window.innerWidth - 24), h = panel.offsetHeight || 420;
             var r = root.getBoundingClientRect();
             var left = pos.right ? r.left - w - 6 : r.right + 6;
             left = clamp(left, 12, window.innerWidth - w - 12);
@@ -632,6 +672,14 @@
         window.piActivityRefresh = function () { poll(true); };
         window.piActivityOpen = function () { if (panel.hidden) { openPanel(); } };
         window.piActivityPlace = function () { if (! panel.hidden) { placePanel(); } };
+        // the helpers' buttons ("Add a product", "Receive a payment"…) as a grid of tiles at the top of the panel
+        (function () {
+            var bs = [].slice.call(panel.querySelectorAll('.pi-pa-open'));
+            if (bs.length < 2) { return; }
+            var g = document.createElement('div'); g.className = 'pi-qa'; g.id = 'pi_qa';
+            bs[0].parentNode.insertBefore(g, bs[0]);
+            bs.forEach(function (b) { g.appendChild(b); });
+        })();
         window.addEventListener('pi:activity', function () { poll(true); });
 
         place();
@@ -690,7 +738,20 @@
             text = (text || '').trim();
             if (! text || busy) { return; }
             // "record a purchase / I bought…": the purchase flow, filled from what was said
-            // "Receive a payment": a customer paying what they owe (before the purchase words: "paid" is in both)
+            // "Pay a supplier", "Record an expense", "Receive a payment" (before the purchase words: "paid" is in all)
+            if (window.piPaySupplier && /\b(pay|paid|paying)\b[^.?!]{0,25}\b(a\s+|the\s+|my\s+|our\s+)?suppliers?\b|\bsupplier\s+payment\b|\b(payer|pay[ée])\b[^.?!]{0,25}\b(un\s+|le\s+|mon\s+|notre\s+)?fournisseurs?\b|\bpaiement\b[^.?!]{0,20}\bfournisseur/i.test(text)) {
+                hide(); window.piPaySupplier(); return;
+            }
+            // "Check stock", "Change a price"
+            if (window.piChangePrice && /\b(change|update|set|raise|increase|reduce|lower)\b[^.?!]{0,25}\b(the\s+|a\s+)?(selling\s+)?prices?\b|\b(changer|modifier|augmenter|baisser|r[ée]duire)\b[^.?!]{0,25}\b(le\s+|un\s+)?prix\b/i.test(text)) {
+                hide(); window.piChangePrice(); return;
+            }
+            if (window.piCheckStock && /\b(check|correct|fix|adjust)\b[^.?!]{0,20}\bstock\b|\bhow\s+many\b[^.?!]{0,40}\b(do\s+(i|we)\s+have|left|in\s+stock)\b|\b(v[ée]rifier|corriger|ajuster)\b[^.?!]{0,20}\b(le\s+)?stock\b|\bcombien\b[^.?!]{0,40}\b(en\s+stock|reste)\b/i.test(text)) {
+                hide(); window.piCheckStock(); return;
+            }
+            if (window.piRecordExpense && /\b(record|add|enter|new|register)\b[^.?!]{0,25}\bexpenses?\b|\bi\s+(have\s+)?spent\b|\b(enregistr|ajout|nouvel)\w*[^.?!]{0,25}\bd[ée]penses?\b|\bj['’]ai\s+d[ée]pens/i.test(text)) {
+                hide(); window.piRecordExpense(); return;
+            }
             if (window.piReceivePayment && /\b(receive|record|take|enter)\b[^.?!]{0,25}\b(a\s+)?(payment|money|debt)\b|\bcustomer\b[^.?!]{0,30}\b(paid|pays|is paying)\b|\b(recevoir|encaisser|enregistrer)\b[^.?!]{0,25}\b(un\s+)?(paiement|règlement|dette)\b|\bclient\b[^.?!]{0,30}\ba\s+(payé|réglé)\b/i.test(text)) {
                 hide(); window.piReceivePayment(); return;
             }
@@ -742,7 +803,7 @@
         document.getElementById('pi_ai_new').addEventListener('click', function () { chat = []; save(); draw(); q.focus(); });
         form.addEventListener('submit', function (e) { e.preventDefault(); var t = q.value; q.value = ''; ask(t); });
         q.addEventListener('keydown', function (e) { if (e.key === 'Enter' && ! e.shiftKey) { e.preventDefault(); form.dispatchEvent(new Event('submit', {cancelable: true})); } });
-        msgs.addEventListener('click', function (e) { var c = e.target.closest && e.target.closest('.pi-ai-chip'); if (c && ! c.hasAttribute('data-pi-add-product') && ! c.hasAttribute('data-pi-record-purchase') && ! c.hasAttribute('data-pi-receive-payment')) { ask(c.textContent); } });
+        msgs.addEventListener('click', function (e) { var c = e.target.closest && e.target.closest('.pi-ai-chip'); if (c && ! [].some.call(c.attributes, function (a) { return a.name.indexOf('data-pi-') === 0; })) { ask(c.textContent); } });
         window.piAsk = function (text, page) {
             if (window.piActivityOpen) { window.piActivityOpen(); }
             show();

@@ -14,6 +14,16 @@
     .pi-act-panel.pi-rp-on .pi-act-list, .pi-act-panel.pi-rp-on .pi-act-rep, .pi-act-panel.pi-rp-on .pi-act-foot,
     .pi-act-panel.pi-rp-on .pi-ai-open, .pi-act-panel.pi-rp-on .pi-pa-open, .pi-act-panel.pi-rp-on .pi-ai-view { display: none !important; }
     .pi-act-panel.pi-pa-on, .pi-act-panel.pi-pb-on, .pi-act-panel.pi-rp-on { width: 420px; height: min(86vh, 760px); max-height: 86vh; }
+    /* any helper open (pi-flow-on, set by each one with its own pi-xx-on): the activity list, the chat and the tiles hidden */
+    .pi-act-panel.pi-flow-on .pi-act-list, .pi-act-panel.pi-flow-on .pi-act-rep, .pi-act-panel.pi-flow-on .pi-act-foot,
+    .pi-act-panel.pi-flow-on .pi-ai-open, .pi-act-panel.pi-flow-on .pi-pa-open, .pi-act-panel.pi-flow-on .pi-ai-view,
+    .pi-act-panel.pi-flow-on .pi-qa, .pi-act-panel.pi-ai-on .pi-qa { display: none !important; }
+    .pi-act-panel.pi-flow-on { width: 420px; height: min(86vh, 760px); max-height: 86vh; }
+    /* the helpers' buttons as tiles, two per row */
+    .pi-qa { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 6px 12px 2px; }
+    .pi-qa .pi-pa-open { width: auto; margin: 0; padding: 8px 10px; min-height: 46px; font-size: 12.5px; line-height: 1.25; }
+    .pi-qa .pi-pa-open i:first-child { width: 18px; text-align: center; flex: none; }
+    .pi-qa .pi-pa-open i.fa-chevron-right { display: none; }
     .pi-pa-top { padding: 2px 14px 8px; }
     .pi-pa-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
     .pi-pa-back0 { border: 0; background: transparent; color: #0f766e; font-weight: 700; font-size: 12.5px; cursor: pointer; padding: 6px 2px; min-height: 32px; }
@@ -121,6 +131,6 @@
     .pi-pb-kv3 small { display: block; color: #475467; font-size: 12px; }
     .pi-pb-line-sum { background: #f0fdfa; border: 1px solid #99f6e4; border-radius: 12px; padding: 10px 12px; font-size: 13.5px; line-height: 1.5; color: #134e4a; }
     @media (max-width: 767px) {
-        .pi-act-panel.pi-pa-on, .pi-act-panel.pi-pb-on, .pi-act-panel.pi-rp-on { width: 100%; height: 92vh; max-height: 92vh; }
+        .pi-act-panel.pi-pa-on, .pi-act-panel.pi-pb-on, .pi-act-panel.pi-rp-on, .pi-act-panel.pi-flow-on { width: 100%; height: 92vh; max-height: 92vh; }
     }
 </style>

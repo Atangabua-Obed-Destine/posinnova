@@ -12,9 +12,17 @@ use Illuminate\Http\Request;
  */
 class CustomerPaymentAssistantController extends Controller
 {
+    /** The side: customers paying (CustomerPaymentAssistant) or paying suppliers (SupplierPaymentAssistant, its own controller). */
+    protected $cls = CustomerPaymentAssistant::class;
+
+    protected function assistant()
+    {
+        return new $this->cls();
+    }
+
     protected function guard()
     {
-        if (! CustomerPaymentAssistant::available(auth()->user(), session('user.business_id'))) {
+        if (! ($this->cls)::available(auth()->user(), session('user.business_id'))) {
             abort(403, 'Unauthorized action.');
         }
     }
@@ -33,13 +41,13 @@ class CustomerPaymentAssistantController extends Controller
     {
         $this->guard();
 
-        return response()->json((new CustomerPaymentAssistant())->setup(auth()->user(), session('user.business_id')));
+        return response()->json(($this->assistant())->setup(auth()->user(), session('user.business_id')));
     }
 
     public function customers(Request $request)
     {
         $this->guard();
-        $a = new CustomerPaymentAssistant();
+        $a = $this->assistant();
         $bid = session('user.business_id');
         if ($request->filled('id')) {
             $c = $a->customer(auth()->user(), $bid, (int) $request->input('id'));
@@ -53,7 +61,7 @@ class CustomerPaymentAssistantController extends Controller
     public function check(Request $request)
     {
         $this->guard();
-        $r = (new CustomerPaymentAssistant())->check(auth()->user(), session('user.business_id'), $this->draft($request));
+        $r = ($this->assistant())->check(auth()->user(), session('user.business_id'), $this->draft($request));
         unset($r['plan']);
 
         return response()->json($r);
@@ -63,9 +71,9 @@ class CustomerPaymentAssistantController extends Controller
     {
         $this->guard();
         if (! $request->boolean('checked')) {
-            return response()->json(['ok' => false, 'errors' => [['step' => 3, 'msg' => __('prcv.e_tick')]], 'warnings' => []]);
+            return response()->json(['ok' => false, 'errors' => [['step' => 3, 'msg' => __(($this->cls)::LANG . '.e_tick')]], 'warnings' => []]);
         }
 
-        return response()->json((new CustomerPaymentAssistant())->create(auth()->user(), session('user.business_id'), $this->draft($request)));
+        return response()->json(($this->assistant())->create(auth()->user(), session('user.business_id'), $this->draft($request)));
     }
 }
