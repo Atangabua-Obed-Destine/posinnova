@@ -27,7 +27,15 @@ class Activity
             $hi = false;
         }
 
-        return ($clinic || $channel || $remind || $hi) ? ['clinic' => $clinic, 'channel' => $channel, 'remind' => $remind, 'hi' => $hi] : null;
+        // inventory counts: waiting for approval, sent back, in progress, left open, to count again, due (CountActivity)
+        $count = null;
+        try {
+            $count = CountActivity::sources($user, $business_id);
+        } catch (\Throwable $e) {
+            $count = null;
+        }
+
+        return ($clinic || $channel || $remind || $hi || $count) ? ['clinic' => $clinic, 'channel' => $channel, 'remind' => $remind, 'hi' => $hi, 'count' => $count] : null;
     }
 
     /** Reminders are on unless the business switched them off (Business settings). */
@@ -64,6 +72,13 @@ class Activity
                 $items = array_merge($items, (new BusinessReminders())->items($user, $business_id, $src['remind'], $quick));
             } catch (\Throwable $e) {
                 \Illuminate\Support\Facades\Log::warning('Activity: reminders failed', ['error' => $e->getMessage()]);
+            }
+        }
+        if (! empty($src['count'])) {
+            try {
+                $items = array_merge($items, CountActivity::items($user, $business_id, $src['count']));
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Activity: inventory count items failed', ['error' => $e->getMessage()]);
             }
         }
         if (! empty($src['hi'])) {
