@@ -198,6 +198,7 @@
         .pi-ai-m.err { background: #fef3f2; color: #912018; }
         .pi-ai-links { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px; }
         .pi-ai-links a { font-size: 12px; font-weight: 700; border: 1px solid #d0d5dd; background: #fff; border-radius: 999px; padding: 2px 9px; color: #1d4ed8 !important; text-decoration: none !important; }
+        .pi-ai-links a.pi-ai-doc { background: #1d4ed8; border-color: #1d4ed8; color: #fff !important; padding: 4px 12px; font-size: 12.5px; }
         .pi-ai-dots { display: inline-flex; gap: 4px; } .pi-ai-dots i { width: 6px; height: 6px; border-radius: 50%; background: #98a2b3; animation: piAiDot 1s infinite; }
         .pi-ai-dots i:nth-child(2) { animation-delay: .15s; } .pi-ai-dots i:nth-child(3) { animation-delay: .3s; }
         @keyframes piAiDot { 0%, 80%, 100% { opacity: .3; } 40% { opacity: 1; } }
@@ -724,7 +725,12 @@
             if (m.role === 'me' || m.err) { el.textContent = m.text; } else { el.innerHTML = m.html; }
             if (m.links && m.links.length) {
                 var ln = document.createElement('div'); ln.className = 'pi-ai-links';
-                m.links.forEach(function (l) { var a = document.createElement('a'); a.href = l[1]; a.textContent = l[0] + ' →'; ln.appendChild(a); });
+                m.links.forEach(function (l) {
+                    var a = document.createElement('a'); a.href = l[1]; a.textContent = l[0] + ' →';
+                    // a document ("Open invoice 297") opens in the same window the lists use, over the page
+                    if (l[2] === 'modal') { a.className = 'btn-modal pi-ai-doc'; a.setAttribute('data-href', l[1]); a.setAttribute('data-container', '.view_modal'); }
+                    ln.appendChild(a);
+                });
                 el.appendChild(ln);
             }
             msgs.appendChild(el);

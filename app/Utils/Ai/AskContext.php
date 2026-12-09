@@ -251,6 +251,208 @@ class AskContext
         return $out;
     }
 
+    // ------------------------------------------------------------------ documents named by number
+
+    /** Words that announce a document number, and the kind of document they point to first. */
+    const DOC_WORDS = [
+        'invoice' => 'sell', 'inv' => 'sell', 'receipt' => 'sell', 'sale' => 'sell', 'bill' => 'sell', 'ticket' => 'sell',
+        'facture' => 'sell', 'reçu' => 'sell', 'recu' => 'sell', 'vente' => 'sell',
+        'return' => 'sell_return', 'retour' => 'sell_return', 'avoir' => 'sell_return',
+        'purchase' => 'purchase', 'achat' => 'purchase', 'po' => 'purchase', 'delivery' => 'purchase', 'livraison' => 'purchase',
+        'expense' => 'expense', 'dépense' => 'expense', 'depense' => 'expense',
+        'ref' => null, 'reference' => null, 'référence' => null, 'number' => null, 'numéro' => null, 'numero' => null, 'n°' => null,
+    ];
+
+    /**
+     * The numbers the question names: "invoice 297", "facture n° 297", "purchase PO2026/0045", "#297".
+     * Returns [[number, kind or null], ...] (at most three).
+     */
+    public static function docRefs($question)
+    {
+        $q = mb_strtolower((string) $question);
+        $words = implode('|', array_map(fn ($w) => preg_quote($w, '/'), array_keys(self::DOC_WORDS)));
+        $out = [];
+        // a word, then perhaps "no." / "number" / "n°" / "#", then the number (it must hold a digit)
+        if (preg_match_all('/(?<![\p{L}])(' . $words . ')\.?\s*(?:(?:no|n°|nº|number|numéro|numero|num|#)\.?\s*)?#?\s*([a-z]{0,6}[\/\-]?[0-9][a-z0-9\/\-]*)/u', $q, $m, PREG_SET_ORDER)) {
+            foreach ($m as $x) {
+                $out[] = [rtrim($x[2], '/-'), self::DOC_WORDS[$x[1]] ?? null];
+            }
+        }
+        if (preg_match_all('/#\s*([a-z0-9][a-z0-9\/\-]*[0-9][a-z0-9\/\-]*|[0-9]+)/u', $q, $m)) {
+            foreach ($m[1] as $n) {
+                $out[] = [rtrim($n, '/-'), null];
+            }
+        }
+        $seen = [];
+        $res = [];
+        foreach ($out as [$n, $k]) {
+            if ($n === '' || isset($seen[$n]) || ! preg_match('/[0-9]/', $n)) {
+                continue;
+            }
+            $seen[$n] = true;
+            $res[] = [$n, $k];
+        }
+
+        return array_slice($res, 0, 3);
+    }
+
+    /** Which documents of each kind this person may see: 'all', 'own' or null (none). */
+    protected static function docRights($user)
+    {
+        $sell = ($user->can('sell.view') || $user->can('direct_sell.view') || $user->can('direct_sell.access')) ? 'all' : ($user->can('view_own_sell_only') ? 'own' : null);
+
+        return [
+            'sell' => $sell, 'sell_return' => $sell,
+            'purchase' => $user->can('purchase.view') ? 'all' : ($user->can('view_own_purchase') ? 'own' : null),
+            'expense' => $user->can('all_expense.access') ? 'all' : ($user->can('view_own_expense') ? 'own' : null),
+        ];
+    }
+
+    /**
+     * The documents (sales, returns, purchases, expenses) the question names by number, with what is on them:
+     * date, customer/supplier, place, status, total, paid, due, the items and the payments. Only what this person may see.
+     * Returns ['searched' => [numbers], 'found' => [documents], 'links' => [[label, url, 'modal'|'page']]].
+     */
+    public function documents($question, $user)
+    {
+        $refs = self::docRefs($question);
+        if (! $refs) {
+            return null;
+        }
+        $rights = self::docRights($user);
+        $types = array_keys(array_filter($rights));
+        $res = ['searched' => array_column($refs, 0), 'found' => [], 'links' => []];
+        if (! $types) {
+            $res['not_allowed'] = true;
+
+            return $res;
+        }
+        $ptypes = null;
+        foreach ($refs as [$num, $kind]) {
+            $digits = preg_match('/([0-9]+)$/', $num, $dm) ? $dm[1] : null;
+            $q = DB::table('transactions as t')->where('t.business_id', $this->bid)->whereIn('t.type', $types)
+                ->where(function ($w) use ($num, $digits) {
+                    $w->where('t.invoice_no', $num)->orWhere('t.ref_no', $num);
+                    if ($digits !== null) {
+                        $w->orWhere('t.invoice_no', 'like', '%' . $digits)->orWhere('t.ref_no', 'like', '%' . $digits);
+                    }
+                });
+            $this->scoped($q, 't.location_id');
+            $rows = $q->orderByDesc('t.transaction_date')->limit(40)
+                ->get(['t.id', 't.type', 't.status', 't.sub_type', 't.invoice_no', 't.ref_no', 't.transaction_date', 't.final_total', 't.payment_status',
+                    't.contact_id', 't.location_id', 't.created_by', 't.expense_for', 't.return_parent_id', 't.is_suspend', 't.additional_notes', 't.expense_category_id']);
+            // the same number: exactly, or the same digits at the end ("297" finds "INV2026/0297", not "15297")
+            $same = function ($v) use ($num, $digits) {
+                $v = mb_strtolower(trim((string) $v));
+                if ($v === '') {
+                    return false;
+                }
+                if ($v === $num) {
+                    return true;
+                }
+
+                return $digits !== null && preg_match('/(^|[^0-9])0*' . preg_quote(ltrim($digits, '0') ?: '0', '/') . '$/', $v);
+            };
+            $hits = [];
+            foreach ($rows as $r) {
+                $field = in_array($r->type, ['purchase', 'expense']) ? ($r->ref_no ?: $r->invoice_no) : ($r->invoice_no ?: $r->ref_no);
+                if (! $same($field)) {
+                    continue;
+                }
+                $own = $rights[$r->type] === 'own';
+                if ($own && (int) $r->created_by !== (int) $user->id && ! ($r->type === 'expense' && (int) $r->expense_for === (int) $user->id)) {
+                    continue;
+                }
+                $hits[] = $r;
+            }
+            // the kind the question names first (an "invoice" is a sale before a purchase)
+            if ($kind) {
+                usort($hits, fn ($a, $b) => ($b->type === $kind) <=> ($a->type === $kind));
+            }
+            foreach (array_slice($hits, 0, 3) as $r) {
+                if (count($res['found']) >= 4) {
+                    break;
+                }
+                $ptypes = $ptypes ?? $this->tu->payment_types(null, true, $this->bid);
+                [$doc, $link] = $this->document($r, $ptypes, $user);
+                $res['found'][] = $doc;
+                if ($link) {
+                    $res['links'][] = $link;
+                }
+            }
+        }
+
+        return $res;
+    }
+
+    /** One document as the assistant sees it, and the link that opens it. */
+    protected function document($r, $ptypes, $user)
+    {
+        $number = in_array($r->type, ['purchase', 'expense']) ? ($r->ref_no ?: $r->invoice_no) : ($r->invoice_no ?: $r->ref_no);
+        $kind = ['sell' => 'sale invoice', 'sell_return' => 'sale return', 'purchase' => 'purchase', 'expense' => 'expense'][$r->type];
+        $status = $r->status;
+        if ($r->type === 'sell' && $r->status === 'draft') {
+            $status = $r->sub_type === 'quotation' ? 'quotation' : 'draft (not a final sale)';
+        } elseif ($r->is_suspend) {
+            $status = 'suspended (parked, not paid yet)';
+        }
+        $contact = $r->contact_id ? DB::table('contacts')->where('id', $r->contact_id)->where('business_id', $this->bid)->first(['name', 'supplier_business_name', 'mobile']) : null;
+        $pay = DB::table('transaction_payments')->where('transaction_id', $r->id)->whereNull('parent_id')
+            ->orderBy('paid_on')->get(['amount', 'method', 'is_return', 'paid_on']);
+        $paid = 0;
+        foreach ($pay as $p) {
+            $paid += $p->is_return ? -$p->amount : $p->amount;
+        }
+        $doc = ['kind' => $kind, 'number' => $number, 'date' => Carbon::parse($r->transaction_date)->format('Y-m-d H:i'), 'status' => $status,
+            'location' => DB::table('business_locations')->where('id', $r->location_id)->value('name'),
+            'total' => self::r($r->final_total), 'paid' => self::r($paid), 'due' => self::r(max(0, $r->final_total - $paid)), 'payment_status' => $r->payment_status,
+            'payments' => $pay->take(8)->map(fn ($p) => ['date' => Carbon::parse($p->paid_on)->format('Y-m-d'), 'method' => $ptypes[$p->method] ?? $p->method,
+                'amount' => self::r($p->is_return ? -$p->amount : $p->amount)])->values()->all()];
+        if ($contact) {
+            $name = trim($contact->supplier_business_name ?: '') !== '' ? $contact->supplier_business_name . ' (' . $contact->name . ')' : $contact->name;
+            $doc[$r->type === 'purchase' ? 'supplier' : 'customer'] = $name;
+            $doc['contact_phone'] = $contact->mobile;
+        }
+        if (in_array($r->type, ['sell', 'sell_return'])) {
+            $lines = DB::table('transaction_sell_lines as l')->join('products as p', 'p.id', '=', 'l.product_id')->leftJoin('variations as v', 'v.id', '=', 'l.variation_id')
+                ->where('l.transaction_id', $r->id)->whereNull('l.parent_sell_line_id')->limit(15)
+                ->get(['p.name', 'p.type as ptype', 'v.name as vname', 'l.quantity', 'l.quantity_returned', 'l.unit_price_inc_tax']);
+            $doc['items'] = $lines->map(fn ($l) => ['product' => $l->name . ($l->ptype === 'variable' && $l->vname ? ' - ' . $l->vname : ''), 'qty' => round($l->quantity, 2),
+                'unit_price' => self::r($l->unit_price_inc_tax), 'amount' => self::r($l->quantity * $l->unit_price_inc_tax)]
+                + ($l->quantity_returned > 0 ? ['qty_returned' => round($l->quantity_returned, 2)] : []))->values()->all();
+            if ($r->type === 'sell') {
+                $ret = DB::table('transactions')->where('business_id', $this->bid)->where('type', 'sell_return')->where('return_parent_id', $r->id)->first(['invoice_no', 'final_total']);
+                if ($ret) {
+                    $doc['returned'] = ['return_number' => $ret->invoice_no, 'amount' => self::r($ret->final_total)];
+                }
+            } elseif ($r->return_parent_id) {
+                $doc['return_of_invoice'] = DB::table('transactions')->where('id', $r->return_parent_id)->value('invoice_no');
+            }
+        } elseif ($r->type === 'purchase') {
+            $lines = DB::table('purchase_lines as l')->join('products as p', 'p.id', '=', 'l.product_id')->leftJoin('variations as v', 'v.id', '=', 'l.variation_id')
+                ->where('l.transaction_id', $r->id)->limit(15)->get(['p.name', 'p.type as ptype', 'v.name as vname', 'l.quantity', 'l.purchase_price_inc_tax']);
+            $doc['items'] = $lines->map(fn ($l) => ['product' => $l->name . ($l->ptype === 'variable' && $l->vname ? ' - ' . $l->vname : ''), 'qty' => round($l->quantity, 2),
+                'unit_cost' => self::r($l->purchase_price_inc_tax), 'amount' => self::r($l->quantity * $l->purchase_price_inc_tax)])->values()->all();
+        } else {
+            $doc['category'] = $r->expense_category_id ? DB::table('expense_categories')->where('id', $r->expense_category_id)->value('name') : null;
+            $doc['note'] = $r->additional_notes ? mb_substr(strip_tags($r->additional_notes), 0, 200) : null;
+        }
+        // the link that opens it (the same window the lists open)
+        $label = trans('ai.open_doc_' . $r->type, ['no' => $number]);
+        $link = null;
+        if ($r->type === 'sell') {
+            $link = [$label, url('sells/' . $r->id), 'modal'];
+        } elseif ($r->type === 'sell_return') {
+            $link = [$label, url('sell-return/' . $r->id), 'modal'];
+        } elseif ($r->type === 'purchase') {
+            $link = [$label, url('purchases/' . $r->id), 'modal'];
+        } elseif ($user->can('expense.edit')) {
+            $link = [$label, url('expenses/' . $r->id . '/edit'), 'page'];
+        }
+
+        return [$doc, $link];
+    }
+
     /**
      * The page the question is asked from: which report, the period and location shown, and the figures of that period.
      * $url: the page's path and query (e.g. /reports/profit-loss?start_date=2026-11-01&end_date=2026-11-15).

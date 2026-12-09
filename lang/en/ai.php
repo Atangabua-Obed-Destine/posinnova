@@ -71,5 +71,10 @@ return [
     's_by_provider' => 'Answered by',
     's_errors' => 'Last errors',
     's_none' => 'Nothing yet.',
-    's_privacy' => 'What is sent: the business\'s figures (totals by month, category, brand and product, stock, debts, the month-end checklist), its customers\' names and what they buy (patients included), and the question. Never sent: names of staff.',
+    's_privacy' => 'What is sent: the business\'s figures (totals by month, category, brand and product, stock, debts, the month-end checklist), its customers\' names and what they buy (patients included), the details of a sale, purchase or expense whose number is asked about, and the question. Never sent: names of staff.',
+    // a document named by number ("invoice 297"): the link under the answer
+    'open_doc_sell' => 'Open invoice :no',
+    'open_doc_sell_return' => 'Open return :no',
+    'open_doc_purchase' => 'Open purchase :no',
+    'open_doc_expense' => 'Open expense :no',
 ];

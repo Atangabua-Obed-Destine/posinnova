@@ -252,6 +252,7 @@ class BusinessAssistant
             . "0. Know the business: read business.profile (its kind, modules, locations, size) and adapt the advice to it (a pharmacy, a clinic, a hotel, a shop are run differently). For \"how do I…\" questions, answer from THE SYSTEM with the menu path.\n"
             . "1. Use ONLY the facts in BUSINESS DATA, PAGE, PRODUCTS NAMED and THE SYSTEM. Never invent a figure, a product, a menu or a trend. If they do not hold the answer, say so in one sentence and name the report or screen to open.\n"
             . "1a. CUSTOMERS NAMED is the customer(s) the question is about (found by name or phone): use their buys_most, every_days, next_expected, stopped_buying, owes_now. If several customers match, say which ones and ask which is meant. customers in BUSINESS DATA has the best customers and the regulars who stopped coming.\n"
+            . "1c. DOCUMENTS is the sale, return, purchase or expense the question names by its number: you DO see it (date, customer or supplier, items, total, paid, due, payments, status). Answer from it directly and give the useful details; a button to open it is added under your answer, so never say you cannot open or access it, say it is just below. If DOCUMENTS.searched has a number that is not in DOCUMENTS.found, say no document with that number was found for this business (or that it is not one this person may see), and suggest checking the number or searching it in the list. If DOCUMENTS.not_allowed, say this account cannot look at documents.\n"
             . "1b. PAGE is what the person is looking at now: \"this\", \"here\", \"these figures\", \"this period\" mean that page and its period_shown. CONVERSATION is what was said before: answer follow-ups in that light.\n"
             . "2. Answer first, in plain words, then give at most 3 concrete actions. Mention the numbers that matter (amounts with the currency, percentages, months).\n"
             . "3. Be short: under 150 words unless the person asks for detail. No jargon. Write in " . ($lang === 'fr' ? 'French' : 'English') . ".\n"
@@ -290,6 +291,7 @@ class BusinessAssistant
             . "\n\nREPORTS (key: name):\n" . implode("\n", $catalog);
         // the situation the question is asked in: who, which page and period, which products
         $ctx = new AskContext($business_id, $user->permitted_locations(), $this->tu);
+        $doc_links = [];
         $msg .= "\n\nPERSON (JSON): " . json_encode(AskContext::person($user, $business_id), JSON_UNESCAPED_UNICODE);
         try {
             $pg = $url ? $ctx->page($url, $user) : null;
@@ -304,6 +306,15 @@ class BusinessAssistant
             $people = $ctx->customers($question);
             if (! $people && $history) {
                 $people = $ctx->customers((string) end($history)['q']);
+            }
+            $docs = $ctx->documents($question, $user);
+            if (! $docs && $history && preg_match('/\b(it|its|that|this|le|la|cette|ce|celle)\b/u', mb_strtolower($question))) {
+                $docs = $ctx->documents((string) end($history)['q'], $user);
+            }
+            if ($docs) {
+                $doc_links = $docs['links'];
+                unset($docs['links']);
+                $msg .= "\n\nDOCUMENTS (JSON): " . json_encode($docs, JSON_UNESCAPED_UNICODE);
             }
             if ($people) {
                 $msg .= "\n\nCUSTOMERS NAMED (JSON): " . json_encode($people, JSON_UNESCAPED_UNICODE);
@@ -341,8 +352,8 @@ class BusinessAssistant
                 $out = self::parse($text);
                 $row += ['answer' => $out['answer'], 'provider' => $p['name'], 'model' => $p['model'], 'ms' => (int) ((microtime(true) - $t) * 1000), 'ok' => true];
                 DB::table('ai_questions')->insert($row);
-                $links = [];
-                foreach (array_slice($out['reports'], 0, 3) as $k) {
+                $links = array_slice($doc_links, 0, 3);
+                foreach (array_slice($out['reports'], 0, $doc_links ? 2 : 3) as $k) {
                     if (isset($avail[$k])) {
                         $links[] = [trans('rguide.r.' . $k . '.name'), $avail[$k]['url']];
                     }

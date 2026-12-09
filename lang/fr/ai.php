@@ -67,5 +67,10 @@ return [
     "s_by_provider" => "Répondu par",
     "s_errors" => "Dernières erreurs",
     "s_none" => "Rien pour l'instant.",
-    "s_privacy" => "Ce qui est envoyé : les chiffres de l'entreprise (totaux par mois, catégorie, marque et produit, stock, dettes, la liste de clôture du mois), le nom de ses clients et ce qu'ils achètent (patients compris), et la question. Jamais envoyé : le nom des membres du personnel.",
+    "s_privacy" => "Ce qui est envoyé : les chiffres de l'entreprise (totaux par mois, catégorie, marque et produit, stock, dettes, la liste de clôture du mois), le nom de ses clients et ce qu'ils achètent (patients compris), le détail d'une vente, d'un achat ou d'une dépense dont on demande le numéro, et la question. Jamais envoyé : le nom des membres du personnel.",
+    // un document nommé par son numéro (« facture 297 ») : le lien sous la réponse
+    "open_doc_sell" => "Ouvrir la facture :no",
+    "open_doc_sell_return" => "Ouvrir le retour :no",
+    "open_doc_purchase" => "Ouvrir l'achat :no",
+    "open_doc_expense" => "Ouvrir la dépense :no",
 ];
