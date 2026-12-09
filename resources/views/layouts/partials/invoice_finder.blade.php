@@ -54,6 +54,9 @@
     .pi-fi-tag.part { background: #fffaeb; color: #b54708; }
     .pi-fi-tag.st { background: #f2f4f7; color: #344054; }
     .pi-fi-none { font-size: 13px; color: #475467; padding: 6px 2px; }
+    .pi-fi-why { font-size: 12px; color: #344054; background: #fffbeb; border-radius: 6px; padding: 2px 6px; margin-top: 3px; white-space: normal; line-height: 1.35; }
+    .pi-fi-why i { color: #b54708; }
+    .pi-fi-amt.hit { background: #fef08a; border-radius: 4px; padding: 0 4px; }
     .pi-fi-item { background: #fff; border: 1px solid #e4e7ec; border-radius: 12px; }
     .pi-fi-item:focus-within, .pi-fi-item:hover { border-color: #0f766e; }
     .pi-fi-line { display: flex; align-items: stretch; }

@@ -18,6 +18,9 @@ class InvoiceFinderController extends Controller
         $kinds = DocumentFinder::kinds($user);
         $kind = in_array($request->input('kind'), $kinds, true) ? $request->input('kind') : ($kinds[0] ?? 'sell');
 
-        return response()->json(['kind' => $kind, 'rows' => DocumentFinder::search($user, $bid, $user->permitted_locations(), (string) $request->input('q', ''), $kind)]);
+        // one more than shown, to say when there are more than these
+        $rows = DocumentFinder::search($user, $bid, $user->permitted_locations(), (string) $request->input('q', ''), $kind, 16);
+
+        return response()->json(['kind' => $kind, 'rows' => array_slice($rows, 0, 15), 'more' => count($rows) > 15]);
     }
 }

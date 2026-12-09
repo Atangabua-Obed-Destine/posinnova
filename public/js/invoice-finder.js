@@ -37,12 +37,19 @@
         }
         var who = r.walk_in ? L.walk_in : r.contact;
         var sub = [when(r.date), r.location, r.phone].filter(Boolean).join(' · ');
+        // why it came up, when it is not plain to see: its note, or a payment of that amount
+        var why = '';
+        if (r.match === 'note' && r.why) {
+            why = '<div class="pi-fi-why"><i class="fas fa-sticky-note" aria-hidden="true"></i> ' + esc(r.why) + '</div>';
+        } else if (r.match === 'payment' && r.why) {
+            why = '<div class="pi-fi-why"><i class="fas fa-money-bill-alt" aria-hidden="true"></i> ' + esc(t('why_payment', { amount: money(r.why.amount), date: when(r.why.date + ' 00:00').replace(/ 00:00$/, '') })) + '</div>';
+        }
         // the row opens the document; "Actions" unfolds the list's own menu (App\Utils\ListActions) under it
         return '<div class="pi-fi-item" data-fi-id="' + r.id + '"><div class="pi-fi-line">'
-            + '<button type="button" class="pi-fi-row btn-modal" data-href="' + esc(r.open) + '" data-container=".view_modal">'
+            + '<button type="button" class="pi-fi-row btn-modal" data-href="' + esc(r.open) + '" data-container=".view_modal"' + (r.exact ? ' data-exact="1"' : '') + '>'
             + '<div class="pi-fi-main"><div class="pi-fi-top"><span class="pi-fi-no">' + esc(r.number || ('#' + r.id)) + '</span>'
-            + '<span class="pi-fi-who">' + esc(who || '') + '</span></div><div class="pi-fi-sub">' + esc(sub) + '</div></div>'
-            + '<div class="pi-fi-side"><div class="pi-fi-amt">' + esc(money(r.total)) + '</div>' + tag + '</div></button>'
+            + '<span class="pi-fi-who">' + esc(who || '') + '</span></div><div class="pi-fi-sub">' + esc(sub) + '</div>' + why + '</div>'
+            + '<div class="pi-fi-side"><div class="pi-fi-amt' + (r.match === 'amount' ? ' hit' : '') + '">' + esc(money(r.total)) + '</div>' + tag + '</div></button>'
             + (r.actions ? '<button type="button" class="pi-fi-actbtn" aria-expanded="false" title="' + esc(L.actions) + '"><i class="fas fa-ellipsis-v" aria-hidden="true"></i><span>' + esc(L.actions) + '</span></button>' : '')
             + '</div>' + (r.actions ? '<ul class="pi-fi-acts" hidden>' + r.actions + '</ul>' : '') + '</div>';
     }
@@ -59,7 +66,7 @@
             if (my !== seq) { return; }
             var d = null; try { d = JSON.parse(x.responseText); } catch (e) { d = null; }
             if (! d || ! d.rows) { head.textContent = ''; res.innerHTML = '<div class="pi-pa-err">' + esc(L.network) + '</div>'; return; }
-            head.textContent = text === '' ? L.latest : t('found', { n: d.rows.length });
+            head.textContent = text === '' ? L.latest : d.more ? t('found_more', { n: d.rows.length }) : t('found', { n: d.rows.length });
             res.innerHTML = d.rows.length ? d.rows.map(row).join('')
                 : '<div class="pi-fi-none">' + esc(text === '' ? L.none_latest : t('none', { q: text })) + '</div>';
         };
@@ -103,9 +110,9 @@
     q.addEventListener('keydown', function (e) {
         if (e.key === 'Enter') {
             e.preventDefault(); clearTimeout(timer);
-            // Enter on a single result opens it
+            // Enter opens the result when there is one, or when the first is that very number
             var rows = res.querySelectorAll('.pi-fi-row');
-            if (rows.length === 1) { rows[0].click(); } else { search(); }
+            if (rows.length === 1 || (rows.length && rows[0].getAttribute('data-exact') === '1')) { rows[0].click(); } else { search(); }
         }
     });
     view.addEventListener('click', function (e) {
