@@ -1,0 +1,32 @@
+<?php
+
+// PosInnova: "Find an invoice" in the activity bubble (layouts/partials/invoice_finder, public/js/invoice-finder.js)
+return [
+    'open' => 'Find an invoice',
+    'title' => 'Find an invoice',
+    'back_activity' => 'Back',
+    'search' => 'Invoice number, customer name or phone',
+    'search_ph' => 'e.g. 297, Mbah, 677…',
+    'k_sell' => 'Sales',
+    'k_sell_return' => 'Returns',
+    'k_purchase' => 'Purchases',
+    'search_p' => 'Purchase reference, supplier name or phone',
+    'search_p_ph' => 'e.g. PO2026/0045, Laborex…',
+    'latest' => 'Latest',
+    'found' => ':n found',
+    'none' => 'Nothing found for “:q”. Check the number, or try the customer’s name or phone.',
+    'none_latest' => 'Nothing yet.',
+    'walk_in' => 'Walk-in customer',
+    'paid' => 'Paid',
+    'owes' => 'Owes :amount',
+    'partial' => 'Part paid · owes :amount',
+    's_quotation' => 'Quotation',
+    's_proforma' => 'Proforma',
+    's_draft' => 'Draft',
+    's_parked' => 'Parked',
+    's_ordered' => 'Ordered',
+    's_pending' => 'Pending',
+    'tap' => 'Tap an invoice to open it; you can print it from there. To take money for one that is owed, use “Receive a payment”.',
+    'loading' => 'Looking…',
+    'network' => 'Could not reach the system. Check the connection and try again.',
+];

@@ -1,0 +1,32 @@
+<?php
+
+// PosInnova : « Trouver une facture » dans la bulle d'activité (layouts/partials/invoice_finder, public/js/invoice-finder.js)
+return [
+    'open' => 'Trouver une facture',
+    'title' => 'Trouver une facture',
+    'back_activity' => 'Retour',
+    'search' => 'Numéro de facture, nom ou téléphone du client',
+    'search_ph' => 'ex. 297, Mbah, 677…',
+    'k_sell' => 'Ventes',
+    'k_sell_return' => 'Retours',
+    'k_purchase' => 'Achats',
+    'search_p' => 'Référence d’achat, nom ou téléphone du fournisseur',
+    'search_p_ph' => 'ex. PO2026/0045, Laborex…',
+    'latest' => 'Les plus récentes',
+    'found' => ':n trouvée(s)',
+    'none' => 'Rien trouvé pour « :q ». Vérifiez le numéro, ou essayez le nom ou le téléphone du client.',
+    'none_latest' => 'Rien pour l’instant.',
+    'walk_in' => 'Client de passage',
+    'paid' => 'Payée',
+    'owes' => 'Doit :amount',
+    'partial' => 'Payée en partie · doit :amount',
+    's_quotation' => 'Devis',
+    's_proforma' => 'Proforma',
+    's_draft' => 'Brouillon',
+    's_parked' => 'En attente',
+    's_ordered' => 'Commandé',
+    's_pending' => 'En cours',
+    'tap' => 'Touchez une facture pour l’ouvrir ; vous pouvez l’imprimer depuis là. Pour encaisser une facture due, utilisez « Recevoir un paiement ».',
+    'loading' => 'Recherche…',
+    'network' => 'Impossible de joindre le système. Vérifiez la connexion et réessayez.',
+];

@@ -299,13 +299,7 @@ class AskContext
     /** Which documents of each kind this person may see: 'all', 'own' or null (none). */
     protected static function docRights($user)
     {
-        $sell = ($user->can('sell.view') || $user->can('direct_sell.view') || $user->can('direct_sell.access')) ? 'all' : ($user->can('view_own_sell_only') ? 'own' : null);
-
-        return [
-            'sell' => $sell, 'sell_return' => $sell,
-            'purchase' => $user->can('purchase.view') ? 'all' : ($user->can('view_own_purchase') ? 'own' : null),
-            'expense' => $user->can('all_expense.access') ? 'all' : ($user->can('view_own_expense') ? 'own' : null),
-        ];
+        return \App\Utils\DocumentFinder::rights($user);
     }
 
     /**

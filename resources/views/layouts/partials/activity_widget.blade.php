@@ -67,7 +67,14 @@
     } catch (\Throwable $e) {
         $pi_sc = $pi_sc ?: false;
     }
-    $pi_flows = $pi_pa || $pi_pb || $pi_rp || $pi_pp || $pi_xp || $pi_sc || $pi_cp;
+    // "Find an invoice" (App\Utils\DocumentFinder): for everyone who may see sales or purchases
+    $pi_fi = false;
+    try {
+        $pi_fi = \App\Utils\DocumentFinder::available(auth()->user(), session('user.business_id'));
+    } catch (\Throwable $e) {
+        $pi_fi = false;
+    }
+    $pi_flows = $pi_fi || $pi_pa || $pi_pb || $pi_rp || $pi_pp || $pi_xp || $pi_sc || $pi_cp;
     if ($pi_flows && $pi_act === null) {
         $pi_act = ['items' => [], 'needs' => 0, 'total' => 0];
     }
@@ -262,6 +269,9 @@
                         @foreach (trans('ai.suggest') as $sg)
                             <button type="button" class="pi-ai-chip">{{ $sg }}</button>
                         @endforeach
+                        @if ($pi_fi)
+                            <button type="button" class="pi-ai-chip" data-pi-find-invoice="">{{ __('pfind.open') }}</button>
+                        @endif
                         @if ($pi_pa)
                             <button type="button" class="pi-ai-chip" data-pi-add-product="">{{ __('padd.open') }}</button>
                         @endif
@@ -294,6 +304,9 @@
         @endif
         @if ($pi_flows)
             @include('layouts.partials.assistant_styles')
+        @endif
+        @if ($pi_fi)
+            @include('layouts.partials.invoice_finder')
         @endif
         @if ($pi_pa)
             @include('layouts.partials.product_assistant')
