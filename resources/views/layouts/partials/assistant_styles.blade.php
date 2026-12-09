@@ -17,7 +17,14 @@
     /* any helper open (pi-flow-on, set by each one with its own pi-xx-on): the activity list, the chat and the tiles hidden */
     .pi-act-panel.pi-flow-on .pi-act-list, .pi-act-panel.pi-flow-on .pi-act-rep, .pi-act-panel.pi-flow-on .pi-act-foot,
     .pi-act-panel.pi-flow-on .pi-ai-open, .pi-act-panel.pi-flow-on .pi-pa-open, .pi-act-panel.pi-flow-on .pi-ai-view,
-    .pi-act-panel.pi-flow-on .pi-qa, .pi-act-panel.pi-ai-on .pi-qa { display: none !important; }
+    .pi-act-panel.pi-flow-on .pi-qa, .pi-act-panel.pi-ai-on .pi-qa,
+    .pi-act-panel.pi-flow-on .pi-qa-tog, .pi-act-panel.pi-ai-on .pi-qa-tog { display: none !important; }
+    /* the bar that folds / unfolds the tiles (folded by default) */
+    .pi-qa[hidden] { display: none !important; }
+    .pi-qa-tog { display: flex; align-items: center; gap: 8px; margin: 6px 12px 2px; padding: 8px 12px; width: calc(100% - 24px); min-height: 40px;
+        border-radius: 12px; border: 1px solid #99f6e4; background: #f0fdfa; color: #115e59; font-weight: 700; font-size: 13px; cursor: pointer; text-align: left; }
+    .pi-qa-tog .pi-qa-chev { margin-left: auto; font-size: 11px; transition: transform .15s; }
+    .pi-qa-tog[aria-expanded="true"] .pi-qa-chev { transform: rotate(180deg); }
     .pi-act-panel.pi-flow-on { width: 420px; height: min(86vh, 760px); max-height: 86vh; }
     /* the helpers' buttons as tiles, two per row */
     .pi-qa { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 6px 12px 2px; }

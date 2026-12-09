@@ -73,7 +73,7 @@
     }
     $pi_pos = ! empty($pos);
     $pi_actl = [
-        'title' => __('clinic.act_title'), 'empty' => __('clinic.act_empty'),
+        'title' => __('clinic.act_title'), 'empty' => __('clinic.act_empty'), 'qa' => __('clinic.act_qa'),
         'g_now' => __('clinic.act_g_now'), 'g_unfinished' => __('clinic.act_g_unfinished'), 'g_progress' => __('clinic.act_g_progress'),
         'btn' => __('clinic.act_btn'), 'btn_needs' => __('clinic.act_btn_needs'), 'btn_total' => __('clinic.act_btn_total'),
         'sound_on' => __('clinic.pr_sound_on'), 'sound_off' => __('clinic.pr_sound_off'),
@@ -679,6 +679,20 @@
             var g = document.createElement('div'); g.className = 'pi-qa'; g.id = 'pi_qa';
             bs[0].parentNode.insertBefore(g, bs[0]);
             bs.forEach(function (b) { g.appendChild(b); });
+            // folded by default so the activity list shows first; the bar opens them, the choice is remembered on this device
+            var t = document.createElement('button'); t.type = 'button'; t.className = 'pi-qa-tog'; t.id = 'pi_qa_tog';
+            t.setAttribute('aria-controls', 'pi_qa');
+            t.innerHTML = '<i class="fas fa-bolt" aria-hidden="true"></i><span></span><i class="fas fa-chevron-down pi-qa-chev" aria-hidden="true"></i>';
+            t.querySelector('span').textContent = String(L.qa || '').replace(':n', bs.length);
+            g.parentNode.insertBefore(t, g);
+            var setOpen = function (on) {
+                g.hidden = ! on; t.setAttribute('aria-expanded', on ? 'true' : 'false');
+                try { localStorage.setItem('pi_qa_open', on ? '1' : '0'); } catch (e) {}
+                if (typeof placePanel === 'function' && ! panel.hidden) { placePanel(); }
+            };
+            var was = null; try { was = localStorage.getItem('pi_qa_open'); } catch (e) {}
+            setOpen(was === '1');
+            t.addEventListener('click', function () { setOpen(g.hidden); });
         })();
         window.addEventListener('pi:activity', function () { poll(true); });
 
