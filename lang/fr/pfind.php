@@ -29,4 +29,6 @@ return [
     'tap' => 'Touchez une facture pour l’ouvrir ; vous pouvez l’imprimer depuis là. Pour encaisser une facture due, utilisez « Recevoir un paiement ».',
     'loading' => 'Recherche…',
     'network' => 'Impossible de joindre le système. Vérifiez la connexion et réessayez.',
+    'actions' => 'Actions',
+    'sure_delete' => 'Le supprimer ?',
 ];

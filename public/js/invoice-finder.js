@@ -37,10 +37,14 @@
         }
         var who = r.walk_in ? L.walk_in : r.contact;
         var sub = [when(r.date), r.location, r.phone].filter(Boolean).join(' · ');
-        return '<button type="button" class="pi-fi-row btn-modal" data-href="' + esc(r.open) + '" data-container=".view_modal" data-fi-id="' + r.id + '">'
+        // the row opens the document; "Actions" unfolds the list's own menu (App\Utils\ListActions) under it
+        return '<div class="pi-fi-item" data-fi-id="' + r.id + '"><div class="pi-fi-line">'
+            + '<button type="button" class="pi-fi-row btn-modal" data-href="' + esc(r.open) + '" data-container=".view_modal">'
             + '<div class="pi-fi-main"><div class="pi-fi-top"><span class="pi-fi-no">' + esc(r.number || ('#' + r.id)) + '</span>'
             + '<span class="pi-fi-who">' + esc(who || '') + '</span></div><div class="pi-fi-sub">' + esc(sub) + '</div></div>'
-            + '<div class="pi-fi-side"><div class="pi-fi-amt">' + esc(money(r.total)) + '</div>' + tag + '</div></button>';
+            + '<div class="pi-fi-side"><div class="pi-fi-amt">' + esc(money(r.total)) + '</div>' + tag + '</div></button>'
+            + (r.actions ? '<button type="button" class="pi-fi-actbtn" aria-expanded="false" title="' + esc(L.actions) + '"><i class="fas fa-ellipsis-v" aria-hidden="true"></i><span>' + esc(L.actions) + '</span></button>' : '')
+            + '</div>' + (r.actions ? '<ul class="pi-fi-acts" hidden>' + r.actions + '</ul>' : '') + '</div>';
     }
 
     function search() {
@@ -64,12 +68,15 @@
     }
     function later() { clearTimeout(timer); timer = setTimeout(search, 280); }
 
-    function setKind(k) {
-        kind = k;
-        [].forEach.call(view.querySelectorAll('[data-fi-kind]'), function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-fi-kind') === k ? 'true' : 'false'); });
-        var p = k === 'purchase';
+    function setKindButtons() {
+        [].forEach.call(view.querySelectorAll('[data-fi-kind]'), function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-fi-kind') === kind ? 'true' : 'false'); });
+        var p = kind === 'purchase';
         lbl.textContent = p ? L.search_p : L.search;
         q.placeholder = p ? L.search_p_ph : L.search_ph;
+    }
+    function setKind(k) {
+        kind = k;
+        setKindButtons();
         search();
     }
 
@@ -81,6 +88,7 @@
         if (title) { title.textContent = L.title; }
         if (window.piActivityPlace) { window.piActivityPlace(); }
         q.value = text || '';
+        needs();
         search();
         setTimeout(function () { q.focus(); }, 50);
     }
@@ -102,10 +110,80 @@
     });
     view.addEventListener('click', function (e) {
         var k = e.target.closest && e.target.closest('[data-fi-kind]');
-        if (k) { setKind(k.getAttribute('data-fi-kind')); }
+        if (k) { setKind(k.getAttribute('data-fi-kind')); return; }
+        // "Actions": one menu open at a time
+        var ab = e.target.closest && e.target.closest('.pi-fi-actbtn');
+        if (ab) {
+            var item = ab.closest('.pi-fi-item'), ul = item.querySelector('.pi-fi-acts'), open = ul.hidden;
+            [].forEach.call(res.querySelectorAll('.pi-fi-acts'), function (u) { u.hidden = true; });
+            [].forEach.call(res.querySelectorAll('.pi-fi-actbtn'), function (b) { b.setAttribute('aria-expanded', 'false'); });
+            ul.hidden = ! open; ab.setAttribute('aria-expanded', open ? 'true' : 'false');
+            if (open) { ul.scrollIntoView({ block: 'nearest' }); }
+            return;
+        }
+        // an action was chosen: fold its menu (the action itself is done by the page's usual handlers)
+        var act = e.target.closest && e.target.closest('.pi-fi-acts a');
+        if (act) { setTimeout(function () { var u = act.closest('.pi-fi-acts'); if (u) { u.hidden = true; } }, 0); }
     });
+
+    /* what the actions need on every page (they are the lists' own; their scripts are not loaded everywhere):
+       the payment windows and their script, and a delete for purchases and returns */
+    function needs() {
+        ['payment_modal', 'edit_payment_modal'].forEach(function (c) {
+            if (! document.querySelector('.' + c)) {
+                var d = document.createElement('div'); d.className = 'modal fade ' + c; d.setAttribute('tabindex', '-1'); d.setAttribute('role', 'dialog');
+                document.body.appendChild(d);
+            }
+        });
+        if (C.payment_js && typeof window.set_default_payment_account !== 'function' && ! document.querySelector('script[src*="js/payment.js"]')) {
+            var sc = document.createElement('script'); sc.src = C.payment_js;
+            sc.onload = function () { var w = payWait; payWait = []; w.forEach(function (fn) { fn(); }); };
+            document.body.appendChild(sc);
+        }
+    }
+    // a payment action tapped before that script has arrived (a slow line): wait for it, then do it
+    var payWait = [];
+    view.addEventListener('click', function (e) {
+        var a = e.target.closest && e.target.closest('.pi-fi-acts a.add_payment_modal, .pi-fi-acts a.view_payment_modal');
+        if (! a || typeof window.set_default_payment_account === 'function') { return; }
+        e.preventDefault(); e.stopPropagation();
+        payWait.push(function () { setTimeout(function () { window.jQuery(a).trigger('click'); }, 0); });
+        needs();
+    }, true);
+    if (window.jQuery) {
+        var $ = window.jQuery;
+        $(document).on('click', '#pi_fi_view a.pi-fi-delete', function (e) {
+            e.preventDefault();
+            var href = $(this).attr('href');
+            var go = function () {
+                $.ajax({ method: 'DELETE', url: href, dataType: 'json',
+                    success: function (r) { if (r && r.success) { if (window.toastr) { toastr.success(r.msg); } search(); } else if (window.toastr) { toastr.error((r && r.msg) || L.network); } },
+                    error: function () { if (window.toastr) { toastr.error(L.network); } } });
+            };
+            if (typeof window.swal === 'function') {
+                swal({ title: (window.LANG && LANG.sure) || '?', icon: 'warning', buttons: true, dangerMode: true }).then(function (ok) { if (ok) { go(); } });
+            } else if (window.confirm(L.sure_delete)) { go(); }
+        });
+        // after something changed (a payment, a delete, a status), the list is read again
+        $(document).ajaxSuccess(function (ev, xhr, o) {
+            if (! view.hidden && o && o.type && o.type.toUpperCase() !== 'GET' && String(o.url || '').indexOf('quick-find') < 0) { later(); }
+        });
+        $(document).on('hidden.bs.modal', '.view_modal, .payment_modal, .edit_payment_modal', function () { if (! view.hidden) { later(); } });
+        // a payment form posts and the page reloads: come back to the same search
+        $(document).on('submit', '.payment_modal form, .edit_payment_modal form, .view_modal form', function () {
+            if (! view.hidden) { try { sessionStorage.setItem('pi_fi_back', JSON.stringify({ q: q.value, kind: kind, t: Date.now() })); } catch (err) { /* private mode */ } }
+        });
+    }
     document.getElementById('pi_fi_back0').addEventListener('click', hide);
     document.getElementById('pi_fi_open').addEventListener('click', function () { show(''); });
+    // back from a payment (the page reloaded): the same search again
+    try {
+        var back = JSON.parse(sessionStorage.getItem('pi_fi_back') || 'null');
+        sessionStorage.removeItem('pi_fi_back');
+        if (back && Date.now() - back.t < 120000) {
+            setTimeout(function () { if (back.kind && back.kind !== kind && C.kinds.indexOf(back.kind) >= 0) { kind = back.kind; setKindButtons(); } window.piFindInvoice(back.q || ''); }, 400);
+        }
+    } catch (err) { /* nothing to do */ }
     // the chat's shortcut chip
     document.addEventListener('click', function (e) {
         var b = e.target.closest && e.target.closest('[data-pi-find-invoice]');

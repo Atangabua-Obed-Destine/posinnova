@@ -437,7 +437,7 @@ class AskContext
         if ($r->type === 'sell') {
             $link = [$label, url('sells/' . $r->id), 'modal'];
         } elseif ($r->type === 'sell_return') {
-            $link = [$label, url('sell-return/' . $r->id), 'modal'];
+            $link = [$label, url('sell-return/' . $r->return_parent_id), 'modal'];   // the return's window opens by its sale
         } elseif ($r->type === 'purchase') {
             $link = [$label, url('purchases/' . $r->id), 'modal'];
         } elseif ($user->can('expense.edit')) {

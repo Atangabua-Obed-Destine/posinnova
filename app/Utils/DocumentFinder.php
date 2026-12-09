@@ -113,7 +113,8 @@ class DocumentFinder
         }
         $rows = $t->orderByDesc('t.transaction_date')->orderByDesc('t.id')->limit($q === '' ? $limit : 200)
             ->get(['t.id', 't.type', 't.status', 't.sub_type', 't.is_suspend', 't.invoice_no', 't.ref_no', 't.transaction_date', 't.final_total',
-                't.payment_status', 't.location_id', 'c.name as cname', 'c.supplier_business_name as cbiz', 'c.mobile', 'c.is_default']);
+                't.payment_status', 't.location_id', 't.is_direct_sale', 't.document', 't.shipping_status', 't.return_parent_id',
+                'c.name as cname', 'c.supplier_business_name as cbiz', 'c.mobile', 'c.is_default']);
         // the same number first, then numbers that start with it, then the rest (each newest first)
         if ($q !== '') {
             $rank = function ($r) use ($ql, $kind) {
@@ -137,6 +138,12 @@ class DocumentFinder
         $paid = DB::table('transaction_payments')->whereIn('transaction_id', $ids)->whereNull('parent_id')
             ->groupBy('transaction_id')->selectRaw('transaction_id, SUM(IF(is_return = 1, -amount, amount)) as p')->pluck('p', 'transaction_id');
         $locs = DB::table('business_locations')->where('business_id', $business_id)->pluck('name', 'id');
+        $is_admin = false;
+        try {
+            $is_admin = (new BusinessUtil())->is_admin($user, $business_id);
+        } catch (\Throwable $e) {
+            $is_admin = false;
+        }
         $multi = count($locs) > 1;
         $out = [];
         foreach ($rows as $r) {
@@ -158,10 +165,41 @@ class DocumentFinder
                 'location' => $multi ? ($locs[$r->location_id] ?? null) : null,
                 'total' => round((float) $r->final_total, 2), 'paid' => round($p, 2), 'due' => round(max(0, (float) $r->final_total - $p), 2),
                 'payment_status' => $r->payment_status, 'state' => $state,
-                'open' => url(['sell' => 'sells/', 'sell_return' => 'sell-return/', 'purchase' => 'purchases/'][$r->type] . $r->id),
+                // a return opens through its sale (SellReturnController::show takes the sale's id)
+                'open' => $r->type === 'sell_return' ? url('sell-return/' . $r->return_parent_id) : url(['sell' => 'sells/', 'purchase' => 'purchases/'][$r->type] . $r->id),
+                'actions' => self::actions($r, $is_admin),
             ];
         }
 
         return $out;
+    }
+
+    /**
+     * The list's own "Actions" menu for a row (App\Utils\ListActions), for the finder: the purchase and return
+     * deletes go through the finder's own handler (their list pages' scripts are not on every page) and "Update
+     * status" (a form that lives on the purchases page) is left to that page.
+     */
+    public static function actions($r, $is_admin = false)
+    {
+        try {
+            if ($r->type === 'sell') {
+                $html = ListActions::sell($r, false, $is_admin, null);
+            } elseif ($r->type === 'purchase') {
+                $html = ListActions::purchase($r);
+                $html = preg_replace('#<li><a href="\#" data-purchase_id="[^"]*"\s*data-status="[^"]*" class="update_status">.*?</a></li>#s', '', $html);
+                $html = str_replace('class="delete-purchase"', 'class="pi-fi-delete"', $html);
+            } elseif ($r->type === 'sell_return') {
+                $r->parent_sale_id = $r->return_parent_id;
+                $html = str_replace('class="delete_sell_return"', 'class="pi-fi-delete"', ListActions::sellReturn($r));
+            } else {
+                return '';
+            }
+
+            return $html;
+        } catch (\Throwable $e) {
+            \Log::warning('Find an invoice: actions failed', ['id' => $r->id, 'error' => $e->getMessage()]);
+
+            return '';
+        }
     }
 }

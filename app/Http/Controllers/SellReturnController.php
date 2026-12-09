@@ -196,41 +196,9 @@ class SellReturnController extends Controller
                                     '<span class="caret"></span>
                                     <span class="sr-only">Toggle Dropdown</span>
                                 </button>
-                                <ul class="dropdown-menu dropdown-menu-right" role="menu">
-                                    <li>
-                                        <a href="#" class="btn-modal" data-container=".view_modal" 
-                                            data-href="' . action('App\Http\Controllers\SellReturnController@show', [$row->parent_sale_id]) . '">
-                                            <i class="fas fa-eye" aria-hidden="true"></i> ' . __('messages.view') . '
-                                        </a>
-                                    </li>
-                                    <li>
-                                        <a href="' . action('App\Http\Controllers\SellReturnController@add', [$row->parent_sale_id]) . '">
-                                            <i class="fa fa-edit" aria-hidden="true"></i> ' . __('messages.edit') . '
-                                        </a>
-                                    </li>
-                                    <li>
-                                        <a href="' . action('App\Http\Controllers\SellReturnController@destroy', [$row->id]) . '" class="delete_sell_return">
-                                            <i class="fa fa-trash" aria-hidden="true"></i> ' . __('messages.delete') . '
-                                        </a>
-                                    </li>
-                                    <li>
-                                        <a href="#" class="print-invoice" data-href="' . action('App\Http\Controllers\SellReturnController@printInvoice', [$row->id]) . '">
-                                            <i class="fa fa-print" aria-hidden="true"></i> ' . __('messages.print') . '
-                                        </a>
-                                    </li>';
-                            if ($row->payment_status != "paid") {
-                    $returnString .= '<li>
-                                        <a href="' . action('App\Http\Controllers\TransactionPaymentController@addPayment', [$row->id]) . '" class="add_payment_modal">
-                                            <i class="fas fa-money-bill-alt"></i> ' . __('purchase.add_payment') . '
-                                        </a>
-                                    </li>';
-                            }
-
-                $returnString .= '<li>
-                                    <a href="' . action('App\Http\Controllers\TransactionPaymentController@show', [$row->id]) . '" class="view_payment_modal">
-                                        <i class="fas fa-money-bill-alt"></i> ' . __('purchase.view_payments') . '
-                                    </a>
-                                </li>
+                                <ul class="dropdown-menu dropdown-menu-right" role="menu">'
+                                // PosInnova: the menu's items live in App\Utils\ListActions (also used by "Find an invoice" in the activity bubble)
+                                . \App\Utils\ListActions::sellReturn($row) . '
                                 </ul>
                             </div>';
 

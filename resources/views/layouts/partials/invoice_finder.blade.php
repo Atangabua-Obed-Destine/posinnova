@@ -54,6 +54,19 @@
     .pi-fi-tag.part { background: #fffaeb; color: #b54708; }
     .pi-fi-tag.st { background: #f2f4f7; color: #344054; }
     .pi-fi-none { font-size: 13px; color: #475467; padding: 6px 2px; }
+    .pi-fi-item { background: #fff; border: 1px solid #e4e7ec; border-radius: 12px; }
+    .pi-fi-item:focus-within, .pi-fi-item:hover { border-color: #0f766e; }
+    .pi-fi-line { display: flex; align-items: stretch; }
+    .pi-fi-item .pi-fi-row { border: 0; border-radius: 12px 0 0 12px; flex: 1; min-width: 0; background: transparent; }
+    .pi-fi-item .pi-fi-row:hover, .pi-fi-item .pi-fi-row:focus { background: #f0fdfa; }
+    .pi-fi-actbtn { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 62px; border: 0;
+        border-left: 1px solid #e4e7ec; background: #f9fafb; color: #0f766e; font-size: 11px; font-weight: 700; border-radius: 0 12px 12px 0; cursor: pointer; }
+    .pi-fi-actbtn[aria-expanded="true"] { background: #0f766e; color: #fff; }
+    .pi-fi-acts { list-style: none; margin: 0; padding: 4px 0; border-top: 1px solid #e4e7ec; }
+    .pi-fi-acts li a { display: flex; align-items: center; gap: 10px; padding: 10px 14px; min-height: 42px; color: #101828 !important; font-size: 13.5px; text-decoration: none !important; }
+    .pi-fi-acts li a:hover, .pi-fi-acts li a:focus { background: #f0fdfa; }
+    .pi-fi-acts li a i { width: 18px; text-align: center; color: #475467; }
+    .pi-fi-acts li.divider { height: 1px; margin: 4px 0; background: #e4e7ec; }
 </style>
 <script>
     window.PI_FI = {!! json_encode([
@@ -61,6 +74,7 @@
         'kinds' => $fi_kinds,
         'L' => trans('pfind'),
         'currency' => session('currency.symbol'),
+        'payment_js' => asset('js/payment.js?v=' . config('constants.asset_version')),
     ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!};
 </script>
 <script src="{{ asset('js/invoice-finder.js?v=' . config('constants.asset_version') . '.' . @filemtime(public_path('js/invoice-finder.js'))) }}" defer></script>

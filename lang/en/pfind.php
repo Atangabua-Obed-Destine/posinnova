@@ -29,4 +29,6 @@ return [
     'tap' => 'Tap an invoice to open it; you can print it from there. To take money for one that is owed, use “Receive a payment”.',
     'loading' => 'Looking…',
     'network' => 'Could not reach the system. Check the connection and try again.',
+    'actions' => 'Actions',
+    'sure_delete' => 'Delete it?',
 ];
