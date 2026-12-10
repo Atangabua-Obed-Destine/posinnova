@@ -78,7 +78,8 @@
             if (title) { title.textContent = title0; }
             if (window.piActivityPlace) { window.piActivityPlace(); }
         }
-        window[F.fn] = function () { if (window.piActivityOpen) { window.piActivityOpen(); } X.st = fresh(); show(); };
+        // q (optional): open already searching for it ("Find a product" opens them on its product)
+        window[F.fn] = function (q) { if (window.piActivityOpen) { window.piActivityOpen(); } X.st = fresh(); if (typeof q === 'string' && q) { X.st.q = q; } show(); };
 
         function goto(n) { X.st.step = n; X.st.check = null; draw(); body.scrollTop = 0; }
         function draw() {

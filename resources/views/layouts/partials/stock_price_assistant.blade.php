@@ -36,5 +36,5 @@
     </script>
 @endforeach
 @if ($sp_flows)
-    <script src="{{ asset('js/stock-price-assistant.js?v=' . config('constants.asset_version')) }}" defer></script>
+    <script src="{{ asset('js/stock-price-assistant.js?v=' . config('constants.asset_version') . '.' . @filemtime(public_path('js/stock-price-assistant.js'))) }}" defer></script>
 @endif

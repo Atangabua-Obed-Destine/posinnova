@@ -4,8 +4,8 @@ namespace App\Utils;
 
 /**
  * PosInnova: the items of the "Actions" menu of the sales, purchases and sale returns lists, in one place, so that
- * the lists (SellController, PurchaseController, SellReturnController) and "Find an invoice" in the activity bubble
- * (DocumentFinder, layouts/partials/invoice_finder) always offer the same actions with the same rights.
+ * the lists (SellController, PurchaseController, SellReturnController, ProductController) and "Find an invoice" /
+ * "Find a product" in the activity bubble (DocumentFinder, ProductFinder) always offer the same actions with the same rights.
  * Each method returns the <li> items (no <ul>); the code is the lists' own, moved here unchanged.
  * $row needs: id, type, is_direct_sale, document, shipping_status, payment_status (sell); id, document, status,
  * payment_status (purchase); id, parent_sale_id, payment_status (return).
@@ -208,6 +208,61 @@ class ListActions
                         <i class="fas fa-money-bill-alt"></i> ' . __('purchase.view_payments') . '
                     </a>
                 </li>';
+
+        return $html;
+    }
+
+    /** $row needs: id, is_inactive, enable_stock, media (a collection, may be empty). */
+    public static function product($row, $selling_price_group_count = 0)
+    {
+        $html = '<li><a href="'.action([\App\Http\Controllers\LabelsController::class, 'show']).'?product_id='.$row->id.'" data-toggle="tooltip" title="'.__('lang_v1.label_help').'"><i class="fa fa-barcode"></i> '.__('barcode.labels').'</a></li>';
+
+        if (auth()->user()->can('product.view')) {
+            $html .=
+            '<li><a href="'.action([\App\Http\Controllers\ProductController::class, 'view'], [$row->id]).'" class="view-product"><i class="fa fa-eye"></i> '.__('messages.view').'</a></li>';
+        }
+
+        if (auth()->user()->can('product.update')) {
+            $html .=
+            '<li><a href="'.action([\App\Http\Controllers\ProductController::class, 'edit'], [$row->id]).'"><i class="glyphicon glyphicon-edit"></i> '.__('messages.edit').'</a></li>';
+        }
+
+        if (auth()->user()->can('product.delete')) {
+            $html .=
+            '<li><a href="'.action([\App\Http\Controllers\ProductController::class, 'destroy'], [$row->id]).'" class="delete-product"><i class="fa fa-trash"></i> '.__('messages.delete').'</a></li>';
+        }
+
+        if ($row->is_inactive == 1) {
+            $html .=
+            '<li><a href="'.action([\App\Http\Controllers\ProductController::class, 'activate'], [$row->id]).'" class="activate-product"><i class="fas fa-check-circle"></i> '.__('lang_v1.reactivate').'</a></li>';
+        }
+
+        $html .= '<li class="divider"></li>';
+
+        if ($row->enable_stock == 1 && auth()->user()->can('product.opening_stock')) {
+            $html .=
+            '<li><a href="#" data-href="'.action([\App\Http\Controllers\OpeningStockController::class, 'add'], ['product_id' => $row->id]).'" class="add-opening-stock"><i class="fa fa-database"></i> '.__('lang_v1.add_edit_opening_stock').'</a></li>';
+        }
+
+        if (auth()->user()->can('product.view')) {
+            $html .=
+            '<li><a href="'.action([\App\Http\Controllers\ProductController::class, 'productStockHistory'], [$row->id]).'"><i class="fas fa-history"></i> '.__('lang_v1.product_stock_history').'</a></li>';
+        }
+
+        if (auth()->user()->can('product.create')) {
+            if ($selling_price_group_count > 0) {
+                $html .=
+                '<li><a href="'.action([\App\Http\Controllers\ProductController::class, 'addSellingPrices'], [$row->id]).'"><i class="fas fa-money-bill-alt"></i> '.__('lang_v1.add_selling_price_group_prices').'</a></li>';
+            }
+
+            $html .=
+                '<li><a href="'.action([\App\Http\Controllers\ProductController::class, 'create'], ['d' => $row->id]).'"><i class="fa fa-copy"></i> '.__('lang_v1.duplicate_product').'</a></li>';
+        }
+
+        if (! empty($row->media->first())) {
+            $html .=
+                '<li><a href="'.$row->media->first()->display_url.'" download="'.$row->media->first()->display_name.'"><i class="fas fa-download"></i> '.__('lang_v1.product_brochure').'</a></li>';
+        }
 
         return $html;
     }

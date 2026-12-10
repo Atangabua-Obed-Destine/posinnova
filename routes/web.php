@@ -252,6 +252,7 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::post('/expenses/assistant/create', [\App\Http\Controllers\ExpenseAssistantController::class, 'create'])->middleware('throttle:20,1,pexp-save');
     // "Find an invoice" in the activity bubble (App\Utils\DocumentFinder)
     Route::get('/sells/quick-find', [\App\Http\Controllers\InvoiceFinderController::class, 'search'])->middleware('throttle:120,1,pfind');
+    Route::get('/products/quick-find', [\App\Http\Controllers\ProductFinderController::class, 'search'])->middleware('throttle:120,1,pfprod');
     // "Check stock" and "Change a price" (App\Utils\StockCheckAssistant, App\Utils\PriceAssistant)
     Route::get('/products/quick-stock', [\App\Http\Controllers\StockPriceAssistantController::class, 'stockSetup']);
     Route::get('/products/quick-stock/products', [\App\Http\Controllers\StockPriceAssistantController::class, 'stockProducts']);
