@@ -1012,6 +1012,14 @@ class AdminSidebarMenu
                 $menu->dropdown(
                     __('report.reports'),
                     function ($sub) use ($enabled_modules, $is_admin) {
+                        // PosInnova: the dashboards (AnalyticsController), first in the list
+                        if (\App\Analytics\Dashboards\Registry::available(auth()->user(), session('user.business_id'))) {
+                            $sub->url(
+                                url('dashboards'),
+                                __('dash.menu'),
+                                ['icon' => '', 'active' => request()->segment(1) == 'dashboards']
+                            );
+                        }
                         if (in_array('hospital', $enabled_modules) && auth()->user()->can('hospital_report.dashboard')) {
                             $sub->url(
                                 action([\App\Http\Controllers\HospitalReportController::class, 'dashboard']),

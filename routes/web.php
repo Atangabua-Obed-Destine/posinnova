@@ -373,6 +373,10 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::get('/reports/profit-loss', [ReportController::class, 'getProfitLoss']);
     // PosInnova: the periodic reviews (financial summary, quarterly stock control)
     Route::get('/reports/stock-to-act-on', [\App\Http\Controllers\BusinessReviewController::class, 'stockActions']);
+    // PosInnova: dashboards (App\Analytics): charts, comparisons, presentation mode
+    Route::get('/dashboards', [\App\Http\Controllers\AnalyticsController::class, 'index']);
+    Route::get('/dashboards/{key}', [\App\Http\Controllers\AnalyticsController::class, 'show'])->where('key', '[a-z_]+');
+    Route::get('/dashboards/{key}/data', [\App\Http\Controllers\AnalyticsController::class, 'data'])->where('key', '[a-z_]+')->middleware('throttle:60,1,pdash');
     Route::get('/reports/business-insights', [\App\Http\Controllers\BusinessReviewController::class, 'insights']);
     Route::get('/reports/guide', [\App\Http\Controllers\ReportGuideController::class, 'index']);
     Route::get('/reports/growth', [\App\Http\Controllers\BusinessReviewController::class, 'growth']);
