@@ -2654,4 +2654,5 @@ return [
     'pf_age' => "Age",
     'pf_years' => "years",
     'pf_months' => "months",
+    'pi_product_in_use' => 'This product cannot be deleted: it is on :count sale(s) or stock document(s), the latest :ref of :date. Deleting it would remove it from them and leave invoices without items. Deactivate it instead: it then no longer shows when selling or buying.',
 ];

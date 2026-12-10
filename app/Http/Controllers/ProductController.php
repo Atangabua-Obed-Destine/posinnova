@@ -1015,6 +1015,43 @@ class ProductController extends Controller
     }
 
     /**
+     * PosInnova: why a product must not be deleted, or null when nothing refers to it. Sale lines (sales,
+     * drafts, quotations, transfers out), purchase lines other than opening stock (purchases, transfers in) and
+     * stock adjustment lines are all deleted by the database together with the product, so any of them keeps it.
+     * Opening stock alone does not: deleting the product removes that stock as UltimatePOS always did.
+     */
+    private function productInUseMessage(int $business_id, int $product_id): ?string
+    {
+        $docs = DB::table('transaction_sell_lines as l')
+            ->join('transactions as t', 't.id', '=', 'l.transaction_id')
+            ->where('t.business_id', $business_id)->where('l.product_id', $product_id)
+            ->select('t.id', 't.invoice_no', 't.ref_no', 't.transaction_date')
+            ->union(DB::table('purchase_lines as l')
+                ->join('transactions as t', 't.id', '=', 'l.transaction_id')
+                ->where('t.business_id', $business_id)->where('l.product_id', $product_id)
+                ->where('t.type', '!=', 'opening_stock')
+                ->select('t.id', 't.invoice_no', 't.ref_no', 't.transaction_date'))
+            ->union(DB::table('stock_adjustment_lines as l')
+                ->join('transactions as t', 't.id', '=', 'l.transaction_id')
+                ->where('t.business_id', $business_id)->where('l.product_id', $product_id)
+                ->select('t.id', 't.invoice_no', 't.ref_no', 't.transaction_date'));
+
+        $rows = DB::query()->fromSub($docs, 'd')->orderByDesc('transaction_date')->get();
+        if ($rows->isEmpty()) {
+            return null;
+        }
+
+        $last = $rows->first();
+        $ref = $last->invoice_no ?: ($last->ref_no ?: '#'.$last->id);
+
+        return __('lang_v1.pi_product_in_use', [
+            'count' => $rows->unique('id')->count(),
+            'ref' => $ref,
+            'date' => $this->productUtil->format_date($last->transaction_date),
+        ]);
+    }
+
+    /**
      * Remove the specified resource from storage.
      *
      * @param  \App\Product  $product
@@ -1087,22 +1124,12 @@ class ProductController extends Controller
                                 ->with('variations')
                                 ->first();
 
-                // check for enable stock = 0 product
-                if($product->enable_stock == 0){
-                    $t_count = TransactionSellLine::join(
-                        'transactions as T',
-                        'transaction_sell_lines.transaction_id',
-                        '=',
-                        'T.id'
-                    )
-                        ->where('T.business_id', $business_id)
-                        ->where('transaction_sell_lines.product_id', $id)
-                        ->count();
-
-                    if ($t_count > 0) {
-                        $can_be_deleted = false;
-                        $error_msg = "can't delete product exit in sell";
-                    }
+                // PosInnova: the database removes a deleted product's lines from every sale, transfer and adjustment
+                // (ON DELETE CASCADE), so invoices were left with a total and no items (Unique Friends 0003/0005/0009).
+                // A product on any document stays; it can be deactivated instead.
+                if ($can_be_deleted && ! empty($product) && ($in_use = $this->productInUseMessage($business_id, (int) $id))) {
+                    $can_be_deleted = false;
+                    $error_msg = $in_use;
                 }
 
                 //Check if product is added as an ingredient of any recipe
@@ -1962,6 +1989,11 @@ class ProductController extends Controller
                         $exists_as_ingredient = \Modules\Manufacturing\Entities\MfgRecipeIngredient::whereIn('variation_id', $variation_ids)
                             ->exists();
                         $can_be_deleted = ! $exists_as_ingredient;
+                    }
+
+                    // PosInnova: never take a product off past sales, transfers or adjustments (see destroy)
+                    if ($can_be_deleted && $this->productInUseMessage($business_id, (int) $product->id)) {
+                        $can_be_deleted = false;
                     }
 
                     //Delete if no purchase found

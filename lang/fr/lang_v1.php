@@ -2817,4 +2817,5 @@ return [
     'pf_age' => "Âge",
     'pf_years' => "ans",
     'pf_months' => "mois",
+    'pi_product_in_use' => "Ce produit ne peut pas être supprimé : il figure sur :count vente(s) ou document(s) de stock, le dernier :ref du :date. Le supprimer l'en retirerait et laisserait des factures sans articles. Désactivez-le plutôt : il n'apparaîtra plus à la vente ni à l'achat.",
 ];
