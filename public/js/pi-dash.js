@@ -30,7 +30,7 @@
         if (v == null || isNaN(v)) return '—';
         if (f === 'money') return money(v);
         if (f === 'pct') return num(v, 1) + ' %';
-        if (f === 'days') return num(v, 1);
+        if (f === 'days') return num(v, 1) + ' ' + (L.days_unit || 'd');
         if (f === 'minutes') return num(v, 0) + ' min';
         return num(v, 0);
     }
@@ -78,7 +78,8 @@
             o.yAxis = {type: 'value', splitLine: {lineStyle: {color: b.gridLine}}, axisLabel: {color: b.ink, formatter: short}};
             o.series = w.series.map(function (s) {
                 var r = {name: s.name, type: s.type, data: s.data, itemStyle: {color: s.color}, emphasis: {focus: 'series'}};
-                if (s.type === 'bar') { r.barMaxWidth = 26; r.itemStyle.borderRadius = [4, 4, 0, 0]; }
+                if (s.stack) r.stack = s.stack;
+                if (s.type === 'bar') { r.barMaxWidth = 26; r.itemStyle.borderRadius = s.stack ? 0 : [4, 4, 0, 0]; }
                 if (s.type === 'line') { r.smooth = true; r.symbolSize = 5; r.lineStyle = {width: 2.5, type: s.dashed ? 'dashed' : 'solid', color: s.color}; }
                 return r;
             });
@@ -132,7 +133,28 @@
                 textStyle: {fontSize: d ? 30 : 17, fontWeight: 800, color: d ? '#fff' : '#101828'}, subtextStyle: {color: b.ink}};
             o.series = [{type: 'pie', radius: nar ? ['40%', '62%'] : ['48%', '74%'], center: [cx, cy], avoidLabelOverlap: true, label: {show: false},
                 itemStyle: {borderColor: d ? '#0b1220' : '#fff', borderWidth: 2, borderRadius: 4},
-                data: w.items.map(function (i) { return {name: i.name, value: i.value}; })}];
+                data: w.items.map(function (i) { return {name: i.name, value: i.value, itemStyle: i.color ? {color: i.color} : undefined}; })}];
+            return o;
+        },
+        /** two-sided bars: men to the left, women to the right, by age group */
+        pyramid: function (w, d) {
+            var b = base(d), o = b.o, a = w.series[0], z = w.series[1];
+            var max = Math.max.apply(null, a.data.concat(z.data).concat([1]));
+            o.legend = {top: 0, textStyle: {color: b.ink}, itemWidth: 12, itemHeight: 9};
+            o.grid = {left: 6, right: 30, top: 30, bottom: 4, containLabel: true};
+            o.tooltip.trigger = 'axis';
+            o.tooltip.axisPointer = {type: 'shadow'};
+            o.tooltip.formatter = function (ps) {
+                return '<b>' + esc(ps[0].name) + '</b>' + ps.map(function (p) { return '<br>' + p.marker + esc(p.seriesName) + ': <b>' + fmt(Math.abs(p.value), w.format) + '</b>'; }).join('');
+            };
+            o.xAxis = {type: 'value', min: -max, max: max, splitLine: {lineStyle: {color: b.gridLine}}, axisLabel: {color: b.ink, formatter: function (v) { return short(Math.abs(v)); }}};
+            o.yAxis = {type: 'category', data: w.y, axisTick: {show: false}, axisLine: {show: false}, axisLabel: {color: b.ink}};
+            o.series = [
+                {name: a.name, type: 'bar', stack: 'p', data: a.data.map(function (v) { return -v; }), itemStyle: {color: a.color, borderRadius: [4, 0, 0, 4]}, barMaxWidth: 22,
+                    label: {show: true, position: 'left', color: b.ink, fontSize: 10.5, formatter: function (p) { return p.value ? Math.abs(p.value) : ''; }}},
+                {name: z.name, type: 'bar', stack: 'p', data: z.data, itemStyle: {color: z.color, borderRadius: [0, 4, 4, 0]}, barMaxWidth: 22,
+                    label: {show: true, position: 'right', color: b.ink, fontSize: 10.5, formatter: function (p) { return p.value || ''; }}},
+            ];
             return o;
         },
         waterfall: function (w, d) {
@@ -190,9 +212,10 @@
             o.tooltip.formatter = function (p) {
                 return p.dataType === 'edge' ? esc(p.data.source) + ' → ' + esc(p.data.target) + '<br><b>' + fmt(p.data.value, w.format) + '</b>' : '<b>' + esc(p.name) + '</b><br>' + fmt(p.value, w.format);
             };
-            o.series = [{type: 'sankey', left: 8, right: 110, top: 10, bottom: 10, nodeGap: 12, emphasis: {focus: 'adjacency'}, draggable: false,
+            o.series = [{type: 'sankey', left: 8, right: d ? 230 : 170, top: 10, bottom: 10, nodeGap: 12, emphasis: {focus: 'adjacency'}, draggable: false, layoutIterations: 64,
                 data: w.nodes.map(function (n, i) { return {name: n.name, itemStyle: {color: n.color || PALETTE[i % PALETTE.length]}}; }), links: w.links,
-                lineStyle: {color: 'gradient', opacity: d ? 0.35 : 0.28, curveness: 0.5}, label: {color: b.ink, fontSize: d ? 15 : 12}}];
+                lineStyle: {color: 'gradient', opacity: d ? 0.35 : 0.28, curveness: 0.5},
+                label: {color: d ? '#e5e7eb' : '#101828', fontSize: d ? 15 : 12, fontWeight: 600, formatter: function (p) { return p.name + '  ' + short(p.value); }}}];
             return o;
         },
         gauge: function (w, d) {
@@ -226,6 +249,9 @@
             var m = w.y.map(function () { return w.x.map(function () { return 0; }); });
             (w.data || []).forEach(function (c) { m[c[1]][c[0]] = c[2]; });
             w.y.forEach(function (y, i) { r.push([y].concat(m[i].map(function (v) { return v || ''; }))); });
+        } else if (w.type === 'pyramid') {
+            h = [''].concat(w.series.map(function (x) { return x.name; }));
+            w.y.forEach(function (y, i) { r.push([y].concat(w.series.map(function (x) { return fmt(x.data[i], w.format); }))); });
         } else if (w.type === 'sankey') {
             h = ['', '', ''];
             w.links.forEach(function (l) { r.push([l.source, l.target, fmt(l.value, w.format)]); });
@@ -253,6 +279,7 @@
         if (w.type === 'hbars' || w.type === 'donut' || w.type === 'funnel') return !w.items.length || !w.items.some(function (i) { return i.value > 0; });
         if (w.type === 'heatmap') return !(w.data || []).length;
         if (w.type === 'sankey') return !(w.links || []).length;
+        if (w.type === 'pyramid') return !w.series.some(function (x) { return x.data.some(function (v) { return v > 0; }); });
         if (w.type === 'waterfall') return !w.steps.some(function (s) { return Math.abs(s.value) > 0.005; });
         return false;
     }
@@ -293,10 +320,10 @@
 
     /* ---------- drawing a chart into an element ---------- */
     function draw(el, w, dark, list) {
+        if (w.type === 'hbars' && !dark) el.style.height = Math.max(140, Math.min(360, w.items.length * 34 + 24)) + 'px';
         var c = echarts.init(el, null, {renderer: 'canvas'});
         w._narrow = el.clientWidth < 460;
         w._cw = el.clientWidth;
-        if (w.type === 'hbars' && !dark) el.style.height = Math.max(140, Math.min(360, w.items.length * 34 + 24)) + 'px';
         c.setOption(OPT[w.type](w, dark));
         c.on('click', function (p) {
             var url = null;

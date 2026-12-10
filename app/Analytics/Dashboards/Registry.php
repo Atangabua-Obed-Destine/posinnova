@@ -6,6 +6,7 @@ namespace App\Analytics\Dashboards;
 class Registry
 {
     const ALL = [
+        Hospital::KEY => Hospital::class,
         Owner::KEY => Owner::class,
     ];
 

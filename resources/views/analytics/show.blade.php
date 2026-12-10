@@ -6,7 +6,7 @@
     $q = fn ($over) => url('dashboards/' . $key) . '?' . http_build_query(array_filter(array_merge(
         ['period' => $pa['preset'], 'compare' => $pa['compare'], 'location_id' => $location_id,
          'start' => $pa['preset'] === 'custom' ? $pa['start'] : null, 'end' => $pa['preset'] === 'custom' ? $pa['end'] : null], $over), fn ($v) => $v !== null && $v !== ''));
-    $js_l = \Illuminate\Support\Arr::only(trans('dash'), ['vs', 'no_data', 'see_figures', 'hide_figures', 'save_png', 'open', 'updated', 'error', 'loading', 'slide_of', 'click_hint']);
+    $js_l = \Illuminate\Support\Arr::only(trans('dash'), ['vs', 'no_data', 'see_figures', 'hide_figures', 'save_png', 'open', 'updated', 'error', 'loading', 'slide_of', 'click_hint', 'days_unit']);
 @endphp
 
 @section('content')
