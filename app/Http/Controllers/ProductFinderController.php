@@ -21,4 +21,16 @@ class ProductFinderController extends Controller
 
         return response()->json(['rows' => array_slice($rows, 0, 15), 'more' => count($rows) > 15]);
     }
+
+    /** "Change the name" (ProductFinder::rename); anyway=1 saves a name another product already has. */
+    public function rename(Request $request, $id)
+    {
+        $user = auth()->user();
+        $bid = session('user.business_id');
+        if (! ProductFinder::available($user, $bid) || ! $user->can('product.update')) {
+            abort(403, 'Unauthorized action.');
+        }
+
+        return response()->json(ProductFinder::rename($user, $bid, $id, (string) $request->input('name', ''), (bool) $request->input('anyway')));
+    }
 }

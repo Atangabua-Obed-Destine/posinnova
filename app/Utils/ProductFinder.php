@@ -107,6 +107,7 @@ class ProductFinder
         $show_cost = $user->can('view_purchase_price');
         $can_stock = StockCheckAssistant::available($user, $business_id);
         $can_price = PriceAssistant::available($user, $business_id);
+        $can_rename = $user->can('product.update');
         $media = \App\Product::with('media')->whereIn('id', $ids)->get()->keyBy('id');
         $pg = 0;
         try {
@@ -150,11 +151,58 @@ class ProductFinder
                 'actions' => self::actions($media[$r->id] ?? null, $r, $pg),
                 'check_stock' => $can_stock && $r->enable_stock && ! $r->is_inactive,
                 'change_price' => $can_price && ! $r->is_inactive,
+                'rename' => $can_rename,
             ];
             $out[] = $row;
         }
 
         return $out;
+    }
+
+    /**
+     * "Change the name", from the finder. The name is tidied (spaces), must not be empty or longer than the column;
+     * another product of the business with the very same name is a warning: saved only when $anyway. Saved through
+     * the model, so the product's history (ProductChangeObserver) records "name: before -> after".
+     * Returns ['ok' => true, 'name' => ..] | ['ok' => false, 'error' => ..] | ['ok' => false, 'same' => [names]].
+     */
+    public static function rename($user, $business_id, $id, $name, $anyway = false)
+    {
+        if (! $user || ! $user->can('product.update')) {
+            return ['ok' => false, 'error' => __('pfprod.no_right')];
+        }
+        $product = \App\Product::where('business_id', $business_id)->where('id', (int) $id)->first();
+        if (! $product) {
+            return ['ok' => false, 'error' => __('pfprod.not_found')];
+        }
+        $name = trim(preg_replace('/\s+/u', ' ', (string) $name));
+        if ($name === '') {
+            return ['ok' => false, 'error' => __('pfprod.name_empty')];
+        }
+        if (mb_strlen($name) > 191) {
+            return ['ok' => false, 'error' => __('pfprod.name_long')];
+        }
+        if ($name === $product->name) {
+            return ['ok' => true, 'name' => $name, 'unchanged' => true];
+        }
+        if (! $anyway) {
+            $same = DB::table('products')->where('business_id', $business_id)->where('id', '!=', $product->id)
+                ->whereRaw('LOWER(name) = ?', [mb_strtolower($name)])->limit(3)->get(['name', 'sku'])
+                ->map(fn ($x) => $x->name . ($x->sku ? ' (' . $x->sku . ')' : ''))->all();
+            if ($same) {
+                return ['ok' => false, 'same' => $same];
+            }
+        }
+        DB::transaction(function () use ($product, $name) {
+            $product->name = $name;
+            $product->save();
+        });
+        try {
+            event(new \App\Events\ProductsCreatedOrModified($product, 'updated'));
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('Find a product: rename event failed', ['id' => $product->id, 'error' => $e->getMessage()]);
+        }
+
+        return ['ok' => true, 'name' => $name];
     }
 
     /**

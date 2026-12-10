@@ -52,7 +52,8 @@
             + (r.image ? '' : '<i class="fas fa-box" aria-hidden="true"></i>') + '</span>';
         // finder-only actions: open "Check stock" / "Change a price" already on this product
         var mine = (r.check_stock && typeof window.piCheckStock === 'function' ? '<li class="pi-fp-mine"><a href="#" data-fp-do="stock"><i class="fas fa-clipboard-check" aria-hidden="true"></i> ' + esc(L.check_stock) + '</a></li>' : '')
-            + (r.change_price && typeof window.piChangePrice === 'function' ? '<li class="pi-fp-mine"><a href="#" data-fp-do="price"><i class="fas fa-tag" aria-hidden="true"></i> ' + esc(L.change_price) + '</a></li>' : '');
+            + (r.change_price && typeof window.piChangePrice === 'function' ? '<li class="pi-fp-mine"><a href="#" data-fp-do="price"><i class="fas fa-tag" aria-hidden="true"></i> ' + esc(L.change_price) + '</a></li>' : '')
+            + (r.rename ? '<li class="pi-fp-mine"><a href="#" data-fp-do="name"><i class="fas fa-pen" aria-hidden="true"></i> ' + esc(L.rename) + '</a></li>' : '');
         var acts = mine + (mine && r.actions ? '<li class="divider"></li>' : '') + (r.actions || '');
         var exact = r.sku && r.sku.toLowerCase() === q.value.trim().toLowerCase();
         return '<div class="pi-fi-item" data-fp-id="' + r.id + '"><div class="pi-fi-line">'
@@ -130,13 +131,75 @@
             e.preventDefault();
             var p = rows[mine.closest('.pi-fi-item').getAttribute('data-fp-id')];
             if (! p) { return; }
-            if (mine.getAttribute('data-fp-do') === 'stock') { window.piCheckStock(p.name); } else { window.piChangePrice(p.name); }
+            var what = mine.getAttribute('data-fp-do');
+            if (what === 'name') { renameOpen(mine.closest('.pi-fi-item'), p); return; }
+            if (what === 'stock') { window.piCheckStock(p.name); } else { window.piChangePrice(p.name); }
+            return;
+        }
+        // the name box: Save / Save anyway / Cancel
+        var rb = e.target.closest && e.target.closest('[data-fp-ren]');
+        if (rb) {
+            var box = rb.closest('.pi-fp-ren');
+            if (rb.getAttribute('data-fp-ren') === 'cancel') { box.remove(); } else { renameSave(box); }
             return;
         }
         // an action was chosen: fold its menu (the action itself is done by the page's usual handlers)
         var act = e.target.closest && e.target.closest('.pi-fi-acts a');
         if (act) { setTimeout(function () { var u = act.closest('.pi-fi-acts'); if (u) { u.hidden = true; } }, 0); }
     });
+
+    /* "Change the name": a small box under the product; saved in place, the row shows the new name at once */
+    function renameOpen(item, p) {
+        [].forEach.call(item.querySelectorAll('.pi-fi-acts'), function (u) { u.hidden = true; });
+        var ab = item.querySelector('.pi-fi-actbtn'); if (ab) { ab.setAttribute('aria-expanded', 'false'); }
+        var box = item.querySelector('.pi-fp-ren');
+        if (! box) {
+            box = document.createElement('div'); box.className = 'pi-fp-ren';
+            box.innerHTML = '<label for="pi_fp_ren_' + p.id + '">' + esc(L.rename_label) + '</label>'
+                + '<input class="pi-pa-in" id="pi_fp_ren_' + p.id + '" maxlength="191" autocomplete="off" enterkeyhint="done">'
+                + '<div class="pi-fp-ren-msg" aria-live="polite"></div>'
+                + '<div class="pi-fp-ren-btns"><button type="button" class="pi-pa-btn" data-fp-ren="cancel">' + esc(L.cancel) + '</button>'
+                + '<button type="button" class="pi-pa-btn go" data-fp-ren="save">' + esc(L.save) + '</button></div>';
+            item.appendChild(box);
+            var inp = box.querySelector('input');
+            inp.addEventListener('input', function () { box.removeAttribute('data-anyway'); box.querySelector('[data-fp-ren="save"]').textContent = L.save; box.querySelector('.pi-fp-ren-msg').innerHTML = ''; });
+            inp.addEventListener('keydown', function (ev) {
+                if (ev.key === 'Enter') { ev.preventDefault(); renameSave(box); } else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); box.remove(); }
+            });
+        }
+        var input = box.querySelector('input');
+        input.value = p.name;
+        box.scrollIntoView({ block: 'nearest' });
+        setTimeout(function () { input.focus(); input.select(); }, 30);
+    }
+    function renameSave(box) {
+        var item = box.closest('.pi-fi-item'), id = item.getAttribute('data-fp-id'), p = rows[id];
+        var input = box.querySelector('input'), msg = box.querySelector('.pi-fp-ren-msg'), btn = box.querySelector('[data-fp-ren="save"]');
+        var name = input.value.replace(/\s+/g, ' ').trim();
+        if (! name) { msg.innerHTML = '<div class="pi-pa-err">' + esc(L.name_empty) + '</div>'; input.focus(); return; }
+        if (btn.disabled) { return; }
+        btn.disabled = true; btn.textContent = L.saving;
+        window.jQuery.ajax({ method: 'POST', url: C.url + '/' + encodeURIComponent(id) + '/name', dataType: 'json',
+            data: { name: name, anyway: box.getAttribute('data-anyway') === '1' ? 1 : 0 },
+            success: function (r) {
+                btn.disabled = false; btn.textContent = L.save;
+                if (r && r.ok) {
+                    if (p) { p.name = r.name; }
+                    var n = item.querySelector('.pi-fi-no'); if (n) { n.textContent = r.name; }
+                    box.remove();
+                    if (! r.unchanged && window.toastr) { toastr.success(L.renamed); }
+                } else if (r && r.same) {
+                    box.setAttribute('data-anyway', '1'); btn.textContent = L.save_anyway;
+                    msg.innerHTML = '<div class="pi-pa-warn">' + esc(t('same_name', { names: r.same.join(', ') })) + '</div>';
+                } else {
+                    msg.innerHTML = '<div class="pi-pa-err">' + esc((r && r.error) || L.network) + '</div>';
+                }
+            },
+            error: function (x) {
+                btn.disabled = false; btn.textContent = L.save;
+                msg.innerHTML = '<div class="pi-pa-err">' + esc(x && x.status === 403 ? L.no_right : L.network) + '</div>';
+            } });
+    }
 
     /* "Add or edit opening stock" is the list's own window and script (opening_stock.js); on other pages they are
        brought in when first needed, and a tap made before the script arrives is done once it has */

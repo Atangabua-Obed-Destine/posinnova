@@ -253,6 +253,7 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     // "Find an invoice" in the activity bubble (App\Utils\DocumentFinder)
     Route::get('/sells/quick-find', [\App\Http\Controllers\InvoiceFinderController::class, 'search'])->middleware('throttle:120,1,pfind');
     Route::get('/products/quick-find', [\App\Http\Controllers\ProductFinderController::class, 'search'])->middleware('throttle:120,1,pfprod');
+    Route::post('/products/quick-find/{id}/name', [\App\Http\Controllers\ProductFinderController::class, 'rename'])->middleware('throttle:30,1,pfprod-name');
     // "Check stock" and "Change a price" (App\Utils\StockCheckAssistant, App\Utils\PriceAssistant)
     Route::get('/products/quick-stock', [\App\Http\Controllers\StockPriceAssistantController::class, 'stockSetup']);
     Route::get('/products/quick-stock/products', [\App\Http\Controllers\StockPriceAssistantController::class, 'stockProducts']);

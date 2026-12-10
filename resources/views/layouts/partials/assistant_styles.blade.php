@@ -183,6 +183,10 @@
     .pi-fi-tag.off { background: #f2f4f7; color: #475467; }
     .pi-fi-acts li.pi-fp-mine a { color: #0f766e !important; font-weight: 700; }
     .pi-fi-acts li.pi-fp-mine a i { color: #0f766e; }
+    .pi-fp-ren { border-top: 1px solid #e4e7ec; padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 8px; }
+    .pi-fp-ren label { font-size: 12.5px; font-weight: 700; color: #344054; margin: 0; }
+    .pi-fp-ren-btns { display: flex; gap: 8px; justify-content: flex-end; }
+    .pi-fp-ren-btns .pi-pa-btn { min-height: 42px; }
     @media (max-width: 767px) {
         .pi-act-panel.pi-pa-on, .pi-act-panel.pi-pb-on, .pi-act-panel.pi-rp-on, .pi-act-panel.pi-flow-on { width: 100%; height: 92vh; max-height: 92vh; }
     }
