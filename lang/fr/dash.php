@@ -67,4 +67,6 @@ return [
     'att_undispensed' => '{1} :n médicament prescrit non donné (2 à 14 jours)|[2,*] :n médicaments prescrits non donnés (2 à 14 jours)',
     'att_undispensed_sub' => 'Non servis à la pharmacie et non clôturés : rupture de stock, ou le patient est allé ailleurs ?',
     'days_unit' => 'jours',
+    'w_origins' => "D'où viennent les ventes",
+    'w_goods_services' => 'Marchandises et services',
 ];

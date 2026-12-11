@@ -172,6 +172,7 @@ class HospitalBillingUtil extends Util
             'discount_amount' => 0,
             'final_total' => $amount,
             'sale_note' => $note,
+            'origin' => 'patient', // a patient (or insurer) bill, not a till sale
         ];
         $invoice_total = ['total_before_tax' => $amount, 'tax' => 0, 'discount' => 0];
 

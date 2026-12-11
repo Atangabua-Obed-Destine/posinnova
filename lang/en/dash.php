@@ -71,4 +71,6 @@ return [
     'att_undispensed' => '{1} :n prescribed medicine not given (2 to 14 days)|[2,*] :n prescribed medicines not given (2 to 14 days)',
     'att_undispensed_sub' => 'Not given at the dispensary and not closed: out of stock, or the patient went elsewhere?',
     'days_unit' => 'days',
+    'w_origins' => 'Where the sales come from',
+    'w_goods_services' => 'Goods and services',
 ];

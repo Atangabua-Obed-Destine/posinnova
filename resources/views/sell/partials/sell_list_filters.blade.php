@@ -15,6 +15,20 @@
     </div>
 </div>
 @endif
+{{-- PosInnova: where the sale was made (App\Utils\SaleOrigin): only when the business has bills from outside the till.
+     Someone who does not see the Profit / Loss (a cashier) starts on the till's own sales. --}}
+@php
+    $pi_origins = (empty($only) || in_array('sell_list_filter_origin', $only)) ? \App\Utils\SaleOrigin::used(session('user.business_id')) : [];
+    $pi_origin_default = (count($pi_origins) > 1 && ! auth()->user()->can('profit_loss_report.view')) ? \App\Utils\SaleOrigin::TILL : null;
+@endphp
+@if(count($pi_origins) > 1)
+<div class="col-md-3">
+    <div class="form-group">
+        {!! Form::label('sell_list_filter_origin', __('lang_v1.so_filter') . ':') !!}
+        {!! Form::select('sell_list_filter_origin', collect($pi_origins)->mapWithKeys(fn ($o) => [$o => \App\Utils\SaleOrigin::label($o)])->all(), $pi_origin_default, ['class' => 'form-control select2', 'style' => 'width:100%', 'placeholder' => __('lang_v1.all')]); !!}
+    </div>
+</div>
+@endif
 @if(empty($only) || in_array('sell_list_filter_payment_status', $only))
 <div class="col-md-3">
     <div class="form-group">

@@ -298,7 +298,7 @@ class Pressing
             $tx = $tu->createSellTransaction($business_id, [
                 'type' => 'sell', 'status' => 'final', 'contact_id' => $contact->id, 'location_id' => $location_id,
                 'transaction_date' => now()->toDateTimeString(), 'discount_amount' => 0, 'final_total' => $total,
-                'sale_note' => __('pressing.sale_note', ['ticket' => $ticket]),
+                'sale_note' => __('pressing.sale_note', ['ticket' => $ticket]), 'origin' => 'pressing',
             ], ['total_before_tax' => $total, 'tax' => 0, 'discount' => 0], $user_id, false);
             $tu->createOrUpdateSellLines($tx, $lines, $location_id, false, null, [], false);
             $tu->updatePaymentStatus($tx->id, $tx->final_total);

@@ -79,6 +79,8 @@ class TransactionUtil extends Util
             'idempotency_key' => ! empty($input['idempotency_key']) ? $input['idempotency_key'] : null,
             'ref_no' => '',
             'source' => ! empty($input['source']) ? $input['source'] : null,
+            // PosInnova: where the sale was made (App\Utils\SaleOrigin); the till leaves it empty
+            'origin' => in_array($input['origin'] ?? null, \App\Utils\SaleOrigin::KINDS, true) ? $input['origin'] : null,
             'total_before_tax' => $invoice_total['total_before_tax'],
             'transaction_date' => $input['transaction_date'],
             'tax_id' => ! empty($input['tax_rate_id']) ? $input['tax_rate_id'] : null,
@@ -5511,6 +5513,7 @@ class TransactionUtil extends Util
                     'transactions.is_direct_sale',
                     'transactions.invoice_no',
                     'transactions.invoice_no as invoice_no_text',
+                    'transactions.origin',
                     DB::raw('CASE WHEN transactions.walk_in_customer_name IS NOT NULL AND contacts.is_default = 1 THEN transactions.walk_in_customer_name ELSE contacts.name END as name'),
                     'contacts.mobile',
                     'contacts.contact_id',
@@ -6228,6 +6231,10 @@ class TransactionUtil extends Util
             ->groupBy('transactions.sub_type')
             ->get();
         $data['total_sell_by_subtype'] = $sales_by_subtype;
+
+        // PosInnova: the same total sales by where they were made (till, patient bills, hotel...) and
+        // into goods / services, with the filters of getSellTotals above (App\Utils\SaleOrigin)
+        $data['sales_by_origin'] = \App\Utils\SaleOrigin::breakdown($business_id, $start_date, $end_date, $location_id, $permitted_locations, $user_id);
 
         return $data;
     }

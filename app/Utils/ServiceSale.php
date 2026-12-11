@@ -54,13 +54,13 @@ class ServiceSale
         ]);
     }
 
-    /** A final sale of one service line. */
-    public static function sell($business_id, $location_id, $contact_id, Variation $v, $price, $note, $user_id)
+    /** A final sale of one service line; $origin: where it was made (App\Utils\SaleOrigin, the gym's by default). */
+    public static function sell($business_id, $location_id, $contact_id, Variation $v, $price, $note, $user_id, $origin = 'gym')
     {
         $tu = new TransactionUtil();
         $tx = $tu->createSellTransaction($business_id, [
             'type' => 'sell', 'status' => 'final', 'contact_id' => $contact_id, 'location_id' => $location_id,
-            'transaction_date' => now()->toDateTimeString(), 'discount_amount' => 0, 'final_total' => $price, 'sale_note' => $note,
+            'transaction_date' => now()->toDateTimeString(), 'discount_amount' => 0, 'final_total' => $price, 'sale_note' => $note, 'origin' => $origin,
         ], ['total_before_tax' => $price, 'tax' => 0, 'discount' => 0], $user_id, false);
         $tu->createOrUpdateSellLines($tx, [[
             'product_id' => $v->product_id, 'variation_id' => $v->id, 'quantity' => 1, 'unit_price' => $price, 'unit_price_inc_tax' => $price,

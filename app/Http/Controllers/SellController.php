@@ -130,6 +130,7 @@ class SellController extends Controller
                 'zatca_status' => request()->input('zatca_status'),
                 'rewards_only' => request()->input('rewards_only'),
                 'commission_agent' => request()->input('commission_agent'),
+                'origin' => request()->input('origin'),
                 // PosInnova live lists: the latest sale they know of, so a new sale is counted at once
                 'live_v' => request()->input('live_v'),
             ];
@@ -397,6 +398,10 @@ class SellController extends Controller
                     }
                     if (! empty($row->return_exists)) {
                         $invoice_no .= ' &nbsp;<small class="label bg-red label-round no-print" title="'.__('lang_v1.some_qty_returned_from_sell').'"><i class="fas fa-undo"></i></small>';
+                    }
+                    // PosInnova: a bill made outside the till (patient, hotel, pressing, gym)
+                    if (! empty($row->origin)) {
+                        $invoice_no .= '<br><small class="label label-default pi-origin pi-origin-'.e($row->origin).'">'.e(__('lang_v1.so_one_'.$row->origin)).'</small>';
                     }
                     if (! empty($row->is_recurring)) {
                         $invoice_no .= ' &nbsp;<small class="label bg-red label-round no-print" title="'.__('lang_v1.subscribed_invoice').'"><i class="fas fa-recycle"></i></small>';
@@ -1800,6 +1805,9 @@ class SellController extends Controller
                   ->orWhereNull('transactions.sub_type');
             });
         }
+
+        // PosInnova: where the sale was made (till, patient bills, hotel, pressing, gym)
+        \App\Utils\SaleOrigin::filter($query, (string) request()->input('origin'));
 
         // Location permissions
         $permitted_locations = auth()->user()->permitted_locations();

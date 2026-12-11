@@ -139,11 +139,24 @@ class Owner extends Dashboard
                     'colors' => ['#0f766e', '#f59e0b', '#ea580c', '#b42318']]], 'link' => url('contacts?type=customer')];
         }
 
+        // where the sales come from: the till, patient bills, the hotel... (App\Utils\SaleOrigin), or, when
+        // everything comes from the till, goods against services (the ledger's 701 / 706)
+        $so = \App\Utils\SaleOrigin::breakdown($this->bid, $p->start->format('Y-m-d'), $p->end->format('Y-m-d'), $this->location_id, $this->permitted);
+        $soServices = array_sum(array_column($so, 'services'));
+        if (count($so) > 1) {
+            $out[] = ['id' => 'origins', 'type' => 'donut', 'size' => 1, 'title' => __('dash.w_origins'), 'format' => 'money',
+                'items' => array_map(fn ($r) => ['name' => $r['label'], 'value' => round($r['total'], 2)], $so), 'link' => url('reports/profit-loss')];
+        } elseif (abs($soServices) > 0.005) {
+            $out[] = ['id' => 'origins', 'type' => 'donut', 'size' => 1, 'title' => __('dash.w_goods_services'), 'format' => 'money',
+                'items' => [['name' => __('lang_v1.so_goods_sold'), 'value' => round(array_sum(array_column($so, 'goods')), 2)],
+                    ['name' => __('lang_v1.so_services_sold'), 'value' => round($soServices, 2)]], 'link' => url('reports/profit-loss')];
+        }
+
         // what needs attention: the activity bubble's reminders
         $out[] = $this->attention();
 
         // laid out in rows of four: who buys beside what sells, attention beside the busy hours
-        $order = ['kpis', 'trend', 'waterfall', 'categories', 'products', 'customers', 'hours', 'attention', 'ages', 'expenses', 'branches'];
+        $order = ['kpis', 'trend', 'waterfall', 'categories', 'products', 'customers', 'hours', 'attention', 'origins', 'ages', 'expenses', 'branches'];
         usort($out, fn ($a, $b) => array_search($a['id'], $order) <=> array_search($b['id'], $order));
 
         return $out;

@@ -103,6 +103,7 @@ class HotelFolio
                     'type' => 'sell', 'status' => 'final', 'contact_id' => $res->contact_id, 'location_id' => $res->location_id,
                     'transaction_date' => now()->toDateTimeString(), 'discount_amount' => 0, 'final_total' => $total,
                     'sale_note' => $res->ref_no.' · '.$description,
+                    'origin' => 'hotel',
                 ];
                 $tx = $this->tu->createSellTransaction($res->business_id, $input, ['total_before_tax' => $total, 'tax' => 0, 'discount' => 0], $user_id, false);
                 $this->tu->createOrUpdateSellLines($tx, array_map(fn ($l) => [
