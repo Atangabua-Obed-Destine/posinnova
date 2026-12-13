@@ -212,7 +212,7 @@ class AskContext
                         $w->orWhere('name', 'like', '%' . $word . '%')->orWhere('supplier_business_name', 'like', '%' . $word . '%');
                     }
                 }
-            })->limit(60)->get(['id', 'name', 'supplier_business_name', 'mobile']);
+            })->limit(60)->get(['id', 'name', 'supplier_business_name', 'mobile', 'type']);
         $scored = [];
         foreach ($cands as $c) {
             $hay = mb_strtolower(' ' . $c->name . ' ' . $c->supplier_business_name . ' ');
@@ -241,11 +241,56 @@ class AskContext
                 'visits' => $d['visits'], 'spent' => self::r($d['spent']), 'per_visit' => self::r($d['basket']), 'spent_change_vs_previous_180_days_pct' => $d['change'] === null ? null : round($d['change'], 1),
                 'usually_comes_every_days' => $d['visit_every'], 'last_visit' => $d['last'] ? $d['last']->format('Y-m-d') : null, 'days_since_last_visit' => $d['since_visit'],
                 'visit_later_than_usual' => $d['visit_state'] === 'late', 'customer_since' => $d['first'] ? $d['first']->format('Y-m-d') : null,
-                'owes_now' => self::r((new TransactionUtil())->getContactDue($c->id, $this->bid)),
+            ] + $this->owed($c->id) + [
                 'buys_most' => array_map(fn ($p) => ['product' => $p['name'], 'times' => $p['times'], 'qty' => round($p['qty'], 1), 'amount' => self::r($p['amount']),
                     'every_days' => $p['every'], 'next_expected' => $p['next'] ? $p['next']->format('Y-m-d') : null, 'status' => $p['state']], array_slice($d['products'], 0, 12)),
                 'categories' => array_map(fn ($x) => ['category' => $x['name'] ?: 'no category', 'amount' => self::r($x['amount'])], array_slice($d['categories'], 0, 5)),
                 'stopped_buying' => array_map(fn ($p) => ['product' => $p['name'], 'used_to_buy_every_days' => $p['every'], 'last_bought' => $p['last']->format('Y-m-d')], array_slice($d['stopped'], 0, 6))];
+        }
+
+        return $out;
+    }
+
+    /**
+     * What a customer owes the business: finished sales and the opening balance not yet paid (as "Receive a payment"
+     * counts it), split by the year each invoice is dated, so "what do they owe for 2026 invoices" has an answer.
+     * For a contact who is also a supplier, what the business owes them for purchases is given apart, never added:
+     * Util::getContactDue nets both sides into one ledger figure, which read as a huge debt for such contacts.
+     */
+    public function owed($contact_id)
+    {
+        $paid = '(SELECT COALESCE(SUM(IF(tp.is_return = 1, -1 * tp.amount, tp.amount)), 0) FROM transaction_payments tp WHERE tp.transaction_id = t.id)';
+        $rows = DB::table('transactions as t')->where('t.business_id', $this->bid)->where('t.contact_id', $contact_id)
+            ->where(fn ($w) => $w->where(fn ($x) => $x->where('t.type', 'sell')->where('t.status', 'final'))->orWhere('t.type', 'opening_balance'))
+            ->selectRaw("YEAR(t.transaction_date) y, t.type, COUNT(*) n, SUM(t.final_total) total, SUM(LEAST(" . $paid . ", t.final_total)) paid,
+                SUM(IF(t.payment_status = 'paid', 0, GREATEST(t.final_total - " . $paid . ", 0))) due,
+                SUM(IF(t.payment_status != 'paid' AND t.final_total - " . $paid . " > 0.004, 1, 0)) open_n,
+                MIN(IF(t.payment_status != 'paid' AND t.final_total - " . $paid . " > 0.004, t.transaction_date, NULL)) oldest")
+            ->groupBy('y', 't.type')->orderBy('y')->get();
+        $years = [];
+        $opening = 0.0;
+        $oldest = null;
+        foreach ($rows as $r) {
+            if ($r->oldest && (! $oldest || $r->oldest < $oldest)) {
+                $oldest = $r->oldest;
+            }
+            if ($r->type === 'opening_balance') {
+                $opening += (float) $r->due;
+                continue;
+            }
+            $years[] = ['year' => (int) $r->y, 'invoices' => (int) $r->n, 'invoiced' => self::r($r->total), 'paid' => self::r($r->paid),
+                'still_owed' => self::r($r->due), 'invoices_not_fully_paid' => (int) $r->open_n];
+        }
+        $out = ['owes_now' => self::r(array_sum(array_column($years, 'still_owed')) + $opening),
+            'owes_now_means' => 'unpaid part of finished sales plus unpaid opening balance (customer side only)',
+            'sales_by_year' => $years, 'opening_balance_still_owed' => self::r($opening),
+            'oldest_unpaid_invoice_date' => $oldest ? substr($oldest, 0, 10) : null];
+        $type = DB::table('contacts')->where('id', $contact_id)->value('type');
+        if ($type === 'both') {
+            $sup = DB::table('transactions as t')->where('t.business_id', $this->bid)->where('t.contact_id', $contact_id)->where('t.type', 'purchase')
+                ->where('t.payment_status', '!=', 'paid')->selectRaw('COALESCE(SUM(GREATEST(t.final_total - ' . $paid . ', 0)), 0) due')->value('due');
+            $out['also_a_supplier'] = true;
+            $out['business_owes_them_for_purchases'] = self::r($sup);
         }
 
         return $out;
