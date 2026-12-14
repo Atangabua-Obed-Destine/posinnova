@@ -407,6 +407,9 @@ class OpeningStockController extends Controller
                 }
 
                 DB::commit();
+                \App\Utils\AuditLog::write($product, 'opening_stock_saved', $product->name . ($product->sku ? ' (' . $product->sku . ')' : '')
+                    . ' · ' . __('lang_v1.al_opening_stock', ['qty' => $this->productUtil->num_f(DB::table('purchase_lines as pl')->join('transactions as t', 't.id', '=', 'pl.transaction_id')
+                        ->where('t.business_id', $business_id)->where('t.type', 'opening_stock')->where('pl.product_id', $product->id)->sum('pl.quantity'))]));
             }
 
             $output = ['success' => 1,

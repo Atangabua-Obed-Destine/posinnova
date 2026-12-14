@@ -495,7 +495,11 @@ class BusinessController extends Controller
             $enabled_modules = $request->input('enabled_modules');
             $business_details['enabled_modules'] = ! empty($enabled_modules) ? $enabled_modules : null;
             $business->fill($business_details);
+            $settings_changed = \App\Utils\AuditLog::changes($business, ['email_settings', 'sms_settings']);
             $business->save();
+            if ($settings_changed !== '') {
+                \App\Utils\AuditLog::write($business, 'settings_changed', $settings_changed);
+            }
 
             //update session data
             $request->session()->put('business', $business);

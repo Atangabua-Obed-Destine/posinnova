@@ -9,12 +9,33 @@ namespace App\Ledger\Concerns;
  */
 trait Auditable
 {
+    /**
+     * PosInnova: what the activity log does not need (it was half the log): a journal entry's lines (the entry
+     * is logged), the entries the books post by themselves for sales, purchases, payments... (the document
+     * itself is in the log), and an account's running balance moving with every posting.
+     */
+    protected static function auditSkip($model, $event)
+    {
+        if ($model instanceof \App\Ledger\Models\JournalEntryLine) {
+            return true;
+        }
+        if ($model instanceof \App\Ledger\Models\JournalEntry && ! empty($model->is_system_generated)) {
+            return true;
+        }
+        if ($event === 'updated' && $model instanceof \App\Ledger\Models\ChartOfAccount
+            && ! array_diff(array_keys($model->getChanges()), ['current_balance', 'debit_balance', 'credit_balance', 'updated_at'])) {
+            return true;
+        }
+
+        return false;
+    }
+
     protected static function bootAuditable()
     {
         foreach (['created', 'updated', 'deleted'] as $event) {
             static::$event(function ($model) use ($event) {
                 try {
-                    if (! function_exists('activity')) {
+                    if (! function_exists('activity') || static::auditSkip($model, $event)) {
                         return;
                     }
                     $text = method_exists($model, 'getAuditDescription') ? $model->getAuditDescription($event) : class_basename($model).' '.$event;

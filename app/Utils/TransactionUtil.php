@@ -159,6 +159,16 @@ class TransactionUtil extends Util
 
         ]);
 
+        // PosInnova: a bill made outside the till (patient, hotel, pressing, gym) has its line in the activity log
+        // as a till sale has (SellPosController logs those after saving them)
+        if (! empty($transaction->origin)) {
+            try {
+                $this->activityLog($transaction, 'added', null, ['update_note' => __('lang_v1.so_one_' . $transaction->origin), 'origin' => $transaction->origin], true, $business_id);
+            } catch (\Throwable $e) {
+                \Log::warning('activity log for a ' . $transaction->origin . ' bill: ' . $e->getMessage());
+            }
+        }
+
         return $transaction;
     }
 

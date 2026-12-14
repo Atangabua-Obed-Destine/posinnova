@@ -163,6 +163,10 @@ class CashRegisterController extends Controller
                 ]);
             }
             \DB::commit();
+            \App\Utils\AuditLog::write($register, 'register_opened', __('lang_v1.al_register_opened', [
+                'amount' => \App\Utils\AuditLog::money($initial_amount),
+                'location' => (string) BusinessLocation::where('id', $register->location_id)->value('name'),
+            ]) . ($shift ? ' · ' . $this->cashRegisterUtil->shiftLabel($shift) : ''));
 
             // PosInnova hospital shifts: welcome the cashier into the shift.
             if ($shift_enabled && ! empty($shift)) {
@@ -338,6 +342,14 @@ class CashRegisterController extends Controller
                 $register->forceFill(\App\Utils\CashCount::closing($register->id, $counted_raw === '' ? null : $input['closing_amount'], $blind));
                 $register->save();
                 \App\Utils\Unusual::record((int) $register->business_id, 'register', 'register #'.$register->id, $unusual, $request->input('unusual_reason'));
+                $diff = $register->cash_difference;
+                \App\Utils\AuditLog::write($register, 'register_closed', ($diff === null
+                    ? __('lang_v1.al_register_not_counted', ['expected' => \App\Utils\AuditLog::money($register->expected_cash)])
+                    : __('lang_v1.al_register_counted', ['counted' => \App\Utils\AuditLog::money($register->closing_amount),
+                        'expected' => \App\Utils\AuditLog::money($register->expected_cash), 'difference' => \App\Utils\AuditLog::money($diff)])
+                        . ($register->count_mode === 'blind' ? ' · ' . __('lang_v1.al_blind') : ''))
+                    . ($user_id !== (int) auth()->user()->id ? ' · ' . __('lang_v1.al_register_of', ['name' => (string) optional(\App\User::find($user_id))->user_full_name]) : '')
+                    . (trim((string) $register->closing_note) !== '' ? ' · ' . trim((string) $register->closing_note) : ''));
             }
             $output = ['success' => 1,
                 'msg' => __('cash_register.close_success'),
@@ -428,8 +440,10 @@ class CashRegisterController extends Controller
             $register->forceFill(\App\Utils\CashCount::closing($register->id, null, false));
             $register->save();
 
+            \App\Utils\AuditLog::write($register, 'register_closed', __('lang_v1.al_register_handover', ['expected' => \App\Utils\AuditLog::money($register->expected_cash)]));
+
             // Open a fresh, empty drawer for the current user under the next shift.
-            CashRegister::create([
+            $next = CashRegister::create([
                 'business_id' => $business_id,
                 'user_id' => $user_id,
                 'status' => 'open',
@@ -437,6 +451,9 @@ class CashRegisterController extends Controller
                 'location_id' => $register->location_id,
                 'created_at' => \Carbon::now()->format('Y-m-d H:i:00'),
             ]);
+
+            \App\Utils\AuditLog::write($next, 'register_opened', __('lang_v1.al_register_opened', ['amount' => \App\Utils\AuditLog::money(0),
+                'location' => (string) BusinessLocation::where('id', $next->location_id)->value('name')]) . ' · ' . $this->cashRegisterUtil->shiftLabel($new_shift));
 
             \DB::commit();
         } catch (\Exception $e) {

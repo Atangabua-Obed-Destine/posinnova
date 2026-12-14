@@ -187,6 +187,8 @@ class ImportSalesController extends Controller
             $this->__importSales($formatted_sales_data, $business_id, $location_id);
 
             DB::commit();
+            \App\Utils\AuditLog::write(\App\Business::find($business_id), 'sales_imported', __('lang_v1.al_sales_imported', ['count' => count($formatted_sales_data),
+                'location' => (string) \App\BusinessLocation::where('business_id', $business_id)->where('id', $location_id)->value('name')]));
 
             $output = ['success' => 1,
                 'msg' => __('lang_v1.sales_imported_successfully'),
@@ -569,6 +571,8 @@ class ImportSalesController extends Controller
             }
 
             DB::commit();
+            \App\Utils\AuditLog::write(\App\Business::find($business_id), 'sales_import_reverted', __('lang_v1.al_import_reverted', ['count' => $sales->count(),
+                'total' => \App\Utils\AuditLog::money($sales->sum('final_total'))]));
 
             $output = ['success' => 1, 'msg' => __('lang_v1.import_reverted_successfully')];
         } catch (\Exception $e) {

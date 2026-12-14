@@ -3831,6 +3831,46 @@ class ReportController extends Controller
         ];
     }
 
+    /** PosInnova: what an activity log line is about, for the lines the original list did not name. */
+    protected static function activitySubjectLabel($row, array $transaction_types)
+    {
+        $cls = (string) $row->subject_type;
+        if ($cls === \App\Transaction::class) {
+            $t = $row->subject;
+            if ($t && $t->type === 'sell' && ! empty($t->origin)) {
+                return __('lang_v1.so_one_' . $t->origin);
+            }
+
+            if ($t) {
+                return $transaction_types[$t->type] ?? ucfirst(str_replace('_', ' ', $t->type));
+            }
+            // gone since: what the line itself says it was
+            foreach (['ledger_discount' => 'ledger_discount', 'sell_return' => 'sell_return', 'purchase' => 'purchase', 'expense' => 'expense', 'stock_adjustment' => 'stock_adjustment', 'sell' => 'sell'] as $prefix => $type) {
+                if (str_starts_with((string) $row->description, $prefix)) {
+                    return $transaction_types[$type] . ' (' . mb_strtolower(__('lang_v1.al_deleted')) . ')';
+                }
+            }
+
+            return __('lang_v1.al_deleted_document');
+        }
+        if (str_starts_with($cls, 'App\\Ledger\\')) {
+            return __('lang_v1.al_f_accounting');
+        }
+        $map = [
+            \App\CashRegister::class => 'lang_v1.al_f_cash_register', \App\InventoryCountSession::class => 'lang_v1.al_f_inventory_count',
+            \App\Business::class => 'lang_v1.al_f_settings', \App\Visit::class => 'lang_v1.al_visit', \App\ClinicAppointment::class => 'lang_v1.al_appointment',
+            \App\ClinicClaim::class => 'lang_v1.al_claim', \App\ClinicInsurer::class => 'lang_v1.al_insurer', \App\Consultation::class => 'lang_v1.al_consultation', \App\ClinicSubscription::class => 'lang_v1.al_plan', \App\DeliveryRecord::class => 'lang_v1.al_delivery',
+        ];
+        if (isset($map[$cls])) {
+            return __($map[$cls]);
+        }
+        if (str_ends_with($cls, '\\Role')) {
+            return __('lang_v1.al_role_type');
+        }
+
+        return ucfirst(strtolower(trim(preg_replace('/(?<!^)[A-Z]/', ' $0', class_basename($cls)))));
+    }
+
     public function activityLog()
     {
         // PosInnova: the audit trail is for the business's administrators, as in the menu (it was open to anyone signed in)
@@ -3851,7 +3891,18 @@ class ReportController extends Controller
             'stock_adjustment' => __('stock_adjustment.stock_adjustment'),
             'expense' => __('lang_v1.expense'),
             'product' => __('sale.product'),
+            // PosInnova: the kinds of lines added to the log
+            'bills' => __('lang_v1.al_f_bills'),
+            'opening_stock' => __('report.opening_stock'),
+            'ledger_discount' => __('lang_v1.ledger_discount'),
+            'cash_register' => __('lang_v1.al_f_cash_register'),
+            'inventory_count' => __('lang_v1.al_f_inventory_count'),
+            'settings' => __('lang_v1.al_f_settings'),
+            'clinic' => __('lang_v1.al_f_clinic'),
+            'accounting' => __('lang_v1.al_f_accounting'),
         ];
+        $clinic_types = [\App\Visit::class, \App\ClinicAppointment::class, \App\ClinicClaim::class, \App\ClinicInsurer::class,
+            \App\ClinicSubscription::class, \App\DeliveryRecord::class, \App\Consultation::class, \App\ClinicWhatsAppAccount::class];
 
         if (request()->ajax()) {
             $activities = Activity::with(['subject'])
@@ -3874,6 +3925,28 @@ class ReportController extends Controller
             }
 
             $subject_type = request()->subject_type;
+            // PosInnova: the books' own audit lines (journal entries, accounts, budgets) only when asked for
+            if ($subject_type === 'accounting') {
+                $activities->where('activity_log.subject_type', 'like', 'App\\\\Ledger\\\\%');
+            } else {
+                $activities->where(fn ($q) => $q->whereNull('activity_log.subject_type')->orWhere('activity_log.subject_type', 'not like', 'App\\\\Ledger\\\\%'));
+            }
+            if ($subject_type === 'bills') {
+                $activities->where('activity_log.subject_type', \App\Transaction::class)
+                    ->whereHasMorph('subject', Transaction::class, fn ($q) => $q->where('type', 'sell')->whereNotNull('origin'));
+            } elseif ($subject_type === 'cash_register') {
+                $activities->where('activity_log.subject_type', \App\CashRegister::class);
+            } elseif ($subject_type === 'inventory_count') {
+                $activities->where('activity_log.subject_type', \App\InventoryCountSession::class);
+            } elseif ($subject_type === 'settings') {
+                $activities->whereIn('activity_log.subject_type', [\App\Business::class, \Spatie\Permission\Models\Role::class, config('permission.models.role')]);
+            } elseif ($subject_type === 'clinic') {
+                $activities->whereIn('activity_log.subject_type', $clinic_types);
+            } elseif (in_array($subject_type, ['opening_stock', 'ledger_discount', 'stock_adjustment', 'sell_return'], true)) {
+                $activities->where('activity_log.subject_type', \App\Transaction::class)
+                    ->whereIn('activity_log.subject_id', Transaction::where('business_id', $business_id)->where('type', $subject_type)->select('id'));
+                $subject_type = null;
+            }
             if (! empty($subject_type)) {
                 if ($subject_type == 'contact') {
                     $activities->where('subject_type', \App\Contact::class);
@@ -3912,8 +3985,12 @@ class ReportController extends Controller
                                 } elseif ($row->subject_type == \App\Product::class) {
                                     $subject_type = __('sale.product');
                                 }
+                                // PosInnova: every other kind of line says what it is about; a bill made outside the till says which
+                                if ($subject_type === '' || ($row->subject_type == \App\Transaction::class && ! empty($row->subject->origin))) {
+                                    $subject_type = self::activitySubjectLabel($row, $transaction_types);
+                                }
 
-                                return $subject_type;
+                                return e($subject_type);
                             })
                             ->addColumn('note', function ($row) use ($statuses, $shipping_statuses) {
                                 // PosInnova: product and price changes, "field: before -> after"
@@ -3932,7 +4009,7 @@ class ReportController extends Controller
                                 } else {
                                     $update_note = $row->getExtraProperty('update_note');
                                     if (! empty($update_note) && ! is_array($update_note)) {
-                                        $html .= $update_note;
+                                        $html .= e($update_note); // PosInnova: typed text, never HTML
                                     }
                                 }
 
@@ -3962,7 +4039,11 @@ class ReportController extends Controller
                                 $query->whereRaw("CONCAT(COALESCE(surname, ''), ' ', COALESCE(first_name, ''), ' ', COALESCE(last_name, '')) like ?", ["%{$keyword}%"]);
                             })
                             ->editColumn('description', function ($row) {
-                                return __('lang_v1.'.$row->description);
+                                // PosInnova: a description with no text of its own (the books write sentences) is shown as written
+                                $key = 'lang_v1.'.$row->description;
+                                $t = __($key);
+
+                                return e($t !== $key ? $t : ucfirst(str_replace('_', ' ', (string) $row->description)));
                             })
                             ->rawColumns(['note'])
                             ->make(true);

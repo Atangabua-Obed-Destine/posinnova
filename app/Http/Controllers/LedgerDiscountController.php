@@ -80,6 +80,7 @@ class LedgerDiscountController extends Controller
             ];
 
             $discount = Transaction::create($transaction_data);
+            \App\Utils\AuditLog::write($discount, 'ledger_discount_added', self::auditNote($discount, $contact));
 
             $output = ['success' => true, 'msg' => __('lang_v1.success')];
         } catch (\Exception $e) {
@@ -99,6 +100,14 @@ class LedgerDiscountController extends Controller
      * @param  int  $id
      * @return \Illuminate\Http\Response
      */
+    /** "Discount 5,000 to Mama Nkeng (customer side) · note" for the activity log. */
+    protected static function auditNote($discount, $contact)
+    {
+        return __('lang_v1.al_discount', ['amount' => \App\Utils\AuditLog::money($discount->final_total), 'contact' => (string) optional($contact)->name,
+            'side' => __($discount->sub_type === 'purchase_discount' ? 'lang_v1.al_side_supplier' : 'lang_v1.al_side_customer')])
+            . (trim((string) $discount->additional_notes) !== '' ? ' · ' . trim((string) $discount->additional_notes) : '');
+    }
+
     public function show($id)
     {
         //
@@ -153,10 +162,16 @@ class LedgerDiscountController extends Controller
                 $transaction_data['sub_type'] = $request->input('sub_type');
             }
 
+            $before = Transaction::where('business_id', $business_id)->where('type', 'ledger_discount')->find($id);
             Transaction::where('business_id', $business_id)
                     ->where('type', 'ledger_discount')
                     ->where('id', $id)
                     ->update($transaction_data);
+            if ($before) {
+                $after = Transaction::find($id);
+                \App\Utils\AuditLog::write($after, 'ledger_discount_edited', self::auditNote($after, Contact::find($after->contact_id))
+                    . ((float) $before->final_total != (float) $after->final_total ? ' · ' . __('lang_v1.al_was', ['amount' => \App\Utils\AuditLog::money($before->final_total)]) : ''));
+            }
 
             $output = ['success' => true, 'msg' => __('lang_v1.success')];
         } catch (\Exception $e) {
@@ -187,6 +202,10 @@ class LedgerDiscountController extends Controller
         $business_id = request()->session()->get('user.business_id');
 
         try {
+            $before = Transaction::where('business_id', $business_id)->where('type', 'ledger_discount')->find($id);
+            if ($before) {
+                \App\Utils\AuditLog::write($before, 'ledger_discount_deleted', self::auditNote($before, Contact::find($before->contact_id)));
+            }
             Transaction::where('business_id', $business_id)
                     ->where('type', 'ledger_discount')
                     ->where('id', $id)

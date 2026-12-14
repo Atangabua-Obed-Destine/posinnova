@@ -176,6 +176,7 @@ class RoleController extends Controller
                     $role->syncPermissions($permissions);
                 }
                 db::commit();
+                \App\Utils\AuditLog::write($role, 'role_added', self::auditNote($role, [], (array) $permissions), [], $business_id);
                 $output = ['success' => 1,
                     'msg' => __('user.role_added'),
                 ];
@@ -247,6 +248,28 @@ class RoleController extends Controller
      * @param  int  $id
      * @return \Illuminate\Http\Response
      */
+    /** "Role Cashier · given: sell.view, ... · taken away: ..." for the activity log. */
+    protected static function auditNote($role, array $before, array $after)
+    {
+        $list = function (array $p) {
+            sort($p);
+            $s = implode(', ', $p);
+
+            return mb_strlen($s) > 600 ? mb_substr($s, 0, 597) . '...' : $s;
+        };
+        $added = array_values(array_diff($after, $before));
+        $removed = array_values(array_diff($before, $after));
+        $note = __('lang_v1.al_role', ['name' => explode('#', $role->name)[0]]);
+        if ($added) {
+            $note .= ' · ' . __('lang_v1.al_given', ['list' => $list($added)]);
+        }
+        if ($removed) {
+            $note .= ' · ' . __('lang_v1.al_taken_away', ['list' => $list($removed)]);
+        }
+
+        return $note;
+    }
+
     public function update(Request $request, $id)
     {
         if (! auth()->user()->can('roles.update')) {
@@ -282,6 +305,8 @@ class RoleController extends Controller
                         $is_service_staff = 1;
                     }
                     $role->is_service_staff = $is_service_staff;
+                    $old_name = $role->name;
+                    $before = $role->permissions->pluck('name')->all();
                     $role->name = $role_name.'#'.$business_id;
                     $role->save();
 
@@ -289,6 +314,11 @@ class RoleController extends Controller
 
                     if (! empty($permissions)) {
                         $role->syncPermissions($permissions);
+                    }
+                    $after = $role->fresh()->permissions->pluck('name')->all();
+                    if ($old_name !== $role->name || array_diff($before, $after) || array_diff($after, $before)) {
+                        \App\Utils\AuditLog::write($role, 'role_edited', ($old_name !== $role->name ? __('lang_v1.al_renamed', ['from' => explode('#', $old_name)[0]]) . ' · ' : '')
+                            . self::auditNote($role, $before, $after), [], $business_id);
                     }
 
                     $output = ['success' => 1,
@@ -341,6 +371,7 @@ class RoleController extends Controller
                 }
 
                 if (! $role->is_default || $role->name == 'Cashier#'.$business_id) {
+                    \App\Utils\AuditLog::write($role, 'role_deleted', __('lang_v1.al_role', ['name' => explode('#', $role->name)[0]]), [], $business_id);
                     $role->delete();
                     $output = ['success' => true,
                         'msg' => __('user.role_deleted'),

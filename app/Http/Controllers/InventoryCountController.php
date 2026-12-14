@@ -276,6 +276,8 @@ class InventoryCountController extends Controller
                 'lines_total' => 0, // updated after fan-out
                 'lines_counted' => 0,
             ]);
+            \App\Utils\AuditLog::write($session, 'inventory_count_started', $ref_no . ' · ' . $scope_label
+                . ($session->pause_sales ? ' · ' . __('lang_v1.al_sales_paused') : ''));
 
             $insert_rows = $this->buildSessionLinesPayload(
                 $rows,
@@ -1407,6 +1409,8 @@ class InventoryCountController extends Controller
         $session->rejected_by = null;
         $session->rejected_at = null;
         $session->save();
+        \App\Utils\AuditLog::write($session, 'inventory_count_submitted', $session->reference_no . ' · '
+            . __('inventory_count.submitted_for_approval', ['shortages' => $shortage_count, 'surpluses' => $surplus_count]));
 
         return response()->json([
             'success' => 1,
@@ -1664,6 +1668,11 @@ class InventoryCountController extends Controller
             // any pre-existing flagged-unresolved lines whose variation_id was
             // recounted here.
             [$flagged, $resolved] = $this->updateRecountQueue($session);
+            \App\Utils\AuditLog::write($session, 'inventory_count_approved', __('lang_v1.al_count_approved', [
+                'ref' => (string) $session->reference_no, 'shortages' => count($shortages), 'shortage_value' => \App\Utils\AuditLog::money($shortage_value),
+                'surpluses' => count($surpluses), 'surplus_value' => \App\Utils\AuditLog::money($surplus_value),
+            ]) . ($count_purpose === 'migration' ? ' · ' . __('lang_v1.al_count_migration') : '')
+                . ($not_applied ? ' · ' . __('inventory_count.not_applied_short', ['count' => count($not_applied)]) : ''));
 
             DB::commit();
 
@@ -1808,6 +1817,8 @@ class InventoryCountController extends Controller
         $session->posted_by = null;
         $session->posted_at = null;
         $session->save();
+        \App\Utils\AuditLog::write($session, 'inventory_count_rejected', $session->reference_no
+            . (trim((string) $session->rejection_notes) !== '' ? ' · ' . trim((string) $session->rejection_notes) : ''));
 
         return response()->json([
             'success' => 1,
@@ -1841,6 +1852,7 @@ class InventoryCountController extends Controller
         $session->cancelled_by = $user_id;
         $session->cancelled_at = Carbon::now();
         $session->save();
+        \App\Utils\AuditLog::write($session, 'inventory_count_cancelled', (string) $session->reference_no);
 
         return response()->json([
             'success' => 1,

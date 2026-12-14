@@ -334,6 +334,7 @@ class BulkItems
         } catch (\App\Exceptions\PurchaseSellMismatch $e) {
             \Illuminate\Support\Facades\Log::info('bulk items: adjustment ' . $txn->id . ' not linked to a batch: ' . $e->getMessage());
         }
+        AuditLog::write($txn, 'added', __('lang_v1.al_bulk_shortage', ['product' => (string) optional($item->product)->name, 'qty' => (float) $qty]) . ($note ? ' · ' . $note : ''));
 
         return $txn->id;
     }
@@ -367,6 +368,7 @@ class BulkItems
             ['product_variation_id' => $variation->product_variation_id, 'qty_available' => 0]
         );
         $vld->increment('qty_available', $qty);
+        AuditLog::write($txn, 'added', __('lang_v1.al_bulk_surplus', ['product' => (string) optional($item->product)->name, 'qty' => (float) $qty]) . ($note ? ' · ' . $note : ''));
 
         return $txn->id;
     }

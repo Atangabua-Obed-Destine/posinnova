@@ -484,7 +484,7 @@ class SellReturnController extends Controller
                     ->with(['sell_lines', 'payment_lines']);
 
                 if (!auth()->user()->can('access_sell_return') && auth()->user()->can('access_own_sell_return')) {
-                    $sells->where('created_by', request()->session()->get('user.id'));
+                    $query->where('created_by', request()->session()->get('user.id')); // PosInnova: was $sells (undefined): own-returns users could not delete
                 }
                 $sell_return = $query->first();
 
@@ -511,6 +511,9 @@ class SellReturnController extends Controller
                         }
                     }
 
+                    \App\Utils\AuditLog::write($sell_return, 'sell_return_deleted', __('lang_v1.al_return_deleted', ['ref' => (string) ($sell_return->invoice_no ?: $sell_return->id),
+                        'amount' => \App\Utils\AuditLog::money($sell_return->final_total),
+                        'invoice' => (string) Transaction::where('id', $sell_return->return_parent_id)->value('invoice_no')]), ['invoice_no' => $sell_return->invoice_no]);
                     $sell_return->delete();
                     foreach ($transaction_payments as $payment) {
                         event(new TransactionPaymentDeleted($payment));
