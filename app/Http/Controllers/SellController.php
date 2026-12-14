@@ -1282,7 +1282,7 @@ class SellController extends Controller
 
         $change_return = $this->dummyPaymentLine;
 
-        $customer_due = $this->transactionUtil->getContactDue($transaction->contact_id, $transaction->business_id);
+        $customer_due = $this->transactionUtil->getContactDue($transaction->contact_id, $transaction->business_id, 'customer');
 
         $customer_due = $customer_due != 0 ? $this->transactionUtil->num_f($customer_due, true) : '';
 

@@ -1666,7 +1666,7 @@ class TransactionUtil extends Util
             $output['total_due_label'] = $il->total_due_label;
 
             if ($il->show_previous_bal == 1) {
-                $all_due = $this->getContactDue($transaction->contact_id);
+                $all_due = $this->getContactDue($transaction->contact_id, $transaction->business_id, 'customer');
                 if (! empty($all_due)) {
                     $output['all_bal_label'] = $il->prev_bal_label;
                     $output['all_due'] = $this->num_f($all_due, $show_currency, $business_details);
@@ -1676,7 +1676,7 @@ class TransactionUtil extends Util
             if ($il->show_previous_balance_due == 1) {
                 $output['total_previous_due_label'] = $il->previous_balance_due_label;
                 // previous due should EXCLUDE current sale due
-                $all_due = $this->getContactDue($transaction->contact_id);
+                $all_due = $this->getContactDue($transaction->contact_id, $transaction->business_id, 'customer');
                 $previous_due = $all_due - $due;
                 if ($previous_due < 0) {
                     $previous_due = 0;

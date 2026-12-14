@@ -948,7 +948,7 @@ class Util
             }
 
             if (strpos($value, '{cumulative_due_amount}') !== false) {
-                $due = $this->getContactDue($transaction->contact_id);
+                $due = $this->getContactDue($transaction->contact_id, null, in_array($transaction->type, ['purchase', 'purchase_return', 'purchase_order'], true) ? 'supplier' : 'customer');
                 $data[$key] = str_replace('{cumulative_due_amount}', $due, $data[$key]);
             }
 
@@ -1325,30 +1325,41 @@ class Util
     }
 
     /**
-     * Retrieves sum of due amount of a contact
+     * What a contact owes the business (customer side) or what the business owes the contact (supplier side).
+     *
+     * $side: 'customer' | 'supplier' | null = by the contact's type (a contact who is both counts as a customer:
+     * the till, the sale screens, sale receipts and messages ask what the customer owes).
+     *
+     * PosInnova: the same pieces as the contact's ledger (TransactionUtil::getLedgerDetails): discounts given on the
+     * account (Add discount), returns, room bookings and gym subscriptions, change given back. The two sides are never
+     * added together any more: the ledger's single "balance due" adds a both-type contact's purchases to its sales,
+     * so a pharmacy that is customer and supplier showed the business's own debt to it as money it owed
+     * (C.B.C Central Pharmacy: 645 million). An opening balance counts on the supplier side only for a supplier.
      *
      * @param  int  $contact_id
-     * @return mixed
+     * @return float
      */
-    public function getContactDue($contact_id, $business_id = null)
+    public function getContactDue($contact_id, $business_id = null, $side = null)
     {
-        // PosInnova: the same rule as the contact's ledger, "Overall summary > Balance due"
-        // (TransactionUtil::getLedgerDetails, all_balance_due), so the POS, the sale screens, receipts and messages
-        // show the figure the customer's page shows. The old sum left out discounts given on the account
-        // (Add discount), purchase returns, room bookings and gym subscriptions, and counted change given back
-        // on opening balances as a payment — so a customer with any of these showed two different totals.
+        $contact = Contact::where('id', $contact_id)->first(['business_id', 'type']);
         if (empty($business_id)) {
-            $business_id = Contact::where('id', $contact_id)->value('business_id');
+            $business_id = $contact->business_id ?? null;
         }
+        if ($side !== 'customer' && $side !== 'supplier') {
+            $side = ($contact->type ?? 'customer') === 'supplier' ? 'supplier' : 'customer';
+        }
+        $ob_side = ($contact->type ?? 'customer') === 'supplier' ? 'supplier' : 'customer';
+
         $t = DB::table('transactions')->where('contact_id', $contact_id)->where('business_id', $business_id)
             ->where('status', '!=', 'draft')
-            ->whereIn('type', ['sell', 'purchase', 'sell_return', 'purchase_return', 'opening_balance', 'payment', 'ledger_discount', 'hms_booking', 'gym_subscription'])
+            ->whereIn('type', ['sell', 'purchase', 'sell_return', 'purchase_return', 'opening_balance', 'ledger_discount', 'hms_booking', 'gym_subscription'])
             ->selectRaw("COALESCE(SUM(IF(type = 'purchase', final_total, 0)), 0) purchase,
                 COALESCE(SUM(IF(type = 'sell' AND status = 'final', final_total, 0)), 0) invoice,
                 COALESCE(SUM(IF(type = 'sell_return', final_total, 0)), 0) sell_return,
                 COALESCE(SUM(IF(type = 'purchase_return', final_total, 0)), 0) purchase_return,
                 COALESCE(SUM(IF(type = 'opening_balance', final_total, 0)), 0) opening_balance,
-                COALESCE(SUM(IF(type = 'ledger_discount', final_total, 0)), 0) ledger_discount,
+                COALESCE(SUM(IF(type = 'ledger_discount' AND sub_type = 'purchase_discount', final_total, 0)), 0) purchase_discount,
+                COALESCE(SUM(IF(type = 'ledger_discount' AND (sub_type IS NULL OR sub_type != 'purchase_discount'), final_total, 0)), 0) sell_discount,
                 COALESCE(SUM(IF(type = 'hms_booking', final_total, 0)), 0) hms_booking,
                 COALESCE(SUM(IF(type = 'gym_subscription', final_total, 0)), 0) gym_subscription")->first();
 
@@ -1362,12 +1373,15 @@ class Util
                 COALESCE(SUM(IF(t.type = 'sell_return', tp.amount, 0)), 0) sell_return_paid,
                 COALESCE(SUM(IF(t.type = 'purchase_return', tp.amount, 0)), 0) purchase_return_paid")->first();
 
-        $total_invoice = $t->invoice - $t->sell_return + $t->opening_balance - $t->ledger_discount + $t->hms_booking + $t->gym_subscription;
-        $total_purchase = $t->purchase - $t->purchase_return;
-        $paid_customer = ($p->invoice_paid - $p->change_returned) - $p->sell_return_paid + $p->opening_balance_paid;
-        $paid_supplier = $p->purchase_paid - $p->purchase_return_paid;
+        $opening = $t->opening_balance - $p->opening_balance_paid;
+        if ($side === 'supplier') {
+            return ($t->purchase - $t->purchase_return - $t->purchase_discount) - ($p->purchase_paid - $p->purchase_return_paid)
+                + ($ob_side === 'supplier' ? $opening : 0);
+        }
 
-        return $total_invoice + $total_purchase - $paid_customer - $paid_supplier;
+        return ($t->invoice - $t->sell_return - $t->sell_discount + $t->hms_booking + $t->gym_subscription)
+            - (($p->invoice_paid - $p->change_returned) - $p->sell_return_paid)
+            + ($ob_side === 'customer' ? $opening : 0);
     }
 
     public function getDays()

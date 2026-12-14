@@ -716,7 +716,8 @@ class TransactionPaymentController extends Controller
             }
             if (! empty($contact_id_for_due)) {
                 try {
-                    $contact_due = $this->moduleUtil->getContactDue($contact_id_for_due, $business_id);
+                    $due_side = empty($transaction) ? null : (in_array($transaction->type, ['purchase', 'purchase_return'], true) ? 'supplier' : (in_array($transaction->type, ['sell', 'sell_return', 'hms_booking', 'gym_subscription'], true) ? 'customer' : null));
+                    $contact_due = $this->moduleUtil->getContactDue($contact_id_for_due, $business_id, $due_side);
                 } catch (\Exception $e) {
                     $contact_due = null;
                 }
