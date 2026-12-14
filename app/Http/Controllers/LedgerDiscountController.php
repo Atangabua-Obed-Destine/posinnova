@@ -51,6 +51,11 @@ class LedgerDiscountController extends Controller
      */
     public function store(Request $request)
     {
+        // PosInnova: a discount on an account lowers what a customer owes (or what is owed to a supplier):
+        // the business's administrators only, as editing and deleting one already were (it was open to anyone signed in)
+        if (! $this->commonUtil->is_admin(auth()->user(), $request->session()->get('user.business_id'))) {
+            abort(403, 'Unauthorized action.');
+        }
         try {
             $business_id = $request->session()->get('user.business_id');
             $input = $request->only(['date', 'amount', 'note', 'contact_id']);
@@ -147,6 +152,9 @@ class LedgerDiscountController extends Controller
      */
     public function update(Request $request, $id)
     {
+        if (! $this->commonUtil->is_admin(auth()->user(), $request->session()->get('user.business_id'))) {
+            abort(403, 'Unauthorized action.');
+        }
         try {
             $business_id = $request->session()->get('user.business_id');
             $input = $request->only(['date', 'amount', 'note', 'contact_id']);

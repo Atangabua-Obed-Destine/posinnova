@@ -40,8 +40,11 @@
                 @endif
             </div>
         @endif
+        {{-- PosInnova: a discount on the account is for the business's administrators (LedgerDiscountController) --}}
+        @if(auth()->user()->hasRole('Admin#' . session('user.business_id')))
         <div class="col-sm-12">
             <button type="button" class="tw-dw-btn tw-dw-btn-primary tw-text-white tw-dw-btn-sm pull-right tw-m-2" data-toggle="modal" data-target="#add_discount_modal">@lang('lang_v1.add_discount')</button>
         </div>
+        @endif
     </div>
 </div>
