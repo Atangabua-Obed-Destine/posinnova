@@ -2670,4 +2670,7 @@ return [
     'so_one_hotel' => 'Hotel bill',
     'so_one_pressing' => 'Pressing',
     'so_one_gym' => 'Gym',
+    'ledger_they_owe' => 'They owe you',
+    'ledger_you_owe' => 'You owe them',
+    'ledger_sides_note' => 'Customer and supplier: what they owe you and what you owe them, as of today. Shown apart, not added together.',
 ];

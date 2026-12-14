@@ -2833,4 +2833,7 @@ return [
     'so_one_hotel' => 'Facture hôtel',
     'so_one_pressing' => 'Pressing',
     'so_one_gym' => 'Salle de sport',
+    'ledger_they_owe' => 'Il vous doit',
+    'ledger_you_owe' => 'Vous lui devez',
+    'ledger_sides_note' => "Client et fournisseur : ce qu'il vous doit et ce que vous lui devez, à ce jour. Montrés à part, jamais additionnés.",
 ];

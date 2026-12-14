@@ -5947,6 +5947,14 @@ class TransactionUtil extends Util
             'all_ledger_discount' => $overall_ledger_discount,
         ];
 
+        // PosInnova: a contact who is both customer and supplier gets the two sides apart (what it owes the business,
+        // what the business owes it, as of today). all_balance_due adds them together, so such a contact looked as if
+        // it owed the business's own debt to it too (C.B.C Central Pharmacy: 645 million).
+        if (Contact::where('id', $contact_id)->value('type') === 'both') {
+            $output['customer_due'] = (float) $this->getContactDue($contact_id, null, 'customer');
+            $output['supplier_due'] = (float) $this->getContactDue($contact_id, null, 'supplier');
+        }
+
         return $output;
     }
 
