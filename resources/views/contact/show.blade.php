@@ -212,6 +212,25 @@
                                     @endcomponent
                                 </div>
                             </div>
+                            {{-- PosInnova: the invoices listed below, with the filters above, as a PDF statement to send the customer --}}
+                            <div class="row">
+                                <div class="col-md-12 tw-mb-2">
+                                    <div class="btn-group pull-right" id="pi_statement">
+                                        <button type="button" class="tw-dw-btn tw-dw-btn-primary tw-text-white tw-dw-btn-sm dropdown-toggle" data-toggle="dropdown" title="@lang('statement.button_hint')">
+                                            <i class="fas fa-file-pdf"></i> @lang('statement.button') <span class="caret"></span>
+                                        </button>
+                                        <ul class="dropdown-menu dropdown-menu-right">
+                                            <li class="dropdown-header">{{ __('statement.button_hint') }}</li>
+                                            <li><a href="#" class="pi-statement" data-detail="list"><i class="fas fa-list"></i> @lang('statement.list_only')</a></li>
+                                            <li><a href="#" class="pi-statement" data-detail="items"><i class="fas fa-boxes"></i> @lang('statement.with_items')</a></li>
+                                            <li role="separator" class="divider"></li>
+                                            <li class="dropdown-header">@lang('statement.in_language')</li>
+                                            <li><a href="#" class="pi-statement-lang" data-lang="en"><i class="fas fa-check pi-lang-tick" data-lang="en"></i> English</a></li>
+                                            <li><a href="#" class="pi-statement-lang" data-lang="fr"><i class="fas fa-check pi-lang-tick" data-lang="fr"></i> Français</a></li>
+                                        </ul>
+                                    </div>
+                                </div>
+                            </div>
                             <div class="row">
                                 <div class="col-md-12">
                                     @include('sale_pos.partials.sales_table')
@@ -384,6 +403,36 @@ $(document).ready( function(){
         if ($(this).val()) {
             window.location = "{{url('/contacts')}}/" + $(this).val();
         }
+    });
+
+    // PosInnova: the statement of invoices, with the Sales tab's filters as they are now
+    window.piStatementOpen = window.piStatementOpen || function (url) { window.location.href = url; }; // a download: the page stays
+    var piStatementLang = '{{ in_array(app()->getLocale(), ['en', 'fr']) ? app()->getLocale() : 'en' }}';
+    function piStatementTicks() {
+        $('#pi_statement .pi-lang-tick').each(function () { $(this).css('visibility', $(this).data('lang') === piStatementLang ? 'visible' : 'hidden'); });
+    }
+    piStatementTicks();
+    $(document).on('click', '#pi_statement .pi-statement-lang', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        piStatementLang = $(this).data('lang');
+        piStatementTicks();
+    });
+    $(document).on('click', '#pi_statement .pi-statement', function (e) {
+        e.preventDefault();
+        var q = {detail: $(this).data('detail'), lang: piStatementLang};
+        var dr = $('#sell_list_filter_date_range');
+        if (dr.val() && dr.data('daterangepicker')) {
+            q.start_date = dr.data('daterangepicker').startDate.format('YYYY-MM-DD');
+            q.end_date = dr.data('daterangepicker').endDate.format('YYYY-MM-DD');
+        }
+        if ($('#sell_list_filter_payment_status').val()) {
+            q.payment_status = $('#sell_list_filter_payment_status').val();
+        }
+        if ($('#only_subscriptions').is(':checked')) {
+            q.only_subscriptions = 1;
+        }
+        window.piStatementOpen('/sells/customer-statement/{{ $contact->id }}?' + $.param(q));
     });
 
     $('a[href="#sales_tab"]').on('shown.bs.tab', function (e) {

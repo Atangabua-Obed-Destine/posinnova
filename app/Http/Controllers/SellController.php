@@ -1796,6 +1796,70 @@ class SellController extends Controller
      *
      * $for_count=true omits HAVING that depends on selected aliases.
      */
+    /**
+     * PosInnova: a customer's statement of invoices, as a PDF to send them: the invoices the contact page's Sales
+     * tab lists with its filters (dates, payment status, subscriptions) - the same query and the same rules of who
+     * sees what as the list - with total, paid, returned and still due on each, the totals, what the customer
+     * owes today in all, and (detail=items) the items of every invoice.
+     */
+    public function customerStatement($contact_id)
+    {
+        $is_admin = $this->businessUtil->is_admin(auth()->user());
+        if (! $is_admin && ! auth()->user()->hasAnyPermission(['sell.view', 'direct_sell.access', 'direct_sell.view', 'view_own_sell_only', 'view_commission_agent_sell'])) {
+            abort(403, 'Unauthorized action.');
+        }
+        $business_id = request()->session()->get('user.business_id');
+        $contact = Contact::where('business_id', $business_id)->whereIn('type', ['customer', 'both'])->findOrFail($contact_id);
+        if (! auth()->user()->can('customer.view') && auth()->user()->can('customer.view_own') && (int) $contact->created_by !== (int) auth()->id()) {
+            abort(403, 'Unauthorized action.');
+        }
+
+        $inline = (bool) request()->query('inline');
+        // the Sales tab's filters, nothing else
+        $start = request()->input('start_date');
+        $end = request()->input('end_date');
+        $valid = fn ($d) => is_string($d) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $d);
+        request()->replace(array_filter([
+            'customer_id' => $contact->id,
+            'start_date' => $valid($start) && $valid($end) ? $start : null,
+            'end_date' => $valid($start) && $valid($end) ? $end : null,
+            'payment_status' => in_array(request()->input('payment_status'), ['paid', 'due', 'partial', 'overdue'], true) ? request()->input('payment_status') : null,
+            'only_subscriptions' => request()->input('only_subscriptions') ? 1 : null,
+            'detail' => request()->input('detail') === 'items' ? 'items' : 'list',
+            'lang' => request()->input('lang'),
+        ]));
+        $sells = $this->transactionUtil->getListSells($business_id, 'sell');
+        $this->applySellListFilters($sells, $business_id, 'sell', false);
+        $sells = $sells->groupBy('transactions.id')->reorder()->orderBy('transactions.transaction_date')->orderBy('transactions.id')->get();
+
+        // in the language chosen for the customer (all its words, the period and the filter too)
+        $lang = in_array(request()->input('lang'), ['en', 'fr'], true) ? request()->input('lang') : null;
+        $was = app()->getLocale();
+        if ($lang) {
+            app()->setLocale($lang);
+        }
+        try {
+            $data = \App\Utils\CustomerStatement::build($business_id, $contact, $sells, [
+                'start' => request()->input('start_date'), 'end' => request()->input('end_date'),
+                'payment_status' => request()->input('payment_status'), 'only_subscriptions' => (bool) request()->input('only_subscriptions'),
+                'items' => request()->input('detail') === 'items',
+            ]);
+            $html = view('sell.statement_pdf', $data)->render();
+            $title = __('statement.title');
+        } finally {
+            app()->setLocale($was);
+        }
+        $mpdf = $this->getMpdf();
+        $mpdf->SetTitle($title . ' - ' . $data['customer_name']);
+        $mpdf->WriteHTML($html);
+        $name = preg_replace('/[^A-Za-z0-9._-]+/', '-', $title . '-' . $data['customer_name'] . '-' . $data['file_period']);
+
+        return response($mpdf->Output('', 'S'), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => ($inline ? 'inline' : 'attachment') . '; filename="' . trim($name, '-') . '.pdf"',
+        ]);
+    }
+
     protected function applySellListFilters($query, $business_id, $sale_type, $for_count = false)
     {
         // Exclude project invoices from sell list
