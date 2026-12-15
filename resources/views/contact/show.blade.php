@@ -223,6 +223,9 @@
                                             <li class="dropdown-header">{{ __('statement.button_hint') }}</li>
                                             <li><a href="#" class="pi-statement" data-detail="list"><i class="fas fa-list"></i> @lang('statement.list_only')</a></li>
                                             <li><a href="#" class="pi-statement" data-detail="items"><i class="fas fa-boxes"></i> @lang('statement.with_items')</a></li>
+                                            <li><a href="#" class="pi-statement" data-detail="printed" title="@lang('statement.as_printed_hint')"><i class="fas fa-file-invoice"></i> @lang('statement.as_printed')</a></li>
+                                            <li role="separator" class="divider"></li>
+                                            <li><a href="#" class="pi-statement-balance"><i class="fas fa-check pi-balance-tick"></i> @lang('statement.show_balance')</a></li>
                                             <li role="separator" class="divider"></li>
                                             <li class="dropdown-header">@lang('statement.in_language')</li>
                                             <li><a href="#" class="pi-statement-lang" data-lang="en"><i class="fas fa-check pi-lang-tick" data-lang="en"></i> English</a></li>
@@ -411,7 +414,14 @@ $(document).ready( function(){
     function piStatementTicks() {
         $('#pi_statement .pi-lang-tick').each(function () { $(this).css('visibility', $(this).data('lang') === piStatementLang ? 'visible' : 'hidden'); });
     }
+    var piStatementBalance = true; // the balance due on it, or not
     piStatementTicks();
+    $(document).on('click', '#pi_statement .pi-statement-balance', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        piStatementBalance = ! piStatementBalance;
+        $('#pi_statement .pi-balance-tick').css('visibility', piStatementBalance ? 'visible' : 'hidden');
+    });
     $(document).on('click', '#pi_statement .pi-statement-lang', function (e) {
         e.preventDefault();
         e.stopPropagation();
@@ -420,7 +430,8 @@ $(document).ready( function(){
     });
     $(document).on('click', '#pi_statement .pi-statement', function (e) {
         e.preventDefault();
-        var q = {detail: $(this).data('detail'), lang: piStatementLang};
+        var printed = $(this).data('detail') === 'printed';
+        var q = {detail: printed ? 'list' : $(this).data('detail'), lang: piStatementLang, balance: piStatementBalance ? 1 : 0};
         var dr = $('#sell_list_filter_date_range');
         if (dr.val() && dr.data('daterangepicker')) {
             q.start_date = dr.data('daterangepicker').startDate.format('YYYY-MM-DD');
@@ -431,6 +442,11 @@ $(document).ready( function(){
         }
         if ($('#only_subscriptions').is(':checked')) {
             q.only_subscriptions = 1;
+        }
+        if (printed) {
+            // each invoice as its Print button prints it, on a page of its own: saved as a PDF from there
+            (window.piStatementOpenTab || function (u) { window.open(u, '_blank'); })('/sells/customer-statement/{{ $contact->id }}/invoices?' + $.param(q));
+            return;
         }
         window.piStatementOpen('/sells/customer-statement/{{ $contact->id }}?' + $.param(q));
     });

@@ -128,6 +128,7 @@ class CustomerStatement
             'rows' => $rows,
             'items' => $items,
             'with_items' => ! empty($o['items']),
+            'show_balance' => $o['balance'] ?? true,
             'any_returns' => (bool) array_filter($rows, fn ($r) => $r['returned'] > 0.004),
             'totals' => $tot,
             'count' => count($rows),

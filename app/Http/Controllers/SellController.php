@@ -1800,50 +1800,20 @@ class SellController extends Controller
      * PosInnova: a customer's statement of invoices, as a PDF to send them: the invoices the contact page's Sales
      * tab lists with its filters (dates, payment status, subscriptions) - the same query and the same rules of who
      * sees what as the list - with total, paid, returned and still due on each, the totals, what the customer
-     * owes today in all, and (detail=items) the items of every invoice.
+     * owes today in all, and (detail=items) the items of every invoice. balance=0 leaves out what is owed in all
+     * (the balance due, the account's balance today, the "please settle" line).
      */
     public function customerStatement($contact_id)
     {
-        $is_admin = $this->businessUtil->is_admin(auth()->user());
-        if (! $is_admin && ! auth()->user()->hasAnyPermission(['sell.view', 'direct_sell.access', 'direct_sell.view', 'view_own_sell_only', 'view_commission_agent_sell'])) {
-            abort(403, 'Unauthorized action.');
-        }
-        $business_id = request()->session()->get('user.business_id');
-        $contact = Contact::where('business_id', $business_id)->whereIn('type', ['customer', 'both'])->findOrFail($contact_id);
-        if (! auth()->user()->can('customer.view') && auth()->user()->can('customer.view_own') && (int) $contact->created_by !== (int) auth()->id()) {
-            abort(403, 'Unauthorized action.');
-        }
-
         $inline = (bool) request()->query('inline');
-        // the Sales tab's filters, nothing else
-        $start = request()->input('start_date');
-        $end = request()->input('end_date');
-        $valid = fn ($d) => is_string($d) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $d);
-        request()->replace(array_filter([
-            'customer_id' => $contact->id,
-            'start_date' => $valid($start) && $valid($end) ? $start : null,
-            'end_date' => $valid($start) && $valid($end) ? $end : null,
-            'payment_status' => in_array(request()->input('payment_status'), ['paid', 'due', 'partial', 'overdue'], true) ? request()->input('payment_status') : null,
-            'only_subscriptions' => request()->input('only_subscriptions') ? 1 : null,
-            'detail' => request()->input('detail') === 'items' ? 'items' : 'list',
-            'lang' => request()->input('lang'),
-        ]));
-        $sells = $this->transactionUtil->getListSells($business_id, 'sell');
-        $this->applySellListFilters($sells, $business_id, 'sell', false);
-        $sells = $sells->groupBy('transactions.id')->reorder()->orderBy('transactions.transaction_date')->orderBy('transactions.id')->get();
+        [$business_id, $contact, $sells, $opts] = $this->statementInvoices($contact_id);
 
-        // in the language chosen for the customer (all its words, the period and the filter too)
-        $lang = in_array(request()->input('lang'), ['en', 'fr'], true) ? request()->input('lang') : null;
         $was = app()->getLocale();
-        if ($lang) {
-            app()->setLocale($lang);
+        if ($opts['lang']) {
+            app()->setLocale($opts['lang']);
         }
         try {
-            $data = \App\Utils\CustomerStatement::build($business_id, $contact, $sells, [
-                'start' => request()->input('start_date'), 'end' => request()->input('end_date'),
-                'payment_status' => request()->input('payment_status'), 'only_subscriptions' => (bool) request()->input('only_subscriptions'),
-                'items' => request()->input('detail') === 'items',
-            ]);
+            $data = \App\Utils\CustomerStatement::build($business_id, $contact, $sells, $opts);
             $html = view('sell.statement_pdf', $data)->render();
             $title = __('statement.title');
         } finally {
@@ -1858,6 +1828,107 @@ class SellController extends Controller
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => ($inline ? 'inline' : 'attachment') . '; filename="' . trim($name, '-') . '.pdf"',
         ]);
+    }
+
+    /**
+     * PosInnova: the same invoices, each exactly as its Print button prints it (the location's invoice layout,
+     * the same view), one after the other on a page made to be saved as a PDF from the browser's print window,
+     * with the statement as the first page (cover=0 leaves it out). balance=0 also takes the customer's balance
+     * on all invoices off the invoices (the layout's "total due, all sales" and "previous balance" lines).
+     */
+    public function customerStatementInvoices($contact_id)
+    {
+        $cover = request()->query('cover', '1') !== '0'; // read first: statementInvoices() replaces the request
+        [$business_id, $contact, $sells, $opts] = $this->statementInvoices($contact_id);
+        $max = 300;
+        $too_many = $sells->count() > $max;
+
+        $was = app()->getLocale();
+        if ($opts['lang']) {
+            app()->setLocale($opts['lang']);
+        }
+        try {
+            $data = \App\Utils\CustomerStatement::build($business_id, $contact, $sells, $opts);
+            $receipts = [];
+            if (! $too_many) {
+                $business_details = $this->businessUtil->getDetails($business_id);
+                $currency = ['symbol' => $business_details->currency_symbol, 'thousand_separator' => $business_details->thousand_separator,
+                    'decimal_separator' => $business_details->decimal_separator, ];
+                $txs = Transaction::where('business_id', $business_id)->whereIn('id', $sells->pluck('id'))->with('location')->get()->keyBy('id');
+                $layouts = [];
+                foreach ($sells as $sell) {
+                    $t = $txs[$sell->id] ?? null;
+                    if (! $t || ! $t->location) {
+                        continue;
+                    }
+                    try {
+                        // as SellPosController::printInvoice: a direct sale uses the location's sale layout
+                        $layout_id = $t->is_direct_sale ? $t->location->sale_invoice_layout_id : null;
+                        $layout_id = ! empty($layout_id) ? $layout_id : $t->location->invoice_layout_id;
+                        $layouts[$layout_id] = $layouts[$layout_id] ?? $this->businessUtil->invoiceLayout($business_id, $layout_id);
+                        $receipt_details = $this->transactionUtil->getReceiptDetails($t->id, $t->location_id, $layouts[$layout_id], $business_details, $t->location, 'browser');
+                        $receipt_details->currency = $currency;
+                        if (! $opts['balance']) {
+                            $receipt_details->all_due = null;
+                            $receipt_details->total_previous_due = null;
+                        }
+                        $view = ! empty($receipt_details->design) ? 'sale_pos.receipts.' . $receipt_details->design : 'sale_pos.receipts.classic';
+                        $receipts[] = ['invoice_no' => $t->invoice_no, 'html' => view($view, compact('receipt_details'))->render()];
+                    } catch (\Throwable $e) {
+                        \Log::warning('customer statement: invoice ' . $t->id . ' could not be drawn: ' . $e->getMessage());
+                        $receipts[] = ['invoice_no' => $t->invoice_no, 'html' => null];
+                    }
+                }
+            }
+            $html = view('sell.statement_invoices', $data + compact('receipts', 'cover', 'too_many', 'max', 'contact'))->render();
+        } finally {
+            app()->setLocale($was);
+        }
+
+        return response($html);
+    }
+
+    /**
+     * PosInnova: who may, the customer and its invoices for the two statements above - the Sales tab's query
+     * with its filters, nothing else - and the options asked for.
+     */
+    private function statementInvoices($contact_id)
+    {
+        $is_admin = $this->businessUtil->is_admin(auth()->user());
+        if (! $is_admin && ! auth()->user()->hasAnyPermission(['sell.view', 'direct_sell.access', 'direct_sell.view', 'view_own_sell_only', 'view_commission_agent_sell'])) {
+            abort(403, 'Unauthorized action.');
+        }
+        $business_id = request()->session()->get('user.business_id');
+        $contact = Contact::where('business_id', $business_id)->whereIn('type', ['customer', 'both'])->findOrFail($contact_id);
+        if (! auth()->user()->can('customer.view') && auth()->user()->can('customer.view_own') && (int) $contact->created_by !== (int) auth()->id()) {
+            abort(403, 'Unauthorized action.');
+        }
+
+        $start = request()->input('start_date');
+        $end = request()->input('end_date');
+        $valid = fn ($d) => is_string($d) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $d);
+        $opts = [
+            'start' => $valid($start) && $valid($end) ? $start : null,
+            'end' => $valid($start) && $valid($end) ? $end : null,
+            'payment_status' => in_array(request()->input('payment_status'), ['paid', 'due', 'partial', 'overdue'], true) ? request()->input('payment_status') : null,
+            'only_subscriptions' => (bool) request()->input('only_subscriptions'),
+            'items' => request()->input('detail') === 'items',
+            'balance' => request()->input('balance', '1') !== '0',
+            'lang' => in_array(request()->input('lang'), ['en', 'fr'], true) ? request()->input('lang') : null,
+        ];
+        // the list's own filters read the request: give them these and nothing else
+        request()->replace(array_filter([
+            'customer_id' => $contact->id,
+            'start_date' => $opts['start'],
+            'end_date' => $opts['end'],
+            'payment_status' => $opts['payment_status'],
+            'only_subscriptions' => $opts['only_subscriptions'] ? 1 : null,
+        ]));
+        $sells = $this->transactionUtil->getListSells($business_id, 'sell');
+        $this->applySellListFilters($sells, $business_id, 'sell', false);
+        $sells = $sells->groupBy('transactions.id')->reorder()->orderBy('transactions.transaction_date')->orderBy('transactions.id')->get();
+
+        return [$business_id, $contact, $sells, $opts];
     }
 
     protected function applySellListFilters($query, $business_id, $sale_type, $for_count = false)
