@@ -37,7 +37,7 @@ class MonthEndControl
     const MAX_ROWS = 200;
 
     const DELETIONS = ['sell_deleted' => 'sell', 'purchase_deleted' => 'purchase', 'payment_deleted' => 'payment',
-        'expense_deleted' => 'expense', 'stock_adjustment_deleted' => 'stock_adjustment'];
+        'expense_deleted' => 'expense', 'stock_adjustment_deleted' => 'stock_adjustment', 'stock_transfer_deleted' => 'stock_transfer'];
 
     const SENSITIVE = ['pay_first_override', 'checkin_cancelled', 'doctor_fees_changed', 'plan_cancelled', 'contact_deleted', 'portal_pin_reset'];
 

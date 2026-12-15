@@ -906,7 +906,7 @@ class PurchaseController extends Controller
                     'id' => $transaction->id,
                     'ref_no' => $transaction->ref_no,
                 ];
-                $this->transactionUtil->activityLog($transaction, 'purchase_deleted', $log_properities);
+                $this->transactionUtil->activityLog($transaction, 'purchase_deleted', null, $log_properities);
 
                 $transaction_status = $transaction->status;
                 if ($transaction_status != 'received') {

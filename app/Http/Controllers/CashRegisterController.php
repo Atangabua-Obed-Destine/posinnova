@@ -349,7 +349,8 @@ class CashRegisterController extends Controller
                         'expected' => \App\Utils\AuditLog::money($register->expected_cash), 'difference' => \App\Utils\AuditLog::money($diff)])
                         . ($register->count_mode === 'blind' ? ' · ' . __('lang_v1.al_blind') : ''))
                     . ($user_id !== (int) auth()->user()->id ? ' · ' . __('lang_v1.al_register_of', ['name' => (string) optional(\App\User::find($user_id))->user_full_name]) : '')
-                    . (trim((string) $register->closing_note) !== '' ? ' · ' . trim((string) $register->closing_note) : ''));
+                    . (trim((string) $register->closing_note) !== '' ? ' · ' . trim((string) $register->closing_note) : ''),
+                    ['difference' => $diff === null ? null : (float) $diff, 'level' => $diff !== null && (float) $diff < -0.004 ? 3 : 2]);
             }
             $output = ['success' => 1,
                 'msg' => __('cash_register.close_success'),

@@ -331,6 +331,7 @@ class ManageUserController extends Controller
                 'role_id' => (int) $role_id,
             ]);
 
+            $access_was = \App\Utils\AuditTrail::access($user->id); // PosInnova: role and locations, for the activity log
             $user->update($user_data);
             $user_role = $user->roles->first();
             $previous_role = ! empty($user_role->id) ? $user_role->id : 0;
@@ -358,7 +359,7 @@ class ManageUserController extends Controller
             //Update module fields for user
             $this->moduleUtil->getModuleData('afterModelSaved', ['event' => 'user_saved', 'model_instance' => $user]);
 
-            $this->moduleUtil->activityLog($user, 'edited', null, ['name' => $user->user_full_name]);
+            $this->moduleUtil->activityLog($user, 'edited', null, ['name' => $user->user_full_name, 'changes' => \App\Utils\AuditTrail::access($user->id, $access_was)]);
            
             event(new UserCreatedOrModified($user, 'updated'));
             

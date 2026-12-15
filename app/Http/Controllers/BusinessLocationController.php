@@ -278,9 +278,10 @@ class BusinessLocationController extends Controller
 
             $input['featured_products'] = ! empty($input['featured_products']) ? json_encode($input['featured_products']) : null;
 
-            BusinessLocation::where('business_id', $business_id)
+            // PosInnova: with what changed in the activity log
+            \App\Utils\AuditTrail::around(BusinessLocation::where('business_id', $business_id)->find($id), fn () => BusinessLocation::where('business_id', $business_id)
                             ->where('id', $id)
-                            ->update($input);
+                            ->update($input));
 
             $output = ['success' => true,
                 'msg' => __('business.business_location_updated_success'),

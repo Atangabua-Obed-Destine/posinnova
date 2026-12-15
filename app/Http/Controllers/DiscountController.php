@@ -333,9 +333,10 @@ class DiscountController extends Controller
 
                 DB::beginTransaction();
 
+                // PosInnova: one by one, each in the activity log
                 Discount::where('business_id', $business_id)
                             ->whereIn('id', $selected_discounts)
-                            ->update(['is_active' => 0]);
+                            ->get()->each(fn ($d) => $d->update(['is_active' => 0]));
 
                 DB::commit();
             }
@@ -372,7 +373,7 @@ class DiscountController extends Controller
                 $business_id = request()->session()->get('user.business_id');
                 Discount::where('id', $id)
                     ->where('business_id', $business_id)
-                    ->update(['is_active' => 1]);
+                    ->get()->each(fn ($d) => $d->update(['is_active' => 1]));
 
                 $output = ['success' => true,
                     'msg' => __('lang_v1.updated_success'),

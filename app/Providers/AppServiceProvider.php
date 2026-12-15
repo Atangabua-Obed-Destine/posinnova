@@ -37,6 +37,21 @@ class AppServiceProvider extends ServiceProvider
             $audited::observe(\App\Observers\ProductChangeObserver::class);
         }
 
+        // PosInnova: the activity log says what exactly changed and where it was done from (App\Utils\AuditTrail)
+        foreach (array_merge([\App\Contact::class, \App\User::class], \App\Observers\AuditFieldsObserver::SETUP) as $audited) {
+            $audited::observe(\App\Observers\AuditFieldsObserver::class);
+        }
+        \Spatie\Activitylog\Models\Activity::creating(function ($a) {
+            try {
+                $a->properties = collect($a->properties)->put('ctx', \App\Utils\AuditTrail::context());
+            } catch (\Throwable $e) {
+                // the line matters more than where it came from
+            }
+        });
+        \Illuminate\Support\Facades\Event::listen(\Illuminate\Auth\Events\Failed::class, fn ($e) => \App\Utils\AuditTrail::failedLogin($e));
+        \Illuminate\Support\Facades\Event::listen(\Illuminate\Auth\Events\PasswordReset::class,
+            fn ($e) => $e->user instanceof \App\User ? \App\Utils\AuditLog::write($e->user, 'password_changed', '', ['how' => 'link'], $e->user->business_id) : null);
+
         // PosInnova accounting: sales, purchases, expenses and payments post to the ledger
         // of a business that has Accounting switched on (App\Ledger\LedgerObserver).
         \App\Transaction::observe(\App\Ledger\LedgerObserver::class);

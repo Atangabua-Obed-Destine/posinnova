@@ -36,6 +36,16 @@ class Transaction extends Model
      */
     protected $table = 'transactions';
 
+    /** PosInnova: the copy the edit screens keep before a change: its items and payments are kept too (App\Utils\AuditTrail). */
+    public function replicate(?array $except = null)
+    {
+        if ($this->exists) {
+            \App\Utils\AuditTrail::remember($this);
+        }
+
+        return parent::replicate($except);
+    }
+
     public function purchase_lines()
     {
         return $this->hasMany(\App\PurchaseLine::class);

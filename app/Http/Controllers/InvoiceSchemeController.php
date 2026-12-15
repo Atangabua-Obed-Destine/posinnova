@@ -187,7 +187,9 @@ class InvoiceSchemeController extends Controller
 
             $input['start_number'] = ($input['number_type'] == 'aleatory') ? '' : $input['start_number'];
 
-            $invoice = InvoiceScheme::where('id', $id)->update($input);
+            // PosInnova: a scheme of this business only (any business's could be changed), with what changed in the activity log
+            $scheme = InvoiceScheme::where('business_id', request()->session()->get('user.business_id'))->findOrFail($id);
+            $invoice = \App\Utils\AuditTrail::around($scheme, fn () => InvoiceScheme::where('id', $scheme->id)->update($input));
 
             $output = ['success' => true,
                 'msg' => __('invoice.updated_success'),

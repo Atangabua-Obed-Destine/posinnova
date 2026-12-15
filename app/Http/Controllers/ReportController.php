@@ -3831,227 +3831,153 @@ class ReportController extends Controller
         ];
     }
 
-    /** PosInnova: what an activity log line is about, for the lines the original list did not name. */
-    protected static function activitySubjectLabel($row, array $transaction_types)
+    /**
+     * PosInnova: Reports > Activity log, the business's audit trail (App\Utils\AuditReader). For its administrators, as in
+     * the menu.
+     */
+    private function auditAccess(): int
     {
-        $cls = (string) $row->subject_type;
-        if ($cls === \App\Transaction::class) {
-            $t = $row->subject;
-            if ($t && $t->type === 'sell' && ! empty($t->origin)) {
-                return __('lang_v1.so_one_' . $t->origin);
-            }
-
-            if ($t) {
-                return $transaction_types[$t->type] ?? ucfirst(str_replace('_', ' ', $t->type));
-            }
-            // gone since: what the line itself says it was
-            foreach (['ledger_discount' => 'ledger_discount', 'sell_return' => 'sell_return', 'purchase' => 'purchase', 'expense' => 'expense', 'stock_adjustment' => 'stock_adjustment', 'sell' => 'sell'] as $prefix => $type) {
-                if (str_starts_with((string) $row->description, $prefix)) {
-                    return $transaction_types[$type] . ' (' . mb_strtolower(__('lang_v1.al_deleted')) . ')';
-                }
-            }
-
-            return __('lang_v1.al_deleted_document');
-        }
-        if (str_starts_with($cls, 'App\\Ledger\\')) {
-            return __('lang_v1.al_f_accounting');
-        }
-        $map = [
-            \App\CashRegister::class => 'lang_v1.al_f_cash_register', \App\InventoryCountSession::class => 'lang_v1.al_f_inventory_count',
-            \App\Business::class => 'lang_v1.al_f_settings', \App\Visit::class => 'lang_v1.al_visit', \App\ClinicAppointment::class => 'lang_v1.al_appointment',
-            \App\ClinicClaim::class => 'lang_v1.al_claim', \App\ClinicInsurer::class => 'lang_v1.al_insurer', \App\Consultation::class => 'lang_v1.al_consultation', \App\ClinicSubscription::class => 'lang_v1.al_plan', \App\DeliveryRecord::class => 'lang_v1.al_delivery',
-        ];
-        if (isset($map[$cls])) {
-            return __($map[$cls]);
-        }
-        if (str_ends_with($cls, '\\Role')) {
-            return __('lang_v1.al_role_type');
+        $business_id = (int) request()->session()->get('user.business_id');
+        if (! auth()->user()->can('superadmin') && ! auth()->user()->hasRole('Admin#' . $business_id)) {
+            abort(403, 'Unauthorized action.');
         }
 
-        return ucfirst(strtolower(trim(preg_replace('/(?<!^)[A-Z]/', ' $0', class_basename($cls)))));
+        return $business_id;
+    }
+
+    /** The screen's filters, checked. */
+    private function auditFilters(): array
+    {
+        $day = fn ($v) => is_string($v) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) ? $v : null;
+        $text = fn ($v) => is_string($v) ? $v : '';
+
+        return ['start' => $day(request()->input('start_date')), 'end' => $day(request()->input('end_date')), 'user' => (int) request()->input('user_id'),
+            'kind' => $text(request()->input('subject_type')), 'focus' => $text(request()->input('focus')), 'search' => mb_substr($text(request()->input('q')), 0, 100), ];
+    }
+
+    private function auditKinds(): array
+    {
+        $kinds = [];
+        foreach (['sell', 'purchase', 'payment', 'expense', 'sell_return', 'purchase_return', 'stock_adjustment', 'sell_transfer', 'opening_stock', 'sales_order', 'purchase_order', 'ledger_discount', 'product', 'contact', 'user'] as $k) {
+            $kinds[$k] = __('audit.n_' . $k);
+        }
+        foreach (['bills', 'cash_register', 'inventory_count', 'settings', 'clinic', 'accounting'] as $k) {
+            $kinds[$k] = __('lang_v1.al_f_' . $k);
+        }
+
+        return $kinds;
     }
 
     public function activityLog()
     {
-        // PosInnova: the audit trail is for the business's administrators, as in the menu (it was open to anyone signed in)
-        $business_id = request()->session()->get('user.business_id');
-        if (! auth()->user()->can('superadmin') && ! auth()->user()->hasRole('Admin#' . $business_id)) {
-            abort(403, 'Unauthorized action.');
-        }
-        $transaction_types = [
-            'contact' => __('report.contact'),
-            'user' => __('report.user'),
-            'sell' => __('sale.sale'),
-            'purchase' => __('lang_v1.purchase'),
-            'sales_order' => __('lang_v1.sales_order'),
-            'purchase_order' => __('lang_v1.purchase_order'),
-            'sell_return' => __('lang_v1.sell_return'),
-            'purchase_return' => __('lang_v1.purchase_return'),
-            'sell_transfer' => __('lang_v1.stock_transfer'),
-            'stock_adjustment' => __('stock_adjustment.stock_adjustment'),
-            'expense' => __('lang_v1.expense'),
-            'product' => __('sale.product'),
-            // PosInnova: the kinds of lines added to the log
-            'bills' => __('lang_v1.al_f_bills'),
-            'opening_stock' => __('report.opening_stock'),
-            'ledger_discount' => __('lang_v1.ledger_discount'),
-            'cash_register' => __('lang_v1.al_f_cash_register'),
-            'inventory_count' => __('lang_v1.al_f_inventory_count'),
-            'settings' => __('lang_v1.al_f_settings'),
-            'clinic' => __('lang_v1.al_f_clinic'),
-            'accounting' => __('lang_v1.al_f_accounting'),
-        ];
-        $clinic_types = [\App\Visit::class, \App\ClinicAppointment::class, \App\ClinicClaim::class, \App\ClinicInsurer::class,
-            \App\ClinicSubscription::class, \App\DeliveryRecord::class, \App\Consultation::class, \App\ClinicWhatsAppAccount::class];
-
+        $business_id = $this->auditAccess();
         if (request()->ajax()) {
-            $activities = Activity::with(['subject'])
-                                ->leftjoin('users as u', 'u.id', '=', 'activity_log.causer_id')
-                                ->where('activity_log.business_id', $business_id)
-                                ->select(
-                                    'activity_log.*',
-                                    DB::raw("CONCAT(COALESCE(u.surname, ''), ' ', COALESCE(u.first_name, ''), ' ', COALESCE(u.last_name, '')) as created_by")
-                                );
+            $reader = new \App\Utils\AuditReader($business_id);
+            $filters = $this->auditFilters();
+            $filters['search'] = mb_substr((string) request()->input('search.value'), 0, 100);
+            $total = $reader->query(array_merge($filters, ['search' => '']))->count();
+            $q = $reader->query($filters);
+            $found = $filters['search'] === '' ? $total : (clone $q)->count();
+            $length = (int) request()->input('length', 25);
+            $asc = request()->input('order.0.dir') === 'asc';
+            $rows = $q->select('activity_log.*')->selectRaw(\App\Utils\AuditReader::levelSql() . ' as lv')
+                ->orderBy('activity_log.created_at', $asc ? 'asc' : 'desc')->orderBy('activity_log.id', $asc ? 'asc' : 'desc')
+                ->skip(max(0, (int) request()->input('start', 0)))->take($length < 1 || $length > 1000 ? 1000 : $length)->get();
+            $reader->prime($rows);
 
-            if (! empty(request()->start_date) && ! empty(request()->end_date)) {
-                $start = request()->start_date;
-                $end = request()->end_date;
-                $activities->whereDate('activity_log.created_at', '>=', $start)
-                            ->whereDate('activity_log.created_at', '<=', $end);
-            }
-
-            if (! empty(request()->user_id)) {
-                $activities->where('causer_id', request()->user_id);
-            }
-
-            $subject_type = request()->subject_type;
-            // PosInnova: the books' own audit lines (journal entries, accounts, budgets) only when asked for
-            if ($subject_type === 'accounting') {
-                $activities->where('activity_log.subject_type', 'like', 'App\\\\Ledger\\\\%');
-            } else {
-                $activities->where(fn ($q) => $q->whereNull('activity_log.subject_type')->orWhere('activity_log.subject_type', 'not like', 'App\\\\Ledger\\\\%'));
-            }
-            if ($subject_type === 'bills') {
-                $activities->where('activity_log.subject_type', \App\Transaction::class)
-                    ->whereHasMorph('subject', Transaction::class, fn ($q) => $q->where('type', 'sell')->whereNotNull('origin'));
-            } elseif ($subject_type === 'cash_register') {
-                $activities->where('activity_log.subject_type', \App\CashRegister::class);
-            } elseif ($subject_type === 'inventory_count') {
-                $activities->where('activity_log.subject_type', \App\InventoryCountSession::class);
-            } elseif ($subject_type === 'settings') {
-                $activities->whereIn('activity_log.subject_type', [\App\Business::class, \Spatie\Permission\Models\Role::class, config('permission.models.role')]);
-            } elseif ($subject_type === 'clinic') {
-                $activities->whereIn('activity_log.subject_type', $clinic_types);
-            } elseif (in_array($subject_type, ['opening_stock', 'ledger_discount', 'stock_adjustment', 'sell_return'], true)) {
-                $activities->where('activity_log.subject_type', \App\Transaction::class)
-                    ->whereIn('activity_log.subject_id', Transaction::where('business_id', $business_id)->where('type', $subject_type)->select('id'));
-                $subject_type = null;
-            }
-            if (! empty($subject_type)) {
-                if ($subject_type == 'contact') {
-                    $activities->where('subject_type', \App\Contact::class);
-                } elseif ($subject_type == 'user') {
-                    $activities->where('subject_type', \App\User::class);
-                } elseif ($subject_type == 'product') {
-                    $activities->where('subject_type', \App\Product::class);
-                } elseif (in_array($subject_type, ['sell', 'purchase',
-                    'sales_order', 'purchase_order', 'sell_return', 'purchase_return', 'sell_transfer', 'expense', 'purchase_order', ])) {
-                    $activities->where('subject_type', \App\Transaction::class);
-                    $activities->whereHasMorph('subject', Transaction::class, function ($q) use ($subject_type) {
-                        $q->where('type', $subject_type);
-                    });
+            return ['draw' => (int) request()->input('draw'), 'recordsTotal' => $total, 'recordsFiltered' => $found, 'data' => $rows->map(function ($row) use ($reader) {
+                $l = $reader->line($row);
+                $about = '';
+                if ($l['no'] !== '') {
+                    $label = e($l['no']);
+                    if ($l['link'] && $l['link']['modal']) {
+                        $label = '<button type="button" class="btn btn-link al-doc" style="padding:0" data-url="' . e($l['link']['url']) . '">' . $label . '</button>';
+                    }
+                    $about .= '<div>' . $label . ($l['of'] !== '' ? ' <span class="al-muted">' . e(__('audit.of_doc', ['no' => $l['of']])) . '</span>' : '') . '</div>';
                 }
-            }
+                if ($l['about'] !== '') {
+                    $about .= '<div>' . ($l['link'] && ! $l['link']['modal'] ? '<a href="' . e($l['link']['url']) . '">' . e($l['about']) . '</a>' : e($l['about'])) . ($l['sku'] !== '' ? ' <span class="al-muted">· ' . e($l['sku']) . '</span>' : '') . '</div>';
+                }
+                if ($l['location'] !== '') {
+                    $about .= '<div class="al-muted">' . e($l['location']) . '</div>';
+                }
 
-            $sell_statuses = Transaction::sell_statuses();
-            $sales_order_statuses = Transaction::sales_order_statuses(true);
-            $purchase_statuses = $this->transactionUtil->orderStatuses();
-            $shipping_statuses = $this->transactionUtil->shipping_statuses();
-
-            $statuses = array_merge($sell_statuses, $sales_order_statuses, $purchase_statuses);
-
-            return Datatables::of($activities)
-                            ->editColumn('created_at', '{{@format_datetime($created_at)}}')
-                            ->addColumn('subject_type', function ($row) use ($transaction_types) {
-                                $subject_type = '';
-                                if ($row->subject_type == \App\Contact::class) {
-                                    $subject_type = __('contact.contact');
-                                } elseif ($row->subject_type == \App\User::class) {
-                                    $subject_type = __('report.user');
-                                } elseif ($row->subject_type == \App\Transaction::class && ! empty($row->subject->type)) {
-                                    $subject_type = isset($transaction_types[$row->subject->type]) ? $transaction_types[$row->subject->type] : '';
-                                } elseif (($row->subject_type == \App\TransactionPayment::class)) {
-                                    $subject_type = __('lang_v1.payment');
-                                } elseif ($row->subject_type == \App\Product::class) {
-                                    $subject_type = __('sale.product');
-                                }
-                                // PosInnova: every other kind of line says what it is about; a bill made outside the till says which
-                                if ($subject_type === '' || ($row->subject_type == \App\Transaction::class && ! empty($row->subject->origin))) {
-                                    $subject_type = self::activitySubjectLabel($row, $transaction_types);
-                                }
-
-                                return e($subject_type);
-                            })
-                            ->addColumn('note', function ($row) use ($statuses, $shipping_statuses) {
-                                // PosInnova: product and price changes, "field: before -> after"
-                                if ($row->subject_type == \App\Product::class) {
-                                    return view('report.partials.product_activity_note', ['activity' => $row])->render();
-                                }
-                                $html = '';
-                                if (! empty($row->subject->ref_no)) {
-                                    $html .= __('purchase.ref_no').': '.$row->subject->ref_no.'<br>';
-                                }
-                                if (! empty($row->subject->invoice_no)) {
-                                    $html .= __('sale.invoice_no').': '.$row->subject->invoice_no.'<br>';
-                                }
-                                if ($row->subject_type == \App\Transaction::class && ! empty($row->subject) && in_array($row->subject->type, ['sell', 'purchase'])) {
-                                    $html .= view('sale_pos.partials.activity_row', ['activity' => $row, 'statuses' => $statuses, 'shipping_statuses' => $shipping_statuses])->render();
-                                } else {
-                                    $update_note = $row->getExtraProperty('update_note');
-                                    if (! empty($update_note) && ! is_array($update_note)) {
-                                        $html .= e($update_note); // PosInnova: typed text, never HTML
-                                    }
-                                }
-
-                                if ($row->description == 'contact_deleted') {
-                                    $html .= $row->getExtraProperty('supplier_business_name') ?? '';
-                                    $html .= '<br>';
-                                }
-
-                                if (! empty($row->getExtraProperty('name'))) {
-                                    $html .= __('user.name').': '.$row->getExtraProperty('name').'<br>';
-                                }
-
-                                if (! empty($row->getExtraProperty('id'))) {
-                                    $html .= 'id: '.$row->getExtraProperty('id').'<br>';
-                                }
-                                if (! empty($row->getExtraProperty('invoice_no'))) {
-                                    $html .= __('sale.invoice_no').': '.$row->getExtraProperty('invoice_no');
-                                }
-
-                                if (! empty($row->getExtraProperty('ref_no'))) {
-                                    $html .= __('purchase.ref_no').': '.$row->getExtraProperty('ref_no');
-                                }
-
-                                return $html;
-                            })
-                            ->filterColumn('created_by', function ($query, $keyword) {
-                                $query->whereRaw("CONCAT(COALESCE(surname, ''), ' ', COALESCE(first_name, ''), ' ', COALESCE(last_name, '')) like ?", ["%{$keyword}%"]);
-                            })
-                            ->editColumn('description', function ($row) {
-                                // PosInnova: a description with no text of its own (the books write sentences) is shown as written
-                                $key = 'lang_v1.'.$row->description;
-                                $t = __($key);
-
-                                return e($t !== $key ? $t : ucfirst(str_replace('_', ' ', (string) $row->description)));
-                            })
-                            ->rawColumns(['note'])
-                            ->make(true);
+                return ['id' => $l['id'], 'level' => $l['level'], 'created_at' => e($reader->date($l['at'])), 'created_by' => e($l['who']),
+                    'what' => view('report.partials.activity_what', ['l' => $l])->render(), 'about' => $about,
+                    'amount' => $l['amount'] === null ? '' : e($reader->money($l['amount'])),
+                    'action' => '<button type="button" class="btn btn-default btn-xs al-open" data-id="' . $l['id'] . '">' . e(__('audit.details')) . '</button>', ];
+            })->all()];
         }
 
-        $users = User::allUsersDropdown($business_id, false);
+        return view('report.activity_log')->with(['users' => User::allUsersDropdown($business_id, false), 'transaction_types' => $this->auditKinds()]);
+    }
 
-        return view('report.activity_log')->with(compact('users', 'transaction_types'));
+    /** The figures at the top, and one line per person. */
+    public function activityLogSummary()
+    {
+        $reader = new \App\Utils\AuditReader($this->auditAccess());
+        $s = $reader->summary($this->auditFilters());
+
+        return view('report.partials.activity_summary', ['s' => $s['all'], 'people' => $s['people'], 'reader' => $reader]);
+    }
+
+    /** One line in full: who, from where, before and after, the document's items, and everything that happened to it. */
+    public function activityLogDetail($id)
+    {
+        $business_id = $this->auditAccess();
+        $reader = new \App\Utils\AuditReader($business_id);
+        $with = fn ($q) => $q->select('activity_log.*')->selectRaw(\App\Utils\AuditReader::levelSql() . ' as lv');
+        $row = $with(Activity::query()->where('activity_log.business_id', $business_id))->findOrFail($id);
+        $reader->prime([$row]);
+        $l = $reader->line($row);
+
+        // the history of the same document: a payment's line belongs to its invoice's
+        [$class, $sid] = $l['subject'];
+        if ($class === \App\TransactionPayment::class && ! empty($l['doc']['of_id'])) {
+            [$class, $sid] = [\App\Transaction::class, (int) $l['doc']['of_id']];
+        }
+        $history = [];
+        if ($sid && ! in_array($class, [\App\Business::class], true) && ! in_array($row->description, ['login', 'logout', 'login_failed'], true)) {
+            $rows = $with(Activity::query()->where('activity_log.business_id', $business_id))
+                ->where(function ($q) use ($class, $sid, $row) {
+                    $q->where(fn ($w) => $w->where('activity_log.subject_type', $class)->where('activity_log.subject_id', $sid)->whereNotIn('activity_log.description', ['login', 'logout', 'login_failed']))->orWhere('activity_log.id', $row->id);
+                    if ($class === \App\Transaction::class) {
+                        $q->orWhere(fn ($w) => $w->where('activity_log.description', 'payment_deleted')->where(fn ($x) => $x->where('activity_log.properties', 'like', '%"transaction_id":' . $sid . ',%')->orWhere('activity_log.properties', 'like', '%"transaction_id":' . $sid . '}%')));
+                    }
+                })->orderByDesc('activity_log.id')->limit(100)->get();
+            $reader->prime($rows);
+            $history = $rows->map(fn ($r) => $reader->line($r))->all();
+        }
+        $items = $l['doc']['items'] ?? [];
+        $items_now = false;
+        if (! $items && $row->subject_type === \App\Transaction::class && ! $l['deleted'] && Transaction::where('business_id', $business_id)->whereKey($sid)->exists()) {
+            $now = \App\Utils\AuditTrail::snapshot((int) $sid);
+            $items = $now['items'] ?? [];
+            $l['doc']['items_n'] = $now['items_n'] ?? 0;
+            $items_now = true;
+        }
+        $who = $l['uid'] ? User::withTrashed()->find($l['uid']) : null;
+        $role = $who && $who->roles->first() ? explode('#', $who->roles->first()->name)[0] : '';
+
+        return view('report.partials.activity_detail', compact('l', 'history', 'items', 'items_now', 'role', 'reader'));
+    }
+
+    /** The lines shown, with every detail, for the auditor. */
+    public function activityLogExport()
+    {
+        $business_id = $this->auditAccess();
+        $reader = new \App\Utils\AuditReader($business_id);
+        $f = $this->auditFilters();
+        $kinds = $this->auditKinds();
+        $focus = $f['focus'] === '' || $f['focus'] === 'all' ? __('audit.show_all') : ($f['focus'] === 'important' ? __('audit.show_important') : __('audit.c_' . $f['focus']));
+        $about = [
+            [__('lang_v1.activity_log') . ' · ' . session('business.name')],
+            [__('audit.x_period'), $f['start'] && $f['end'] ? $f['start'] . ' – ' . $f['end'] : __('lang_v1.all')],
+            [__('audit.x_filters'), implode(' · ', array_filter([$focus, $kinds[$f['kind']] ?? null, $f['user'] ? \App\Utils\AuditTrail::userName($f['user']) : null, $f['search'] !== '' ? '"' . $f['search'] . '"' : null]))],
+            [__('audit.x_made', ['date' => now()->format('Y-m-d H:i'), 'name' => auth()->user()->user_full_name])],
+        ];
+
+        return \Excel::download(new \App\Exports\ActivityLogExport($reader, $f, $about), 'activity-log-' . ($f['start'] ?: 'all') . '-' . ($f['end'] ?: date('Y-m-d')) . '.xlsx');
     }
 
     public function gstSalesReport(Request $request)

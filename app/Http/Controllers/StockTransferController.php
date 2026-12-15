@@ -481,10 +481,12 @@ class StockTransferController extends Controller
                 }
 
                 //Get sell transfer transaction
+                // PosInnova: only a transfer of this business (any business's could be deleted)
                 $sell_transfer = Transaction::where('id', $id)
+                                    ->where('business_id', request()->session()->get('user.business_id'))
                                     ->where('type', 'sell_transfer')
                                     ->with(['sell_lines'])
-                                    ->first();
+                                    ->firstOrFail();
 
                 //Get purchase transfer transaction
                 $purchase_transfer = Transaction::where('transfer_parent_id', $sell_transfer->id)
@@ -557,6 +559,11 @@ class StockTransferController extends Controller
                     TransactionSellLinesPurchaseLines::whereIn('id', $deleted_sell_purchase_ids)
                         ->delete();
                 }
+
+                // PosInnova: a deleted transfer leaves a trace
+                $this->transactionUtil->activityLog($sell_transfer, 'stock_transfer_deleted', null, ['id' => $sell_transfer->id, 'ref_no' => $sell_transfer->ref_no,
+                    'final_total' => (float) $sell_transfer->final_total, 'location_id' => $sell_transfer->location_id,
+                    'to' => optional(\App\BusinessLocation::find($purchase_transfer->location_id))->name, ], false);
 
                 //Delete both transactions
                 $sell_transfer->delete();

@@ -1577,6 +1577,9 @@ class Util
             }
         }
 
+        // PosInnova: what exactly changed, on what document (App\Utils\AuditTrail)
+        $properties = AuditTrail::enrich($on, $action, (array) $properties);
+
         //Check if session has business id
         $business_id = session()->has('business') ? session('business.id') : $business_id;
 
@@ -1778,7 +1781,7 @@ class Util
             //Save module fields for user
             $moduleUtil = new \App\Utils\ModuleUtil;
             $moduleUtil->getModuleData('afterModelSaved', ['event' => 'user_saved', 'model_instance' => $user]);
-            $this->activityLog($user, 'added', null, ['name' => $user->user_full_name], true, $business_id);
+            $this->activityLog($user, 'added', null, ['name' => $user->user_full_name, 'changes' => AuditTrail::access($user->id, [])], true, $business_id);
         }
 
         return $user;

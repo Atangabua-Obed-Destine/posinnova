@@ -42,6 +42,11 @@
                     @endif
                 @endif
 
+                {{-- PosInnova: the items, payments and fields changed (App\Utils\AuditReader) --}}
+                @foreach(($audit_reader = $audit_reader ?? new \App\Utils\AuditReader(session('user.business_id')))->texts($activity) as $audit_text)
+                    <div>{{$audit_text}}</div>
+                @endforeach
+
                 @if(!empty($activity->getExtraProperty('email')))
                     <b>@lang('business.email'): </b> {{$activity->getExtraProperty('email')}}
                 @endif

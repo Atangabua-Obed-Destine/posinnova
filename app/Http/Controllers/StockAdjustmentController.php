@@ -366,6 +366,8 @@ class StockAdjustmentController extends Controller
                                     ->with(['stock_adjustment_lines'])
                                     ->firstOrFail();
 
+                \App\Utils\AuditTrail::remember($stock_adjustment); // PosInnova: its line is written after it is gone
+
                 //Add deleted product quantity to available quantity
                 $stock_adjustment_lines = $stock_adjustment->stock_adjustment_lines;
                 if (! empty($stock_adjustment_lines)) {

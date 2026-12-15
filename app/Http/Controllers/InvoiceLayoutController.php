@@ -233,9 +233,10 @@ class InvoiceLayoutController extends Controller
             $input['common_settings'] = ! empty($request->input('common_settings')) ? json_encode($request->input('common_settings')) : null;
             $input['qr_code_fields'] = ! empty($request->input('qr_code_fields')) ? json_encode($request->input('qr_code_fields')) : null;
 
-            InvoiceLayout::where('id', $id)
+            // PosInnova: with what changed in the activity log
+            \App\Utils\AuditTrail::around(InvoiceLayout::where('business_id', $business_id)->find($id), fn () => InvoiceLayout::where('id', $id)
                         ->where('business_id', $business_id)
-                        ->update($input);
+                        ->update($input));
             $output = ['success' => 1,
                 'msg' => __('invoice.layout_updated_success'),
             ];

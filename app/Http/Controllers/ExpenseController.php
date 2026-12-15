@@ -559,6 +559,7 @@ class ExpenseController extends Controller
                 return redirect()->back()->withInput()->with('status', ['success' => 0, 'msg' => $refused]);
             }
 
+            \App\Utils\AuditTrail::remember(Transaction::where('business_id', $business_id)->find($id)); // PosInnova: as it was
             $expense = $this->transactionUtil->updateExpense($request, $id, $business_id);
 
             $this->transactionUtil->activityLog($expense, 'edited');
@@ -603,6 +604,7 @@ class ExpenseController extends Controller
                     ->where('id', $id)
                     ->first();
 
+                \App\Utils\AuditTrail::remember($expense); // PosInnova: its line is written after it is gone
                 //Delete Cash register transactions
                 $expense->cash_register_payments()->delete();
 

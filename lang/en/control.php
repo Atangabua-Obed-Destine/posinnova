@@ -85,6 +85,7 @@ return [
     'del_payment' => 'Payment',
     'del_expense' => 'Expense',
     'del_stock_adjustment' => 'Stock adjustment',
+    'del_stock_transfer' => 'Stock transfer',
     'none_deleted' => 'Nothing was deleted.',
 
     // edited

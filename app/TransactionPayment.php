@@ -69,6 +69,9 @@ class TransactionPayment extends Model
 
     public static function deletePayment($payment)
     {
+        if (! empty($payment->transaction_id)) {
+            \App\Utils\AuditTrail::remember($payment->transaction_id); // PosInnova: before the payment goes
+        }
         //Update parent payment if exists
         if (! empty($payment->parent_id)) {
             $parent_payment = TransactionPayment::find($payment->parent_id);
@@ -97,7 +100,8 @@ class TransactionPayment extends Model
 
             $transaction->payment_status = $payment_status;
 
-            $transactionUtil->activityLog($transaction, 'payment_edited', $transaction_before);
+            // PosInnova: for the sale's own list; the deletion itself is the line below, so this one is routine
+            $transactionUtil->activityLog($transaction, 'payment_edited', $transaction_before, ['level' => 1]);
         }
 
         $log_properities = [

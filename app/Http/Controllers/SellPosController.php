@@ -1925,6 +1925,7 @@ class SellPosController extends Controller
             if (!empty($input['products'])) {
                 //Get transaction value before updating.
                 $transaction_before = Transaction::where('business_id', $request->session()->get('user.business_id'))->findOrFail($id);
+                \App\Utils\AuditTrail::remember($transaction_before);
                 $status_before = $transaction_before->status;
                 $rp_earned_before = $transaction_before->rp_earned;
                 $rp_redeemed_before = $transaction_before->rp_redeemed;
@@ -2339,6 +2340,7 @@ class SellPosController extends Controller
      */
     private function onlyUpdatePayment($transaction, $input)
     {
+        \App\Utils\AuditTrail::remember($transaction); // PosInnova: the payments as they were
         //Add change return
         $change_return = $this->dummyPaymentLine;
         if (!empty($input['payment']['change_return'])) {

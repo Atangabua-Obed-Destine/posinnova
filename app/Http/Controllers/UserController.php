@@ -83,6 +83,9 @@ class UserController extends Controller
 
             $user = User::find($user_id);
             $user->update($input);
+            if ($user->getChanges()) {
+                \App\Utils\AuditLog::write($user, 'edited', '', ['name' => $user->user_full_name]); // PosInnova: one's own file
+            }
 
             Media::uploadMedia($user->business_id, $user, request(), 'profile_photo', true);
 
@@ -126,6 +129,7 @@ class UserController extends Controller
             if (Hash::check($request->input('current_password'), $user->password)) {
                 $user->password = Hash::make($request->input('new_password'));
                 $user->save();
+                \App\Utils\AuditLog::write($user, 'password_changed', '', ['name' => $user->user_full_name]);
                 $output = ['success' => 1,
                     'msg' => __('lang_v1.password_updated_successfully'),
                 ];

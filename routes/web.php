@@ -1171,6 +1171,9 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::get('edit-sales-orders/{id}/status', [SalesOrderController::class, 'getEditSalesOrderStatus']);
     Route::put('update-sales-orders/{id}/status', [SalesOrderController::class, 'postEditSalesOrderStatus']);
     Route::get('reports/activity-log', [ReportController::class, 'activityLog']);
+    Route::get('reports/activity-log/summary', [ReportController::class, 'activityLogSummary']);
+    Route::get('reports/activity-log/export', [ReportController::class, 'activityLogExport']);
+    Route::get('reports/activity-log/{id}', [ReportController::class, 'activityLogDetail'])->whereNumber('id');
     Route::get('user-location/{latlng}', [HomeController::class, 'getUserLocation']);
 });
 

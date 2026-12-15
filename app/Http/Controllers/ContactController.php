@@ -860,7 +860,7 @@ class ContactController extends Controller
                             'name' => $contact->name,
                             'supplier_business_name' => $contact->supplier_business_name,
                         ];
-                        $this->contactUtil->activityLog($contact, 'contact_deleted', $log_properities);
+                        $this->contactUtil->activityLog($contact, 'contact_deleted', null, $log_properities);
 
                         //Disable login for associated users
                         User::where('crm_contact_id', $contact->id)

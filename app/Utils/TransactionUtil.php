@@ -3572,7 +3572,7 @@ class TransactionUtil extends Util
 
                         $total_amount = $total_amount - $due;
 
-                        $this->activityLog($transaction, 'payment_edited', $transaction_before);
+                        $this->activityLog($transaction, 'payment_edited', $transaction_before, ['payments' => [['op' => 'added', 'to' => ['ref' => $payment_ref_no, 'amount' => (float) $array['amount'], 'method' => $array['method'] ?? null, 'on' => substr((string) $array['paid_on'], 0, 16)]]]]);
                     } else {
                         $array['amount'] = $total_amount;
                         $transaction_payments[] = $array;
@@ -3581,7 +3581,7 @@ class TransactionUtil extends Util
                         $transaction->payment_status = 'partial';
                         $transaction->save();
                         $total_amount = 0;
-                        $this->activityLog($transaction, 'payment_edited', $transaction_before);
+                        $this->activityLog($transaction, 'payment_edited', $transaction_before, ['payments' => [['op' => 'added', 'to' => ['ref' => $payment_ref_no, 'amount' => (float) $array['amount'], 'method' => $array['method'] ?? null, 'on' => substr((string) $array['paid_on'], 0, 16)]]]]);
 
                         break;
                     }
@@ -6692,7 +6692,7 @@ class TransactionUtil extends Util
                 $moduleUtil = new ModuleUtil();
                 $moduleUtil->getModuleData('after_sale_saved', ['transaction' => $transaction, 'input' => []]);
             }
-            $this->activityLog($transaction, 'payment_edited', $transaction_before);
+            $this->activityLog($transaction, 'payment_edited', $transaction_before, ['payments' => [['op' => 'added', 'to' => ['ref' => $row_ref_no, 'amount' => (float) $amt, 'method' => $parent_payment->method, 'on' => substr((string) $parent_payment->paid_on, 0, 16)]]]]);
         }
 
         if (! empty($child_rows)) {

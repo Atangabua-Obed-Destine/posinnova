@@ -80,6 +80,7 @@ return [
     'del_payment' => 'Paiement',
     'del_expense' => 'Dépense',
     'del_stock_adjustment' => 'Ajustement de stock',
+    'del_stock_transfer' => 'Transfert de stock',
     'none_deleted' => 'Rien n\'a été supprimé.',
 
     'sec_edited' => 'Modifiés après coup',

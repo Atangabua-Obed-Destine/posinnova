@@ -586,8 +586,11 @@ return [
             'who' => 'Owner, administrator, auditor',
             'when' => 'When something needs explaining',
             'read' => [
-                'Every recorded action: sales, purchases, payments, expenses, stock, products and prices, contacts, users — with the date, who did it and the detail (status before and after…).',
-                'Filter by user, type of record and dates.',
+                'It opens on <strong>what matters</strong>: deletions, changes after completion, payments, prices, staff and settings, registers. Choose <em>Everything</em> under Show to see the daily sales and sign-ins too.',
+                'The boxes at the top count each kind; click one to see its lines. A red bar marks what to check first. <strong>By person</strong> compares the staff; click a name to see only what they did.',
+                'Each line says what was changed: items, quantities and prices <em>before → after</em>, payments, totals. <strong>Details</strong> adds the device, the internet address, all the items and everything that ever happened to that document.',
+                'Search an invoice number, a customer, a product or a person. <strong>Excel for the auditor</strong> gives the lines shown and a summary per person.',
+                'The oldest lines keep less detail: it was not recorded yet (the line says so).',
                 'Month-end & control already lists the actions that matter most (deletions, changes after completion, price changes); use the log to dig into one case.',
             ],
             'signs' => [
