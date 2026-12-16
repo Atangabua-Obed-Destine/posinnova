@@ -64,6 +64,7 @@ class Unusual
         if (! $warnings) {
             return;
         }
+        AuditSweep::warned($warnings, $reason);
         DB::table('unusual_confirmations')->insert([
             'business_id' => $bid, 'user_id' => auth()->id(), 'area' => mb_substr($area, 0, 40), 'subject' => mb_substr($subject, 0, 120),
             'warnings' => json_encode(array_values($warnings), JSON_UNESCAPED_UNICODE), 'serious' => self::anySerious($warnings),

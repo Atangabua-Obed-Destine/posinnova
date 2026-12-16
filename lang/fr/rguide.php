@@ -572,7 +572,10 @@ return [
             "who" => "Propriétaire, administrateur, auditeur",
             "when" => "Quand quelque chose doit être expliqué",
             "read" => [
-                "Il s'ouvre sur <strong>l'important</strong> : suppressions, modifications après validation, paiements, prix, personnel et paramètres, caisses. Choisissez <em>Tout</em> dans Afficher pour voir aussi les ventes et connexions du jour.",
+                "Il s'ouvre sur <strong>tout</strong> : ventes, connexions, consultations, laboratoire, salles, stock, paramètres... Choisissez <em>L'essentiel</em> dans Afficher pour laisser de côté la routine du jour.",
+                "« De retour, toujours connecté » : la personne n'a pas tapé de mot de passe ce jour-là, l'appareil était encore connecté.",
+                "Le contenu médical n'est jamais montré ici : la ligne dit qu'un diagnostic ou un résultat a été modifié, pas ce qu'il contient.",
+                "<strong>Contrôle</strong> : ouvrez une ligne, ou cochez-en plusieurs, et marquez-les comme vérifiées ou à suivre, avec une note. Le filtre Contrôle montre alors ce que personne n'a encore vu.",
                 "Les cases du haut comptent chaque type ; cliquez pour voir ses lignes. Un trait rouge signale ce qu'il faut vérifier d'abord. <strong>Par personne</strong> compare le personnel ; cliquez un nom pour ne voir que ses actions.",
                 "Chaque ligne dit ce qui a changé : articles, quantités et prix <em>avant → après</em>, paiements, totaux. <strong>Détails</strong> ajoute l'appareil, l'adresse internet, tous les articles et tout ce qui est arrivé à ce document.",
                 "Cherchez un numéro de facture, un client, un produit ou une personne. <strong>Excel pour l'auditeur</strong> donne les lignes affichées et un résumé par personne.",

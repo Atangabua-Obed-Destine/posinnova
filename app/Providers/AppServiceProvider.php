@@ -48,6 +48,7 @@ class AppServiceProvider extends ServiceProvider
                 // the line matters more than where it came from
             }
         });
+        \App\Utils\AuditSweep::listen();   // whatever no screen logs
         \Illuminate\Support\Facades\Event::listen(\Illuminate\Auth\Events\Failed::class, fn ($e) => \App\Utils\AuditTrail::failedLogin($e));
         \Illuminate\Support\Facades\Event::listen(\Illuminate\Auth\Events\PasswordReset::class,
             fn ($e) => $e->user instanceof \App\User ? \App\Utils\AuditLog::write($e->user, 'password_changed', '', ['how' => 'link'], $e->user->business_id) : null);

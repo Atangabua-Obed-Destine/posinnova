@@ -18,4 +18,7 @@
 @endif
 @if ($l['note'] !== '')<div class="al-muted">{{ $l['note'] }}</div>@endif
 @foreach ($l['facts'] as $k => $v)<div class="al-muted">{{ $k }}: {{ mb_strimwidth($v, 0, 160, '…') }}</div>@endforeach
+@if (! empty($mark))
+    <div class="al-mark al-mark-{{ $mark['state'] }}"><i class="fas {{ $mark['state'] === 'ok' ? 'fa-check' : 'fa-flag' }}" aria-hidden="true"></i> {{ __('audit.r_' . $mark['state']) }} · {{ $mark['who'] }}, {{ $reader->date($mark['at']) }}@if ($mark['note'] !== ''): {{ mb_strimwidth($mark['note'], 0, 160, '…') }}@endif</div>
+@endif
 @foreach ($l['flags'] as $f)<span class="al-chip {{ $f['red'] ? 'red' : '' }}">{{ $f['t'] }}</span>@endforeach

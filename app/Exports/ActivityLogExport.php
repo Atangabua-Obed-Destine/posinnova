@@ -3,6 +3,7 @@
 namespace App\Exports;
 
 use App\Utils\AuditReader;
+use App\Utils\AuditReview;
 use Maatwebsite\Excel\Concerns\WithMultipleSheets;
 
 /** PosInnova: Reports > Activity log for the auditor: one line per action with its before and after, then one per person. */
@@ -27,22 +28,25 @@ class ActivityLogExport implements WithMultipleSheets
     {
         $r = $this->reader;
         $h = fn ($k) => __('audit.' . $k);
-        $log = [[$h('x_date'), $h('h_who'), $h('h_what'), $h('x_kind'), $h('d_number'), $h('d_contact'), $h('f_location'), $h('h_amount'), $h('x_check'), $h('x_flags'), $h('x_changes'), $h('d_other'), $h('x_device'), $h('x_ip')]];
+        $log = [[$h('x_date'), $h('h_who'), $h('h_what'), $h('x_kind'), $h('d_number'), $h('d_contact'), $h('f_location'), $h('h_amount'), $h('x_check'), $h('x_flags'), $h('x_changes'), $h('d_other'), $h('x_device'), $h('x_ip'), $h('r_state'), $h('r_by'), $h('r_note')]];
         $n = 0;
         $total = $r->query($this->filters)->count();
         $r->query($this->filters)->select('activity_log.*')->selectRaw(AuditReader::levelSql() . ' as lv')->orderByDesc('activity_log.id')->limit(self::MAX)->get()->chunk(500)
             ->each(function ($rows) use ($r, &$log, &$n) {
                 $r->prime($rows);
+                $marks = AuditReview::last($rows->pluck('id')->all());
                 foreach ($rows as $row) {
                     $l = $r->line($row);
                     $n++;
+                    $mark = $marks[$l['id']] ?? null;
                     $facts = [];
                     foreach ($l['facts'] as $k => $v) {
                         $facts[] = $k . ': ' . $v;
                     }
                     $log[] = array_map([self::class, 'cell'], [$l['at']->format('Y-m-d H:i:s'), $l['who'], $l['title'], $l['kind'], $l['no'] . ($l['of'] !== '' ? ' (' . $l['of'] . ')' : ''), $l['about'], $l['location'], $l['amount'],
                         $l['level'] >= 3 ? __('messages.yes') : '', implode('; ', array_column($l['flags'], 't')), implode('; ', array_map([AuditReader::class, 'text'], $l['changes'])),
-                        implode('; ', array_filter(array_merge([$l['note']], $facts))), $l['ctx']['device'] ?? '', $l['ctx']['ip'] ?? '', ]);
+                        implode('; ', array_filter(array_merge([$l['note']], $facts))), $l['ctx']['device'] ?? '', $l['ctx']['ip'] ?? '',
+                        $mark ? __('audit.r_' . $mark['state']) : '', $mark ? $mark['who'] . ', ' . substr((string) $mark['at'], 0, 16) : '', $mark['note'] ?? '', ]);
                 }
             });
 

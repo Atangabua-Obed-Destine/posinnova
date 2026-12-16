@@ -83,9 +83,10 @@ class AuditTrail
             if (self::same($from, $to)) {
                 continue;
             }
+            $own = $f === 'contact_id' && $m instanceof \App\Contact;   // a contact's own number, not another contact
             $out[] = in_array($f, self::SECRET, true)
                 ? ['f' => $f, 'secret' => 1, 'from' => null, 'to' => null]
-                : ['f' => $f, 'from' => self::readable($f, $from), 'to' => self::readable($f, $to)];
+                : ($own ? ['f' => $f, 'from' => $from, 'to' => $to] : ['f' => $f, 'from' => self::readable($f, $from), 'to' => self::readable($f, $to)]);
         }
 
         return $out;
@@ -440,12 +441,64 @@ class AuditTrail
         }
         $tables = ['customer_group_id' => 'customer_groups', 'location_id' => 'business_locations', 'invoice_layout_id' => 'invoice_layouts', 'sale_invoice_layout_id' => 'invoice_layouts',
             'invoice_scheme_id' => 'invoice_schemes', 'sale_invoice_scheme_id' => 'invoice_schemes', 'selling_price_group_id' => 'selling_price_groups', 'category_id' => 'categories',
-            'brand_id' => 'brands', 'account_id' => 'accounts', ];
+            'brand_id' => 'brands', 'account_id' => 'accounts', 'ward_id' => 'wards', 'from_ward_id' => 'wards', 'to_ward_id' => 'wards', 'insurer_id' => 'clinic_insurers',
+            'package_id' => 'clinic_packages', 'partner_facility_id' => 'clinic_partner_facilities', 'department_id' => 'departments', 'room_type_id' => 'hotel_room_types', 'plan_id' => 'gym_plans',
+            'product_id' => 'products', 'payment_account_id' => 'accounts', 'expense_category_id' => 'expense_categories', ];
         if (isset($tables[$f])) {
             return self::name($tables[$f], $v) ?: '#' . $v;
         }
+        if (is_numeric($v)) {
+            if (in_array($f, ['bed_id', 'from_bed_id', 'to_bed_id'], true)) {
+                return DB::table('beds')->where('id', $v)->value('bed_number') ?: '#' . $v;
+            }
+            if ($f === 'room_id') {
+                return DB::table('hotel_rooms')->where('id', $v)->value('number') ?: '#' . $v;
+            }
+            if ($f === 'contact_id') {
+                return self::contactName($v) ?: '#' . $v;
+            }
+            if (in_array($f, ['user_id', 'doctor_id', 'admitting_doctor_id', 'surgeon_id', 'anaesthetist_id', 'hod_id'], true) || str_ends_with($f, '_by')) {
+                return self::userName($v) ?: '#' . $v;
+            }
+        }
 
         return self::cut(is_scalar($v) ? (string) $v : json_encode($v, JSON_UNESCAPED_UNICODE), 160);
+    }
+
+    /** A person got in: through the form, still signed in from before (open), or support on their behalf. */
+    public static function signedIn($user, string $how): void
+    {
+        try {
+            $tz = optional($user->business)->time_zone;
+            if ($tz) {
+                date_default_timezone_set($tz);
+            }
+            $a = activity()->performedOn($user)->causedBy($user)->withProperties(['level' => $how === 'support' ? 2 : 1, 'how' => $how])->log('login');
+            $a->business_id = $user->business_id;
+            $a->save();
+        } catch (\Throwable $e) {
+            self::warn('sign-in', $e);
+        }
+    }
+
+    /** The right password, but the person or the business is switched off. */
+    public static function signInRefused($user, string $why): void
+    {
+        try {
+            $a = activity()->performedOn($user)->withProperties(['level' => 2, 'username' => $user->username, 'name' => self::userName($user->id), 'how' => 'off_' . $why])->log('login_failed');
+            $a->causer_id = null;
+            $a->causer_type = null;
+            $a->business_id = $user->business_id;
+            $a->save();
+        } catch (\Throwable $e) {
+            self::warn('sign-in refused', $e);
+        }
+    }
+
+    /** The name of a contact, a location... */
+    public static function nameOf(string $table, $id): ?string
+    {
+        return $table === 'contacts' ? self::contactName($id) : self::name($table, $id);
     }
 
     protected static function name(string $table, $id): ?string
@@ -578,7 +631,7 @@ class AuditTrail
             return ['system' => 1];
         }
 
-        return array_filter(['ip' => $r->ip(), 'device' => self::device((string) $r->userAgent()), 'path' => mb_substr($r->path(), 0, 120)]);
+        return array_filter(['support' => $r->hasSession() && $r->session()->get('audit_support') ? 1 : null, 'ip' => $r->ip(), 'device' => self::device((string) $r->userAgent()), 'path' => mb_substr($r->path(), 0, 120)]);
     }
 
     public static function device(string $ua): ?string

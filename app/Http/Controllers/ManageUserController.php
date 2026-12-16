@@ -524,6 +524,13 @@ class ManageUserController extends Controller
         }
 
         Auth::loginUsingId($id);
+        // PosInnova: what support does in a business's account is said to be support's, not that person's
+        $support = \App\User::find($user_id);
+        if ($support && $support->can('superadmin') && (int) $support->id !== (int) $id) {
+            session(['audit_support' => 1]);
+        }
+        session(['audit_day' => date('Y-m-d')]);
+        \App\Utils\AuditTrail::signedIn(auth()->user(), session('audit_support') ? 'support' : 'back');
 
         return redirect()->route('home');
     }

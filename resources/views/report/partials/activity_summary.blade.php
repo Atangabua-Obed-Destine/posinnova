@@ -2,7 +2,7 @@
 @php
     $n = fn ($v) => number_format((float) $v, 0, '.', ',');
     $cards = [
-        ['attention', $s['attention'], __('audit.c_attention_sub'), true],
+        ['attention', $s['attention'], $s['attention'] > 0 ? trans_choice('audit.r_left', (int) $s['todo'], ['n' => $n($s['todo'])]) : __('audit.c_attention_sub'), $s['todo'] > 0],
         ['deleted', $s['deleted'], $s['deleted_value'] > 0 ? __('audit.c_deleted_sub', ['v' => $reader->money($s['deleted_value'], true)]) : '', true],
         ['changed', $s['changed'], $s['lowered'] > 0 ? __('audit.c_changed_sub', ['v' => $reader->money($s['lowered'], true)]) : '', $s['lowered'] > 0],
         ['payments', $s['payments'], '', $s['payments'] > 0],
@@ -13,6 +13,9 @@
         ['all', $s['n'], __('audit.c_all_sub', ['n' => $n($s['routine'])]), false],
     ];
 @endphp
+@if ($s['follow'] > 0)
+    <div class="alert alert-warning al-follow">{{ trans_choice('audit.r_follow_n', (int) $s['follow'], ['n' => $n($s['follow'])]) }} <button type="button" class="btn btn-default btn-xs" id="al_show_follow">{{ __('audit.r_show') }}</button></div>
+@endif
 <div class="al-cards">
     @foreach ($cards as [$key, $value, $sub, $red])
         <button type="button" class="al-card {{ $red && $value > 0 ? 'red' : '' }}" data-focus="{{ $key }}" aria-pressed="false">

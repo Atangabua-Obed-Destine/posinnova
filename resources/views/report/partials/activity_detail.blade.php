@@ -25,7 +25,7 @@
                     <dl class="al-kv">
                         @if ($l['kind'] !== '')<dt>{{ __('audit.x_kind') }}</dt><dd>{{ $l['kind'] }}</dd>@endif
                         @if ($l['no'] !== '')<dt>{{ __('audit.d_number') }}</dt><dd>{{ $l['no'] }}@if ($l['of'] !== '') ({{ __('audit.of_doc', ['no' => $l['of']]) }})@endif</dd>@endif
-                        @if ($l['about'] !== '')<dt>{{ in_array($l['subject'][0], [\App\Transaction::class, \App\TransactionPayment::class, \App\Contact::class], true) ? __('audit.d_contact') : __('user.name') }}</dt><dd>{{ $l['about'] }}</dd>@endif
+                        @if ($l['about'] !== '')<dt>{{ in_array($l['subject'][0], [\App\Transaction::class, \App\TransactionPayment::class, \App\Contact::class], true) ? __('audit.d_contact') : (in_array($l['subject'][0], \App\Utils\AuditSweep::classes('clinic'), true) ? __('audit.f_patient') : __('user.name')) }}</dt><dd>{{ $l['about'] }}</dd>@endif
                         @if (! empty($d['date']))<dt>{{ __('audit.f_date') }}</dt><dd>{{ $reader->date($d['date']) }}</dd>@endif
                         @if ($l['location'] !== '')<dt>{{ __('audit.f_location') }}</dt><dd>{{ $l['location'] }}</dd>@endif
                         @if (! empty($d['category']))<dt>{{ __('audit.f_category') }}</dt><dd>{{ $d['category'] }}</dd>@endif
@@ -93,6 +93,23 @@
                 <ul style="margin:0;padding-left:18px">@foreach ($d['payments'] as $x)<li>{{ $reader->payment($x) }}</li>@endforeach</ul>
             @endif
 
+            <h4>{{ __('audit.r_title') }}</h4>
+            <div class="al-review" data-id="{{ $l['id'] }}">
+                @if ($l['uid'] && $l['uid'] === (int) auth()->id())<p class="al-muted">{{ __('audit.r_own') }}</p>@endif
+                <label for="al_note" class="al-muted" style="font-weight:normal">{{ __('audit.r_note_hint') }}</label>
+                <textarea id="al_note" class="form-control" rows="2" maxlength="1000"></textarea>
+                <div style="margin-top:8px">
+                    <button type="button" class="btn btn-success btn-sm al-set" data-state="ok"><i class="fas fa-check"></i> {{ __('audit.r_do_ok') }}</button>
+                    <button type="button" class="btn btn-warning btn-sm al-set" data-state="follow"><i class="fas fa-flag"></i> {{ __('audit.r_do_follow') }}</button>
+                    @if ($reviews && $reviews[0]['state'] !== 'open')<button type="button" class="btn btn-default btn-sm al-set" data-state="open">{{ __('audit.r_do_open') }}</button>@endif
+                </div>
+                @if ($reviews)
+                    <ul class="al-history list-unstyled" id="al_reviews">
+                        @foreach ($reviews as $x)<li><strong>{{ __('audit.r_' . $x['state']) }}</strong> <span class="al-muted">{{ $x['who'] }}, {{ $reader->date($x['at']) }}</span>@if ($x['note'] !== '')<div style="white-space:pre-line">{{ $x['note'] }}</div>@endif</li>@endforeach
+                    </ul>
+                @endif
+            </div>
+
             @unless ($l['recorded_detail'])<p class="al-muted" style="margin-top:12px">{{ __('audit.d_old') }}</p>@endunless
 
             @if (count($history) > 1)
@@ -101,7 +118,7 @@
                     @foreach ($history as $h)
                         <li class="{{ $h['id'] === $l['id'] ? 'on' : '' }}">
                             <span class="al-muted">{{ $reader->date($h['at']) }} · {{ $h['who'] }}@if ($h['id'] === $l['id']) · {{ __('audit.d_this') }}@endif</span>
-                            @include('report.partials.activity_what', ['l' => $h, 'max' => 6])
+                            @include('report.partials.activity_what', ['l' => $h, 'max' => 6, 'mark' => null])
                             @if ($h['id'] !== $l['id'])<button type="button" class="btn btn-link btn-xs al-open" style="padding-left:0" data-id="{{ $h['id'] }}">{{ __('audit.details') }}</button>@endif
                         </li>
                     @endforeach

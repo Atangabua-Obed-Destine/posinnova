@@ -39,6 +39,17 @@
     .al-history li { padding: 6px 0; border-bottom: 1px solid #f2f4f7; font-size: 13px; }
     .al-history li.on { background: #f5faff; padding-left: 8px; border-left: 3px solid #1570ef; }
     .al-filterbar .form-group { margin-bottom: 8px; }
+    .al-mark { font-size: 12.5px; margin-top: 4px; overflow-wrap: anywhere; }
+    .al-mark-ok { color: #067647; } .al-mark-follow { color: #93370d; }
+    .al-follow { padding: 8px 12px; margin-bottom: 12px; }
+    .al-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+    .al-bar .al-right { margin-left: auto; }
+    #al_bulk { display: none; gap: 6px; align-items: center; flex-wrap: wrap; }
+    #al_bulk.on { display: flex; }
+    #al_bulk input { width: 260px; max-width: 100%; display: inline-block; }
+    .al-pick, #al_all { width: 18px; height: 18px; margin: 0; }
+    #activity_log_table td.al-tick, #activity_log_table th.al-tick { width: 28px; text-align: center; }
+    #activity_log_table tr.al-seen .al-title { font-weight: normal; }
     @media (max-width: 767px) {
         .al-cards { grid-template-columns: 1fr 1fr; gap: 8px; }
         .al-card { padding: 9px 10px; min-height: 76px; }
@@ -53,6 +64,9 @@
         #activity_log_table tbody td.al-num { font-weight: 600; }
         #activity_log_table tbody td:last-child { margin-left: auto; }
         #activity_log_table .al-open { min-height: 36px; padding: 6px 14px; }
+        #activity_log_table tbody td.al-tick { width: 24px !important; }
+        .al-pick { width: 22px; height: 22px; }
+        .al-set, .al-bulk-set { min-height: 40px; margin-bottom: 6px; }
         .al-kv { grid-template-columns: 105px 1fr; }
         .al-detail .table-responsive > .table > thead > tr > th, .al-detail .table-responsive > .table > tbody > tr > td { white-space: normal; padding: 6px 5px; font-size: 12.5px; }
     }
@@ -78,11 +92,20 @@
                 <div class="form-group">
                     {!! Form::label('al_focus', __('audit.show') . ':') !!}
                     <select id="al_focus" class="form-control">
+                        <option value="all">{{ __('audit.show_all') }}</option>
                         <option value="important">{{ __('audit.show_important') }}</option>
                         @foreach (\App\Utils\AuditReader::FOCUS as $f)
                             <option value="{{ $f }}">{{ __('audit.c_' . $f) }}</option>
                         @endforeach
-                        <option value="all">{{ __('audit.show_all') }}</option>
+                    </select>
+                </div>
+            </div>
+            <div class="col-md-3 col-sm-6">
+                <div class="form-group">
+                    {!! Form::label('al_review', __('audit.r_filter') . ':') !!}
+                    <select id="al_review" class="form-control">
+                        <option value="">{{ __('lang_v1.all') }}</option>
+                        @foreach (['todo', 'follow', 'ok'] as $s)<option value="{{ $s }}">{{ __('audit.r_' . $s) }}</option>@endforeach
                     </select>
                 </div>
             </div>
@@ -104,14 +127,24 @@
     <div id="al_summary" aria-live="polite"></div>
 
     @component('components.widget', ['class' => 'box-primary'])
-        <div class="tw-mb-2" style="text-align:right;">
-            <button type="button" class="btn btn-success btn-sm" id="al_excel" title="{{ __('audit.excel_hint') }}"><i class="fas fa-file-excel"></i> {{ __('audit.excel') }}</button>
+        <div class="al-bar">
+            <div id="al_bulk" role="group" aria-label="{{ __('audit.r_title') }}">
+                <strong id="al_bulk_n" aria-live="polite"></strong>
+                <input type="text" id="al_bulk_note" class="form-control input-sm" maxlength="1000" placeholder="{{ __('audit.r_note') }}" aria-label="{{ __('audit.r_note') }}">
+                <button type="button" class="btn btn-success btn-sm al-bulk-set" data-state="ok"><i class="fas fa-check"></i> {{ __('audit.r_do_ok') }}</button>
+                <button type="button" class="btn btn-warning btn-sm al-bulk-set" data-state="follow"><i class="fas fa-flag"></i> {{ __('audit.r_do_follow') }}</button>
+            </div>
+            @if (in_array('hospital', (array) session('business.enabled_modules'), true) && \App\Utils\PatientAccessLog::canRead(auth()->user()))
+                <a href="{{ url('clinic/reports/file_access') }}" class="btn btn-default btn-sm al-right"><i class="fas fa-user-shield"></i> {{ __('audit.files_hint') }}</a>
+            @endif
+            <button type="button" class="btn btn-success btn-sm {{ in_array('hospital', (array) session('business.enabled_modules'), true) && \App\Utils\PatientAccessLog::canRead(auth()->user()) ? '' : 'al-right' }}" id="al_excel" title="{{ __('audit.excel_hint') }}"><i class="fas fa-file-excel"></i> {{ __('audit.excel') }}</button>
         </div>
         <div class="table-responsive">
             <table class="table table-bordered" id="activity_log_table" style="width:100%"
                 data-export-title="{{ __('lang_v1.activity_log') }}" data-export-filter-container="#collapseFilter">
                 <thead>
                     <tr>
+                        <th class="al-tick"><input type="checkbox" id="al_all" aria-label="{{ __('audit.r_pick_all') }}"></th>
                         <th>{{ __('audit.h_when') }}</th>
                         <th>{{ __('audit.h_who') }}</th>
                         <th>{{ __('audit.h_what') }}</th>
@@ -135,7 +168,7 @@ $(document).ready(function () {
     var $date = $('#al_date_filter');
 
     function filters() {
-        var f = { user_id: $('#al_users_filter').val() || '', subject_type: $('#subject_type').val() || '', focus: $('#al_focus').val() || 'important' };
+        var f = { user_id: $('#al_users_filter').val() || '', subject_type: $('#subject_type').val() || '', focus: $('#al_focus').val() || 'all', review: $('#al_review').val() || '' };
         if ($date.val()) {
             f.start_date = $date.data('daterangepicker').startDate.format('YYYY-MM-DD');
             f.end_date = $date.data('daterangepicker').endDate.format('YYYY-MM-DD');
@@ -153,11 +186,12 @@ $(document).ready(function () {
         processing: true,
         serverSide: true,
         fixedHeader: false,
-        aaSorting: [[0, 'desc']],
+        aaSorting: [[1, 'desc']],
         searchDelay: 400,
         ajax: { url: base, data: function (d) { $.extend(d, filters()); } },
         language: $.extend({}, (typeof LANG !== 'undefined' && LANG.dt) || {}, { searchPlaceholder: @json(__('audit.search_ph')), emptyTable: @json(__('audit.empty')), zeroRecords: @json(__('audit.empty')) }),
         columns: [
+            { data: 'pick', orderable: false, searchable: false, className: 'al-tick' },
             { data: 'created_at', name: 'created_at' },
             { data: 'created_by', orderable: false, className: 'al-who' },
             { data: 'what', orderable: false, className: 'al-what' },
@@ -165,7 +199,8 @@ $(document).ready(function () {
             { data: 'amount', orderable: false, className: 'al-num' },
             { data: 'action', orderable: false, searchable: false }
         ],
-        createdRow: function (row, data) { $(row).addClass('al-l' + data.level).attr('data-line', data.id); }
+        createdRow: function (row, data) { $(row).addClass('al-l' + data.level).toggleClass('al-seen', data.state === 'ok').attr('data-line', data.id); },
+        drawCallback: function () { $('#al_all').prop('checked', false); picked(); }
     });
 
     var summary_call = null;
@@ -184,18 +219,47 @@ $(document).ready(function () {
     function reload(figures) { activity_log_table.ajax.reload(); figures ? loadSummary() : mark(); }
 
     $(document).on('change', '#al_users_filter, #subject_type', function () { reload(true); });
-    $(document).on('change', '#al_focus', function () { reload(false); });
+    $(document).on('change', '#al_focus, #al_review', function () { reload(false); });
+    $(document).on('click', '#al_show_follow', function () { $('#al_focus').val('all'); $('#al_review').val('follow').trigger('change'); });
     $(document).on('click', '#al_summary .al-card', function () {
         var f = $(this).data('focus');
-        $('#al_focus').val($('#al_focus').val() === f ? 'important' : f);
+        $('#al_focus').val($('#al_focus').val() === f ? 'all' : f);
         reload(false);
     });
     $(document).on('click', '#al_summary .al-person', function () { $('#al_users_filter').val(String($(this).data('user'))).trigger('change'); });
 
-    $(document).on('click', '.al-open', function () {
-        var $m = $('#al_modal');
-        $.get(base + '/' + $(this).data('id'), function (html) { $m.html(html); if (!$m.hasClass('in')) { $m.modal('show'); } $m.scrollTop(0); });
+    // ---- checked, to follow up, opened again
+    function picks() { return $('#activity_log_table .al-pick:checked').map(function () { return this.value; }).get(); }
+    function picked() {
+        var n = picks().length;
+        $('#al_bulk').toggleClass('on', n > 0);
+        $('#al_bulk_n').text(n ? @json(__('audit.r_n')).replace(':n', n) : '');
+    }
+    var sending = false;
+    function review(ids, state, note, after) {
+        if (sending || !ids.length) { return; }
+        sending = true;
+        $.post(base + '/review', { _token: $('meta[name="csrf-token"]').attr('content'), ids: ids, state: state, note: note }, function (r) {
+            if (!r.success) { toastr.error(r.msg); return; }
+            toastr.success(r.msg);
+            activity_log_table.ajax.reload(null, false);
+            loadSummary();
+            after();
+        }).fail(function () { toastr.error(@json(__('messages.something_went_wrong'))); }).always(function () { sending = false; });
+    }
+    $(document).on('change', '#al_all', function () { $('#activity_log_table .al-pick').prop('checked', this.checked); picked(); });
+    $(document).on('change', '#activity_log_table .al-pick', picked);
+    $(document).on('click', '.al-bulk-set', function () { review(picks(), $(this).data('state'), $('#al_bulk_note').val(), function () { $('#al_bulk_note').val(''); }); });
+    $(document).on('click', '#al_modal .al-set', function () {
+        var id = $('#al_modal .al-review').data('id');
+        review([id], $(this).data('state'), $('#al_note').val(), function () { showLine(id); });
     });
+
+    $(document).on('click', '.al-open', function () { showLine($(this).data('id')); });
+    function showLine(id) {
+        var $m = $('#al_modal');
+        $.get(base + '/' + id, function (html) { $m.html(html); if (!$m.hasClass('in')) { $m.modal('show'); } $m.scrollTop(0); });
+    }
     // the document itself opens in the usual window, once this one is closed
     $(document).on('click', '#al_modal .al-doc', function () {
         var href = $(this).data('url');

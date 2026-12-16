@@ -3852,7 +3852,7 @@ class ReportController extends Controller
         $text = fn ($v) => is_string($v) ? $v : '';
 
         return ['start' => $day(request()->input('start_date')), 'end' => $day(request()->input('end_date')), 'user' => (int) request()->input('user_id'),
-            'kind' => $text(request()->input('subject_type')), 'focus' => $text(request()->input('focus')), 'search' => mb_substr($text(request()->input('q')), 0, 100), ];
+            'kind' => $text(request()->input('subject_type')), 'focus' => $text(request()->input('focus')), 'review' => $text(request()->input('review')), 'search' => mb_substr($text(request()->input('q')), 0, 100), ];
     }
 
     private function auditKinds(): array
@@ -3863,6 +3863,12 @@ class ReportController extends Controller
         }
         foreach (['bills', 'cash_register', 'inventory_count', 'settings', 'clinic', 'accounting'] as $k) {
             $kinds[$k] = __('lang_v1.al_f_' . $k);
+        }
+        $on = (array) session('business.enabled_modules');
+        foreach (['hotel' => 'hotel', 'pressing' => 'pressing', 'gym' => 'gym', 'payroll' => 'hr_payroll'] as $module => $k) {
+            if (in_array($module, $on, true)) {
+                $kinds[$k] = __('audit.k_' . $module);
+            }
         }
 
         return $kinds;
@@ -3884,8 +3890,9 @@ class ReportController extends Controller
                 ->orderBy('activity_log.created_at', $asc ? 'asc' : 'desc')->orderBy('activity_log.id', $asc ? 'asc' : 'desc')
                 ->skip(max(0, (int) request()->input('start', 0)))->take($length < 1 || $length > 1000 ? 1000 : $length)->get();
             $reader->prime($rows);
+            $marks = \App\Utils\AuditReview::last($rows->pluck('id')->all());
 
-            return ['draw' => (int) request()->input('draw'), 'recordsTotal' => $total, 'recordsFiltered' => $found, 'data' => $rows->map(function ($row) use ($reader) {
+            return ['draw' => (int) request()->input('draw'), 'recordsTotal' => $total, 'recordsFiltered' => $found, 'data' => $rows->map(function ($row) use ($reader, $marks) {
                 $l = $reader->line($row);
                 $about = '';
                 if ($l['no'] !== '') {
@@ -3902,9 +3909,12 @@ class ReportController extends Controller
                     $about .= '<div class="al-muted">' . e($l['location']) . '</div>';
                 }
 
-                return ['id' => $l['id'], 'level' => $l['level'], 'created_at' => e($reader->date($l['at'])), 'created_by' => e($l['who']),
-                    'what' => view('report.partials.activity_what', ['l' => $l])->render(), 'about' => $about,
+                $mark = $marks[$l['id']] ?? null;
+
+                return ['id' => $l['id'], 'level' => $l['level'], 'state' => $mark['state'] ?? '', 'created_at' => e($reader->date($l['at'])), 'created_by' => e($l['who']),
+                    'what' => view('report.partials.activity_what', ['l' => $l, 'mark' => $mark, 'reader' => $reader])->render(), 'about' => $about,
                     'amount' => $l['amount'] === null ? '' : e($reader->money($l['amount'])),
+                    'pick' => '<input type="checkbox" class="al-pick" value="' . $l['id'] . '" aria-label="' . e(__('audit.r_pick')) . '">',
                     'action' => '<button type="button" class="btn btn-default btn-xs al-open" data-id="' . $l['id'] . '">' . e(__('audit.details')) . '</button>', ];
             })->all()];
         }
@@ -3959,7 +3969,22 @@ class ReportController extends Controller
         $who = $l['uid'] ? User::withTrashed()->find($l['uid']) : null;
         $role = $who && $who->roles->first() ? explode('#', $who->roles->first()->name)[0] : '';
 
-        return view('report.partials.activity_detail', compact('l', 'history', 'items', 'items_now', 'role', 'reader'));
+        $reviews = \App\Utils\AuditReview::history($l['id']);
+
+        return view('report.partials.activity_detail', compact('l', 'history', 'items', 'items_now', 'role', 'reader', 'reviews'));
+    }
+
+    /** Lines marked as checked, to follow up, or opened again, with a note. */
+    public function activityLogReview(Request $request)
+    {
+        $business_id = $this->auditAccess();
+        $data = $request->validate(['ids' => 'required|array|max:' . \App\Utils\AuditReview::MAX, 'ids.*' => 'integer', 'state' => 'required|in:ok,follow,open', 'note' => 'nullable|string|max:1000']);
+        if ($data['state'] === 'follow' && mb_strlen(trim((string) ($data['note'] ?? ''))) < 3) {
+            return ['success' => false, 'msg' => __('audit.r_note_needed')];
+        }
+        $n = \App\Utils\AuditReview::mark($business_id, $data['ids'], $data['state'], $data['note'] ?? null);
+
+        return ['success' => $n > 0, 'n' => $n, 'msg' => $n ? trans_choice('audit.r_done_' . $data['state'], $n, ['n' => $n]) : __('audit.r_nothing')];
     }
 
     /** The lines shown, with every detail, for the auditor. */
@@ -3973,7 +3998,7 @@ class ReportController extends Controller
         $about = [
             [__('lang_v1.activity_log') . ' · ' . session('business.name')],
             [__('audit.x_period'), $f['start'] && $f['end'] ? $f['start'] . ' – ' . $f['end'] : __('lang_v1.all')],
-            [__('audit.x_filters'), implode(' · ', array_filter([$focus, $kinds[$f['kind']] ?? null, $f['user'] ? \App\Utils\AuditTrail::userName($f['user']) : null, $f['search'] !== '' ? '"' . $f['search'] . '"' : null]))],
+            [__('audit.x_filters'), implode(' · ', array_filter([$focus, in_array($f['review'], ['todo', 'follow', 'ok'], true) ? __('audit.r_' . $f['review']) : null, $kinds[$f['kind']] ?? null, $f['user'] ? \App\Utils\AuditTrail::userName($f['user']) : null, $f['search'] !== '' ? '"' . $f['search'] . '"' : null]))],
             [__('audit.x_made', ['date' => now()->format('Y-m-d H:i'), 'name' => auth()->user()->user_full_name])],
         ];
 

@@ -131,7 +131,14 @@ class LoginController extends Controller
      */
     protected function authenticated(Request $request, $user)
     {
-        $this->businessUtil->activityLog($user, 'login', null, [], false, $user->business_id);
+        // PosInnova: a sign-in is a sign-in only when the person gets in
+        $why = ! $user->business->is_active ? 'business' : ($user->status != 'active' || ! $user->allow_login ? 'user' : null);
+        if ($why) {
+            \App\Utils\AuditTrail::signInRefused($user, $why);
+        } else {
+            \App\Utils\AuditTrail::signedIn($user, 'form');
+            session(['audit_day' => date('Y-m-d')]);
+        }
 
         if (! $user->business->is_active) {
             \Auth::logout();

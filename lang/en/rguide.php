@@ -586,7 +586,10 @@ return [
             'who' => 'Owner, administrator, auditor',
             'when' => 'When something needs explaining',
             'read' => [
-                'It opens on <strong>what matters</strong>: deletions, changes after completion, payments, prices, staff and settings, registers. Choose <em>Everything</em> under Show to see the daily sales and sign-ins too.',
+                'It opens on <strong>everything</strong>: sales, sign-ins, consultations, laboratory, wards, stock, settings... Choose <em>What matters</em> under Show to leave out the daily routine.',
+                '"Came back, still signed in" means the person did not type a password that day: the device was still signed in.',
+                'Medical content is never shown here: the line says that a diagnosis or a result was changed, not what it says.',
+                '<strong>Review</strong>: open a line, or tick several, and mark them as checked or to follow up, with a note. The Review filter then shows what nobody has looked at yet.',
                 'The boxes at the top count each kind; click one to see its lines. A red bar marks what to check first. <strong>By person</strong> compares the staff; click a name to see only what they did.',
                 'Each line says what was changed: items, quantities and prices <em>before → after</em>, payments, totals. <strong>Details</strong> adds the device, the internet address, all the items and everything that ever happened to that document.',
                 'Search an invoice number, a customer, a product or a person. <strong>Excel for the auditor</strong> gives the lines shown and a summary per person.',

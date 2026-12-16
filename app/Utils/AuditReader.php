@@ -15,7 +15,7 @@ class AuditReader
 {
     const DELETED = ['sell_deleted', 'so_deleted', 'po_deleted', 'purchase_deleted', 'payment_deleted', 'expense_deleted', 'stock_adjustment_deleted',
         'stock_transfer_deleted', 'sell_return_deleted', 'ledger_discount_deleted', 'contact_deleted', 'product_deleted', 'role_deleted', 'deleted',
-        'delivery_voided', 'sales_import_reverted', 'setup_deleted', 'checkin_cancelled', 'plan_cancelled', ];
+        'delivery_voided', 'sales_import_reverted', 'setup_deleted', 'rec_deleted', 'checkin_cancelled', 'plan_cancelled', ];
 
     const HIGH = ['sell_deleted', 'so_deleted', 'purchase_deleted', 'payment_deleted', 'expense_deleted', 'stock_adjustment_deleted', 'stock_transfer_deleted',
         'sell_return_deleted', 'ledger_discount_deleted', 'contact_deleted', 'product_deleted', 'role_deleted', 'deleted', 'sales_import_reverted', 'delivery_voided', 'pay_first_override', ];
@@ -30,12 +30,14 @@ class AuditReader
     /** A line from before the detail was kept: it cannot say whether a payment was added or changed, so it is listed. */
     const THIN = "JSON_EXTRACT(activity_log.properties, '$.doc') IS NULL";
 
+    const RECORDS = ['rec_added', 'rec_changed', 'rec_deleted'];
+
     const FOCUS = ['attention', 'deleted', 'changed', 'payments', 'prices', 'people', 'cash', 'signins'];
 
     /** Kept in properties for the machine, or said elsewhere: not repeated under "other details". */
     const KNOWN = ['doc', 'changes', 'items', 'payments', 'flags', 'level', 'ctx', 'update_note', 'attributes', 'old', 'was_done', 'name', 'sku', 'via', 'id', 'invoice_no',
         'ref_no', 'amount', 'final_total', 'method', 'paid_on', 'transaction_id', 'location_id', 'supplier_business_name', 'type', 'date', 'origin', 'money', 'way',
-        'username', 'difference', 'how', 'is_automatic', 'from_api', ];
+        'username', 'difference', 'how', 'is_automatic', 'from_api', 'act', 'lead', 'also', 'tables', 'portal', 'warned', 'many', 'names', ];
 
     protected $bid;
 
@@ -94,6 +96,9 @@ class AuditReader
         }
         $this->kind($q, $f['kind'] ?? '');
         $this->focus($q, $f['focus'] ?? '');
+        if (in_array($f['review'] ?? '', ['todo', 'follow', 'ok'], true)) {
+            $q->whereRaw(AuditReview::sql($f['review']));
+        }
         $this->search($q, trim((string) ($f['search'] ?? '')));
 
         return $q;
@@ -110,9 +115,9 @@ class AuditReader
         $q->where(fn ($w) => $w->whereNull('activity_log.subject_type')->orWhere('activity_log.subject_type', 'not like', 'App\\\\Ledger\\\\%'));
         $class = ['contact' => [\App\Contact::class], 'user' => [\App\User::class], 'product' => [\App\Product::class], 'cash_register' => [\App\CashRegister::class],
             'inventory_count' => [\App\InventoryCountSession::class],
-            'settings' => array_merge([\App\Business::class, \Spatie\Permission\Models\Role::class, config('permission.models.role')], \App\Observers\AuditFieldsObserver::SETUP),
-            'clinic' => [\App\Visit::class, \App\ClinicAppointment::class, \App\ClinicClaim::class, \App\ClinicInsurer::class, \App\ClinicSubscription::class,
-                \App\DeliveryRecord::class, \App\Consultation::class, \App\ClinicWhatsappAccount::class, ], ][$kind] ?? null;
+            'settings' => array_merge([\App\Business::class, \Spatie\Permission\Models\Role::class, config('permission.models.role')], \App\Observers\AuditFieldsObserver::SETUP, AuditSweep::classes('setup')),
+            'clinic' => array_merge(AuditSweep::classes('clinic'), [\App\ClinicInsurer::class, \App\ClinicWhatsappAccount::class]),
+            'hotel' => AuditSweep::classes('hotel'), 'pressing' => AuditSweep::classes('pressing'), 'gym' => AuditSweep::classes('gym'), 'hr_payroll' => AuditSweep::classes('payroll'), ][$kind] ?? null;
         if ($class) {
             $q->whereIn('activity_log.subject_type', array_unique($class));
         } elseif ($kind === 'payment') {
@@ -157,6 +162,7 @@ class AuditReader
                 break;
             case 'people':
                 $q->where(fn ($w) => $w->whereIn('activity_log.description', self::PEOPLE)
+                    ->orWhere(fn ($x) => $x->whereIn('activity_log.description', self::RECORDS)->whereIn('activity_log.subject_type', AuditSweep::classes('setup')))
                     ->orWhere(fn ($x) => $x->where('activity_log.subject_type', \App\User::class)->whereIn('activity_log.description', ['added', 'edited', 'deleted'])));
                 break;
             case 'cash':
@@ -196,7 +202,7 @@ class AuditReader
 
     public function summary(array $f): array
     {
-        unset($f['focus']);
+        unset($f['focus'], $f['review']);
         $lv = self::levelSql();
         $done = self::completedSql();
         $num = fn ($p) => "CAST(JSON_UNQUOTE(JSON_EXTRACT(activity_log.properties, '$.$p')) AS DECIMAL(22,4))";
@@ -208,9 +214,9 @@ class AuditReader
             " . $count("($done) AND $lv >= 2") . " changed, SUM(CASE WHEN $done THEN GREATEST(0, COALESCE(" . $num('old.final_total') . ' - ' . $num('attributes.final_total') . ', 0)) ELSE 0 END) lowered,
             ' . $count("activity_log.description = 'payment_deleted' OR (activity_log.description = 'payment_edited' AND ($lv >= 2 OR " . self::THIN . '))') . ' payments,
             ' . $count($in(['product_edited', 'product_deleted'])) . ' prices,
-            ' . $count($in(self::PEOPLE) . " OR (activity_log.subject_type = 'App\\\\User' AND " . $in(['added', 'edited', 'deleted']) . ')') . ' people,
+            ' . $count($in(self::PEOPLE) . ' OR (' . $in(self::RECORDS) . " AND activity_log.subject_type IN ('" . implode("','", array_map('addslashes', AuditSweep::classes('setup'))) . "')) OR (activity_log.subject_type = 'App\\\\User' AND " . $in(['added', 'edited', 'deleted']) . ')') . ' people,
             ' . $count($in(['register_opened', 'register_closed'])) . ' cash, ' . $count("activity_log.description = 'login'") . ' logins, ' . $count("activity_log.description = 'login_failed'") . ' failed,
-            ' . $count("$lv <= 1") . ' routine';
+            ' . $count("$lv <= 1") . ' routine, ' . $count("$lv >= 3 AND " . AuditReview::sql('todo')) . ' todo, ' . $count(AuditReview::sql('follow')) . ' follow, ' . $count(AuditReview::sql('ok')) . ' checked';
         $all = (array) $this->query($f)->toBase()->selectRaw($cols)->first();
         $people = $this->query($f)->toBase()->selectRaw('activity_log.causer_id uid, MIN(activity_log.created_at) first_at, MAX(activity_log.created_at) last_at, ' . $cols)
             ->groupBy('activity_log.causer_id')->orderByDesc('attention')->orderByDesc('n')->limit(100)->get()->map(function ($r) {
@@ -266,8 +272,8 @@ class AuditReader
 
         return [
             'id' => (int) $r->id, 'at' => Carbon::parse($r->created_at), 'uid' => $r->causer_id ? (int) $r->causer_id : null,
-            'who' => $r->causer_id ? ($this->user($r->causer_id) ?: '#' . $r->causer_id) : ($r->description === 'login_failed' ? ($p['name'] ?? __('audit.unknown_person')) : __('audit.system')),
-            'title' => $this->title($r, $p, $doc), 'kind' => $this->noun($own, $doc, $r), 'level' => (int) ($r->lv ?? ($p['level'] ?? 2)),
+            'who' => $r->causer_id ? ($this->user($r->causer_id) ?: '#' . $r->causer_id) : ($r->description === 'login_failed' ? ($p['name'] ?? __('audit.unknown_person')) : (! empty($p['portal']) ? __('audit.who_portal', ['name' => $p['portal']]) : __('audit.system'))),
+            'title' => $this->title($r, $p, $doc) . (! empty($p['many']) ? ' × ' . (int) $p['many'] : ''), 'kind' => $this->noun($own, $doc, $r), 'level' => (int) ($r->lv ?? ($p['level'] ?? 2)),
             'deleted' => in_array($r->description, self::DELETED, true),
             'no' => (string) ($doc['no'] ?? ''), 'of' => (string) ($doc['of'] ?? ''), 'about' => $about, 'sku' => (string) ($p['sku'] ?? ''), 'location' => (string) ($doc['location'] ?? ''),
             'amount' => is_numeric($amount) && ! in_array($r->description, ['login', 'logout'], true) ? (float) $amount : null,
@@ -290,6 +296,12 @@ class AuditReader
     protected function title($r, array $p, array $doc): string
     {
         $d = (string) $r->description;
+        if (! empty($p['act']) && (! empty($p['lead']) || $d === 'acted') && \Illuminate\Support\Facades\Lang::has('audit_act.' . $p['act'])) {
+            return __('audit_act.' . $p['act']);   // the action as the screen calls it
+        }
+        if ($d === 'login' && in_array($p['how'] ?? '', ['open', 'support'], true)) {
+            return __($p['how'] === 'support' ? 'audit.t_support' : 'audit.t_opened');
+        }
         $noun = $this->noun($doc['type'] ?? '', $doc, $r);
         if ($r->subject_type === \App\Transaction::class || $r->subject_type === \App\TransactionPayment::class) {
             if ($d === 'payment_edited') {
@@ -320,11 +332,11 @@ class AuditReader
                 return __('audit.did_deleted', ['doc' => $noun]);
             }
         }
-        if (in_array($d, ['added', 'edited', 'deleted', 'contact_deleted', 'setup_added', 'setup_changed', 'setup_deleted'], true)) {
+        if (in_array($d, ['added', 'edited', 'deleted', 'contact_deleted', 'setup_added', 'setup_changed', 'setup_deleted', 'rec_added', 'rec_changed', 'rec_deleted'], true)) {
             if (! empty($p['money'])) {
                 return __('audit.money_' . $p['money'] . ($d === 'setup_deleted' ? '_deleted' : ($d === 'setup_changed' ? '_changed' : '')));
             }
-            $verb = ['added' => 'added', 'setup_added' => 'added', 'edited' => 'changed', 'setup_changed' => 'changed'][$d] ?? 'deleted';
+            $verb = ['added' => 'added', 'setup_added' => 'added', 'rec_added' => 'added', 'edited' => 'changed', 'setup_changed' => 'changed', 'rec_changed' => 'changed'][$d] ?? 'deleted';
 
             return __('audit.did_' . $verb, ['doc' => $noun]);
         }
@@ -383,7 +395,7 @@ class AuditReader
             if (! is_array($x) || ! isset($x['f'])) {
                 continue;
             }
-            $out[] = ['op' => 'changed', 'label' => $this->field($x['f']), 'from' => ! empty($x['secret']) ? null : $this->value($x['f'], $x['from'] ?? null),
+            $out[] = ['op' => 'changed', 'label' => (! empty($x['of']) ? $x['of'] . ' · ' : '') . $this->field($x['f']), 'from' => ! empty($x['secret']) ? null : $this->value($x['f'], $x['from'] ?? null),
                 'to' => ! empty($x['secret']) ? __('audit.secret_changed') : $this->value($x['f'], $x['to'] ?? null), 'group' => 'field', 'secret' => ! empty($x['secret'])];
         }
         if (isset($p['attributes'], $p['old']) || ($r->description !== 'added' && isset($p['attributes']))) {
@@ -466,6 +478,12 @@ class AuditReader
     protected function flags($r, array $p, array $changes): array
     {
         $out = [];
+        if (! empty($p['warned'])) {
+            $out[] = ['k' => 'warned', 't' => __('audit.flag_warned'), 'red' => true];
+        }
+        if (! empty($p['ctx']['support'])) {
+            $out[] = ['k' => 'support', 't' => __('audit.flag_support'), 'red' => false];
+        }
         foreach ((array) ($p['flags'] ?? []) as $f) {
             [$k, $v] = [$f[0] ?? '', $f[1] ?? null];
             $red = in_array($k, ['lowered', 'less', 'undone'], true);
@@ -500,6 +518,12 @@ class AuditReader
         }
         if (! empty($p['username'])) {
             $n[] = __('audit.f_username') . ': ' . $p['username'];
+        }
+        if ($r->description === 'login' && ($p['how'] ?? '') === 'open') {
+            $n[] = __('audit.n_opened');
+        }
+        if ($r->description === 'login_failed' && str_starts_with((string) ($p['how'] ?? ''), 'off_')) {
+            $n[] = __('audit.n_' . $p['how']);
         }
         if (! empty($p['money'])) {
             $n[] = __('audit.way_' . (($p['way'] ?? '') === 'debit' ? 'out' : 'in'));
@@ -539,6 +563,24 @@ class AuditReader
     protected function facts(array $p): array
     {
         $out = [];
+        if (! empty($p['doc']['when'])) {
+            $out[__('audit.f_when')] = $this->date($p['doc']['when']);
+        }
+        if (! empty($p['doc']['month'])) {
+            $out[__('audit.f_salary_month')] = substr($p['doc']['month'], 5, 2) . '/' . substr($p['doc']['month'], 0, 4);
+        }
+        if (! empty($p['warned']) && is_array($p['warned'])) {
+            $out[__('audit.f_warned')] = (string) ($p['warned']['t'] ?? '');
+            if (! empty($p['warned']['r'])) {
+                $out[__('audit.f_reason')] = (string) $p['warned']['r'];
+            }
+        }
+        if (! empty($p['also'])) {
+            $out[__('audit.f_also')] = implode('; ', array_map([$this, 'also'], (array) $p['also']));
+        }
+        if (! empty($p['names'])) {
+            $out[__('audit.f_names')] = (string) $p['names'];
+        }
         foreach ($p as $k => $v) {
             if (in_array($k, self::KNOWN, true) || in_array($k, ['from', 'to'], true) && isset($p['from'], $p['to']) || $v === null || $v === '' || $v === [] || $v === false) {
                 continue;
@@ -554,6 +596,20 @@ class AuditReader
         }
 
         return $out;
+    }
+
+    /** What was saved with the record: "Prescription line × 3 added", "Visit changed (Status: Waiting → Seen)". */
+    protected function also(array $x): string
+    {
+        $key = 'audit.n_' . strtolower((string) ($x['c'] ?? ''));
+        $s = __($key) !== $key ? __($key) : ucfirst(strtolower(trim(preg_replace('/(?<!^)[A-Z]/', ' $0', (string) ($x['c'] ?? '')))));
+        $s .= (int) ($x['n'] ?? 1) > 1 ? ' × ' . (int) $x['n'] : '';
+        $in = ! empty($x['names']) ? implode(', ', array_map(fn ($w) => preg_replace_callback('/^(deposit|payment|refund|transfer|charge|night|discount)\b/', fn ($m) => __('audit.w_' . $m[1]), $w), $x['names'])) : '';
+        if (! empty($x['ch'])) {
+            $in = implode(', ', array_map(fn ($c) => ! empty($c['secret']) ? $this->field($c['f']) : self::text(['op' => 'changed', 'label' => $this->field($c['f']), 'from' => $this->value($c['f'], $c['from'] ?? null), 'to' => $this->value($c['f'], $c['to'] ?? null)]), $x['ch']));
+        }
+
+        return __('audit.also_' . ($x['op'] ?? 'changed'), ['x' => $s]) . ($in !== '' ? ' (' . $in . ')' : '');
     }
 
     protected function flat(array $a): string
@@ -592,18 +648,24 @@ class AuditReader
         if ($f === 'locations' && $v === 'all') {
             return __('audit.all_locations');
         }
-        if (in_array($f, ['status', 'sub_status', 'payment_status', 'shipping_status'], true)) {
+        if (in_array($f, ['status', 'queue_status', 'sub_status', 'payment_status', 'shipping_status', 'hk_status'], true)) {
             foreach (['audit.s_' . $v, 'lang_v1.' . $v] as $key) {
                 if (is_string($t = __($key)) && $t !== $key) {
                     return $t;
                 }
             }
         }
-        if (in_array($f, ['allow_login', 'is_active', 'is_closed', 'is_default', 'is_export', 'is_cmmsn_agnt', 'selected_contacts', 'is_enable_service_staff_pin'], true) || str_starts_with($f, 'show_')) {
+        if (in_array($f, ['allow_login', 'is_active', 'is_closed', 'is_default', 'is_export', 'is_cmmsn_agnt', 'selected_contacts', 'is_enable_service_staff_pin', 'is_dispensed', 'is_paid', 'price_pending', 'fee_charged', 'legal_hold', 'enabled', 'express'], true) || preg_match('/(^|_)(enabled?|needs|requires?|allow|covers|approval)(_|$)/', $f) && in_array((string) $v, ['0', '1'], true) || str_starts_with($f, 'show_')) {
             return __((int) $v ? 'messages.yes' : 'messages.no');
+        }
+        if (is_numeric($v) && preg_match('/(^|_)(fee|fees|amount|price|total|rate|salary|balance|deposit|credit|cost|owes)($|_)/', $f)) {
+            return $this->money($v);
         }
         if (is_string($v) && preg_match('/^\d+\.\d{4}$/', $v)) {
             return $this->qty($v);
+        }
+        if (is_string($v) && preg_match('/^\d{4}-\d\d-\d\d( \d\d:\d\d(:\d\d)?)?$/', $v)) {
+            return $this->date($v, strlen($v) > 10 && ! str_ends_with($v, ' 00:00:00'));
         }
 
         return is_scalar($v) ? (string) $v : json_encode($v, JSON_UNESCAPED_UNICODE);
@@ -675,6 +737,13 @@ class AuditReader
         }
         if ($r->subject_type === \App\Product::class) {
             return ['url' => '/products/view/' . $id, 'modal' => true];
+        }
+        $own = ['App\Consultation' => 'consultations/', 'App\Admission' => 'admissions/', 'App\LabRequest' => 'lab-requests/', 'App\ImagingRequest' => 'imaging-requests/', 'App\Visit' => 'visits/', 'App\TheatreBooking' => 'theatre/',
+            'App\AntenatalRecord' => 'antenatal/', 'App\DeliveryRecord' => 'deliveries/', 'App\MorgueRecord' => 'morgue/', 'App\ClinicDocument' => 'clinic/documents/', 'App\ClinicOutsideTest' => 'clinic/outside-tests/',
+            'App\ClinicClaim' => 'clinic/claims/', 'App\ClinicSubscription' => 'clinic/plans/', 'App\HotelReservation' => 'hotel/reservations/', 'App\PressingOrder' => 'pressing/orders/', 'App\GymMember' => 'gym/members/',
+            'App\InventoryCountSession' => 'inventory-count/', ][(string) $r->subject_type] ?? null;
+        if ($own && $id) {
+            return ['url' => '/' . $own . $id, 'modal' => false];
         }
         $path = ['sell' => 'sells', 'sales_order' => 'sells', 'purchase' => 'purchases', 'purchase_order' => 'purchase-order', 'stock_adjustment' => 'stock-adjustments', 'sell_transfer' => 'stock-transfers'][$type] ?? null;
         if (! $path || ! DB::table('transactions')->where('id', $id)->where('business_id', $this->bid)->exists()) {
