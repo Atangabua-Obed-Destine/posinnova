@@ -36,6 +36,7 @@ return [
     'holds' => 'Caution disponible pour ce séjour : :amount',
     'settled' => 'Tout est payé.',
     'covers' => 'La caution couvre environ :n jour(s) de plus à :rate par jour.',
+    'top_up_first' => 'Pas encore de caution : demandez-en une à la famille, ou le montant total (:amount).',
     'top_up' => 'La caution est épuisée : demandez un complément à la famille (au moins :amount).',
     'tonight' => 'Cette nuit, pas encore facturée : :amount',
     'today_billed' => 'Aujourd\'hui est facturé (par jour calendaire).',

@@ -282,7 +282,7 @@ class TheatreController extends Controller
         $business_id = $request->session()->get('user.business_id');
 
         $procedures = Procedure::forBusiness($business_id)->active()->orderBy('name')->get();
-        $doctors = User::forDropdown($business_id, false);
+        $doctors = \App\Utils\WardCare::staffOptions($business_id);
 
         $preselected_patient = null;
         if ($request->filled('contact_id')) {
@@ -312,6 +312,9 @@ class TheatreController extends Controller
             $patient = Contact::where('business_id', $business_id)->onlyPatients()->findOrFail($request->input('contact_id'));
             $procedure = Procedure::forBusiness($business_id)->findOrFail($request->input('procedure_id'));
 
+            // PosInnova: a patient in a bed: the operation is of the stay (it was on nobody's bill)
+            $stay = \App\Utils\WardCare::activeAdmission($business_id, $patient->id);
+
             DB::beginTransaction();
 
             $ref_count = $this->commonUtil->setAndGetReferenceCount('theatre', $business_id);
@@ -319,8 +322,8 @@ class TheatreController extends Controller
 
             $booking = TheatreBooking::create([
                 'business_id' => $business_id,
-                'visit_id' => $request->input('visit_id') ?: null,
-                'admission_id' => $request->input('admission_id') ?: null,
+                'visit_id' => optional($stay)->visit_id,
+                'admission_id' => optional($stay)->id,
                 'contact_id' => $patient->id,
                 'procedure_id' => $procedure->id,
                 'procedure_name' => $procedure->name,
@@ -402,7 +405,8 @@ class TheatreController extends Controller
             if ($new_status === 'completed' && ! $booking->fee_charged) {
                 $total = (float) $booking->total_fee;
                 if ($total > 0) {
-                    $location_id = \App\BusinessLocation::where('business_id', $business_id)->value('id');
+                    $stay = $booking->admission_id ? \App\Admission::find($booking->admission_id) : \App\Utils\WardCare::activeAdmission($business_id, $booking->contact_id);
+                    $location_id = $stay ? (new \App\Utils\AdmissionBill())->locationFor($stay) : \App\BusinessLocation::where('business_id', $business_id)->value('id');
                     if ($location_id) {
                         (new HospitalBillingUtil())->chargePatientFee([
                             'business_id' => $business_id,
@@ -412,7 +416,7 @@ class TheatreController extends Controller
                             'description' => $booking->procedure_name.' · '.$booking->ref_no,
                             'location_id' => $location_id,
                             'visit_id' => $booking->visit_id,
-                            'admission_id' => $booking->admission_id,
+                            'admission_id' => optional($stay)->id,
                             'created_by' => $request->session()->get('user.id'),
                             'reference_type' => 'theatre_booking',
                         ]);

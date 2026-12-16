@@ -249,6 +249,7 @@ class ImagingController extends Controller
                     'imaging_requests.status',
                     'imaging_requests.requested_at',
                     'c.name as patient_name',
+                    DB::raw('(SELECT ev.type FROM visits ev WHERE ev.id = imaging_requests.visit_id) as visit_type'),
                     'pd.file_number',
                     DB::raw("CONCAT(COALESCE(u.surname, ''), ' ', COALESCE(u.first_name, ''), ' ', COALESCE(u.last_name, '')) as requested_by_name"),
                     'imaging_requests.transaction_id',
@@ -297,7 +298,8 @@ class ImagingController extends Controller
 
                     return $html;
                 })
-                ->rawColumns(['status', 'payment', 'action'])
+                ->editColumn('patient_name', fn ($row) => \App\Utils\WardCare::emergencyMark($row->visit_type).e($row->patient_name))
+                ->rawColumns(['patient_name', 'status', 'payment', 'action'])
                 ->make(true);
         }
 
@@ -405,6 +407,9 @@ class ImagingController extends Controller
             ->findOrFail($id);
 
         $pay = \App\Utils\ClinicRequestPayment::of($imaging_request);
+        if ($imaging_request->status === 'done' && \App\Utils\ClinicQueue::isDoctor(auth()->user(), $business_id)) {
+            \App\Utils\WardCare::markSeen($business_id, auth()->id(), ['img'.$imaging_request->id]); // it stops calling
+        }
 
         return view('imaging.request_show')->with(compact('imaging_request', 'pay'));
     }

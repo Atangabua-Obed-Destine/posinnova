@@ -189,7 +189,14 @@
                     <p><strong>@lang('lang_v1.referred_to'):</strong> {{ $c->referralDepartment->name }}</p>
                 @endif
                 @if($c->admission_requested)
-                    <p><span class="label label-warning"><i class="fas fa-procedures"></i> @lang('lang_v1.admission_requested')</span></p>
+                    @php $c_stay = \App\Utils\WardCare::activeAdmission($c->business_id, $c->contact_id); @endphp
+                    <p><span class="label label-warning"><i class="fas fa-procedures"></i> @lang('lang_v1.admission_requested')</span>
+                        {{-- PosInnova: the next step from here, and what became of the request --}}
+                        @if ($c_stay)
+                            @can('admission.view')<a href="{{ url('admissions/' . $c_stay->id) }}" id="cons_stay">{{ __('wardcare.in_bed', ['ward' => optional($c_stay->ward)->name]) }}</a>@endcan
+                        @elseif (auth()->user()->can('admission.create') && $c->created_at->gte(now()->subDays(3)))
+                            <a href="{{ \App\Utils\WardCare::admitUrl($c) }}" class="btn btn-xs btn-primary" id="cons_admit"><i class="fas fa-procedures"></i> @lang('lang_v1.admit_patient')</a>
+                        @endif</p>
                 @endif
                 <p><strong>@lang('lang_v1.consulted_by'):</strong> {{ optional($c->consultedBy)->user_full_name ?? '-' }}</p>
                 <p><strong>@lang('lang_v1.consultation_fee'):</strong> <span class="display_currency" data-currency_symbol="true">{{ $c->consultation_fee }}</span></p>

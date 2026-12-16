@@ -60,6 +60,7 @@ class LabRequestController extends Controller
                     'lab_requests.status',
                     'lab_requests.requested_at',
                     'c.name as patient_name',
+                    DB::raw('(SELECT ev.type FROM visits ev WHERE ev.id = lab_requests.visit_id) as visit_type'),
                     'pd.file_number',
                     DB::raw("CONCAT(COALESCE(u.surname, ''), ' ', COALESCE(u.first_name, ''), ' ', COALESCE(u.last_name, '')) as requested_by_name"),
                     DB::raw('(SELECT COUNT(*) FROM lab_request_lines WHERE lab_request_lines.lab_request_id = lab_requests.id) as tests_count'),
@@ -122,7 +123,8 @@ class LabRequestController extends Controller
 
                     return $html;
                 })
-                ->rawColumns(['status', 'payment', 'action'])
+                ->editColumn('patient_name', fn ($row) => \App\Utils\WardCare::emergencyMark($row->visit_type).e($row->patient_name))
+                ->rawColumns(['patient_name', 'status', 'payment', 'action'])
                 ->make(true);
         }
 
@@ -246,6 +248,9 @@ class LabRequestController extends Controller
 
         $amendments = $this->amendmentsFor($lab_request->id);
         $pay = \App\Utils\ClinicRequestPayment::of($lab_request);
+        if (in_array($lab_request->status, ['resulted', 'validated']) && \App\Utils\ClinicQueue::isDoctor(auth()->user(), $business_id)) {
+            \App\Utils\WardCare::markSeen($business_id, auth()->id(), ['lab'.$lab_request->id]); // it stops calling
+        }
 
         return view('lab.request_show')->with(compact('lab_request', 'amendments', 'pay'));
     }

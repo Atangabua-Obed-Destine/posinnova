@@ -117,10 +117,16 @@ class ConsultationController extends Controller
         }
         //The consultation was billed at check-in (package or default fee).
         $fee_billed = $visit->billedAtCheckin();
+        // PosInnova: the patient is in a bed: this is a ward round (no new fee, the vital signs of the ward)
+        $stay = $correcting ? null : \App\Utils\WardCare::activeAdmission($business_id, $visit->contact_id);
+        $ward_vital = $stay ? \App\NursingVital::where('admission_id', $stay->id)->with('recordedBy')->orderByDesc('observed_at')->first() : null;
+        if ($consultation && ! $correcting) {
+            \App\Utils\WardCare::seenWithConsultation($consultation, auth()->id());
+        }
 
         $departments = Department::forDropdown($business_id, true);
         // the fee proposed when nothing was billed at check-in: the visit's doctor's own (or this doctor's), else the clinic's
-        $default_fee = \App\Utils\ClinicFees::price($business_id, $visit->doctor_id ?: auth()->id());
+        $default_fee = $stay ? 0 : \App\Utils\ClinicFees::price($business_id, $visit->doctor_id ?: auth()->id());
 
         //Lab tests available to request from within the consultation (Phase 4).
         $lab_tests = auth()->user()->can('lab_request.create')
@@ -139,7 +145,8 @@ class ConsultationController extends Controller
 
         //PosInnova: the patient's history beside the form - last consultations and lab results.
         $history = Consultation::forBusiness($business_id)->where('contact_id', $visit->contact_id)
-            ->where('visit_id', '!=', $visit->id)->where('status', 'final')
+            // (what was written earlier in this same visit too: each day of a stay reads the day before)
+            ->when($consultation, fn ($q) => $q->where('id', '!=', $consultation->id))->where('status', 'final')
             ->with(['consultedBy', 'prescriptions.product', 'prescriptions.variation', 'exam'])
             ->orderByDesc('created_at')->limit(5)->get();
         $history_labs = \App\LabRequest::forBusiness($business_id)->where('contact_id', $visit->contact_id)
@@ -186,7 +193,7 @@ class ConsultationController extends Controller
         return view('consultation.create')
             ->with(compact('visit', 'departments', 'default_fee', 'lab_tests', 'imaging_catalogue', 'fee_billed', 'history', 'history_labs',
                 'consultation', 'doctor_lists', 'rx_rows', 'lab_requests', 'imaging_requests', 'exam_templates', 'exam', 'attach_token', 'correcting',
-                'default_type', 'default_specialty', 'dx_rows', 'allergy', 'allergy_rules', 'late'));
+                'default_type', 'default_specialty', 'dx_rows', 'allergy', 'allergy_rules', 'late', 'stay', 'ward_vital'));
     }
 
     /**
@@ -198,6 +205,12 @@ class ConsultationController extends Controller
     {
         $day = \Carbon\Carbon::parse($visit->visit_date ?: $visit->checked_in_at ?: $visit->created_at)->toDateString();
         if ($day >= now()->toDateString()) {
+            return null;
+        }
+        // PosInnova: not late: a round of a patient in a bed (it was dated to the day of admission), or an emergency brought
+        // in before midnight and seen after
+        if ($visit->status === 'admitted' || \App\Utils\WardCare::activeAdmission($visit->business_id, $visit->contact_id)
+            || ($visit->type === 'emergency' && $visit->checked_in_at && \Carbon\Carbon::parse($visit->checked_in_at)->gte(now()->subHours(12)))) {
             return null;
         }
         $at = $consultation && $consultation->consulted_at && $consultation->consulted_at->toDateString() < now()->toDateString() ? $consultation->consulted_at

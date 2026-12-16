@@ -86,13 +86,13 @@ class ClinicAllergies
         return $t !== '' && in_array($t, self::NONE_WORDS, true);
     }
 
-    /** The allergies listed in the text, each as typed (reaction in brackets kept for display). */
+    /** The allergies listed in the text, each as typed (reaction in brackets kept for display, commas in it too). */
     public static function parse($text)
     {
         if (trim((string) $text) === '' || self::saysNone($text)) {
             return [];
         }
-        $parts = preg_split('/[,;\/\n\r+]+|\s+(?:and|et|&)\s+/iu', (string) $text);
+        $parts = preg_split('/(?:[,;\/\n\r+]+|\s+(?:and|et|&)\s+)(?![^()]*\))/iu', (string) $text);
         $out = [];
         foreach ($parts as $p) {
             $p = trim($p, " \t.-");
@@ -211,6 +211,18 @@ class ClinicAllergies
         }
 
         return null;
+    }
+
+    /** May record what the patient or the family says: whoever examines, nurses, operates or gives medicines. */
+    public static function mayRecord($user): bool
+    {
+        foreach (['patient.update', 'consultation.create', 'nursing.chart_vitals', 'theatre.record_procedure', 'prescription.dispense'] as $p) {
+            if ($user->can($p)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** The patient's allergy line for a page: ['status', 'text', 'checked_at', 'checked_by']. */

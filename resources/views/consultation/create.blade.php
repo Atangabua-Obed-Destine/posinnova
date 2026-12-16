@@ -43,7 +43,7 @@
         @elseif ($c_edit)
             @lang('clinic.cons_continue_title') <small class="tw-text-gray-600">{{ $c_edit->ref_no }} · {{ __('clinic.cons_started_at', ['time' => (new \App\Utils\Util())->format_date($c_edit->created_at, true)]) }}</small>
         @else
-            @lang('lang_v1.new_consultation')
+            {{ ! empty($stay) ? __('wardcare.round') : __('lang_v1.new_consultation') }}
         @endif
     </h1>
 </section>
@@ -53,7 +53,7 @@
     {{-- Patient context bar --}}
     <div class="tw-bg-white tw-shadow-sm tw-rounded-xl tw-ring-1 tw-ring-gray-200 tw-p-4 tw-mb-4">
         <div class="tw-flex tw-flex-wrap tw-items-center tw-gap-x-6 tw-gap-y-1">
-            <span class="tw-text-lg tw-font-semibold tw-text-gray-900">{{ $patient->name }}</span>
+            <span class="tw-text-lg tw-font-semibold tw-text-gray-900">@if (auth()->user()->can('patient.view'))<a href="{{ action([\App\Http\Controllers\PatientController::class, 'show'], [$visit->contact_id]) }}" target="_blank" class="tw-text-gray-900 hover:tw-underline">{{ $patient->name }}</a>@else{{ $patient->name }}@endif</span>
             <span class="tw-text-sm tw-text-gray-600"><strong>@lang('lang_v1.file_number'):</strong> {{ optional($pd)->file_number ?: '-' }}</span>
             <span class="tw-text-sm tw-text-gray-600"><strong>@lang('lang_v1.sex'):</strong> {{ optional($pd)->sex ?: '-' }}</span>
             <span class="tw-text-sm tw-text-gray-600"><strong>@lang('lang_v1.age'):</strong> {{ !is_null($age) ? $age : '-' }}</span>
@@ -64,6 +64,21 @@
                 <span class="tw-text-sm" id="cf_contact_person" style="background:#ede9fe; color:#4c1d95; padding:2px 10px; border-radius:999px; font-weight:600;"><i class="fas fa-user-friends"></i> @lang('clinic.cp_rv_contact'): {{ $cp_line }}@if ($patient->mobile) · {{ $patient->mobile }}@endif</span>
             @endif
         </div>
+        {{-- PosInnova: what the nurse wrote at the door, and where the patient lies --}}
+        @if ($visit->type === 'emergency' || ! empty($stay))
+            @php $eml = (int) ($visit->triage_level ?: 4); @endphp
+            <div id="cf_emergency" style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;padding:8px 12px;border-radius:10px;border-left:6px solid {{ $visit->type === 'emergency' ? \App\Utils\ClinicEmergency::COLOURS[$eml] : '#4f46e5' }};background:{{ $visit->type === 'emergency' ? \App\Utils\ClinicEmergency::BG[$eml] : '#eef2ff' }};">
+                @if ($visit->type === 'emergency')
+                    <span class="label" style="background:{{ \App\Utils\ClinicEmergency::COLOURS[$eml] }};font-size:13px">{{ __('emergency.tag', ['colour' => mb_strtoupper(\App\Utils\ClinicEmergency::label($eml))]) }}</span>
+                    @if ($visit->chief_complaint)<strong>{{ $visit->chief_complaint }}</strong>@endif
+                    @if ($visit->arrival_mode)<span>{{ __('emergency.arrival') }}: {{ __('emergency.arrival_' . $visit->arrival_mode) }}</span>@endif
+                @endif
+                @if (! empty($stay))
+                    <span><i class="fas fa-procedures" aria-hidden="true"></i> {{ optional($stay->ward)->name }}@if ($stay->bed) · {{ __('lang_v1.bed') }} {{ $stay->bed->bed_number }}@endif · {{ __('wardcare.day_n', ['n' => \Carbon::parse($stay->admission_date)->startOfDay()->diffInDays(now()->startOfDay()) + 1]) }}</span>
+                    @can('admission.view')<a href="{{ url('admissions/' . $stay->id) }}" target="_blank">@lang('wardcare.open_stay')</a>@endcan
+                @endif
+            </div>
+        @endif
         {{-- PosInnova hospital step 3: allergies asked, recorded, and checked against the prescription --}}
         @include('consultation.partials.allergy_box')
     </div>
@@ -117,7 +132,7 @@
 
     {{-- PosInnova: the patient's history while consulting --}}
     <details class="tw-bg-white tw-shadow-sm tw-rounded-xl tw-ring-1 tw-ring-gray-200 tw-p-4 tw-mb-4" id="consult_history" {{ $history->isNotEmpty() ? 'open' : '' }}>
-        <summary style="cursor:pointer;font-weight:700;font-size:15px;"><i class="fas fa-history"></i> @lang('clinic.hist_title')
+        <summary style="cursor:pointer;font-weight:700;font-size:15px;"><i class="fas fa-history"></i> {{ ! empty($stay) ? __('wardcare.hist_title') : __('clinic.hist_title') }}
             <span class="text-muted" style="font-weight:400;font-size:13px;">({{ $history->count() }})</span></summary>
         @if ($history->isEmpty() && $history_labs->isEmpty())
             <p class="text-muted" style="margin:10px 0 0;">@lang('clinic.hist_none')</p>
@@ -125,12 +140,13 @@
         @foreach ($history as $h)
             <div style="border-top:1px solid #f2f4f7;padding:10px 0 4px;margin-top:8px;">
                 <div style="display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;">
-                    <strong>{{ @format_date($h->created_at) }}</strong>
+                    <strong>{{ @format_date($h->created_at) }}@if ($h->visit_id == $visit->id) {{ $h->created_at->format('H:i') }}@endif</strong>
                     <span class="text-muted">{{ trim(optional($h->consultedBy)->user_full_name) }}</span>
                     <a href="{{ action([\App\Http\Controllers\ConsultationController::class, 'show'], [$h->id]) }}" target="_blank" style="margin-left:auto;">@lang('clinic.hist_view') <i class="fas fa-external-link-alt"></i></a>
                 </div>
                 @if ($h->chief_complaint)<div><span class="text-muted">@lang('lang_v1.chief_complaint'):</span> {{ $h->chief_complaint }}</div>@endif
                 <div><span class="text-muted">@lang('lang_v1.diagnosis'):</span> <strong>{{ $h->diagnosis ?: '-' }}</strong></div>
+                @if ($h->management_plan && $h->visit_id == $visit->id)<div><span class="text-muted">@lang('clinic.cons_management_plan'):</span> {{ $h->management_plan }}</div>@endif
                 @if ($h->exam && $h->exam->hasContent())
                     <div style="margin-top:4px;"><span class="text-muted"><i class="fas fa-clipboard-list"></i> {{ $h->exam->template_name }}</span>
                         @include('consultation.exam.view', ['exam' => $h->exam, 'mini' => true])</div>
@@ -249,7 +265,7 @@
             <div class="col-sm-6">
                 <div class="form-group">
                     {!! Form::label('chief_complaint', __('lang_v1.chief_complaint') . ':') !!}
-                    {!! Form::text('chief_complaint', $fv('chief_complaint'), ['class' => 'form-control pi-caps', 'id' => 'chief_complaint', 'placeholder' => __('lang_v1.chief_complaint_placeholder')]) !!}
+                    {!! Form::text('chief_complaint', $fv('chief_complaint', empty($stay) ? $visit->chief_complaint : null), ['class' => 'form-control pi-caps', 'id' => 'chief_complaint', 'placeholder' => __('lang_v1.chief_complaint_placeholder')]) !!}
                     @include('consultation.partials.picker', ['list' => 'complaint', 'target' => '#chief_complaint', 'sep' => ', '])
                 </div>
             </div>
@@ -267,12 +283,16 @@
     @php
         $front_vitals = $c_edit
             ? collect(\App\Visit::VITALS)->mapWithKeys(fn ($f) => [$f => $num($c_edit->{$f})])->all()
-            : ($visit->hasVitals() ? collect(\App\Visit::VITALS)->mapWithKeys(fn ($f) => [$f => $num($visit->{$f})])->all() : []);
+            : (! empty($ward_vital) ? collect(['temperature' => 'temperature', 'pulse' => 'pulse', 'bp_systolic' => 'bp_systolic', 'bp_diastolic' => 'bp_diastolic', 'spo2' => 'spo2', 'weight' => 'weight'])->mapWithKeys(fn ($f) => ['vitals_' . $f => $num($ward_vital->{$f})])->all()
+            : ($visit->hasVitals() ? collect(\App\Visit::VITALS)->mapWithKeys(fn ($f) => [$f => $num($visit->{$f})])->all() : []));
     @endphp
     <div class="cf-sec" id="cf_sec_vitals" data-step="{{ __('clinic.cf_step_vitals') }}">
     @component('components.widget', ['class' => 'box-solid', 'title' => __('lang_v1.vitals')])
         <p class="cf-hint">@lang('clinic.cf_hint_vitals')</p>
-        @if ($visit->hasVitals() && ! $c_edit)
+        @if (! empty($ward_vital) && ! $c_edit)
+            <p class="text-muted" id="front_vitals_note" style="margin-top:0;"><i class="fas fa-heartbeat"></i>
+                {{ __('wardcare.vitals_of_ward', ['time' => $ward_vital->observed_at->format('d/m H:i'), 'name' => trim(optional($ward_vital->recordedBy)->user_full_name)]) }}</p>
+        @elseif ($visit->hasVitals() && ! $c_edit)
             <p class="text-muted" id="front_vitals_note" style="margin-top:0;"><i class="fas fa-heartbeat"></i>
                 {{ __('clinic.vit_from_front_desk', ['time' => $visit->vitals_taken_at->format('H:i'), 'name' => trim(optional($visit->vitalsTakenBy)->user_full_name)]) }}
                 @if ($visit->vitals_note) · <em>{{ $visit->vitals_note }}</em>@endif</p>
@@ -639,7 +659,7 @@
                 </div>
             </div>
             {{-- admission only makes sense when the clinic uses wards --}}
-            @if (\App\Utils\ClinicSettings::sectionOn(session('user.business_id'), 'wards'))
+            @if (\App\Utils\ClinicSettings::sectionOn(session('user.business_id'), 'wards') && empty($stay))
             <div class="col-sm-4">
                 <div class="form-group">
                     <br>

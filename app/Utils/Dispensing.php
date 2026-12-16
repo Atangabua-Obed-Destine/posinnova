@@ -170,6 +170,31 @@ class Dispensing
     }
 
     /**
+     * PosInnova: consultations whose medicines may be given: the finished ones, and those kept open (the doctor waits for
+     * a result) when the medicine cannot wait: an emergency, a patient in a bed, a line marked "stat". Those used to reach
+     * the pharmacy only once the doctor had finished. Table "consultations" in $q.
+     */
+    public static function readyScope($q)
+    {
+        return $q->where(fn ($w) => $w->where('consultations.status', 'final')
+            ->orWhere(fn ($d) => $d->where('consultations.status', 'draft')->whereRaw(self::urgentSql())));
+    }
+
+    /** Consultations with something still to give. */
+    public static function waitingQuery($business_id)
+    {
+        return self::readyScope(Consultation::forBusiness($business_id))->whereRaw(self::waitingCountSql().' > 0');
+    }
+
+    /** SQL fragment: the medicines of this consultation cannot wait. */
+    public static function urgentSql()
+    {
+        return "(EXISTS (SELECT 1 FROM visits uv WHERE uv.id = consultations.visit_id AND (uv.status = 'admitted' OR uv.type = 'emergency'))
+            OR EXISTS (SELECT 1 FROM consultation_prescriptions ux WHERE ux.consultation_id = consultations.id AND ux.closed_at IS NULL
+                AND (ux.frequency REGEXP '(^|[^a-z])(stat([^a-z]|$)|immediat|immédiat|tout de suite)' OR ux.dosage REGEXP '(^|[^a-z])stat([^a-z]|$)')))";
+    }
+
+    /**
      * SQL fragment: number of lines of consultation c still waiting (not
      * closed and given less than prescribed). Used by the dispensary list.
      */

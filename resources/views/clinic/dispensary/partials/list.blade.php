@@ -1,10 +1,10 @@
 @component('components.widget', ['class' => 'box-primary', 'title' => ($show == 'waiting' ? __('clinic.rx_waiting_tab') : __('clinic.rx_done_tab')) . ' (' . $rows->count() . ')'])
     @forelse ($rows as $r)
-        @php $partial = $show == 'waiting' && ($r->waiting_count < $r->line_count || $r->sale_count > 0); @endphp
+        @php $partial = $show == 'waiting' && $r->sale_count > 0; /* something really given (a line "to buy elsewhere" is not) */ @endphp
         <div class="dp-row {{ $partial ? 'is-partial' : '' }}">
             <div class="dp-icon"><i class="fas fa-prescription-bottle-alt"></i></div>
             <div class="dp-main">
-                <div class="dp-name">{{ $r->patient_name }}
+                <div class="dp-name">{!! \App\Utils\WardCare::emergencyMark($r->visit_type) !!}{{ $r->patient_name }}
                     @if ($r->file_number)<small class="text-muted">· {{ $r->file_number }}</small>@endif
                 </div>
                 <div class="dp-meta">
@@ -20,6 +20,11 @@
                         @endif
                     @else
                         <span class="label label-success">{{ __('clinic.rx_lines_done', ['total' => $r->line_count]) }}</span>
+                    @endif
+                    @if ($show == 'waiting' && $r->cons_status === 'draft')
+                        <span class="label label-danger">@lang('wardcare.rx_doctor_busy')</span>
+                    @elseif ($show == 'waiting' && $r->visit_status === 'admitted')
+                        <span class="label label-primary">@lang('wardcare.rx_in_bed')</span>
                     @endif
                     @if ($r->sale_count > 0)
                         <span class="text-muted"><i class="fas fa-receipt"></i> {{ trans_choice('clinic.rx_sales_count', $r->sale_count, ['n' => $r->sale_count]) }}</span>

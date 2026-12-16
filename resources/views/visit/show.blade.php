@@ -25,7 +25,13 @@
                     <button type="submit" class="btn btn-default btn-sm">OK</button>
                 </form>
             @endif
+            @if(optional($pd)->is_unidentified && (auth()->user()->can('emergency.register') || auth()->user()->can('visit.receive_patients')))
+                <button type="button" class="btn btn-default btn-sm" data-toggle="modal" data-target="#em_person_modal" id="em_person_btn"><i class="fas fa-user-edit" aria-hidden="true"></i> @lang('wardcare.correct_person')</button>
+            @endif
         </div>
+        @if(optional($pd)->is_unidentified && (auth()->user()->can('emergency.register') || auth()->user()->can('visit.receive_patients')))
+            @include('clinic.emergency.person_modal')
+        @endif
     @endif
 
     <div class="tw-bg-white tw-shadow-sm tw-rounded-xl tw-ring-1 tw-ring-gray-200 tw-p-4 sm:tw-p-5 tw-mb-4">
@@ -48,6 +54,12 @@
                 </p>
             </div>
             <div class="tw-flex tw-items-center tw-gap-2">
+                @php $v_stay = \App\Utils\WardCare::activeAdmission($visit->business_id, $visit->contact_id); @endphp
+                @if ($v_stay && auth()->user()->can('admission.view'))
+                    <a href="{{ url('admissions/' . $v_stay->id) }}" class="tw-dw-btn tw-dw-btn-sm tw-bg-sky-600 tw-text-white tw-border-none" id="visit_stay"><i class="fas fa-procedures"></i> {{ __('wardcare.in_bed', ['ward' => optional($v_stay->ward)->name]) }}</a>
+                @elseif (! $v_stay && $visit->status == 'open' && \App\Utils\WardCare::mayAdmit(auth()->user(), $visit->business_id, $visit->contact_id) && \App\Utils\ClinicSettings::sectionOn($visit->business_id, 'wards'))
+                    <a href="{{ action([\App\Http\Controllers\AdmissionController::class, 'create'], ['contact_id' => $visit->contact_id, 'visit_id' => $visit->id]) }}" class="tw-dw-btn tw-dw-btn-sm tw-dw-btn-outline" id="visit_admit"><i class="fas fa-procedures"></i> @lang('lang_v1.admit')</a>
+                @endif
                 @if($visit->status == 'open')
                     @can('consultation.create')
                         @if ($visit->queue_status == 'waiting' && auth()->user()->can('visit.receive_patients'))

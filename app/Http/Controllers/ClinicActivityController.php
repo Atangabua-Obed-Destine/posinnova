@@ -12,6 +12,16 @@ use App\Utils\Activity;
  */
 class ClinicActivityController extends Controller
 {
+    /** PosInnova: an urgent alert opened from the bubble: seen, then the page it speaks of. */
+    public function open($key)
+    {
+        $user = auth()->user();
+        $bid = session('user.business_id');
+        $to = \App\Utils\ClinicQueue::isDoctor($user, $bid) ? \App\Utils\WardCare::open($bid, $user, $key) : null;
+
+        return $to ? redirect($to) : redirect('home');
+    }
+
     public function index()
     {
         $data = Activity::build(auth()->user(), session('user.business_id'));

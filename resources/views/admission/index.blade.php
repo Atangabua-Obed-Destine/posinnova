@@ -9,6 +9,7 @@
     </section>
 
     <section class="content">
+        @include('admission.partials.to_admit')
         @component('components.filters', ['title' => __('report.filters')])
             <div class="col-md-3">
                 <div class="form-group">

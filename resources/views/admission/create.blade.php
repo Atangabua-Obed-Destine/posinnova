@@ -45,7 +45,7 @@
                 <div class="col-sm-3">
                     <div class="form-group">
                         {!! Form::label('admitting_doctor_id', __('lang_v1.admitting_doctor') . ':') !!}
-                        {!! Form::select('admitting_doctor_id', $doctors, null, ['class' => 'form-control select2', 'placeholder' => __('messages.please_select')]) !!}
+                        {!! Form::select('admitting_doctor_id', $doctors, $prefill['doctor'], ['class' => 'form-control select2', 'placeholder' => __('messages.please_select')]) !!}
                     </div>
                 </div>
 
@@ -69,6 +69,11 @@
                             <option value="">{{ __('messages.please_select') }}</option>
                         </select>
                     </div>
+                </div>
+                {{-- PosInnova: said before it is saved: the ward of the other sex, no bed --}}
+                <div class="col-sm-12">
+                    <p id="adm_sex_warn" role="alert" style="display:none;background:#fef0c7;border-left:5px solid #dc6803;border-radius:8px;padding:8px 12px;font-weight:600"></p>
+                    <p id="adm_bed_warn" style="display:none;color:#93370d;font-weight:600"><i class="fas fa-bed" aria-hidden="true"></i> @lang('wardcare.no_bed_warning')</p>
                 </div>
                 {{-- PosInnova inpatient billing: the deposit is money received now (into the register, held for the stay) --}}
                 <div class="col-sm-12" id="adm_money_note" style="display:none">
@@ -95,7 +100,7 @@
                 <div class="col-sm-12">
                     <div class="form-group">
                         {!! Form::label('reason_for_admission', __('lang_v1.reason_for_admission') . ':') !!}
-                        {!! Form::textarea('reason_for_admission', null, ['class' => 'form-control pi-points', 'rows' => 2]) !!}
+                        {!! Form::textarea('reason_for_admission', $prefill['reason'] ?: null, ['class' => 'form-control pi-points', 'rows' => 2]) !!}
                     </div>
                 </div>
             </div>
@@ -172,6 +177,16 @@ $(document).ready(function () {
         $('#adm_fee_note').text(m && m.fee > 0 ? '· ' + admL.fee.replace('__A__', __currency_trans_from_en(m.fee, true)) : '');
         $('#adm_money_note').toggle(!!(m && (m.rate > 0 || m.fee > 0)));
     });
+    // PosInnova: the ward of the other sex, a ward without a bed chosen: said at once (neither is refused)
+    var wardSex = @json($ward_sex), patientSex = @json($prefill['sex']), sexL = {F: @json(__('wardcare.ward_for_f')), M: @json(__('wardcare.ward_for_m'))};
+    var admWarn = function () {
+        var wid = $('#admission_ward_id').val(), w = wardSex[wid];
+        var bad = w && (patientSex === 'M' || patientSex === 'F') && w !== patientSex;
+        $('#adm_sex_warn').text(bad ? sexL[w] : '').toggle(!!bad);
+        $('#adm_bed_warn').toggle(!!(wid && !$('#admission_bed_id').val()));
+    };
+    $('#admission_ward_id, #admission_bed_id').on('change', function () { setTimeout(admWarn, 0); });
+    $('#admission_patient_id').on('select2:select', function (e) { patientSex = (e.params.data || {}).sex || null; admWarn(); });
     $('#admission_bed_id').on('change', function () {
         var wid = $('#admission_ward_id').val(), bid = $(this).val(), m = wardMoney[wid];
         if (!m || !wardBeds[wid]) { return; }

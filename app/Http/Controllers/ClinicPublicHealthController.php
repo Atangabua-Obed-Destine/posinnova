@@ -51,7 +51,7 @@ class ClinicPublicHealthController extends Controller
     {
         $business_id = $this->businessId();
         $u = auth()->user();
-        if (! $u->can('patient.update') && ! $u->can('consultation.create')) {
+        if (! ClinicAllergies::mayRecord($u)) {
             abort(403, 'Unauthorized action.');
         }
         $contact = \App\Contact::where('business_id', $business_id)->onlyPatients()->findOrFail($id);

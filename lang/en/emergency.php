@@ -36,6 +36,8 @@ return [
     'complaint_ph' => 'e.g. road accident, head injury; convulsions; severe bleeding',
     'arrival' => 'Arrived by',
     'arrival_walk_in' => 'On foot / family',
+    'arrival_moto' => 'Motorbike taxi / motorbike',
+    'arrival_car' => 'Car or taxi',
     'arrival_ambulance' => 'Ambulance',
     'arrival_police' => 'Police / fire service',
     'arrival_referred' => 'Referred by another facility',

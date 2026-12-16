@@ -34,7 +34,7 @@
                                 $min = $v->checked_in_at ? $v->checked_in_at->diffInMinutes(now()) : null;
                             @endphp
                             <tr style="border-left:6px solid {{ Em::COLOURS[$l] }};{{ $st === 'waiting' ? 'background:' . Em::BG[$l] : '' }}" data-visit="{{ $v->id }}">
-                                <td>{{ optional($v->checked_in_at)->format('H:i') }}@if($st === 'waiting' && $min !== null)<br><small>{{ __('emergency.waiting_since', ['min' => $min]) }}</small>@endif</td>
+                                <td>{{ optional($v->checked_in_at)->format($v->checked_in_at && ! $v->checked_in_at->isToday() ? 'd/m H:i' : 'H:i') }}@if($st === 'waiting' && $min !== null)<br><small>{{ __('emergency.waiting_since', ['min' => $min]) }}</small>@endif</td>
                                 <td>
                                     <span class="label" style="background:{{ Em::COLOURS[$l] }}">{{ Em::label($l) }}</span>
                                     @if(in_array($st, ['waiting', 'with_doctor'], true))
@@ -48,7 +48,7 @@
                                     @endif
                                 </td>
                                 <td>
-                                    <b>{{ optional($v->patient)->name }}</b>
+                                    <a href="{{ action([\App\Http\Controllers\VisitController::class, 'show'], [$v->id]) }}" class="tw-text-gray-900"><b>{{ optional($v->patient)->name }}</b></a>
                                     @if(optional($pd)->is_unidentified)<br><span class="label label-warning">@lang('emergency.unidentified')</span>@endif
                                     @if(optional($pd)->file_number)<br><small class="text-muted">{{ $pd->file_number }}</small>@endif
                                 </td>

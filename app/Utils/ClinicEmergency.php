@@ -26,7 +26,7 @@ class ClinicEmergency
 
     const BG = [1 => '#fee4e2', 2 => '#ffead5', 3 => '#fef0c7', 4 => '#dcfae6'];
 
-    const ARRIVALS = ['walk_in', 'ambulance', 'police', 'referred', 'other'];
+    const ARRIVALS = ['walk_in', 'moto', 'car', 'ambulance', 'police', 'referred', 'other'];
 
     public static function label($level)
     {
@@ -163,12 +163,18 @@ class ClinicEmergency
         return null;
     }
 
-    public static function unidentifiedPatient($business_id, $sex, $age, $description, $user_id)
+    public static function unknownName($sex, $age)
     {
         $sex_label = mb_strtolower(__('emergency.sex_'.strtolower($sex ?: 'U')));
-        $age = is_numeric($age) ? max(0, min(120, (int) $age)) : null;
         $name = $age !== null ? __('emergency.unknown_name', ['sex' => $sex_label, 'age' => $age]) : __('emergency.unknown_name_noage', ['sex' => $sex_label]);
-        $name = mb_strtoupper(mb_substr($name, 0, 1)).mb_substr($name, 1);
+
+        return mb_strtoupper(mb_substr($name, 0, 1)).mb_substr($name, 1);
+    }
+
+    public static function unidentifiedPatient($business_id, $sex, $age, $description, $user_id)
+    {
+        $age = is_numeric($age) ? max(0, min(120, (int) $age)) : null;
+        $name = self::unknownName($sex, $age);
         $out = (new ContactUtil())->createNewContact([
             'type' => 'customer', 'is_patient' => 1, 'contact_type' => 'individual', 'business_id' => $business_id,
             'created_by' => $user_id, 'name' => $name, 'first_name' => $name, 'mobile' => '-',

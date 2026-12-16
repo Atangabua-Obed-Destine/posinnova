@@ -688,6 +688,7 @@ class PatientController extends Controller
                 'pd.file_number',
                 'pd.contact_person_name',
                 'pd.contact_person_relationship',
+                'pd.sex',
             ])
             ->limit(20)
             ->get();
@@ -701,7 +702,7 @@ class PatientController extends Controller
                 $label .= ' ('.implode(' · ', $meta).')';
             }
 
-            return ['id' => $p->id, 'text' => $label];
+            return ['id' => $p->id, 'text' => $label, 'sex' => $p->sex];
         });
 
         return response()->json(['results' => $results]);

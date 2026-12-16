@@ -14,6 +14,7 @@ use App\Utils\AdmissionBill;
 use App\Utils\AdmissionBillException;
 use App\Utils\ClinicSettings;
 use App\Utils\ModuleUtil;
+use App\Utils\WardCare;
 use Carbon\Carbon;
 use App\Utils\Util;
 use DB;
@@ -121,25 +122,27 @@ class AdmissionController extends Controller
         }
 
         $wards = Ward::forDropdown($business_id, true);
+        // PosInnova: asked by a doctor, in no bed yet ("Request admission" used to reach nobody)
+        $to_admit = WardCare::knowsBeds(auth()->user()) ? WardCare::toAdmit($business_id) : collect();
 
-        return view('admission.index')->with(compact('wards'));
+        return view('admission.index')->with(compact('wards', 'to_admit'));
     }
 
     public function create(Request $request)
     {
         $this->checkHospitalEnabled();
 
-        if (! auth()->user()->can('admission.create')) {
+        $business_id = $request->session()->get('user.business_id');
+        // PosInnova: the ward's nurse too, for a patient a doctor asked to admit
+        if (! WardCare::mayAdmit(auth()->user(), $business_id, $request->input('contact_id'))) {
             abort(403, 'Unauthorized action.');
         }
-
-        $business_id = $request->session()->get('user.business_id');
 
         $wards = Ward::forBusiness($business_id)->active()->with(['beds' => function ($q) {
             $q->where('status', 'available');
         }])->orderBy('name')->get();
 
-        $doctors = User::forDropdown($business_id, false);
+        $doctors = WardCare::staffOptions($business_id);
 
         //Optional preselected patient (from patient profile / consultation).
         $preselected_patient = null;
@@ -147,17 +150,35 @@ class AdmissionController extends Controller
             $preselected_patient = Contact::where('business_id', $business_id)->onlyPatients()->with('patientDetails')->find($request->input('contact_id'));
         }
         $visit_id = $request->input('visit_id');
+        if ($preselected_patient && ($now = WardCare::activeAdmission($business_id, $preselected_patient->id))) {
+            return redirect()->action([self::class, 'show'], [$now->id])->with('status', ['success' => false, 'msg' => __('lang_v1.patient_already_admitted')]);
+        }
+        // PosInnova: filled in from the consultation the admission comes from: its visit, doctor and diagnosis
+        $from = null;
+        if ($preselected_patient) {
+            $visit_id = $visit_id ?: optional(WardCare::visitForStay($business_id, $preselected_patient->id))->id;
+            $from = \App\Consultation::forBusiness($business_id)->where('contact_id', $preselected_patient->id)
+                ->when($request->filled('consultation_id'), fn ($q) => $q->where('id', $request->input('consultation_id')), fn ($q) => $q->where('visit_id', $visit_id ?: 0))
+                ->orderByDesc('id')->first();
+        }
+        $from_visit = $visit_id ? \App\Visit::forBusiness($business_id)->find($visit_id) : null;
+        $prefill = [
+            'doctor' => optional($from)->consulted_by ?: (optional($from_visit)->doctor_id ?: (\App\Utils\ClinicQueue::isDoctor(auth()->user(), $business_id) ? auth()->id() : null)),
+            'reason' => trim((string) (optional($from)->diagnosis ?: optional($from_visit)->chief_complaint)),
+            'sex' => optional(optional($preselected_patient)->patientDetails)->sex,
+        ];
+        $ward_sex = $wards->mapWithKeys(fn ($w) => [$w->id => WardCare::wardSex($w->name)])->filter();
 
         $pay_methods = $this->payMethods($business_id);
 
-        return view('admission.create')->with(compact('wards', 'doctors', 'preselected_patient', 'visit_id', 'pay_methods'));
+        return view('admission.create')->with(compact('wards', 'doctors', 'preselected_patient', 'visit_id', 'pay_methods', 'prefill', 'ward_sex'));
     }
 
     public function store(Request $request)
     {
         $this->checkHospitalEnabled();
 
-        if (! auth()->user()->can('admission.create')) {
+        if (! WardCare::mayAdmit(auth()->user(), $request->session()->get('user.business_id'), $request->input('contact_id'))) {
             abort(403, 'Unauthorized action.');
         }
 
@@ -217,7 +238,8 @@ class AdmissionController extends Controller
 
             // PosInnova: admitted straight from the waiting room (no visit given): today's check-in of this patient is
             // the stay's visit. It used to stay "waiting" in the doctors' queues and on the home page for ever.
-            $visit_id = $request->input('visit_id') ?: optional(\App\Utils\ClinicQueue::activeCheckIn($business_id, $patient->id, \Carbon::today()->toDateString()))->id;
+            // And one whose consultation is finished (an emergency) too: the stay was tied to nothing and lost its costs.
+            $visit_id = $request->input('visit_id') ?: optional(WardCare::visitForStay($business_id, $patient->id))->id;
 
             $admission = Admission::create([
                 'business_id' => $business_id,
@@ -248,6 +270,7 @@ class AdmissionController extends Controller
                     $upd['type'] = 'inpatient';
                 }
                 \App\Visit::where('id', $admission->visit_id)->update($upd);
+                WardCare::carryVitals($admission, $v);
             }
 
             //Primary caretaker (optional).
@@ -263,7 +286,7 @@ class AdmissionController extends Controller
 
             DB::commit();
 
-            $output = ['success' => true, 'msg' => __('lang_v1.admission_created_success')];
+            $output = ['success' => true, 'msg' => __('lang_v1.admission_created_success').($bed ? '' : ' '.__('wardcare.no_bed_yet'))];
 
             // PosInnova inpatient billing: the ward's admission fee, any bed days already spent (an admission
             // entered late), then the deposit as money really received (into the register, held as credit).
@@ -343,7 +366,63 @@ class AdmissionController extends Controller
         //Nursing layer: vitals series + KPIs, MAR, notes, ordered drugs (Phase 12).
         $nursing = \App\Http\Controllers\NursingController::nursingData($admission);
 
-        return view('admission.show')->with(compact('admission', 'charges', 'patient_total_due', 'nursing', 'statement', 'services', 'pay_methods'));
+        // PosInnova: the doctor's side of the stay: consultations and rounds, tests, operations; the free beds
+        $care = WardCare::ofStay($admission);
+        $free_beds = $admission->status === 'active' && (auth()->user()->can('ward_transfer.create') || auth()->user()->can('admission.update'))
+            ? Bed::where('business_id', $business_id)->where('status', 'available')->orderBy('bed_number')->get(['id', 'ward_id', 'bed_number']) : collect();
+        // the doctor is looking at the patient: their danger signs stop calling
+        if ($nursing['latest_vital'] && \App\Utils\ClinicQueue::isDoctor(auth()->user(), $business_id)) {
+            WardCare::markSeen($business_id, auth()->id(), ['vit'.$nursing['latest_vital']->id]);
+        }
+
+        return view('admission.show')->with(compact('admission', 'charges', 'patient_total_due', 'nursing', 'statement', 'services', 'pay_methods', 'care', 'free_beds'));
+    }
+
+    /** PosInnova: "Write a ward round": the consultation form on the visit of this stay (a note begun is continued). */
+    public function round($id)
+    {
+        $this->checkHospitalEnabled();
+        if (! auth()->user()->can('consultation.create')) {
+            abort(403, 'Unauthorized action.');
+        }
+        $admission = Admission::forBusiness(request()->session()->get('user.business_id'))->findOrFail($id);
+        if ($admission->status !== 'active') {
+            return redirect()->action([self::class, 'show'], [$id])->with('status', ['success' => false, 'msg' => __('lang_v1.admission_not_active')]);
+        }
+        $visit = WardCare::visitOf($admission, auth()->id());
+
+        return redirect()->action([ConsultationController::class, 'create'], ['visit_id' => $visit->id]);
+    }
+
+    /** PosInnova: give the patient a bed, or another bed of the same ward (a stay opened without one could never get one). */
+    public function setBed(Request $request, $id)
+    {
+        $this->checkHospitalEnabled();
+        if (! auth()->user()->can('admission.update') && ! auth()->user()->can('ward_transfer.create')) {
+            abort(403, 'Unauthorized action.');
+        }
+        $business_id = $request->session()->get('user.business_id');
+        $output = DB::transaction(function () use ($request, $id, $business_id) {
+            $admission = Admission::forBusiness($business_id)->lockForUpdate()->findOrFail($id);
+            if ($admission->status !== 'active') {
+                return ['success' => false, 'msg' => __('lang_v1.admission_not_active')];
+            }
+            $bed = Bed::where('business_id', $business_id)->where('ward_id', $admission->ward_id)->lockForUpdate()->find($request->input('bed_id'));
+            if (! $bed || $bed->status !== 'available') {
+                return ['success' => false, 'msg' => __('lang_v1.bed_not_available')];
+            }
+            if ($admission->bed_id) {
+                Bed::where('id', $admission->bed_id)->update(['status' => 'available']);
+            }
+            $bed->status = 'occupied';
+            $bed->save();
+            $admission->bed_id = $bed->id;
+            $admission->save();
+
+            return ['success' => true, 'msg' => __('wardcare.bed_given', ['bed' => $bed->bed_number])];
+        });
+
+        return redirect()->action([self::class, 'show'], [$id])->with('status', $output);
     }
 
     public function addCaretaker(Request $request, $id)
@@ -416,12 +495,14 @@ class AdmissionController extends Controller
             $to_bed = null;
             if ($request->filled('to_bed_id')) {
                 $to_bed = Bed::where('business_id', $business_id)->where('ward_id', $to_ward->id)->find($request->input('to_bed_id'));
-                if ($to_bed && $to_bed->status === 'available') {
-                    $to_bed->status = 'occupied';
-                    $to_bed->save();
-                } else {
-                    $to_bed = null;
+                if (! $to_bed || $to_bed->status !== 'available') {
+                    // PosInnova: taken meanwhile: said, not moved without a bed
+                    DB::rollBack();
+
+                    return redirect()->back()->with('status', ['success' => false, 'msg' => __('lang_v1.bed_not_available')]);
                 }
+                $to_bed->status = 'occupied';
+                $to_bed->save();
             }
 
             $admission->ward_id = $to_ward->id;
@@ -630,6 +711,12 @@ class AdmissionController extends Controller
     {
         $types = $this->commonUtil->payment_types(null, false, $business_id);
         unset($types['advance']);
+        // PosInnova: "Custom Payment 1…7" that nobody named say nothing to a cashier
+        for ($i = 1; $i < 8; $i++) {
+            if (($types['custom_pay_'.$i] ?? null) === __('lang_v1.custom_payment', ['number' => $i])) {
+                unset($types['custom_pay_'.$i]);
+            }
+        }
 
         return $types;
     }

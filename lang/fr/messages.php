@@ -43,4 +43,5 @@
     'price' => 'Prix',
     'activate' => 'Activer',
     'deactivate' => 'Désactiver',
+    'unauthorized_action' => 'Vous n’avez pas le droit de faire cela.',
 ];

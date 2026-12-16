@@ -40,6 +40,7 @@ return [
     'holds' => 'Deposit held for this stay: :amount',
     'settled' => 'Everything is paid.',
     'covers' => 'The deposit covers about :n more day(s) at :rate a day.',
+    'top_up_first' => 'No deposit yet: ask the family for one, or for the whole amount (:amount).',
     'top_up' => 'The deposit is used up: ask the family for a top-up (at least :amount).',
     'tonight' => 'Tonight, not billed yet: :amount',
     'today_billed' => 'Today is billed (per calendar day).',

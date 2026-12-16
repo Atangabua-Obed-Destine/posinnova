@@ -5,7 +5,7 @@
     $allergy, $allergy_rules, $patient
 --}}
 @php
-    $alg_can = auth()->user()->can('patient.update') || auth()->user()->can('consultation.create');
+    $alg_can = \App\Utils\ClinicAllergies::mayRecord(auth()->user());
     $alg_common = collect(\App\Utils\ClinicAllergies::COMMON)->map(fn ($k) => __('phealth.alg_' . $k))->all();
     $alg_t = [
         'none' => __('phealth.alg_none'), 'not_asked' => __('phealth.alg_not_asked'), 'title' => __('phealth.alg_title'),

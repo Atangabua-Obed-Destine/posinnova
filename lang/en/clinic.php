@@ -314,7 +314,7 @@ return [
     // ---- Phase 3: dispensary and patient accounts
     'dispensary' => 'Dispensary',
     'dispensary_help' => 'Prescriptions with medicines still to give',
-    'dispensary_refresh_note' => 'The list refreshes every 30 seconds. A prescription appears here when the doctor finishes the consultation.',
+    'dispensary_refresh_note' => 'The list refreshes every 30 seconds. A prescription appears here when the doctor finishes the consultation; for an emergency, or a medicine written "stat", as soon as the doctor saves.',
     'rx_waiting_tab' => 'Waiting',
     'rx_done_tab' => 'Done (last 7 days)',
     'rx_lines_waiting' => ':n of :total medicines waiting',

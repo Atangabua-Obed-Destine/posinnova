@@ -16,7 +16,7 @@
     @if($st['balance'] > 0.004)
         <div class="ib-banner ib-owes" role="status">
             <strong>{!! __('inpatient.owes', ['amount' => $m($st['balance'])]) !!}</strong>
-            @if($active)<div>{!! __('inpatient.top_up', ['amount' => $m($st['top_up'])]) !!}</div>@endif
+            @if($active)<div>{!! __($st['money']->isEmpty() ? 'inpatient.top_up_first' : 'inpatient.top_up', ['amount' => $m($st['top_up'])]) !!}</div>@endif
         </div>
     @elseif($st['balance'] < -0.004)
         <div class="ib-banner ib-holds" role="status">
@@ -35,6 +35,10 @@
                 @lang('inpatient.no_rate')
             @endif
         </p>
+    @endif
+    @if($st['older'] > 0.004)
+        <p class="ib-meta ib-warn" id="ib_older">{!! __('wardcare.older_debt', ['amount' => $m($st['older'])]) !!}
+            @can('patient.view_bill')<a href="{{ action([\App\Http\Controllers\ClinicAccountController::class, 'show'], [$a->contact_id]) }}">@lang('wardcare.open_account')</a>@endcan</p>
     @endif
     @if(! $active && (float) $a->discharge_balance > 0)
         <p class="ib-meta ib-warn">{!! __('inpatient.discharged_with_balance', ['amount' => $m($a->discharge_balance), 'reason' => e($a->discharge_balance_reason), 'by' => e(optional(\App\User::find($a->discharge_balance_by))->user_full_name)]) !!}</p>

@@ -36,6 +36,8 @@ return [
     'complaint_ph' => 'ex. accident de la route, traumatisme crânien ; convulsions ; hémorragie',
     'arrival' => 'Arrivé par',
     'arrival_walk_in' => 'À pied / la famille',
+    'arrival_moto' => 'Moto-taxi / moto',
+    'arrival_car' => 'Voiture ou taxi',
     'arrival_ambulance' => 'Ambulance',
     'arrival_police' => 'Police / sapeurs-pompiers',
     'arrival_referred' => 'Référé par une autre formation sanitaire',

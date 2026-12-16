@@ -2906,4 +2906,16 @@ return [
     'al_plan' => "Forfait de soins",
     'al_delivery' => "Accouchement",
     'al_role_type' => "Rôle",
+    // PosInnova: texts that were shown as codes (lang_v1.…)
+    'delete' => 'Supprimer',
+    'gym_subscription' => 'Abonnement gym',
+    'hms_booking' => 'Réservation de chambre',
+    'location' => 'Emplacement',
+    'recount_shortage' => 'Manquant au recomptage',
+    'service_custom_field_5' => 'Champ personnalisé 5',
+    'service_custom_field_6' => 'Champ personnalisé 6',
+    'visit_type_emergency' => 'Urgence',
+    'morgue_status_transferred' => 'Transféré',
+    'charge_type_bed' => 'Lit',
+    'charge_type_nursing' => 'Soins infirmiers',
 ];

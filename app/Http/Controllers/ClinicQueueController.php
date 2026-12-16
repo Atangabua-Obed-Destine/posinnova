@@ -50,9 +50,7 @@ class ClinicQueueController extends Controller
         // look at another doctor's or at everyone's ('all').
         $doctor_id = $see_all ? $request->input('doctor_id', isset($doctors[$user_id]) ? $user_id : 'all') : $user_id;
 
-        $today = \Carbon::today()->toDateString();
-        $query = Visit::forBusiness($business_id)
-            ->whereDate('visit_date', $today)
+        $query = ClinicQueue::onWaitingDay(Visit::forBusiness($business_id))
             ->whereNotNull('queue_no')
             ->with(['patient.patientDetails', 'package', 'feeTransaction', 'doctor', 'appointment']);
         if ($doctor_id !== 'all') {

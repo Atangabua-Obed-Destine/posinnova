@@ -88,7 +88,13 @@
                         <i class="fas fa-calendar-plus"></i> @lang('clinic.dash_book_appointment')
                     </a>
                 @endif
-                @if ($wards_on && auth()->user()->can('admission.create'))
+                @php $p_stay = $wards_on ? \App\Utils\WardCare::activeAdmission($contact->business_id, $contact->id) : null; @endphp
+                @if ($p_stay && auth()->user()->can('admission.view'))
+                    {{-- PosInnova: already in a bed: their stay, not a second admission --}}
+                    <a href="{{ url('admissions/' . $p_stay->id) }}" class="tw-dw-btn tw-dw-btn-sm tw-bg-sky-600 tw-text-white tw-border-none" id="patient_stay">
+                        <i class="fas fa-procedures"></i> {{ __('wardcare.in_bed', ['ward' => optional($p_stay->ward)->name]) }}
+                    </a>
+                @elseif (! $p_stay && $wards_on && auth()->user()->can('admission.create'))
                     <a href="{{ action([\App\Http\Controllers\AdmissionController::class, 'create']) }}?contact_id={{ $contact->id }}"
                         class="tw-dw-btn tw-dw-btn-sm tw-dw-btn-outline">
                         <i class="fas fa-procedures"></i> @lang('lang_v1.admit')

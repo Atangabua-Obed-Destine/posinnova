@@ -72,6 +72,22 @@ class ClinicQueue
             ->toArray();
     }
 
+    /**
+     * Visits of today's waiting room ($q on visits). An emergency brought in shortly before midnight and not seen yet is
+     * still of it: it used to leave every doctor's queue, the board and the bubble at 00:00.
+     */
+    public static function onWaitingDay($q)
+    {
+        return $q->where(fn ($w) => $w->whereDate('visit_date', \Carbon::today()->toDateString())->orWhere(fn ($e) => self::nightEmergency($e)));
+    }
+
+    /** An emergency of the evening before, still waiting or with the doctor. */
+    private static function nightEmergency($q)
+    {
+        return $q->where('type', 'emergency')->where('status', 'open')->whereIn('queue_status', ['waiting', 'with_doctor'])
+            ->whereDate('visit_date', \Carbon::yesterday()->toDateString())->where('checked_in_at', '>=', now()->subHours(12));
+    }
+
     /** Next queue number for the day. Call inside a DB transaction. */
     public static function nextQueueNo($business_id, $date)
     {
@@ -179,8 +195,7 @@ class ClinicQueue
      */
     public static function waitingFor($business_id, $user_id)
     {
-        $visits = Visit::forBusiness($business_id)
-            ->whereDate('visit_date', \Carbon::today()->toDateString())
+        $visits = self::onWaitingDay(Visit::forBusiness($business_id))
             ->whereNotNull('queue_no')
             ->where('status', 'open')
             ->where(function ($q) use ($user_id) {
@@ -234,6 +249,7 @@ class ClinicQueue
             ->whereDate('visit_date', '<', \Carbon::today()->toDateString())
             ->whereDate('visit_date', '>=', \Carbon::today()->subDays($days)->toDateString())
             ->where(fn ($w) => $w->where('doctor_id', (int) $doctor_id)->orWhereNull('doctor_id'))
+            ->whereNot(fn ($w) => self::nightEmergency($w))
             ->whereNotExists(function ($x) {
                 $x->select(\DB::raw(1))->from('consultations')->whereColumn('consultations.visit_id', 'visits.id')->whereNull('consultations.deleted_at');
             })->count();
@@ -244,6 +260,7 @@ class ClinicQueue
         $q = Visit::forBusiness($business_id)->where('status', 'open')->whereIn('queue_status', ['waiting', 'with_doctor'])
             ->whereDate('visit_date', '<', \Carbon::today()->toDateString())
             ->whereDate('visit_date', '>=', \Carbon::today()->subDays($days)->toDateString())
+            ->whereNot(fn ($w) => self::nightEmergency($w))
             ->whereNotExists(function ($x) {
                 $x->select(\DB::raw(1))->from('consultations')->whereColumn('consultations.visit_id', 'visits.id')->whereNull('consultations.deleted_at');
             })
@@ -265,7 +282,7 @@ class ClinicQueue
         $out = [];
         $drafts = \App\Consultation::forBusiness($business_id)->where('status', 'draft')->where('consulted_by', $user_id)
             ->where('updated_at', '>=', now()->subDays(14))
-            ->whereHas('visit', fn ($q) => $q->where('status', 'open'))
+            ->whereHas('visit', fn ($q) => $q->whereIn('status', ['open', 'admitted'])) // put in a bed meanwhile: still to finish
             ->with('patient')->orderByDesc('updated_at')->limit($limit)->get();
         foreach ($drafts as $c) {
             $out[$c->visit_id] = ['kind' => 'draft', 'visit_id' => $c->visit_id, 'name' => optional($c->patient)->name,

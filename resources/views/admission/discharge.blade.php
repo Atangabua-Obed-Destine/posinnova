@@ -48,6 +48,10 @@
                     <span>@lang('inpatient.nothing_owed')</span><b>{!! $m(0) !!}</b>
                 @endif
             </div>
+            @if($st['older'] > 0.004)
+                <p class="ib-meta ib-warn" id="ib_older">{!! __('wardcare.older_debt', ['amount' => $m($st['older'])]) !!}
+                    @can('patient.view_bill')<a href="{{ action([\App\Http\Controllers\ClinicAccountController::class, 'show'], [$a->contact_id]) }}">@lang('wardcare.open_account')</a>@endcan</p>
+            @endif
             <p class="ib-meta"><a href="{{ action([\App\Http\Controllers\AdmissionController::class, 'printBill'], [$a->id]) }}" target="_blank"><i class="fas fa-print" aria-hidden="true"></i> @lang('inpatient.print_bill')</a></p>
         </div>
 

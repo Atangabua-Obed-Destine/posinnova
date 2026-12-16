@@ -809,6 +809,8 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::post('admissions/{id}/discharge', [\App\Http\Controllers\AdmissionController::class, 'discharge']);
     Route::post('admissions/{id}/caretaker', [\App\Http\Controllers\AdmissionController::class, 'addCaretaker']);
     Route::post('admissions/{id}/transfer-ward', [\App\Http\Controllers\AdmissionController::class, 'transferWard']);
+    Route::get('admissions/{id}/round', [\App\Http\Controllers\AdmissionController::class, 'round']);
+    Route::post('admissions/{id}/bed', [\App\Http\Controllers\AdmissionController::class, 'setBed']);
     // PosInnova inpatient billing
     Route::post('admissions/{id}/payment', [\App\Http\Controllers\AdmissionController::class, 'takePayment']);
     Route::post('admissions/{id}/service', [\App\Http\Controllers\AdmissionController::class, 'addService']);
@@ -914,6 +916,7 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::get('clinic/emergency/create', [\App\Http\Controllers\ClinicEmergencyController::class, 'create']);
     Route::post('clinic/emergency', [\App\Http\Controllers\ClinicEmergencyController::class, 'store']);
     Route::post('clinic/emergency/{id}/triage', [\App\Http\Controllers\ClinicEmergencyController::class, 'retriage']);
+    Route::post('clinic/emergency/{id}/person', [\App\Http\Controllers\ClinicEmergencyController::class, 'person']);
     Route::get('clinic/documents/create', [\App\Http\Controllers\ClinicDocumentController::class, 'create']);
     Route::post('clinic/documents', [\App\Http\Controllers\ClinicDocumentController::class, 'store']);
     Route::get('clinic/documents/{id}', [\App\Http\Controllers\ClinicDocumentController::class, 'show'])->whereNumber('id');
@@ -977,6 +980,7 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::get('clinic/appointments/upcoming', [\App\Http\Controllers\ClinicAppointmentController::class, 'upcoming']);
     Route::get('clinic/appointments/pending', [\App\Http\Controllers\ClinicAppointmentController::class, 'pending']);
     Route::get('clinic/activity', [\App\Http\Controllers\ClinicActivityController::class, 'index']);
+    Route::get('clinic/alert/{key}', [\App\Http\Controllers\ClinicActivityController::class, 'open']);
     // the activity widget's list: clinic and E-Ride together (clinic/activity kept for pages still open)
     Route::get('activity', [\App\Http\Controllers\ClinicActivityController::class, 'index']);
     Route::get('clinic/appointments/free-slots', [\App\Http\Controllers\ClinicAppointmentController::class, 'freeSlots']);

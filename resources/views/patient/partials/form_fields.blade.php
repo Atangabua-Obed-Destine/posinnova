@@ -202,6 +202,7 @@
                         <div class="form-group" style="margin-bottom:6px;">
                             <label for="contact_person_relationship">@lang('clinic.cp_relationship'):</label>
                             <select name="contact_person_relationship" id="contact_person_relationship" class="form-control">
+                                @if (! $cp_rel)<option value="" selected>{{ __('messages.please_select') }}</option>@endif
                                 @foreach ($cp_choices as $rk => $rl)
                                     <option value="{{ $rk }}" {{ (string) $cp_rel === (string) $rk ? 'selected' : '' }}>{{ $rl }}</option>
                                 @endforeach

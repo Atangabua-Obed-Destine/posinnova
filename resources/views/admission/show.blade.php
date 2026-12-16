@@ -12,17 +12,27 @@
     <div class="tw-bg-white tw-shadow-sm tw-rounded-xl tw-ring-1 tw-ring-gray-200 tw-p-4 sm:tw-p-5 tw-mb-4">
         <div class="tw-flex tw-flex-wrap tw-items-center tw-justify-between tw-gap-4">
             <div>
-                <p class="tw-text-xl tw-font-semibold tw-text-gray-900 tw-mb-1">{{ optional($a->patient)->name }}
+                <p class="tw-text-xl tw-font-semibold tw-text-gray-900 tw-mb-1">@can('patient.view')<a href="{{ action([\App\Http\Controllers\PatientController::class, 'show'], [$a->contact_id]) }}" class="tw-text-gray-900 hover:tw-underline">{{ optional($a->patient)->name }}</a>@else{{ optional($a->patient)->name }}@endcan
                     <small class="tw-text-gray-500">{{ optional($pd)->file_number ? '· ' . $pd->file_number : '' }}</small>
                 </p>
                 <p class="tw-text-sm tw-text-gray-500 tw-mb-0">
                     <span class="label label-info">{{ $a->ref_no }}</span>
-                    {{ optional($a->ward)->name }} @if($a->bed) · {{ __('lang_v1.bed') }} {{ $a->bed->bed_number }} @endif ·
+                    {{ optional($a->ward)->name }} @if($a->bed) · {{ __('lang_v1.bed') }} {{ $a->bed->bed_number }} @elseif($a->status == 'active') · <span class="label label-warning" id="adm_no_bed">@lang('wardcare.no_bed')</span> @endif ·
+                    @if(optional($pd)->sex || optional($pd)->date_of_birth){{ optional($pd)->sex }} {{ optional($pd)->date_of_birth ? \Carbon::parse($pd->date_of_birth)->age : '' }} · @endif
                     <span class="label {{ $a->status == 'active' ? 'label-success' : 'label-default' }}">{{ __('lang_v1.admission_status_' . $a->status) }}</span>
                 </p>
             </div>
-            <div class="tw-flex tw-items-center tw-gap-2">
+            <div class="tw-flex tw-flex-wrap tw-items-center tw-gap-2">
                 @if($a->status == 'active')
+                    @if($care['round_url'])
+                        <a href="{{ $care['round_url'] }}" class="tw-dw-btn tw-dw-btn-sm tw-text-white tw-border-none" style="background:#4f46e5" id="adm_round"><i class="fas fa-user-md"></i> @lang('wardcare.write_round')</a>
+                    @endif
+                    @if(auth()->user()->can('theatre.book') && \App\Utils\ClinicSettings::sectionOn(session('user.business_id'), 'theatre'))
+                        <a href="{{ action([\App\Http\Controllers\TheatreController::class, 'create'], ['contact_id' => $a->contact_id]) }}" class="tw-dw-btn tw-dw-btn-sm tw-dw-btn-outline" id="adm_theatre"><i class="fas fa-cut"></i> @lang('lang_v1.book_theatre')</a>
+                    @endif
+                    @if(! $a->bed_id && $free_beds->where('ward_id', $a->ward_id)->isNotEmpty())
+                        <button type="button" class="tw-dw-btn tw-dw-btn-sm" style="background:#b54708;color:#fff;border:none" data-toggle="modal" data-target="#bed_modal" id="adm_give_bed"><i class="fas fa-bed"></i> @lang('wardcare.give_bed')</button>
+                    @endif
                     @if(auth()->user()->can('ward_dispense.create') && auth()->user()->can('sell.create'))
                         <a href="{{ action([\App\Http\Controllers\SellPosController::class, 'create']) }}?admission_id={{ $a->id }}"
                             class="tw-dw-btn tw-dw-btn-sm tw-bg-green-600 tw-text-white tw-border-none">
@@ -45,12 +55,16 @@
                 </a>
             </div>
         </div>
+        @if($a->status == 'active')
+            @include('clinic.partials.allergies_of', ['contact' => $a->patient])
+        @endif
     </div>
 
     <div class="nav-tabs-custom">
         <ul class="nav nav-tabs">
             <li class="active"><a href="#adm_overview" data-toggle="tab"><i class="fas fa-info-circle"></i> @lang('lang_v1.overview')</a></li>
             <li><a href="#adm_caretakers" data-toggle="tab"><i class="fas fa-user-friends"></i> @lang('lang_v1.caretakers')</a></li>
+            @if($care['may_read'])<li><a href="#adm_doctor" data-toggle="tab"><i class="fas fa-user-md"></i> @lang('wardcare.tab_doctor')@if($care['notes']->count()) <span class="badge">{{ $care['notes']->count() }}</span>@endif</a></li>@endif
             <li><a href="#adm_vitals" data-toggle="tab"><i class="fas fa-heartbeat"></i> @lang('lang_v1.vitals_chart')</a></li>
             <li><a href="#adm_mar" data-toggle="tab"><i class="fas fa-pills"></i> @lang('lang_v1.mar')</a></li>
             <li><a href="#adm_notes" data-toggle="tab"><i class="fas fa-notes-medical"></i> @lang('lang_v1.nursing_notes')</a></li>
@@ -62,7 +76,8 @@
             <div class="tab-pane active" id="adm_overview">
                 <table class="table table-bordered">
                     <tr><th width="30%">@lang('lang_v1.ward')</th><td>{{ optional($a->ward)->name }}</td></tr>
-                    <tr><th>@lang('lang_v1.bed')</th><td>{{ optional($a->bed)->bed_number ?: '-' }}</td></tr>
+                    <tr><th>@lang('lang_v1.bed')</th><td>{{ optional($a->bed)->bed_number ?: '-' }}
+                        @if($a->status == 'active' && $free_beds->where('ward_id', $a->ward_id)->isNotEmpty()) <button type="button" class="btn btn-xs btn-default" data-toggle="modal" data-target="#bed_modal" id="adm_bed_btn">{{ $a->bed_id ? __('wardcare.change_bed') : __('wardcare.give_bed') }}</button>@endif</td></tr>
                     <tr><th>@lang('lang_v1.admission_date')</th><td>{{ @format_datetime($a->admission_date) }}</td></tr>
                     <tr><th>@lang('lang_v1.days_admitted')</th><td>{{ $a->days_admitted }}</td></tr>
                     <tr><th>@lang('lang_v1.admitting_doctor')</th><td>{{ optional($a->admittingDoctor)->user_full_name ?? '-' }}</td></tr>
@@ -124,12 +139,26 @@
                 </table>
             </div>
 
+            {{-- ============ PosInnova: THE DOCTORS: rounds, tests, operations (App\Utils\WardCare::ofStay) ============ --}}
+            @if($care['may_read'])
+            <div class="tab-pane" id="adm_doctor">
+                @include('admission.partials.doctor')
+            </div>
+            @endif
+
             {{-- ============ NURSING: VITALS ============ --}}
             <div class="tab-pane" id="adm_vitals">
                 @php $lv = $nursing['latest_vital']; @endphp
 
                 {{-- KPI strip --}}
                 <div class="tw-grid tw-grid-cols-2 sm:tw-grid-cols-4 tw-gap-3 tw-mb-4">
+                    @if(! $lv)
+                    {{-- PosInnova: nothing measured is not "stable" --}}
+                    <div class="tw-rounded-xl tw-ring-1 tw-ring-amber-300 tw-bg-amber-50 tw-p-3" id="adm_no_vitals">
+                        <p class="tw-text-xs tw-text-gray-500 tw-mb-1">@lang('lang_v1.latest_status')</p>
+                        <p class="tw-text-base tw-font-bold" style="color:#93370d"><i class="fas fa-question-circle"></i> @lang('wardcare.no_vitals')</p>
+                    </div>
+                    @else
                     <div class="tw-rounded-xl tw-ring-1 {{ $nursing['kpis']['abnormal_latest'] ? 'tw-ring-red-200 tw-bg-red-50' : 'tw-ring-green-200 tw-bg-green-50' }} tw-p-3">
                         <p class="tw-text-xs tw-text-gray-500 tw-mb-1">@lang('lang_v1.latest_status')</p>
                         <p class="tw-text-base tw-font-bold {{ $nursing['kpis']['abnormal_latest'] ? 'tw-text-red-600' : 'tw-text-green-600' }}">
@@ -137,6 +166,7 @@
                             {{ $nursing['kpis']['abnormal_latest'] ? __('lang_v1.needs_attention') : __('lang_v1.stable') }}
                         </p>
                     </div>
+                    @endif
                     <div class="tw-rounded-xl tw-ring-1 tw-ring-gray-200 tw-bg-white tw-p-3">
                         <p class="tw-text-xs tw-text-gray-500 tw-mb-1">@lang('lang_v1.vitals_today')</p>
                         <p class="tw-text-xl tw-font-bold tw-text-gray-900">{{ $nursing['kpis']['vitals_today'] }}</p>
@@ -236,6 +266,7 @@
                             <div class="col-sm-2"><div class="form-group">{!! Form::label('administered_at', __('lang_v1.time')) !!}{!! Form::text('administered_at', \Carbon::now()->format('Y-m-d H:i'), ['class' => 'form-control']) !!}</div></div>
                             <div class="col-sm-12"><div class="form-group">{!! Form::label('notes', __('lang_v1.notes')) !!}{!! Form::textarea('notes', null, ['class' => 'form-control pi-points pi-quiet', 'rows' => 1, 'maxlength' => 2000]) !!}</div></div>
                         </div>
+                        <div id="mar_allergy" class="alert alert-danger" role="alert" style="display:none"></div>
                         <button type="submit" class="tw-dw-btn tw-dw-btn-sm tw-bg-green-600 tw-text-white tw-border-none">@lang('lang_v1.record_administration')</button>
                         {!! Form::close() !!}
                     @endcomponent
@@ -337,6 +368,12 @@
                                 {!! Form::label('to_ward_id', __('lang_v1.to_ward') . ':*') !!}
                                 {!! Form::select('to_ward_id', \App\Ward::forDropdown(session('user.business_id'), true), null, ['class' => 'form-control', 'required']) !!}
                             </div>
+                            {{-- PosInnova: the bed is chosen with the ward (the patient used to arrive there without one) --}}
+                            @php $beds_by_ward = $free_beds->groupBy('ward_id')->map(fn ($b) => $b->map(fn ($x) => [$x->id, $x->bed_number])->values()); @endphp
+                            <div class="form-group">
+                                <label for="to_bed_id">@lang('wardcare.bed_optional'):</label>
+                                <select name="to_bed_id" id="to_bed_id" class="form-control" data-beds="{{ $beds_by_ward->toJson() }}" data-later="{{ __('wardcare.bed_later') }}" data-none="{{ __('wardcare.no_free_bed') }}"></select>
+                            </div>
                             <div class="form-group">
                                 {!! Form::label('reason', __('lang_v1.reason') . ':') !!}
                                 {!! Form::textarea('reason', null, ['class' => 'form-control pi-points pi-quiet', 'rows' => 2]) !!}
@@ -352,6 +389,19 @@
                 </div>
             </div>
         @endcan
+        @if($free_beds->where('ward_id', $a->ward_id)->isNotEmpty())
+            <div class="modal fade" id="bed_modal" tabindex="-1" role="dialog">
+                <div class="modal-dialog modal-sm" role="document"><div class="modal-content">
+                    <form method="POST" action="{{ action([\App\Http\Controllers\AdmissionController::class, 'setBed'], [$a->id]) }}">
+                        @csrf
+                        <div class="modal-header"><button type="button" class="close" data-dismiss="modal">&times;</button><h4 class="modal-title">{{ $a->bed_id ? __('wardcare.change_bed') : __('wardcare.give_bed') }}</h4></div>
+                        <div class="modal-body"><label for="set_bed_id">{{ optional($a->ward)->name }}</label>
+                            <select name="bed_id" id="set_bed_id" class="form-control" required>@foreach($free_beds->where('ward_id', $a->ward_id) as $fb)<option value="{{ $fb->id }}">{{ $fb->bed_number }}</option>@endforeach</select></div>
+                        <div class="modal-footer"><button type="submit" class="tw-dw-btn tw-dw-btn-primary tw-text-white">@lang('messages.save')</button></div>
+                    </form>
+                </div></div>
+            </div>
+        @endif
     @endif
 
     {{-- Pay-due modal (reuse customer payment flow) --}}
@@ -369,7 +419,15 @@
 <script>
     // PosInnova inpatient billing
     $(function () {
-        if (location.hash === '#adm_bill') { $('a[href="#adm_bill"]').tab('show'); }
+        if (/^#adm_[a-z]+$/.test(location.hash)) { $('.nav-tabs a[href="' + location.hash + '"]').tab('show'); }
+        // PosInnova: the free beds of the ward chosen in the transfer window
+        var $tb = $('#to_bed_id');
+        $('#transfer_modal [name=to_ward_id]').on('change', function () {
+            var beds = ($tb.data('beds') || {})[$(this).val()] || [];
+            $tb.empty().append(new Option(beds.length ? $tb.data('later') : $tb.data('none'), ''));
+            $.each(beds, function (i, b) { $tb.append(new Option(b[1], b[0])); });
+            if (beds.length) { $tb.val(beds[0][0]); }
+        }).trigger('change');
         $('#ib_pay_modal').on('show.bs.modal', function (e) {
             var kind = $(e.relatedTarget).data('kind') || 'payment', $t = $('#ib_pay_title');
             $('#ib_pay_kind').val(kind);
@@ -401,7 +459,15 @@
                 $('#mar_rx_id').val($(this).data('rx'));
                 $('#mar_product_id').val($(this).data('product'));
                 $('html, body').animate({ scrollTop: $('#mar_form').offset().top - 80 }, 300);
+                marAllergy();
             });
+            // PosInnova: a medicine the patient is allergic to, said before it is given (window.PiAllergy, the box on top)
+            function marAllergy() {
+                var hit = window.PiAllergy ? PiAllergy.match($('#mar_drug_name').val()) : null;
+                $('#mar_allergy').toggle(!!hit).text(hit ? (hit.kind === 'same' ? @json(__('phealth.alg_hit_same')) : @json(__('phealth.alg_hit_related'))).replace(':allergy', hit.allergy).replace(':family', hit.label) + ' ' + @json(__('wardcare.allergy_stop')) : '');
+            }
+            $(document).on('input change', '#mar_drug_name', marAllergy);
+            if (window.PiAllergy) { PiAllergy.onChange.push(marAllergy); }
         });
     </script>
 @endsection

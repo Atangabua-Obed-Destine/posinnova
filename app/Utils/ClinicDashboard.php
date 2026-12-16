@@ -86,11 +86,13 @@ class ClinicDashboard
         // the waiting room is for the front desk, the doctors and the cashier (pay-first clinics)
         $sees_all = $user->can('visit.view') || $user->can('visit.create') || $user->can('patient.view_bill');
         if ($sees_all || $user->can('visit.receive_patients')) {
-            $q = Visit::forBusiness($business_id)->whereDate('visit_date', $today->toDateString())->whereNotNull('queue_no');
+            $q = ClinicQueue::onWaitingDay(Visit::forBusiness($business_id))->whereNotNull('queue_no');
+            // PosInnova: an emergency nobody has taken yet waits for every doctor (their home said "Nobody is waiting")
+            $for_me = fn ($v) => $v->doctor_id == $user->id || ($v->type === 'emergency' && ! $v->doctor_id && $v->status == 'open' && $v->queue_status == 'waiting');
             // a doctor who cannot see the whole clinic sees only their own patients
             $mine_only = ! $sees_all;
             if ($mine_only) {
-                $q->where('doctor_id', $user->id);
+                $q->where(fn ($w) => $w->where('doctor_id', $user->id)->orWhere(fn ($e) => $e->where('type', 'emergency')->whereNull('doctor_id')));
             }
             $visits = $q->with(['patient.patientDetails', 'doctor', 'appointment', 'feeTransaction'])->orderBy('queue_no')->get();
             $waiting = $visits->filter(function ($v) {
@@ -107,7 +109,7 @@ class ClinicDashboard
             $personal = $mine_only || ($is_doctor && ! $user->can('visit.create'));
             $d['tiles'][] = ['key' => 'waiting', 'icon' => 'list-numbers', 'tone' => 'amber', 'url' => $queue_url,
                 'label' => $personal ? __('clinic.dash_waiting_for_me') : __('clinic.dash_waiting'),
-                'value' => $personal ? $waiting->where('doctor_id', $user->id)->count() : $waiting->count(),
+                'value' => $personal ? $waiting->filter($for_me)->count() : $waiting->count(),
                 'sub' => $with_doctor->count() ? __('clinic.dash_with_doctor_n', ['n' => $with_doctor->count()]) : null];
             $counted = $personal ? $visits->where('doctor_id', $user->id) : $visits;
             $d['tiles'][] = ['key' => 'seen', 'icon' => 'stethoscope', 'tone' => 'green', 'url' => $queue_url,
@@ -115,8 +117,8 @@ class ClinicDashboard
                 'sub' => trans_choice('clinic.dash_checked_in_n', $n_in = $counted->whereNotIn('queue_status', ['cancelled'])->count(), ['n' => $n_in])];
 
             // a doctor's list holds only their patients; otherwise everybody, the user's own first
-            $active = $waiting->merge($with_doctor)->filter(function ($v) use ($personal, $user) {
-                return ! $personal || $v->doctor_id == $user->id;
+            $active = $waiting->merge($with_doctor)->filter(function ($v) use ($personal, $for_me) {
+                return ! $personal || $for_me($v);
             })->sortBy(function ($v) use ($user) {
                 // PosInnova: emergencies first (by triage colour), as in the doctors' queue
                 $em = $v->type === 'emergency' ? '0'.(int) ($v->triage_level ?: 4) : '9';
@@ -223,9 +225,8 @@ class ClinicDashboard
         // ---------- dispensary (same rule as the dispensary queue: last 30 days, something still to give)
         if ($user->can('prescription.dispense')) {
             $waiting_sql = Dispensing::waitingCountSql();
-            $rx = Consultation::forBusiness($business_id)->where('consultations.status', 'final')
-                ->where('consultations.updated_at', '>=', now()->subDays(30))
-                ->whereRaw($waiting_sql.' > 0');
+            $rx = Dispensing::waitingQuery($business_id)
+                ->where('consultations.updated_at', '>=', now()->subDays(30));
             $n = (clone $rx)->count();
             $url = action([\App\Http\Controllers\ClinicDispensaryController::class, 'index']);
             $d['tiles'][] = ['key' => 'dispensary', 'icon' => 'pill', 'tone' => 'teal', 'url' => $url,

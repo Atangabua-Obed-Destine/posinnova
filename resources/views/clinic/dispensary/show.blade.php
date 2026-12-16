@@ -26,6 +26,7 @@
         @endif
     </div>
 
+    <div style="margin-bottom:12px">@include('clinic.partials.allergies_of', ['contact' => $consultation->patient])</div>
     @if ($consultation->status != 'final')
         <div class="callout callout-warning">@lang('clinic.rx_consultation_draft')</div>
     @endif

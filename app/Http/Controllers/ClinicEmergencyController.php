@@ -31,8 +31,7 @@ class ClinicEmergencyController extends Controller
     public function index()
     {
         $business_id = $this->guard();
-        $visits = Visit::forBusiness($business_id)->where('type', 'emergency')
-            ->whereDate('visit_date', \Carbon::today()->toDateString())
+        $visits = ClinicQueue::onWaitingDay(Visit::forBusiness($business_id)->where('type', 'emergency'))
             ->with(['patient.patientDetails', 'doctor'])->get()
             ->sortBy(fn ($v) => (in_array($v->queue_status, ['waiting', 'with_doctor']) && $v->status === 'open' ? '0' : '1').$v->triage_level.sprintf('%06d', $v->queue_no))
             ->values();
@@ -100,6 +99,53 @@ class ClinicEmergencyController extends Controller
         }
 
         return redirect()->action([self::class, 'index'])->with('status', ['success' => true, 'msg' => $msg]);
+    }
+
+    /**
+     * POST clinic/emergency/{visit}/person: the nurse who registered the emergency puts right the sex, the age or the
+     * description, or gives the real name when papers or the family are found. Only while the patient is not identified:
+     * after that the file is corrected by reception, as any other.
+     */
+    public function person(Request $request, $id)
+    {
+        $business_id = $this->guard();
+        $visit = Visit::forBusiness($business_id)->where('type', 'emergency')->with('patient')->findOrFail($id);
+        $pd = \App\PatientDetail::where('business_id', $business_id)->where('contact_id', $visit->contact_id)->first();
+        if (! $pd || ! $pd->is_unidentified || ! $visit->patient) {
+            return redirect()->back()->with('status', ['success' => false, 'msg' => __('wardcare.person_not_now')]);
+        }
+        $sex = in_array($request->input('sex'), ['M', 'F'], true) ? $request->input('sex') : null;
+        $age = is_numeric($request->input('age')) ? max(0, min(120, (int) $request->input('age'))) : null;
+        $name = trim(preg_replace('/\s+/u', ' ', (string) $request->input('name')));
+        \DB::transaction(function () use ($visit, $pd, $sex, $age, $name, $request) {
+            $pd->sex = $sex;
+            if ($age !== null && (! $pd->date_of_birth || \Carbon::parse($pd->date_of_birth)->age !== $age)) {
+                $pd->date_of_birth = \Carbon::today()->subYears($age)->startOfYear()->toDateString();
+                $pd->dob_estimated = 1;
+            }
+            $pd->unidentified_note = mb_substr(trim((string) $request->input('description')), 0, 250) ?: null;
+            $c = $visit->patient;
+            if (mb_strlen($name) >= 2) {
+                $parts = explode(' ', $name, 2);
+                $c->prefix = null;
+                $c->middle_name = null;
+                $c->first_name = mb_substr($parts[0], 0, 100);
+                $c->last_name = isset($parts[1]) ? mb_substr($parts[1], 0, 100) : null;
+                $c->name = mb_substr($name, 0, 190);
+                $pd->is_unidentified = 0;
+                $pd->identified_at = now();
+            } else {
+                $c->name = $c->first_name = ClinicEmergency::unknownName($sex, $age);
+            }
+            $phone = preg_replace('/[^0-9+ ]/', '', (string) $request->input('phone'));
+            if (strlen(preg_replace('/\D/', '', $phone)) >= 8) {
+                $c->mobile = mb_substr(trim($phone), 0, 30);
+            }
+            $c->save();
+            $pd->save();
+        });
+
+        return redirect()->back()->with('status', ['success' => true, 'msg' => __('wardcare.person_saved')]);
     }
 
     /** POST clinic/emergency/{visit}/triage: triage_level (a nurse re-assesses). */

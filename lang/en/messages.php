@@ -52,4 +52,5 @@ return [
     // Report export strings (auto-added)
     'by' => 'By',
     'status' => 'Status',
+    'unauthorized_action' => 'You are not allowed to do this.',
 ];

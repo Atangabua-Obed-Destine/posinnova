@@ -26,6 +26,7 @@
                 <i class="fa fa-arrow-left"></i> @lang('messages.back')
             </a>
         </div>
+        @include('clinic.partials.allergies_of', ['contact' => $t->patient])
     </div>
 
     <div class="row">

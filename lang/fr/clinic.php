@@ -315,7 +315,7 @@ return [
     // ---- Phase 3: dispensary and patient accounts
     'dispensary' => 'Dispensaire',
     'dispensary_help' => 'Ordonnances avec des médicaments encore à délivrer',
-    'dispensary_refresh_note' => 'La liste s\'actualise toutes les 30 secondes. Une ordonnance apparaît ici quand le médecin termine la consultation.',
+    'dispensary_refresh_note' => 'La liste s\'actualise toutes les 30 secondes. Une ordonnance apparaît ici quand le médecin termine la consultation ; pour une urgence, ou un médicament marqué « stat », dès que le médecin enregistre.',
     'rx_waiting_tab' => 'En attente',
     'rx_done_tab' => 'Traitées (7 derniers jours)',
     'rx_lines_waiting' => ':n médicament(s) sur :total en attente',

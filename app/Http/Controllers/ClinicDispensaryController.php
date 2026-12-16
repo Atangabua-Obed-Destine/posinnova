@@ -47,16 +47,17 @@ class ClinicDispensaryController extends Controller
         $show = $request->input('show') == 'done' ? 'done' : 'waiting';
         $waiting_sql = Dispensing::waitingCountSql();
 
-        $query = Consultation::forBusiness($business_id)
-            ->where('consultations.status', 'final')
+        $query = Dispensing::readyScope(Consultation::forBusiness($business_id))
             ->join('contacts as c', 'c.id', '=', 'consultations.contact_id')
             ->leftJoin('patient_details as pd', 'pd.contact_id', '=', 'consultations.contact_id')
             ->leftJoin('users as u', 'u.id', '=', 'consultations.consulted_by')
+            ->leftJoin('visits as v', 'v.id', '=', 'consultations.visit_id')
             ->whereExists(function ($q) {
                 $q->select(DB::raw(1))->from('consultation_prescriptions as x')->whereColumn('x.consultation_id', 'consultations.id');
             })
             ->select(
-                'consultations.id', 'consultations.contact_id', 'consultations.visit_id', 'consultations.ref_no', 'consultations.created_at', 'consultations.updated_at',
+                'consultations.id', 'consultations.contact_id', 'consultations.visit_id', 'consultations.ref_no', 'consultations.created_at', 'consultations.updated_at', 'consultations.status as cons_status',
+                'v.type as visit_type', 'v.status as visit_status',
                 'c.name as patient_name', 'c.mobile', 'pd.file_number',
                 DB::raw("TRIM(CONCAT(COALESCE(u.surname, ''), ' ', COALESCE(u.first_name, ''), ' ', COALESCE(u.last_name, ''))) as doctor_name"),
                 DB::raw('(SELECT COUNT(*) FROM consultation_prescriptions y WHERE y.consultation_id = consultations.id) as line_count'),
@@ -69,6 +70,8 @@ class ClinicDispensaryController extends Controller
             $days = (int) $request->input('days', 30);
             $query->whereRaw($waiting_sql.' > 0')
                 ->where('consultations.updated_at', '>=', now()->subDays(max(1, min($days, 365))))
+                // an emergency of the last two days goes before everyone, whenever it came
+                ->orderByRaw("(v.type = 'emergency' AND consultations.updated_at >= ?) DESC", [now()->subDays(2)])
                 ->orderBy('consultations.updated_at');
         } else {
             $query->whereRaw($waiting_sql.' = 0')

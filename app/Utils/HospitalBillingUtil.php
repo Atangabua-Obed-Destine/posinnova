@@ -108,7 +108,9 @@ class HospitalBillingUtil extends Util
 
         // Stamp the hospital links (columns added in earlier phases).
         $transaction->visit_id = $opts['visit_id'] ?? null;
-        $transaction->admission_id = $opts['admission_id'] ?? null;
+        // PosInnova: a patient in a bed: whatever is charged now is of the stay (an operation booked from the menu, a
+        // scan, a test were missing from the bill at discharge)
+        $transaction->admission_id = ($opts['admission_id'] ?? null) ?: optional(WardCare::activeAdmission($business_id, $contact_id))->id;
         $transaction->save();
 
         if ($cover) {

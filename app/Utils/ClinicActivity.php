@@ -35,8 +35,13 @@ class ClinicActivity
             // PosInnova step 3: notifiable diseases to report to the district at once
             'notify' => ClinicIcd10::canPublicHealth($user),
         ];
+        // PosInnova: the work of an emergency for the pharmacy, the laboratory and imaging, and the patients to put in a bed.
+        // For the people who do that work: not the doctor (who asked) nor an Admin, who has every permission.
+        $works = ! $src['waiting'] && ! $user->hasRole('Admin#'.$business_id);
+        $src['urgent'] = $works ? array_filter(['rx' => $user->can('prescription.dispense'), 'lab' => $user->can('lab_result.enter'), 'img' => $user->can('imaging_result.enter')]) : [];
+        $src['admit'] = $works && WardCare::knowsBeds($user) && ClinicSettings::sectionOn($business_id, 'wards');
 
-        return ($src['requests'] || $src['waiting'] || $src['resume'] || $src['notify']) ? $src + ['_pending' => $pending] : null;
+        return ($src['requests'] || $src['waiting'] || $src['resume'] || $src['notify'] || $src['urgent'] || $src['admit']) ? $src + ['_pending' => $pending] : null;
     }
 
     /** The list for the widget: {items, needs, total}. */
@@ -47,6 +52,40 @@ class ClinicActivity
             return null;
         }
         $items = [];
+
+        // PosInnova: first of all what a doctor must know at once: danger signs on the ward, a critical result; then results
+        // of patients still in care. Opening one marks it seen (App\Utils\WardCare).
+        if ($src['waiting']) {
+            foreach (WardCare::forDoctor($business_id, $user->id) as $a) {
+                $items[] = [
+                    'key' => $a['key'], 'kind' => $a['kind'], 'group' => $a['urgent'] ? 'now' : 'progress', 'id' => $a['key'],
+                    'icon' => $a['icon'], 'color' => $a['urgent'] ? '#b42318' : '#0e7490',
+                    'title' => $a['title'], 'sub' => $a['sub'],
+                    'action' => 'link', 'label' => __('wardcare.al_open'), 'url' => url('clinic/alert/'.$a['key']),
+                    'peek' => __($a['urgent'] ? 'wardcare.al_peek' : 'wardcare.al_peek_result'),
+                ];
+            }
+        }
+        if (! empty($src['urgent'])) {
+            foreach (WardCare::emergencyWork($business_id, $src['urgent']) as $a) {
+                $items[] = [
+                    'key' => $a['key'], 'kind' => 'urgent', 'group' => 'now', 'id' => $a['key'], 'icon' => $a['icon'], 'color' => '#b42318',
+                    'title' => $a['title'], 'sub' => $a['sub'], 'action' => 'link', 'label' => __('wardcare.al_open'), 'url' => $a['url'],
+                    'peek' => __('wardcare.al_peek'),
+                ];
+            }
+        }
+        if (! empty($src['admit'])) {
+            foreach (WardCare::toAdmit($business_id, 6) as $c) {
+                $items[] = [
+                    'key' => 'adm'.$c->id, 'kind' => 'admit', 'group' => 'now', 'id' => $c->id, 'icon' => 'fa-procedures', 'color' => '#6d28d9',
+                    'title' => __('wardcare.al_admit', ['name' => optional($c->patient)->name]),
+                    'sub' => trim(optional($c->consultedBy)->user_full_name).' · '.$c->created_at->format($c->created_at->isToday() ? 'H:i' : 'd/m H:i'),
+                    'action' => 'link', 'label' => __('lang_v1.admit'),
+                    'url' => WardCare::admitUrl($c), 'peek' => __('wardcare.al_peek_admit'),
+                ];
+            }
+        }
 
         if ($src['requests']) {
             $pending = $src['_pending'] ?? ClinicAppointments::pendingFor($business_id, $user);

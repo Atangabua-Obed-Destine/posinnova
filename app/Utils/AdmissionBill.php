@@ -257,18 +257,21 @@ class AdmissionBill
 
     /**
      * The stay's invoices on the patient, oldest first, each with paid, due, insurer part and category:
-     * everything charged with this admission, plus what the stay's visit was charged from the admission on.
+     * everything charged with this admission, what its visit was charged (the emergency, the scan before the bed) and
+     * everything else charged to the patient while in the bed (medicines from the till, an operation). Before, only the
+     * first was counted: a patient left "owing 47,000" who owed 324,000.
      */
     public function invoices(Admission $a)
     {
         $q = Transaction::where('business_id', $a->business_id)->where('contact_id', $a->contact_id)
             ->where('type', 'sell')->where('status', 'final')
             ->where(function ($q) use ($a) {
-                $q->where('admission_id', $a->id);
-                if ($a->visit_id) {
-                    $q->orWhere(function ($q) use ($a) {
-                        $q->where('visit_id', $a->visit_id)->whereNull('admission_id')->where('transaction_date', '>=', $a->admission_date);
-                    });
+                $until = $a->discharge_date ?: now();
+                $q->where('admission_id', $a->id)
+                    ->orWhere(fn ($q) => $q->whereNull('admission_id')->whereBetween('transaction_date', [$a->admission_date, $until]));
+                // the visit this stay comes from: on the bill of its first stay only
+                if ($a->visit_id && ! Admission::where('visit_id', $a->visit_id)->where('id', '<', $a->id)->exists()) {
+                    $q->orWhere(fn ($q) => $q->where('visit_id', $a->visit_id)->whereNull('admission_id')->where('transaction_date', '<=', $until));
                 }
             })
             ->orderBy('transaction_date')->orderBy('id');
@@ -277,7 +280,8 @@ class AdmissionBill
             return collect();
         }
         $ids = $txs->pluck('id')->all();
-        $types = VisitCharge::whereIn('reference_id', $ids)->where('reference_type', 'transaction')->pluck('charge_type', 'reference_id');
+        // (reference_id is always the invoice; reference_type only says where it came from: a visit, a lab request, the theatre)
+        $types = VisitCharge::where('business_id', $a->business_id)->whereIn('reference_id', $ids)->pluck('charge_type', 'reference_id');
         $insurer = ClinicInsuranceShare::whereIn('patient_transaction_id', $ids)->select('patient_transaction_id', DB::raw('SUM(amount) as amt'))
             ->groupBy('patient_transaction_id')->pluck('amt', 'patient_transaction_id');
         $names = DB::table('transaction_sell_lines as l')->join('products as p', 'p.id', '=', 'l.product_id')
@@ -344,6 +348,7 @@ class AdmissionBill
         $due = round($invoices->sum('due'), 4);
         $credit = round((float) $a->credit, 4);
         $balance = round($due - $credit, 4);
+        $older = $this->olderDebt($a, $invoices->pluck('id')->all());
 
         $rate = $a->status === 'active' ? $this->currentRate($a) : 0;
         $posted = AdmissionBedDay::where('admission_id', $a->id)->count();
@@ -355,12 +360,20 @@ class AdmissionBill
         return [
             'groups' => $groups,
             'charges' => $charges, 'insurer' => $insurer, 'gross' => round($charges + $insurer, 4),
-            'paid' => $paid, 'due' => $due, 'credit' => $credit, 'balance' => $balance,
+            'paid' => $paid, 'due' => $due, 'credit' => $credit, 'balance' => $balance, 'older' => $older,
             'money' => AdmissionMoney::where('admission_id', $a->id)->orderBy('id')->get(),
             'days' => $posted, 'rate_now' => $rate, 'tonight' => $tonight,
             'covers_days' => $covers,
             'top_up' => $balance > 0.004 ? $balance : 0,
         ];
+    }
+
+    /** What the patient still owes besides this stay (an earlier visit): said on the bill, not added to it. */
+    private function olderDebt(Admission $a, array $of_the_stay)
+    {
+        return round(Transaction::where('business_id', $a->business_id)->where('contact_id', $a->contact_id)
+            ->where('type', 'sell')->where('status', 'final')->where('payment_status', '!=', 'paid')->whereNotIn('id', $of_the_stay ?: [0])
+            ->get(['id', 'final_total'])->sum(fn ($t) => max(0, (float) $t->final_total - (float) $this->tu->getTotalPaid($t->id))), 4);
     }
 
     /** What the patient owes now (positive) or what is held for them (negative). */
