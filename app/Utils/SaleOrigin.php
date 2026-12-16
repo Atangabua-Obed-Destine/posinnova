@@ -38,6 +38,7 @@ class SaleOrigin
             ['morgue_records', 'transaction_id', null],
             ['clinic_outside_tests', 'fee_transaction_id', null],
             ['clinic_subscription_periods', 'transaction_id', null],
+            ['social_case_shares', 'sponsor_transaction_id', null],
         ],
         // a till sale put on a room (room service) stays a till sale
         'hotel' => [['hotel_folio_lines', 'transaction_id', "item <> 'room_service'"]],

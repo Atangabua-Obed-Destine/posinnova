@@ -591,6 +591,9 @@ class AdminSidebarMenu
                 if ($u->can('patient.view_bill')) {
                     $item(action([\App\Http\Controllers\ClinicAccountController::class, 'index']), __('clinic.patient_accounts'), 'cash', $seg1 == 'clinic' && $seg2 == 'accounts', 5.31);
                 }
+                if (\App\Utils\SocialHelp::available() && \App\Utils\SocialHelp::canView($u)) {
+                    $item(action([\App\Http\Controllers\SocialHelpController::class, 'index']), __('social.menu'), 'heart-handshake', $seg1 == 'clinic' && $seg2 == 'social', 5.315);
+                }
                 if ($u->can('clinic_plan.manage')) {
                     $item(action([\App\Http\Controllers\ClinicPlanController::class, 'index']), __('clinic.monthly_plans'), 'calendar-repeat', $seg1 == 'clinic' && $seg2 == 'plans', 5.32);
                 }

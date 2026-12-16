@@ -288,7 +288,11 @@ class AdmissionBill
             ->whereIn('l.transaction_id', $ids)->whereNull('l.parent_sell_line_id')
             ->select('l.transaction_id', 'p.name', 'l.sell_line_note', 'l.quantity')->get()->groupBy('transaction_id');
 
-        return $txs->map(function ($t) use ($types, $insurer, $names) {
+        $helped = SocialHelp::offInvoices($ids);
+
+        return $txs->map(function ($t) use ($types, $insurer, $names, $helped) {
+            $t->help_amount = $helped[$t->id]['reduction'] ?? 0;
+            $t->sponsor_amount = $helped[$t->id]['sponsor'] ?? 0;
             $t->paid_amount = round((float) $this->tu->getTotalPaid($t->id), 4);
             $t->due = round(max(0, (float) $t->final_total - $t->paid_amount), 4);
             $t->insurer_amount = round((float) ($insurer[$t->id] ?? 0), 4);
@@ -344,6 +348,9 @@ class AdmissionBill
 
         $charges = round($invoices->sum('final_total'), 4);
         $insurer = round($invoices->sum('insurer_amount'), 4);
+        // PosInnova: what a help file took off this bill: given by the hospital, paid by somebody else
+        $help = round($invoices->sum('help_amount'), 4);
+        $sponsor = round($invoices->sum('sponsor_amount'), 4);
         $paid = round($invoices->sum('paid_amount'), 4);
         $due = round($invoices->sum('due'), 4);
         $credit = round((float) $a->credit, 4);
@@ -359,7 +366,8 @@ class AdmissionBill
 
         return [
             'groups' => $groups,
-            'charges' => $charges, 'insurer' => $insurer, 'gross' => round($charges + $insurer, 4),
+            'charges' => $charges, 'insurer' => $insurer, 'gross' => round($charges + $insurer + $help + $sponsor, 4),
+            'help' => $help, 'sponsor' => $sponsor,
             'paid' => $paid, 'due' => $due, 'credit' => $credit, 'balance' => $balance, 'older' => $older,
             'money' => AdmissionMoney::where('admission_id', $a->id)->orderBy('id')->get(),
             'days' => $posted, 'rate_now' => $rate, 'tonight' => $tonight,

@@ -340,6 +340,11 @@ class MonthEndControl
                 COALESCE(ld.ld, 0) line_disc,
                 IF(t.discount_type = 'percentage', t.total_before_tax * COALESCE(t.discount_amount, 0) / 100, COALESCE(t.discount_amount, 0)) order_disc")
             ->havingRaw('(line_disc + order_disc) > 0.005')->get();
+        // PosInnova hospital: help with a bill (asked, then approved by somebody else) is not a discount given by who made the invoice
+        $helped = SocialHelp::offInvoices($rows->pluck('id')->all());
+        $rows = $rows->each(function ($r) use ($helped) {
+            $r->order_disc = max(0, round((float) $r->order_disc - array_sum($helped[$r->id] ?? []), 4));
+        })->filter(fn ($r) => (float) $r->line_disc + (float) $r->order_disc > 0.005);
 
         $by = [];
         $flag = [];

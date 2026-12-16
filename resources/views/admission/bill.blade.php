@@ -100,6 +100,8 @@
     <table class="tot">
         <tr><td>@lang('inpatient.total_charges')</td><td class="r">{{ $f($st['gross']) }}</td></tr>
         @if($st['insurer'] > 0)<tr><td>@lang('inpatient.insurer_pays')</td><td class="r">− {{ $f($st['insurer']) }}</td></tr>@endif
+        @if(($st['help'] ?? 0) > 0)<tr><td>@lang('social.help_given')</td><td class="r">− {{ $f($st['help']) }}</td></tr>@endif
+        @if(($st['sponsor'] ?? 0) > 0)<tr><td>@lang('social.help_sponsor')</td><td class="r">− {{ $f($st['sponsor']) }}</td></tr>@endif
         <tr><td>@lang('inpatient.patient_pays')</td><td class="r">{{ $f($st['charges']) }}</td></tr>
         <tr><td>@lang('inpatient.paid')</td><td class="r">− {{ $f($st['paid']) }}</td></tr>
         <tr><td>@lang('inpatient.due')</td><td class="r">{{ $f($st['due']) }}</td></tr>

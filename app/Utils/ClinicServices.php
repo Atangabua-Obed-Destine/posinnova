@@ -37,6 +37,7 @@ class ClinicServices
         'morgue' => 'SVC-MORGUE',
         'deposit' => 'SVC-DEPOSIT',
         'insurance' => 'SVC-INSURER',
+        'sponsor' => 'SVC-SPONSOR',
         'report' => 'SVC-REPORT',
         'bed' => 'SVC-BED',
         'admission' => 'SVC-ADMISSION',

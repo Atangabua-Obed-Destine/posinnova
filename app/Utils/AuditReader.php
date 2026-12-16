@@ -604,7 +604,7 @@ class AuditReader
         $key = 'audit.n_' . strtolower((string) ($x['c'] ?? ''));
         $s = __($key) !== $key ? __($key) : ucfirst(strtolower(trim(preg_replace('/(?<!^)[A-Z]/', ' $0', (string) ($x['c'] ?? '')))));
         $s .= (int) ($x['n'] ?? 1) > 1 ? ' × ' . (int) $x['n'] : '';
-        $in = ! empty($x['names']) ? implode(', ', array_map(fn ($w) => preg_replace_callback('/^(deposit|payment|refund|transfer|charge|night|discount)\b/', fn ($m) => __('audit.w_' . $m[1]), $w), $x['names'])) : '';
+        $in = ! empty($x['names']) ? implode(', ', array_map(fn ($w) => preg_replace_callback('/^(deposit|payment|refund|transfer|charge|night|discount|sponsor|reduction)\b/', fn ($m) => __('audit.w_' . $m[1]), $w), $x['names'])) : '';
         if (! empty($x['ch'])) {
             $in = implode(', ', array_map(fn ($c) => ! empty($c['secret']) ? $this->field($c['f']) : self::text(['op' => 'changed', 'label' => $this->field($c['f']), 'from' => $this->value($c['f'], $c['from'] ?? null), 'to' => $this->value($c['f'], $c['to'] ?? null)]), $x['ch']));
         }
@@ -639,7 +639,7 @@ class AuditReader
         if ($v === null || $v === '') {
             return null;
         }
-        if (in_array($f, ['total', 'tax', 'shipping', 'credit_limit'], true) && is_numeric($v)) {
+        if (in_array($f, ['total', 'tax', 'shipping', 'credit_limit', 'debt', 'ask_reduction', 'ask_sponsor', 'reduction', 'plan_down', 'undone'], true) && is_numeric($v)) {
             return $this->money($v);
         }
         if (in_array($f, ['date', 'dob', 'starts_at', 'ends_at', 'operation_date'], true)) {
@@ -655,7 +655,7 @@ class AuditReader
                 }
             }
         }
-        if (in_array($f, ['allow_login', 'is_active', 'is_closed', 'is_default', 'is_export', 'is_cmmsn_agnt', 'selected_contacts', 'is_enable_service_staff_pin', 'is_dispensed', 'is_paid', 'price_pending', 'fee_charged', 'legal_hold', 'enabled', 'express'], true) || preg_match('/(^|_)(enabled?|needs|requires?|allow|covers|approval)(_|$)/', $f) && in_array((string) $v, ['0', '1'], true) || str_starts_with($f, 'show_')) {
+        if (in_array($f, ['allow_login', 'is_active', 'is_closed', 'is_default', 'is_export', 'is_cmmsn_agnt', 'selected_contacts', 'is_enable_service_staff_pin', 'is_dispensed', 'is_paid', 'price_pending', 'fee_charged', 'legal_hold', 'may_leave', 'enabled', 'express'], true) || preg_match('/(^|_)(enabled?|needs|requires?|allow|covers|approval)(_|$)/', $f) && in_array((string) $v, ['0', '1'], true) || str_starts_with($f, 'show_')) {
             return __((int) $v ? 'messages.yes' : 'messages.no');
         }
         if (is_numeric($v) && preg_match('/(^|_)(fee|fees|amount|price|total|rate|salary|balance|deposit|credit|cost|owes)($|_)/', $f)) {

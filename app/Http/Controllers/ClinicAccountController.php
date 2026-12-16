@@ -107,7 +107,9 @@ class ClinicAccountController extends Controller
         // clinic phase 5: charges the insurer has not settled yet (not on the patient's balance)
         $insurer_open = \App\Utils\ClinicInsurance::openSharesFor($business_id, $patient->id);
 
-        return view('clinic.accounts.show', compact('patient', 'due_invoices', 'recent_invoices', 'balance', 'payments', 'payment_types', 'register_open', 'can_pay', 'plan', 'insurer_open'));
+        $social_plan = app(\App\Utils\SocialHelp::class)->planFor($business_id, $patient->id); // PosInnova: a payment plan running
+
+        return view('clinic.accounts.show', compact('social_plan', 'patient', 'due_invoices', 'recent_invoices', 'balance', 'payments', 'payment_types', 'register_open', 'can_pay', 'plan', 'insurer_open'));
     }
 
     public function pay(Request $request, $contact_id)

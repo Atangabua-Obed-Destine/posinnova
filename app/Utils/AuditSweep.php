@@ -28,7 +28,7 @@ class AuditSweep
         'App\Consultation' => ['clinic', 90, 1], 'App\Admission' => ['clinic', 85, 1], 'App\TheatreBooking' => ['clinic', 80, 1], 'App\DeliveryRecord' => ['clinic', 80, 1],
         'App\AntenatalRecord' => ['clinic', 75, 1], 'App\MorgueRecord' => ['clinic', 75, 1], 'App\LabRequest' => ['clinic', 70, 1], 'App\ImagingRequest' => ['clinic', 70, 1],
         'App\ClinicOutsideTest' => ['clinic', 65, 1], 'App\ClinicDocument' => ['clinic', 60, 1], 'App\ClinicAttachment' => ['clinic', 50, 1], 'App\ClinicAppointment' => ['clinic', 45, 1],
-        'App\ClinicClaim' => ['clinic', 60, 0], 'App\ClinicSubscription' => ['clinic', 60, 0], 'App\Visit' => ['clinic', 15, 1],
+        'App\ClinicClaim' => ['clinic', 60, 0], 'App\SocialCase' => ['clinic', 70, 1], 'App\ClinicSubscription' => ['clinic', 60, 0], 'App\Visit' => ['clinic', 15, 1],
         'App\ClinicInsurer' => ['setup', 40, 0], 'App\ClinicPackage' => ['setup', 40, 0], 'App\ClinicPartnerFacility' => ['setup', 40, 0], 'App\ClinicExamTemplate' => ['setup', 40, 0],
         'App\ClinicWhatsappAccount' => ['setup', 40, 0], 'App\HospitalService' => ['setup', 40, 0], 'App\LabTest' => ['setup', 40, 0], 'App\ImagingCatalogue' => ['setup', 40, 0],
         'App\Procedure' => ['setup', 40, 0], 'App\Ward' => ['setup', 40, 0], 'App\Bed' => ['setup', 10, 0], 'App\MorgueSlot' => ['setup', 10, 0], 'App\Department' => ['setup', 40, 0],
@@ -52,7 +52,7 @@ class AuditSweep
         'App\AdmissionBedDay' => ['App\Admission', 'admission_id', 0], 'App\AdmissionCaretaker' => ['App\Admission', 'admission_id', 0], 'App\AdmissionMoney' => ['App\Admission', 'admission_id', 0],
         'App\NursingNote' => ['App\Admission', 'admission_id', 1], 'App\NursingVital' => ['App\Admission', 'admission_id', 1], 'App\MedicationAdministration' => ['App\Admission', 'admission_id', 1], 'App\WardTransfer' => ['App\Admission', 'admission_id', 1],
         'App\AntenatalVisit' => ['App\AntenatalRecord', 'antenatal_record_id', 1], 'App\MorgueFamilyVisit' => ['App\MorgueRecord', 'morgue_record_id', 1], 'App\VisitCharge' => ['App\Visit', 'visit_id', 1],
-        'App\ClinicInsuranceShare' => ['App\ClinicClaim', 'claim_id', 1], 'App\ClinicSubscriptionPeriod' => ['App\ClinicSubscription', 'subscription_id', 0], 'App\PatientDetail' => ['App\Contact', 'contact_id', 1],
+        'App\ClinicInsuranceShare' => ['App\ClinicClaim', 'claim_id', 1], 'App\ClinicSubscriptionPeriod' => ['App\ClinicSubscription', 'subscription_id', 0], 'App\SocialCaseShare' => ['App\SocialCase', 'case_id', 0], 'App\SocialInstalment' => ['App\SocialCase', 'case_id', 0], 'App\PatientDetail' => ['App\Contact', 'contact_id', 1],
         'App\ClinicDoctorHour' => ['App\User', 'user_id', 0], 'App\ClinicDoctorDayOff' => ['App\User', 'user_id', 0], 'App\ClinicDoctorFee' => ['App\User', 'user_id', 0], 'App\UserContactAccess' => ['App\User', 'user_id', 0],
         'App\HotelFolioLine' => ['App\HotelReservation', 'reservation_id', 0], 'App\HotelGuest' => ['App\HotelReservation', 'reservation_id', 0],
         'App\PressingPiece' => ['App\PressingOrder', 'order_id', 0], 'App\PressingEvent' => ['App\PressingOrder', 'order_id', 0], 'App\PressingProblem' => ['App\PressingOrder', 'order_id', 0],
@@ -66,7 +66,8 @@ class AuditSweep
         'ward_id', 'bed_id', 'doctor_id', 'admitting_doctor_id', 'surgeon_id', 'anaesthetist_id', 'attended_by', 'consulted_by', 'validated_by', 'resulted_by', 'reported_by', 'ref_no', 'file_number', 'number', 'slip_no',
         'admission_date', 'discharge_date', 'scheduled_at', 'started_at', 'ended_at', 'received_at', 'released_at', 'released_to', 'date', 'start_time', 'end_time', 'location_id', 'package_id', 'partner_facility_id', 'facility_name',
         'from_ward_id', 'to_ward_id', 'from_bed_id', 'to_bed_id', 'voided_by', 'prints', 'queue_no', 'review_date', 'result_date',
-        'void_reason', 'cancel_reason', 'discharge_balance_reason', 'legal_hold_reason', 'unpaid_ack_due', 'unpaid_ack_reason', 'unpaid_print_due', 'unpaid_print_reason', ];
+        'void_reason', 'cancel_reason', 'discharge_balance_reason', 'legal_hold_reason', 'unpaid_ack_due', 'unpaid_ack_reason', 'unpaid_print_due', 'unpaid_print_reason',
+        'debt', 'ask_reduction', 'ask_sponsor', 'sponsor_name', 'reduction', 'sponsor_amount', 'may_leave', 'decision_note', 'plan_down', 'plan_count', 'plan_every', 'plan_first', 'plan_total', 'plan_ended_why', ];
 
     const SECRET = '/password|secret|token|api_key|cipher|_pin$|^pin$|bank_account|id_number|credential/i';
 
@@ -77,7 +78,7 @@ class AuditSweep
         'variation_id', 'product_id', 'journal_entry_id', 'account_transaction_id', 'collected_user_id', ];
 
     /** Written in the background of a request, or kept in a log of its own: nothing to say. */
-    const QUIET = ['activity_log', 'activity_reviews', 'sessions', 'cache', 'cache_locks', 'jobs', 'failed_jobs', 'notifications', 'patient_access_logs', 'oversight_access_log', 'patient_portal_logins', 'password_resets',
+    const QUIET = ['social_plan_invoices', 'activity_log', 'activity_reviews', 'sessions', 'cache', 'cache_locks', 'jobs', 'failed_jobs', 'notifications', 'patient_access_logs', 'oversight_access_log', 'patient_portal_logins', 'password_resets',
         'ai_questions', 'unusual_confirmations', 'reference_counts', 'system', 'clinic_wa_sessions', 'clinic_whatsapp_messages', 'channel_outbox', 'channel_sent', 'channel_hotel_sent', 'channel_orders', 'edutrustpay_outbox',
         'health_indicator_catalogues', 'transaction_mappings', 'journal_entries', 'journal_entry_lines', 'chart_of_accounts', 'inventory_count_session_lines', 'oauth_access_tokens', 'dashboard_configurations',
         'role_has_permissions', 'model_has_roles', 'model_has_permissions', 'permissions', ];
@@ -536,6 +537,9 @@ class AuditSweep
         }
         $loc = $a['location_id'] ?? null;
         $total = $a['total'] ?? ($a['net_salary'] ?? ($a['amount'] ?? null));
+        if ($m instanceof \App\SocialCase) {
+            $total = $m->status === 'approved' ? (float) $m->reduction + (float) $m->sponsor_amount : (float) $m->ask_reduction + (float) $m->ask_sponsor;
+        }
 
         return array_filter(['no' => self::number($a), 'contact' => $who ?: ($guest ?: ($medical ? null : self::name($m))), 'contact_id' => $contact, 'location' => $loc ? AuditTrail::nameOf('business_locations', $loc) : null,
             'when' => $m instanceof \App\ClinicAppointment ? trim(substr((string) ($a['date'] ?? ''), 0, 10) . ' ' . substr((string) ($a['start_time'] ?? ''), 0, 8)) : null,

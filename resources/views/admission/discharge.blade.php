@@ -33,6 +33,8 @@
         <div class="ib-dis">
             <div class="ib-dis-row"><span>@lang('inpatient.charges')</span><b>{!! $m($st['gross']) !!}</b></div>
             @if($st['insurer'] > 0)<div class="ib-dis-row"><span>@lang('inpatient.insurer_pays')</span><b>− {!! $m($st['insurer']) !!}</b></div>@endif
+            @if(($st['help'] ?? 0) > 0)<div class="ib-dis-row"><span>@lang('social.help_given')</span><b>− {!! $m($st['help']) !!}</b></div>@endif
+            @if(($st['sponsor'] ?? 0) > 0)<div class="ib-dis-row"><span>@lang('social.help_sponsor')</span><b>− {!! $m($st['sponsor']) !!}</b></div>@endif
             <div class="ib-dis-row"><span>@lang('inpatient.paid')</span><b>− {!! $m($st['paid']) !!}</b></div>
             <div class="ib-dis-row"><span>@lang('inpatient.due')</span><b>{!! $m($st['due']) !!}</b></div>
             @if($st['credit'] > 0)<div class="ib-dis-row"><span>@lang('inpatient.held')</span><b>{!! $m($st['credit']) !!}</b></div>@endif
@@ -82,7 +84,12 @@
             </div>
         @endif
 
-        @if($owed_at_discharge > 0.004 && $needs_payment)
+        @if($help_leave && $owed_at_discharge > 0.004)
+            <div class="ib-leave" id="ib_help_leave" style="background:#e6f4ea;border-color:#b7dfc3"><i class="fas fa-check-circle" style="color:#15803d" aria-hidden="true"></i>
+                {{ __('social.leave_ok', ['by' => optional($help_leave->decidedBy)->user_full_name, 'ref' => $help_leave->ref_no]) }}</div>
+        @endif
+        @if($owed_at_discharge > 0.004)@include('clinic.social.partials.cant_pay', ['contact_id' => $a->contact_id, 'owes' => ! $help_leave])@endif
+        @if($owed_at_discharge > 0.004 && $needs_payment && ! $help_leave)
             <div class="ib-leave {{ $can_leave ? '' : 'ib-leave-off' }}">
                 <label class="ib-check">
                     <input type="checkbox" name="discharge_unpaid" value="1" id="discharge_unpaid" @if(! $can_leave) disabled @endif @if(old('discharge_unpaid')) checked @endif>

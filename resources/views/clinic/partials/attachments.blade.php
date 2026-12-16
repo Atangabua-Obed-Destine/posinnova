@@ -70,10 +70,10 @@
                 <i class="fas fa-upload"></i> @lang('clinic.att_add')
                 <input type="file" class="att-input" multiple accept="image/*,application/pdf" style="display:none;">
             </label>
-            <button type="button" class="tw-dw-btn tw-dw-btn-sm tw-dw-btn-outline att-camera-btn" style="display:none;" title="{{ __('clinic.att_camera_help') }}">
-                <i class="fas fa-camera"></i> @lang('clinic.att_camera')
+            <button type="button" class="tw-dw-btn tw-dw-btn-sm tw-dw-btn-outline att-camera-btn" style="display:none;" title="{{ __($type === 'social_case' ? 'social.att_camera' : 'clinic.att_camera_help') }}">
+                <i class="fas fa-camera"></i> {{ __($type === 'social_case' ? 'social.att_camera' : 'clinic.att_camera') }}
             </button>
-            <span class="text-muted att-hint" style="font-size:12px;">@lang('clinic.att_hint', ['mb' => \App\ClinicAttachment::MAX_KB / 1024])</span>
+            <span class="text-muted att-hint" style="font-size:12px;">{{ __($type === 'social_case' ? 'social.att_hint' : 'clinic.att_hint', ['mb' => \App\ClinicAttachment::MAX_KB / 1024]) }}</span>
         </div>
     @endif
 </div>

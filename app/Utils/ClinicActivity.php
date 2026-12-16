@@ -41,7 +41,10 @@ class ClinicActivity
         $src['urgent'] = $works ? array_filter(['rx' => $user->can('prescription.dispense'), 'lab' => $user->can('lab_result.enter'), 'img' => $user->can('imaging_result.enter')]) : [];
         $src['admit'] = $works && WardCare::knowsBeds($user) && ClinicSettings::sectionOn($business_id, 'wards');
 
-        return ($src['requests'] || $src['waiting'] || $src['resume'] || $src['notify'] || $src['urgent'] || $src['admit']) ? $src + ['_pending' => $pending] : null;
+        // PosInnova: patients who cannot pay: a request to decide, an answer, payments that did not come (App\Utils\SocialHelp)
+        $src['social'] = SocialHelp::available() && SocialHelp::canView($user);
+
+        return ($src['requests'] || $src['waiting'] || $src['resume'] || $src['notify'] || $src['urgent'] || $src['admit'] || $src['social']) ? $src + ['_pending' => $pending] : null;
     }
 
     /** The list for the widget: {items, needs, total}. */
@@ -85,6 +88,10 @@ class ClinicActivity
                     'url' => WardCare::admitUrl($c), 'peek' => __('wardcare.al_peek_admit'),
                 ];
             }
+        }
+
+        if (! empty($src['social'])) {
+            $items = array_merge($items, SocialHelp::forBubble($user, $business_id));
         }
 
         if ($src['requests']) {

@@ -48,6 +48,8 @@
                 @endif
             </div>
 
+            @include('clinic.social.partials.cant_pay', ['contact_id' => $patient->id, 'owes' => $balance > 0.004])
+
             @if ($can_pay && $balance > 0)
                 <div class="acc-balance acc-pay">
                     <h4 style="margin-top:0;"><i class="fas fa-money-bill-alt"></i> @lang('clinic.acc_receive_payment')</h4>
@@ -59,6 +61,13 @@
                         <div class="form-group">
                             <label for="acc_amount">@lang('sale.amount')</label>
                             <input type="text" name="amount" id="acc_amount" class="form-control input_number input-lg" value="{{ @num_format($balance) }}" required data-confirm-amount="1">
+                            {{-- PosInnova: a payment plan is running: the amount the family has come to pay, in one touch --}}
+                            @if ($social_plan && ! $social_plan['done'])
+                                @php($sp_due = $social_plan['late'] > 0.004 ? $social_plan['late'] : ($social_plan['next']['amount'] ?? 0))
+                                @if ($sp_due > 0 && $sp_due < $balance)
+                                    <button type="button" class="btn btn-default btn-sm" id="acc_plan_amount" style="margin-top:6px" onclick="var i=document.getElementById('acc_amount');i.value='{{ @num_format($sp_due) }}';$(i).trigger('input').trigger('change')">@lang('social.plan_title'): <span class="display_currency" data-currency_symbol="true">{{ (float) $sp_due }}</span></button>
+                                @endif
+                            @endif
                         </div>
                         <div class="form-group">
                             <label for="acc_method">@lang('lang_v1.payment_method')</label>

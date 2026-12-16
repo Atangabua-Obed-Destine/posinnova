@@ -873,7 +873,7 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::post('clinic/outside-tests/{id}/cancel', [\App\Http\Controllers\OutsideTestController::class, 'cancel'])->whereNumber('id');
 
     //Clinic settings (hospital module)
-    Route::post('clinic/attachments/{type}/{id}', [\App\Http\Controllers\ClinicAttachmentController::class, 'store'])->where('type', 'lab_request|imaging_request|consultation|outside_test')->whereNumber('id');
+    Route::post('clinic/attachments/{type}/{id}', [\App\Http\Controllers\ClinicAttachmentController::class, 'store'])->where('type', 'lab_request|imaging_request|consultation|outside_test|social_case')->whereNumber('id');
     Route::get('clinic/exam-templates', [\App\Http\Controllers\ClinicExamTemplateController::class, 'index']);
     Route::get('clinic/exam-templates/guide', [\App\Http\Controllers\ClinicExamTemplateController::class, 'guide']);
     Route::get('clinic/exam-templates/create', [\App\Http\Controllers\ClinicExamTemplateController::class, 'create']);
@@ -941,6 +941,20 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::get('clinic/accounts', [\App\Http\Controllers\ClinicAccountController::class, 'index']);
     Route::get('clinic/accounts/{contact_id}', [\App\Http\Controllers\ClinicAccountController::class, 'show']);
     Route::post('clinic/accounts/{contact_id}/pay', [\App\Http\Controllers\ClinicAccountController::class, 'pay']);
+    // PosInnova: patients who cannot pay (a reduction, somebody who takes a part, a payment plan)
+    Route::get('clinic/social', [\App\Http\Controllers\SocialHelpController::class, 'index']);
+    Route::get('clinic/social/create', [\App\Http\Controllers\SocialHelpController::class, 'create']);
+    Route::get('clinic/social/schedule', [\App\Http\Controllers\SocialHelpController::class, 'schedule']);
+    Route::post('clinic/social', [\App\Http\Controllers\SocialHelpController::class, 'store']);
+    Route::get('clinic/social/{id}', [\App\Http\Controllers\SocialHelpController::class, 'show'])->whereNumber('id');
+    Route::get('clinic/social/{id}/edit', [\App\Http\Controllers\SocialHelpController::class, 'edit'])->whereNumber('id');
+    Route::post('clinic/social/{id}', [\App\Http\Controllers\SocialHelpController::class, 'update'])->whereNumber('id');
+    Route::get('clinic/social/{id}/agreement', [\App\Http\Controllers\SocialHelpController::class, 'agreement'])->whereNumber('id');
+    Route::post('clinic/social/{id}/approve', [\App\Http\Controllers\SocialHelpController::class, 'approve'])->whereNumber('id');
+    Route::post('clinic/social/{id}/refuse', [\App\Http\Controllers\SocialHelpController::class, 'refuse'])->whereNumber('id');
+    Route::post('clinic/social/{id}/cancel', [\App\Http\Controllers\SocialHelpController::class, 'cancel'])->whereNumber('id');
+    Route::post('clinic/social/{id}/put-back', [\App\Http\Controllers\SocialHelpController::class, 'putBack'])->whereNumber('id');
+    Route::post('clinic/social/{id}/reminded', [\App\Http\Controllers\SocialHelpController::class, 'reminded'])->whereNumber('id');
     Route::get('clinic/insurers', [\App\Http\Controllers\ClinicInsurerController::class, 'index']);
     Route::get('clinic/insurers/create', [\App\Http\Controllers\ClinicInsurerController::class, 'create']);
     Route::post('clinic/insurers', [\App\Http\Controllers\ClinicInsurerController::class, 'store']);

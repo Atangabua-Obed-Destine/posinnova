@@ -48,6 +48,8 @@
     <div class="ib-figs">
         <div><small>@lang('inpatient.charges')</small><b>{!! $m($st['gross']) !!}</b></div>
         @if($st['insurer'] > 0)<div><small>@lang('inpatient.insurer_pays')</small><b>{!! $m($st['insurer']) !!}</b></div>@endif
+        @if(($st['help'] ?? 0) > 0)<div><small>@lang('social.help_given')</small><b>{!! $m($st['help']) !!}</b></div>@endif
+        @if(($st['sponsor'] ?? 0) > 0)<div><small>@lang('social.help_sponsor')</small><b>{!! $m($st['sponsor']) !!}</b></div>@endif
         <div><small>@lang('inpatient.patient_pays')</small><b>{!! $m($st['charges']) !!}</b></div>
         <div><small>@lang('inpatient.paid')</small><b>{!! $m($st['paid']) !!}</b></div>
         <div><small>@lang('inpatient.held')</small><b>{!! $m($st['credit']) !!}</b></div>
@@ -73,6 +75,8 @@
         @endif
         <a href="{{ action([\App\Http\Controllers\AdmissionController::class, 'printBill'], [$a->id]) }}" target="_blank" class="tw-dw-btn tw-dw-btn-sm tw-dw-btn-outline"><i class="fas fa-print" aria-hidden="true"></i> @lang('inpatient.print_bill')</a>
     </div>
+
+    @include('clinic.social.partials.cant_pay', ['contact_id' => $a->contact_id, 'owes' => $st['balance'] > 0.004])
 
     {{-- the charges, by kind --}}
     <div class="table-responsive">

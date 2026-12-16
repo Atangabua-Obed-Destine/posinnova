@@ -306,6 +306,10 @@ class ClinicInsurance
      */
     public static function voidBlocker($patient_transaction_id)
     {
+        // PosInnova: a part of it was taken by somebody else (a help file)
+        if ($why = SocialHelp::voidBlocker($patient_transaction_id)) {
+            return $why;
+        }
         foreach (ClinicInsuranceShare::where('patient_transaction_id', $patient_transaction_id)->with('claim')->get() as $s) {
             if ($s->claim && $s->claim->status == 'submitted') {
                 return __('clinic.ins_void_claimed', ['ref' => $s->claim->ref_no]);
@@ -325,6 +329,7 @@ class ClinicInsurance
      */
     public static function voidFor($business_id, $patient_transaction_id)
     {
+        SocialHelp::voidFor($business_id, $patient_transaction_id); // PosInnova: the help given on it goes with it
         foreach (ClinicInsuranceShare::where('patient_transaction_id', $patient_transaction_id)->get() as $s) {
             if ($s->insurer_transaction_id) {
                 $result = (new TransactionUtil())->deleteSale($business_id, $s->insurer_transaction_id);

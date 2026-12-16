@@ -803,12 +803,14 @@ class ClinicReports
             ->orderBy('l.id')->get()->groupBy('transaction_id');
         $plan_tx = empty($ids) ? [] : array_flip(DB::table('clinic_subscription_periods')->whereIn('transaction_id', $ids)->pluck('transaction_id')->all());
         $shares = empty($ids) ? collect() : DB::table('clinic_insurance_shares')->whereIn('insurer_transaction_id', $ids)->get()->keyBy('insurer_transaction_id');
+        // PosInnova: parts of patients' bills taken by somebody else (help files): they belong to the services of those bills
+        $sponsored = empty($ids) || ! SocialHelp::available() ? collect() : DB::table('social_case_shares')->whereIn('sponsor_transaction_id', $ids)->whereColumn('undone', '<', 'amount')->get()->groupBy('sponsor_transaction_id');
 
         // the patient invoices behind the insurer invoices (may be outside the period)
-        $pt_ids = $shares->pluck('patient_transaction_id')->filter()->all();
+        $pt_ids = array_merge($shares->pluck('patient_transaction_id')->filter()->all(), $sponsored->flatten(1)->pluck('transaction_id')->all());
         $pt_lines = empty($pt_ids) ? collect() : DB::table('transaction_sell_lines as l')->join('products as p', 'p.id', '=', 'l.product_id')
             ->whereIn('l.transaction_id', $pt_ids)->whereNull('l.parent_sell_line_id')
-            ->select('l.transaction_id', 'p.sku', 'p.name')->orderBy('l.id')->get()->groupBy('transaction_id');
+            ->select('l.transaction_id', 'p.sku', 'p.name', DB::raw('l.quantity * l.unit_price_inc_tax as value'))->orderBy('l.id')->get()->groupBy('transaction_id');
         $pt_doctor = empty($pt_ids) ? collect() : DB::table('transactions as t')->leftJoin('visits as v', 'v.id', '=', 't.visit_id')
             ->leftJoin('consultations as co', 'co.id', '=', 't.consultation_id')->whereIn('t.id', $pt_ids)
             ->select('t.id', DB::raw('COALESCE(v.doctor_id, co.consulted_by) as doc'))->pluck('doc', 'id');
@@ -842,6 +844,21 @@ class ClinicReports
                 }
                 if (empty($detail)) {
                     $add($doctor, 'other', (float) $t->final_total, 'insurers');
+                }
+
+                continue;
+            }
+            if (isset($sponsored[$t->id])) {
+                foreach ($sponsored[$t->id] as $s) {
+                    $part = (float) $s->amount - (float) $s->undone;
+                    $plines = $pt_lines[$s->transaction_id] ?? collect();
+                    $sum = (float) $plines->sum('value');
+                    foreach ($plines as $pl) {
+                        $add($pt_doctor[$s->transaction_id] ?? null, self::category($pl->sku, isset($pt_plan[$s->transaction_id])), $sum > 0 ? $part * (float) $pl->value / $sum : $part / $plines->count(), 'patients');
+                    }
+                    if ($plines->isEmpty()) {
+                        $add(null, 'other', $part, 'patients');
+                    }
                 }
 
                 continue;

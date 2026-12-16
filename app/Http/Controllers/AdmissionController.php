@@ -562,8 +562,11 @@ class AdmissionController extends Controller
         $owed_at_discharge = round($statement['balance'] + $to_add_amount, 4);
         $needs_payment = (bool) ClinicSettings::get($business_id, 'discharge_needs_payment');
         $pay_methods = $this->payMethods($business_id);
+        // PosInnova: the family cannot pay: somebody allowed this patient to leave owing, or has been asked to
+        $help_leave = \App\Utils\SocialHelp::leaveFor($admission);
+        $help_waiting = \App\Utils\SocialHelp::waitingFor($business_id, $admission->contact_id);
 
-        return view('admission.discharge')->with(compact('admission', 'patient_total_due', 'statement', 'to_add', 'to_add_amount', 'owed_at_discharge', 'needs_payment', 'pay_methods'));
+        return view('admission.discharge')->with(compact('help_leave', 'help_waiting', 'admission', 'patient_total_due', 'statement', 'to_add', 'to_add_amount', 'owed_at_discharge', 'needs_payment', 'pay_methods'));
     }
 
     public function discharge(Request $request, $id)
@@ -617,7 +620,12 @@ class AdmissionController extends Controller
             }
 
             $owed = $bill->balance($admission);
-            if ($owed > 0.004 && ClinicSettings::get($business_id, 'discharge_needs_payment')) {
+            // PosInnova: a help file allowed this patient to go home owing: whoever discharges needs nothing else
+            $help_leave = $owed > 0.004 ? \App\Utils\SocialHelp::leaveFor($admission) : null;
+            if ($help_leave && trim((string) $request->input('unpaid_reason')) === '') {
+                $request->merge(['unpaid_reason' => __('social.leave_reason', ['ref' => $help_leave->ref_no, 'by' => optional($help_leave->decidedBy)->user_full_name])]);
+            }
+            if ($owed > 0.004 && ! $help_leave && ClinicSettings::get($business_id, 'discharge_needs_payment')) {
                 $reason = trim((string) $request->input('unpaid_reason'));
                 if (! $request->boolean('discharge_unpaid') || ! auth()->user()->can('admission.discharge_unpaid')) {
                     DB::rollBack();

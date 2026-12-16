@@ -159,6 +159,16 @@ class HospitalBillingUtil extends Util
         return $transaction;
     }
 
+    /** PosInnova: one line billed to somebody else than the patient: who takes a part of a bill (App\Utils\SocialHelp). */
+    public function invoiceTo($business_id, $contact_id, $location_id, $user_id, $charge_type, $amount, $note)
+    {
+        $service = ClinicServices::generic($business_id, $charge_type, $user_id);
+
+        return $this->makeInvoice($business_id, $contact_id, $location_id, $user_id, [[
+            'variation_id' => $service->id, 'product_id' => $service->product_id, 'quantity' => 1, 'unit_price' => $amount, 'note' => $note,
+        ]], $amount, $note);
+    }
+
     /**
      * A finished, unpaid sell with the given lines on non-stock services. A
      * zero total (the insurer pays everything) is created as paid.
