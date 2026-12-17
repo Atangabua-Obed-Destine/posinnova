@@ -181,11 +181,15 @@
         </div>
 
         <div class="col-md-4">
-            <div class="th-card"><h3>@lang('theatre.facts')</h3>
+            @include('blood.partials.of_patient', ['contact_id' => $b->contact_id])
+            <div class="th-card" style="margin-top:10px"><h3>@lang('theatre.facts')</h3>
                 <dl class="th-facts" style="margin:10px 0 0">
                     <dt>@lang('theatre.diagnosis')</dt><dd>{{ $b->diagnosis ?: '—' }}</dd>
                     <dt>@lang('theatre.blood_group')</dt><dd><b class="{{ $facts['blood_group'] ? '' : 'mc-amber' }}">{{ $facts['blood_group'] ?: __('theatre.bg_unknown') }}</b></dd>
-                    @if ($b->blood_units)<dt>@lang('theatre.blood_units')</dt><dd><b>{{ $b->blood_units }}</b></dd>@endif
+                    @if ($b->blood_units)<dt>@lang('theatre.blood_units')</dt><dd><b>{{ $b->blood_units }}</b>
+                        @if (! $b->ended_at && ! in_array($b->status, ['cancelled', 'completed'], true) && \App\Utils\BloodBank::on($b->business_id) && \App\Utils\BloodCare::mayAsk() && ! \App\Utils\BloodCare::ofPatient($b->business_id, $b->contact_id)->contains(fn ($r) => $r->status !== 'cancelled'))
+                            <div style="margin-top:6px"><a href="{{ url('blood-bank/ask?operation=' . $b->id) }}" class="btn btn-sm btn-primary" id="th_blood"><i class="fas fa-tint" aria-hidden="true"></i> @lang('blood.ask')</a></div>
+                        @endif</dd>@endif
                     @if ($b->preop_notes)<dt>@lang('theatre.notes_before')</dt><dd style="white-space:pre-line">{{ $b->preop_notes }}</dd>@endif
                     <dt>@lang('theatre.last_results')</dt><dd>
                         @forelse ($facts['labs'] as $l)

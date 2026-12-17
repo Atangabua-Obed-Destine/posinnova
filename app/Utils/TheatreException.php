@@ -11,6 +11,9 @@ class TheatreException extends \Exception
 
     public $items = [];
 
+    /** What the button then says, instead of "yes, I am sure". */
+    public $label = null;
+
     public static function items(array $items): self
     {
         $e = new self(count($items) > 1 ? __('theatre.e_several') : reset($items));
@@ -19,11 +22,12 @@ class TheatreException extends \Exception
         return $e;
     }
 
-    public static function ask(array $ask, bool $why = false): self
+    public static function ask(array $ask, bool $why = false, ?string $label = null): self
     {
         $e = new self(__('theatre.ask'));
         $e->ask = array_values($ask);
         $e->why = $why;
+        $e->label = $label;
 
         return $e;
     }

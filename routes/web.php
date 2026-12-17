@@ -857,6 +857,49 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::post('theatre/{id}/note', [\App\Http\Controllers\TheatreController::class, 'note'])->whereNumber('id');
     Route::resource('theatre', \App\Http\Controllers\TheatreController::class)->only(['index', 'create', 'store', 'show', 'edit', 'update'])->whereNumber('theatre');
 
+    // PosInnova: the blood bank (App\Utils\BloodBank, App\Utils\BloodCare)
+    Route::prefix('blood-bank')->controller(\App\Http\Controllers\BloodBankController::class)->whereNumber('id')->group(function () {
+        Route::get('/', 'index');
+        Route::get('find-patient', 'findPatient');
+        Route::get('find-donor', 'findDonor');
+        Route::get('donors', 'donors');
+        Route::get('donate', 'donateForm');
+        Route::post('donate', 'donate');
+        Route::get('donors/{id}', 'donor');
+        Route::post('donors/{id}', 'changeDonor');
+        Route::get('donors/{id}/card', 'card');
+        Route::post('donations/{id}/told', 'told');
+        Route::get('bags', 'bags');
+        Route::get('receive', 'receiveForm');
+        Route::post('receive', 'receive');
+        Route::post('throw-past', 'throwPast');
+        Route::get('bags/{id}', 'showBag');
+        Route::get('bags/{id}/label', 'label');
+        Route::post('bags/{id}/test', 'testBag');
+        Route::post('bags/{id}/throw', 'throwBag');
+        Route::post('bags/{id}/send', 'sendBag');
+        Route::post('bags/{id}/split', 'splitBag');
+        Route::get('ask', 'askForm');
+        Route::post('ask', 'ask');
+        Route::get('requests', 'requestList');
+        Route::get('requests/{id}', 'show');
+        Route::get('requests/{id}/paper/{what}', 'paper');
+        Route::post('requests/{id}/units', 'units');
+        Route::post('requests/{id}/cancel', 'cancel');
+        Route::post('requests/{id}/group', 'group');
+        Route::post('requests/{id}/match', 'match');
+        Route::post('issues/{id}/let-go', 'letGo');
+        Route::post('issues/{id}/out', 'giveOut');
+        Route::post('issues/{id}/back', 'takeBack');
+        Route::post('issues/{id}/start', 'start');
+        Route::post('issues/{id}/reading', 'reading');
+        Route::post('issues/{id}/end', 'end');
+        Route::post('issues/{id}/reaction', 'reaction');
+        Route::post('issues/{id}/finding', 'finding');
+        Route::post('readings/{id}/remove', 'removeReading');
+        Route::get('follow-up', 'followUp');
+    });
+
     //Maternity
     Route::post('antenatal/{id}/visit', [\App\Http\Controllers\AntenatalController::class, 'recordVisit']);
     Route::resource('antenatal', \App\Http\Controllers\AntenatalController::class)->only(['index', 'create', 'store', 'show']);

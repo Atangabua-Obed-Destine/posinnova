@@ -425,7 +425,7 @@ class TheatreSafety
     // ------------------------------------------------------------------ the checks
 
     /** "Now", or the time given (never to come, not older than two days). */
-    private static function time($at): Carbon
+    public static function time($at): Carbon
     {
         $at = trim((string) $at);
         if ($at === '') {
@@ -646,7 +646,7 @@ class TheatreSafety
 
     const VITALS = ['bp_systolic' => [40, 300], 'bp_diastolic' => [20, 200], 'pulse' => [20, 260], 'spo2' => [30, 100], 'respiratory_rate' => [4, 90], 'temperature' => [25, 44]];
 
-    private static function readVitals(array $in): array
+    public static function readVitals(array $in): array
     {
         $out = $err = [];
         foreach (self::VITALS as $k => [$min, $max]) {

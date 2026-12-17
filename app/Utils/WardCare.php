@@ -291,7 +291,7 @@ class WardCare
                 'title' => __('wardcare.al_result', ['name' => $r->name]), 'sub' => $r->study_name.' · '.Carbon::parse($r->reported_at)->format('H:i')];
         }
         // a medicine not given twice running, one given on their word to confirm (App\Utils\MedicineChart)
-        $out = array_merge($out, MedicineChart::forDoctor($business_id, $user_id, $seen), TheatreSafety::forDoctor($business_id, $user_id));
+        $out = array_merge($out, MedicineChart::forDoctor($business_id, $user_id, $seen), TheatreSafety::forDoctor($business_id, $user_id), BloodCare::forDoctor($business_id, $user_id, $seen));
         usort($out, fn ($a, $b) => $b['urgent'] <=> $a['urgent']);
 
         return array_slice($out, 0, 12);
@@ -334,6 +334,14 @@ class WardCare
         }
         if (preg_match('/^opr(\d+)$/', (string) $key, $m)) { // an operating report to write (it stays until it is written)
             return DB::table('theatre_bookings')->where('business_id', $business_id)->where('id', (int) $m[1])->exists() ? url('theatre/'.$m[1]).'#report' : null;
+        }
+        if (preg_match('/^bl(r|c)(\d+)$/', (string) $key, $m)) { // a reaction to blood; a request for blood that was cancelled
+            $id = $m[1] === 'r' ? DB::table('blood_issues')->where('business_id', $business_id)->where('id', (int) $m[2])->value('request_id') : DB::table('blood_requests')->where('business_id', $business_id)->where('id', (int) $m[2])->value('id');
+            if ($id) {
+                self::markSeen($business_id, $user->id, [$key]);
+            }
+
+            return $id ? url('blood-bank/requests/'.$id) : null;
         }
         if (! preg_match('/^(vit|lab|img)(\d+)$/', (string) $key, $m)) {
             return null;

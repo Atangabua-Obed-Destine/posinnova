@@ -14,6 +14,7 @@ return [
     'cat_lab' => 'Laboratoire',
     'cat_imaging' => 'Imagerie',
     'cat_procedure' => 'Bloc et actes',
+    'cat_blood' => 'Sang',
     'cat_consultation' => 'Consultations',
     'cat_other' => 'Autres',
 

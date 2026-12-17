@@ -616,7 +616,7 @@ class AuditReader
     {
         $out = [];
         foreach ($a as $k => $v) {
-            $v = is_array($v) ? '(' . $this->flat($v) . ')' : (string) $v;
+            $v = is_array($v) ? '(' . $this->flat($v) . ')' : (is_bool($v) ? __($v ? 'messages.yes' : 'messages.no') : (string) $v);
             if ($v !== '' && $v !== '()') {
                 $out[] = (is_int($k) ? '' : str_replace('_', ' ', $k) . ' ') . $v;
             }
@@ -655,9 +655,17 @@ class AuditReader
                 }
             }
         }
+        if ($f === 'status' && ($b = ['let_go' => 'is_', 'held' => 'st_', 'back' => 'is_', 'to_test' => 'st_', 'thrown' => 'st_', 'split' => 'st_', 'stopped' => 'is_'][$v] ?? null)) {
+            return __('blood.' . $b . $v);
+        }
         // an operation (App\Utils\TheatreSafety): its codes in words
         $op = ['urgency' => 'urg_', 'side' => 'side_', 'outcome' => 'o_', 'consent_by' => 'c_', 'cancel_reason' => 'x_', 'anaesthesia' => 'an_', 'step' => 's_'][$f] ?? null;
         if ($op && is_string($v) && is_string($t = __($k = 'theatre.' . $op . $v)) && $t !== $k) {
+            return $t;
+        }
+        // the blood bank (App\Utils\BloodBank): its codes in words
+        $op = ['product' => 'p_', 'crossmatch' => 'x_', 'urgency' => 'urg_', 'cancel_reason' => 'c_', 'reason' => 're_', 'thrown_why' => 'th_'][$f] ?? null;
+        if ($op && is_string($v) && is_string($t = __($k = 'blood.' . $op . $v)) && $t !== $k) {
             return $t;
         }
         if (in_array($f, ['allow_login', 'is_active', 'is_closed', 'is_default', 'is_export', 'is_cmmsn_agnt', 'selected_contacts', 'is_enable_service_staff_pin', 'is_dispensed', 'is_paid', 'price_pending', 'fee_charged', 'legal_hold', 'may_leave', 'enabled', 'express', 'skipped'], true) || preg_match('/(^|_)(enabled?|needs|requires?|allow|covers|approval)(_|$)/', $f) && in_array((string) $v, ['0', '1'], true) || str_starts_with($f, 'show_')) {
@@ -673,7 +681,11 @@ class AuditReader
             return $this->date($v, strlen($v) > 10 && ! str_ends_with($v, ' 00:00:00'));
         }
 
-        return is_scalar($v) ? (string) $v : json_encode($v, JSON_UNESCAPED_UNICODE);
+        if (is_string($v) && preg_match('/^[\[{]/', $v) && is_array($a = json_decode($v, true))) {
+            $v = $a; // a setting kept as a list
+        }
+
+        return is_array($v) ? ($this->flat($v) ?: null) : (string) $v;
     }
 
     public function money($v, bool $symbol = false): string
@@ -743,7 +755,7 @@ class AuditReader
         if ($r->subject_type === \App\Product::class) {
             return ['url' => '/products/view/' . $id, 'modal' => true];
         }
-        $own = ['App\Consultation' => 'consultations/', 'App\Admission' => 'admissions/', 'App\LabRequest' => 'lab-requests/', 'App\ImagingRequest' => 'imaging-requests/', 'App\Visit' => 'visits/', 'App\TheatreBooking' => 'theatre/',
+        $own = ['App\Consultation' => 'consultations/', 'App\Admission' => 'admissions/', 'App\LabRequest' => 'lab-requests/', 'App\ImagingRequest' => 'imaging-requests/', 'App\Visit' => 'visits/', 'App\TheatreBooking' => 'theatre/', 'App\BloodRequest' => 'blood-bank/requests/', 'App\BloodBag' => 'blood-bank/bags/', 'App\BloodDonor' => 'blood-bank/donors/',
             'App\AntenatalRecord' => 'antenatal/', 'App\DeliveryRecord' => 'deliveries/', 'App\MorgueRecord' => 'morgue/', 'App\ClinicDocument' => 'clinic/documents/', 'App\ClinicOutsideTest' => 'clinic/outside-tests/',
             'App\ClinicClaim' => 'clinic/claims/', 'App\ClinicSubscription' => 'clinic/plans/', 'App\HotelReservation' => 'hotel/reservations/', 'App\PressingOrder' => 'pressing/orders/', 'App\GymMember' => 'gym/members/',
             'App\InventoryCountSession' => 'inventory-count/', ][(string) $r->subject_type] ?? null;

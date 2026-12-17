@@ -47,10 +47,15 @@ class ClinicActivity
         // PosInnova: patients of the nurse's ward to get ready for the operating room (App\Utils\TheatreSafety)
         $src['theatre'] = $works && $user->can('nursing.chart_vitals') && ClinicSettings::sectionOn($business_id, 'theatre') && ClinicSettings::sectionOn($business_id, 'wards');
 
+        // PosInnova: the blood asked for (the blood bank), ready or running (the ward) (App\Utils\BloodCare)
+        $blood = BloodBank::on($business_id);
+        $src['blood_bank'] = $blood && $works && BloodBank::mayWork($user);
+        $src['blood_ward'] = $blood && $works && $user->can('nursing.chart_vitals');
+
         // PosInnova: patients who cannot pay: a request to decide, an answer, payments that did not come (App\Utils\SocialHelp)
         $src['social'] = SocialHelp::available() && SocialHelp::canView($user);
 
-        return ($src['requests'] || $src['waiting'] || $src['resume'] || $src['notify'] || $src['urgent'] || $src['admit'] || $src['meds'] || $src['theatre'] || $src['social']) ? $src + ['_pending' => $pending] : null;
+        return ($src['requests'] || $src['waiting'] || $src['resume'] || $src['notify'] || $src['urgent'] || $src['admit'] || $src['meds'] || $src['theatre'] || $src['social'] || $src['blood_bank'] || $src['blood_ward']) ? $src + ['_pending' => $pending] : null;
     }
 
     /** The list for the widget: {items, needs, total}. */
@@ -101,6 +106,12 @@ class ClinicActivity
                     'action' => 'link', 'label' => __('theatre.al_prepare_go'), 'url' => url('theatre/'.$b->id), 'peek' => __('theatre.al_prepare_peek'),
                 ];
             }
+        }
+        foreach (array_merge(! empty($src['blood_ward']) ? BloodCare::forWard($business_id, $user) : [], ! empty($src['blood_bank']) ? BloodCare::forBank($business_id) : []) as $a) {
+            $items[] = [
+                'key' => $a['key'], 'kind' => 'blood', 'group' => 'now', 'id' => $a['key'], 'icon' => 'fa-tint', 'color' => $a['urgent'] ? '#b42318' : '#0e7490',
+                'title' => $a['title'], 'sub' => $a['sub'], 'action' => 'link', 'label' => __('wardcare.al_open'), 'url' => $a['url'], 'peek' => $a['title'],
+            ];
         }
         if (! empty($src['admit'])) {
             foreach (WardCare::toAdmit($business_id, 6) as $c) {

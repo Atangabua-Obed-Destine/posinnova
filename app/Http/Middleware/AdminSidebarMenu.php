@@ -581,6 +581,10 @@ class AdminSidebarMenu
                 if ($hosp_on('theatre') && \App\Utils\TheatreSafety::mayPlan($u)) {
                     $item(action([\App\Http\Controllers\TheatreController::class, 'index']), __('lang_v1.theatre'), 'heart-rate-monitor', in_array($seg1, ['theatre', 'theatre-procedures']), 5.26);
                 }
+                // PosInnova: the blood bank (App\Utils\BloodBank)
+                if (\App\Utils\BloodBank::on($hosp_biz) && \App\Utils\BloodBank::mayLook($u)) {
+                    $item(url('blood-bank'), __('blood.menu'), 'droplet', $seg1 == 'blood-bank', 5.265);
+                }
                 if ($hosp_on('maternity') && $u->can('antenatal.view')) {
                     $item(action([\App\Http\Controllers\AntenatalController::class, 'index']), __('lang_v1.antenatal'), 'clipboard-heart', $seg1 == 'antenatal', 5.27);
                 }

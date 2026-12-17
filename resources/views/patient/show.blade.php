@@ -103,6 +103,9 @@
                 @if (\App\Utils\TheatreSafety::mayBook() && \App\Utils\ClinicSettings::sectionOn($contact->business_id, 'theatre') && ! optional($pd)->deceased_at)
                     <a href="{{ url('theatre/create?contact_id=' . $contact->id) }}" class="tw-dw-btn tw-dw-btn-sm tw-dw-btn-outline" id="patient_theatre"><i class="fas fa-cut"></i> @lang('theatre.book')</a>
                 @endif
+                @if (\App\Utils\BloodCare::mayAsk() && \App\Utils\BloodBank::on($contact->business_id) && ! optional($pd)->deceased_at)
+                    <a href="{{ url('blood-bank/ask?contact_id=' . $contact->id) }}" class="tw-dw-btn tw-dw-btn-sm tw-dw-btn-outline" id="patient_blood"><i class="fas fa-tint"></i> @lang('blood.ask')</a>
+                @endif
                 @can('patient.update')
                     <a href="{{ action([\App\Http\Controllers\PatientController::class, 'edit'], [$contact->id]) }}"
                         class="tw-dw-btn tw-dw-btn-sm tw-dw-btn-outline">

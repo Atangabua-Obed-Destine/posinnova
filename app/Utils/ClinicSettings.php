@@ -46,7 +46,7 @@ class ClinicSettings
         // Insurance
         'insurance_covers_plans' => false, // true: an insured patient's monthly plan invoice is split with the insurer too
         // Hospital sections shown in the menu (a consultation centre turns these off)
-        'sections' => ['wards' => true, 'theatre' => true, 'maternity' => true, 'morgue' => true, 'imaging' => true, 'departments' => true],
+        'sections' => ['wards' => true, 'theatre' => true, 'maternity' => true, 'morgue' => true, 'imaging' => true, 'departments' => true, 'blood' => true],
         // Patient portal
         'portal_enabled' => true,
         'portal_idle_minutes' => 30,       // signed out after this long without activity
@@ -62,10 +62,13 @@ class ClinicSettings
         'emergency_fee' => 0,
         // Tests and scans done in another facility (App\Utils\OutsideTests): a fee for the request slip; 0 = free
         'outside_slip_fee' => 0,
+        // The blood bank (App\Utils\BloodBank): the price of a bag, ['whole' => ['full' => 25000, 'less' => 15000]...] (less: when the family gave), and from how few bags of a group the stock is said to be low
+        'blood_fees' => [],
+        'blood_min' => 2,
         'icd_required' => false,           // finishing a consultation needs an ICD-10 coded diagnosis (App\Utils\ClinicIcd10)
     ];
 
-    const SECTIONS = ['wards', 'theatre', 'maternity', 'morgue', 'imaging', 'departments'];
+    const SECTIONS = ['wards', 'theatre', 'maternity', 'morgue', 'imaging', 'departments', 'blood'];
 
     private static $cache = [];
 
@@ -151,6 +154,14 @@ class ClinicSettings
         $s['bed_day_rule'] = array_key_exists('bed_day_rule', $input) ? (($input['bed_day_rule'] ?? '') === 'days' ? 'days' : 'nights') : self::get($business_id, 'bed_day_rule');
         $s['emergency_fee'] = array_key_exists('emergency_fee', $input) ? max(0, round((float) ($input['emergency_fee'] ?? 0), 4)) : (float) self::get($business_id, 'emergency_fee');
         $s['outside_slip_fee'] = array_key_exists('outside_slip_fee', $input) ? min(1000000, max(0, round((float) ($input['outside_slip_fee'] ?? 0), 4))) : (float) self::get($business_id, 'outside_slip_fee');
+        $s['blood_min'] = array_key_exists('blood_min', $input) ? max(0, min(50, (int) $input['blood_min'])) : (int) self::get($business_id, 'blood_min');
+        $s['blood_fees'] = (array) self::get($business_id, 'blood_fees');
+        if (is_array($input['blood_fees'] ?? null)) {
+            foreach (array_keys(BloodBank::PRODUCTS) as $k) {
+                $v = fn ($x) => trim((string) ($input['blood_fees'][$k][$x] ?? '')) === '' ? null : min(10000000, max(0, round((float) (new Util())->num_uf($input['blood_fees'][$k][$x]), 4)));
+                $s['blood_fees'][$k] = ['full' => $v('full') ?? 0, 'less' => $v('less')];
+            }
+        }
         $s['medicine_hours'] = (array) self::get($business_id, 'medicine_hours');
         if (is_array($input['medicine_hours'] ?? null)) {
             foreach (array_keys(MedicineTimes::DEFAULTS) as $k) {
@@ -220,6 +231,9 @@ class ClinicSettings
     {
         $s = array_merge(self::DEFAULTS, array_intersect_key($stored, self::DEFAULTS));
         $s['sections'] = array_merge(self::DEFAULTS['sections'], is_array($stored['sections'] ?? null) ? $stored['sections'] : []);
+        if (is_array($stored['sections'] ?? null) && ! array_key_exists('blood', $stored['sections'])) {
+            $s['sections']['blood'] = ! empty($s['sections']['wards']); // saved before the blood bank existed: for those who have beds
+        }
 
         return $s;
     }

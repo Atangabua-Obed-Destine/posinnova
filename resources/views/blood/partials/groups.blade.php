@@ -1,0 +1,2 @@
+{{-- choose a blood group: $name, $value, $unknown (words) --}}
+<div class="mc-ch" style="margin-top:4px">@foreach (\App\Utils\BloodBank::GROUPS as $x)<label style="min-width:58px;justify-content:center"><input type="radio" name="{{ $name }}" value="{{ $x }}" {{ ($value ?? null) === $x ? 'checked' : '' }}>{{ $x }}</label>@endforeach @if (! empty($unknown))<label><input type="radio" name="{{ $name }}" value="" {{ empty($value) ? 'checked' : '' }}>{{ $unknown }}</label>@endif</div>

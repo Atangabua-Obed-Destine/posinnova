@@ -22,11 +22,11 @@
         if (f.dataset.sure) { fd.append('sure', 1); } fd.append('_token', CSRF); if (f.dataset.method) { fd.append('_method', f.dataset.method); }
         fetch(f.dataset.url, { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json' } }).then(function (r) { return r.json(); }).then(function (d) {
             if (d.success) { window.onbeforeunload = null; if (d.go) { location.href = d.go; } else { location.reload(); } return; }
-            b.disabled = false; var first = null, n = 0, ask = f.querySelector('.th-askbox');
+            b.disabled = false; var first = null, n = 0, ask = f.querySelector('.th-askbox ul'); ask = ask && ask.parentNode;
             Object.keys(d.errors || {}).forEach(function (i) { n++; var q = f.querySelector('[data-f="' + i + '"]'); if (!q) { return; } q.classList.add('miss'); (q.classList.contains('err') ? q : q.querySelector('.err')).textContent = d.errors[i]; if (!first) { first = q; } });
             if (d.ask && d.ask.length && ask) {
                 ask.querySelector('ul').innerHTML = ''; d.ask.forEach(function (m) { var li = document.createElement('li'); li.textContent = m; ask.querySelector('ul').appendChild(li); });
-                ask.style.display = ''; ask.querySelector('.w').style.display = d.why ? '' : 'none'; f.dataset.sure = 1; b.textContent = d.why ? T.anyway : T.sure; ask.scrollIntoView({ block: 'center' }); if (d.why) { ask.querySelector('input').focus({ preventScroll: true }); } return;
+                ask.style.display = ''; ask.querySelector('.w').style.display = d.why ? '' : 'none'; f.dataset.sure = 1; b.textContent = d.label || (d.why ? T.anyway : T.sure); ask.scrollIntoView({ block: 'center' }); if (d.why) { ask.querySelector('input').focus({ preventScroll: true }); } return;
             }
             say(f, d.msg || T.wrong); if (first) { first.scrollIntoView({ block: 'center' }); } else { var m = f.querySelector('.th-msg'); if (m) { m.scrollIntoView({ block: 'center' }); } }
         }).catch(function () { b.disabled = false; say(f, T.wrong); });

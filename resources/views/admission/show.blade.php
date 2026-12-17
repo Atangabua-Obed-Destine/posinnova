@@ -30,6 +30,9 @@
                     @if(auth()->user()->can('theatre.book') && \App\Utils\ClinicSettings::sectionOn(session('user.business_id'), 'theatre'))
                         <a href="{{ action([\App\Http\Controllers\TheatreController::class, 'create'], ['contact_id' => $a->contact_id]) }}" class="tw-dw-btn tw-dw-btn-sm tw-dw-btn-outline" id="adm_theatre"><i class="fas fa-cut"></i> @lang('lang_v1.book_theatre')</a>
                     @endif
+                    @if(\App\Utils\BloodCare::mayAsk() && \App\Utils\BloodBank::on(session('user.business_id')))
+                        <a href="{{ url('blood-bank/ask?contact_id=' . $a->contact_id) }}" class="tw-dw-btn tw-dw-btn-sm tw-dw-btn-outline" id="adm_blood"><i class="fas fa-tint"></i> @lang('blood.ask')</a>
+                    @endif
                     @if(! $a->bed_id && $free_beds->where('ward_id', $a->ward_id)->isNotEmpty())
                         <button type="button" class="tw-dw-btn tw-dw-btn-sm" style="background:#b54708;color:#fff;border:none" data-toggle="modal" data-target="#bed_modal" id="adm_give_bed"><i class="fas fa-bed"></i> @lang('wardcare.give_bed')</button>
                     @endif
@@ -59,6 +62,7 @@
             @include('clinic.partials.allergies_of', ['contact' => $a->patient])
         @endif
         @include('theatre.partials.of_stay')
+        @include('blood.partials.of_patient', ['contact_id' => $a->contact_id])
     </div>
 
     <div class="nav-tabs-custom">

@@ -429,6 +429,13 @@ class PatientController extends Controller
                     'sub' => trim(($op->status === 'completed' ? __('theatre.o_' . ($op->outcome ?: 'done')) : __('lang_v1.theatre_status_' . $op->status)) . ' · ' . trim((string) optional($op->surgeon)->user_full_name), ' ·'), 'url' => url('theatre/' . $op->id)]);
             }
         }
+        // PosInnova: the blood received (App\Utils\BloodCare)
+        if (\App\Utils\BloodBank::on($business_id) && \App\Utils\BloodCare::maySee()) {
+            foreach (\App\BloodIssue::forBusiness($business_id)->where('contact_id', $contact->id)->whereNotNull('started_at')->with('bag')->get() as $bi) {
+                $timeline->push(['t' => $bi->started_at, 'icon' => 'fa-tint', 'cls' => 'rose', 'title' => __('blood.transfusion') . ' · ' . __('blood.p_' . $bi->bag->product) . ' ' . $bi->bag->blood_group,
+                    'sub' => trim(__('blood.is_' . $bi->status) . ($bi->reaction_at ? ' · ' . __('blood.reaction') : '')), 'url' => url('blood-bank/requests/' . $bi->request_id)]);
+            }
+        }
         //PosInnova: bills only for roles with "View patient bills"
         if (! auth()->user()->can('patient.view_bill')) {
             $charge_transactions = collect();

@@ -16,6 +16,7 @@ return [
     'cat_lab' => 'Laboratory',
     'cat_imaging' => 'Imaging',
     'cat_procedure' => 'Theatre and procedures',
+    'cat_blood' => 'Blood',
     'cat_consultation' => 'Consultations',
     'cat_other' => 'Other',
 

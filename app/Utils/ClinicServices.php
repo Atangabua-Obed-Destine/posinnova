@@ -42,6 +42,7 @@ class ClinicServices
         'bed' => 'SVC-BED',
         'admission' => 'SVC-ADMISSION',
         'nursing' => 'SVC-NURSING',
+        'blood' => 'SVC-BLOOD',
         'other' => 'SVC-OTHER',
     ];
 

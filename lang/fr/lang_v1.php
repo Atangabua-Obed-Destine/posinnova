@@ -2918,4 +2918,5 @@ return [
     'morgue_status_transferred' => 'Transféré',
     'charge_type_bed' => 'Lit',
     'charge_type_nursing' => 'Soins infirmiers',
+    'charge_type_blood' => 'Sang',
 ];
