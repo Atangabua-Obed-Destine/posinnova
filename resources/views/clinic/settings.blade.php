@@ -111,6 +111,16 @@
                 @endif
             @endcomponent
 
+            {{-- PosInnova: the hours of the medicine rounds (App\Utils\MedicineTimes) --}}
+            @if (! empty($s['sections']['wards']))
+                @component('components.widget', ['class' => 'box-solid', 'title' => __('medchart.set_title')])
+                    <p class="help-block" style="margin-top:0;">@lang('medchart.set_help')</p>
+                    @foreach (\App\Utils\MedicineTimes::hours(session('user.business_id')) as $mh => $hours)
+                        <div class="form-group"><label for="medicine_hours_{{ $mh }}">{{ __('medchart.set_' . $mh) }}</label>
+                            <input type="text" class="form-control" id="medicine_hours_{{ $mh }}" name="medicine_hours[{{ $mh }}]" value="{{ old('medicine_hours.' . $mh, $hours) }}" maxlength="60" style="max-width:280px"></div>
+                    @endforeach
+                @endcomponent
+            @endif
             {{-- PosInnova inpatient billing (App\Utils\AdmissionBill) --}}
             @if (! empty($s['sections']['wards']) || ! empty($s['sections']['morgue']))
                 @component('components.widget', ['class' => 'box-solid', 'title' => __('inpatient.set_title')])

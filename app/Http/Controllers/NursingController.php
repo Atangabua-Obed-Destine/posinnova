@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Admission;
-use App\ConsultationPrescription;
 use App\MedicationAdministration;
 use App\NursingNote;
 use App\NursingVital;
@@ -13,8 +12,8 @@ use DB;
 use Illuminate\Http\Request;
 
 /**
- * Nursing (hospital module): bedside vitals charting, the Medication
- * Administration Record (MAR), and nursing/shift notes for an admitted patient.
+ * Nursing (hospital module): bedside vitals charting and nursing/shift notes for
+ * an admitted patient (the medicine chart: MedicineChartController).
  * All actions are scoped to one admission and gated by the relevant
  * nursing.* permission.
  */
@@ -106,50 +105,6 @@ class NursingController extends Controller
             ->with('open_tab', 'adm_vitals');
     }
 
-    /* ---------------- MAR ---------------- */
-
-    public function recordMedication(Request $request, $admission_id)
-    {
-        $this->checkHospitalEnabled();
-
-        if (! auth()->user()->can('nursing.record_medication')) {
-            abort(403, 'Unauthorized action.');
-        }
-
-        $request->validate([
-            'drug_name' => 'required|string|max:191',
-            'status' => 'required|in:given,refused,held,missed',
-        ]);
-
-        try {
-            $admission = $this->admissionOrFail($admission_id);
-
-            MedicationAdministration::create([
-                'business_id' => $admission->business_id,
-                'admission_id' => $admission->id,
-                'contact_id' => $admission->contact_id,
-                'consultation_prescription_id' => $request->input('consultation_prescription_id') ?: null,
-                'product_id' => $request->input('product_id') ?: null,
-                'drug_name' => $request->input('drug_name'),
-                'dose' => $request->input('dose') ?: null,
-                'route' => $request->input('route') ?: null,
-                'administered_at' => $request->filled('administered_at') ? $request->input('administered_at') : now(),
-                'status' => $request->input('status'),
-                'notes' => $request->input('notes') ?: null,
-                'administered_by' => $request->session()->get('user.id'),
-            ]);
-
-            $output = ['success' => true, 'msg' => __('lang_v1.medication_recorded_success')];
-        } catch (\Exception $e) {
-            \Log::emergency('File:'.$e->getFile().'Line:'.$e->getLine().'Message:'.$e->getMessage());
-            $output = ['success' => false, 'msg' => __('messages.something_went_wrong')];
-        }
-
-        return redirect()->action([\App\Http\Controllers\AdmissionController::class, 'show'], [$admission_id])
-            ->with('status', $output)
-            ->with('open_tab', 'adm_mar');
-    }
-
     /* ---------------- Notes ---------------- */
 
     public function storeNote(Request $request, $admission_id)
@@ -191,32 +146,17 @@ class NursingController extends Controller
 
     /**
      * Assemble all nursing data + derived KPIs/series for an admission, so the
-     * admission view can render the vitals chart, MAR and notes in one pass.
+     * admission view can render the vitals chart and notes in one pass.
      */
     public static function nursingData(Admission $admission)
     {
-        $business_id = $admission->business_id;
-
         $vitals = NursingVital::where('admission_id', $admission->id)
             ->orderBy('observed_at')
-            ->get();
-
-        $mar = MedicationAdministration::where('admission_id', $admission->id)
-            ->with('administeredBy')
-            ->orderBy('administered_at', 'desc')
             ->get();
 
         $notes = NursingNote::where('admission_id', $admission->id)
             ->with('recordedBy')
             ->orderBy('noted_at', 'desc')
-            ->get();
-
-        //Active prescriptions for this patient (the MAR's "ordered drugs").
-        $prescriptions = ConsultationPrescription::whereHas('consultation', function ($q) use ($business_id, $admission) {
-            $q->where('business_id', $business_id)->where('contact_id', $admission->contact_id);
-        })
-            ->with(['product', 'variation'])
-            ->orderBy('created_at', 'desc')
             ->get();
 
         //Latest vitals + KPI snapshot.
@@ -232,13 +172,11 @@ class NursingController extends Controller
 
         return [
             'vitals' => $vitals,
-            'mar' => $mar,
             'notes' => $notes,
-            'prescriptions' => $prescriptions,
             'latest_vital' => $latest,
             'vital_series' => $series,
             'kpis' => [
-                'meds_given_today' => $mar->where('status', 'given')->filter(fn ($m) => $m->administered_at->isToday())->count(),
+                'meds_given_today' => MedicationAdministration::valid()->where('admission_id', $admission->id)->where('status', 'given')->whereDate('administered_at', today())->count(),
                 'vitals_today' => $vitals->filter(fn ($v) => $v->observed_at->isToday())->count(),
                 'abnormal_latest' => $latest ? $latest->is_abnormal : false,
                 'notes_count' => $notes->count(),

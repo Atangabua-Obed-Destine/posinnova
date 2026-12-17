@@ -290,6 +290,8 @@ class WardCare
             $out[] = ['key' => $key, 'kind' => 'result', 'urgent' => false, 'icon' => 'fa-x-ray',
                 'title' => __('wardcare.al_result', ['name' => $r->name]), 'sub' => $r->study_name.' · '.Carbon::parse($r->reported_at)->format('H:i')];
         }
+        // a medicine not given twice running, one given on their word to confirm (App\Utils\MedicineChart)
+        $out = array_merge($out, MedicineChart::forDoctor($business_id, $user_id, $seen));
         usort($out, fn ($a, $b) => $b['urgent'] <=> $a['urgent']);
 
         return array_slice($out, 0, 12);
@@ -322,6 +324,14 @@ class WardCare
     /** Where an alert leads (and it is then seen), or null when it is not of this business. */
     public static function open($business_id, $user, $key): ?string
     {
+        if (preg_match('/^(mng|mwd)(\d+)$/', (string) $key, $m)) { // the medicine chart
+            $r = DB::table($m[1] === 'mng' ? 'medication_administrations' : 'ward_medicines')->where('business_id', $business_id)->where('id', (int) $m[2])->first();
+            if ($r && $m[1] === 'mng') { // (one to confirm stays until it is confirmed)
+                self::markSeen($business_id, $user->id, [$key]);
+            }
+
+            return $r ? url('admissions/'.$r->admission_id).'#adm_mar' : null;
+        }
         if (! preg_match('/^(vit|lab|img)(\d+)$/', (string) $key, $m)) {
             return null;
         }

@@ -452,6 +452,14 @@
     @if($can_prescribe)
     <div class="cf-sec" id="cf_sec_rx" data-step="{{ __('clinic.cf_step_rx') }}">
     @component('components.widget', ['class' => 'box-solid', 'title' => __('lang_v1.prescription')])
+        {{-- PosInnova: a patient in a bed: what is on the medicine chart now --}}
+        @if (! empty($on_chart) && $on_chart->isNotEmpty())
+            <div id="rx_on_chart" style="background:#ecfeff;border:1px solid #a5f3fc;border-radius:10px;padding:10px 14px;margin-bottom:12px;color:#164e63">
+                <strong>@lang('medchart.on_chart_now')</strong>
+                <ul style="margin:6px 0;padding-left:18px">@foreach ($on_chart as $oc)<li>{{ $oc->drug_name }} {{ $oc->dose }} · {{ \App\Utils\MedicineChart::scheduleText($oc) }}{{ $oc->ends_at ? ' · ' . __('medchart.until', ['date' => $oc->ends_at->format('d/m')]) : '' }}</li>@endforeach</ul>
+                @lang('medchart.on_chart_help') <a href="{{ url('admissions/' . $stay->id) }}#adm_mar" target="_blank">@lang('medchart.stop_on_chart')</a>
+            </div>
+        @endif
         <input type="hidden" name="rx_present" value="1">
         <p class="cf-hint">@lang('clinic.cf_hint_rx')</p>
         <div class="row">

@@ -73,6 +73,14 @@ class ClinicSettingsController extends Controller
 
         $business_id = $request->session()->get('user.business_id');
 
+        // PosInnova: "3 times a day" must hold three hours (App\Utils\MedicineTimes)
+        foreach ((array) $request->input('medicine_hours', []) as $k => $text) {
+            if (isset(\App\Utils\MedicineTimes::DEFAULTS[$k]) && count(\App\Utils\MedicineTimes::clean($text)) !== \App\Utils\MedicineTimes::needs($k)) {
+                return redirect()->action([self::class, 'index'])->withInput()->with('status', ['success' => 0, 'msg' => __('medchart.set_wrong',
+                    ['what' => __('medchart.set_'.$k), 'n' => \App\Utils\MedicineTimes::needs($k), 'ex' => \App\Utils\MedicineTimes::DEFAULTS[$k]])]);
+            }
+        }
+
         $update = ['hospital_file_prefix' => strtoupper($request->input('hospital_file_prefix'))];
         foreach (['consultation_fee', 'morgue_daily_fee'] as $fee) {
             if ($request->has($fee)) {
@@ -100,7 +108,7 @@ class ClinicSettingsController extends Controller
             'sections', 'portal_enabled', 'portal_idle_minutes', 'portal_consultation_detail',
             // inpatient billing (only when the form shows them: missing keys keep what is stored)
             'bed_day_rule', 'discharge_needs_payment', 'morgue_release_needs_payment',
-            'icd_required',
+            'icd_required', 'medicine_hours',
         ]);
         $input['report_fee'] = $this->num_uf($request->input('report_fee'));
         if ($request->has('emergency_fee')) {

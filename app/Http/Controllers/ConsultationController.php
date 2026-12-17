@@ -119,6 +119,7 @@ class ConsultationController extends Controller
         $fee_billed = $visit->billedAtCheckin();
         // PosInnova: the patient is in a bed: this is a ward round (no new fee, the vital signs of the ward)
         $stay = $correcting ? null : \App\Utils\WardCare::activeAdmission($business_id, $visit->contact_id);
+        $on_chart = $stay ? \App\Utils\MedicineChart::current($stay) : collect(); // what the patient receives now
         $ward_vital = $stay ? \App\NursingVital::where('admission_id', $stay->id)->with('recordedBy')->orderByDesc('observed_at')->first() : null;
         if ($consultation && ! $correcting) {
             \App\Utils\WardCare::seenWithConsultation($consultation, auth()->id());
@@ -193,7 +194,7 @@ class ConsultationController extends Controller
         return view('consultation.create')
             ->with(compact('visit', 'departments', 'default_fee', 'lab_tests', 'imaging_catalogue', 'fee_billed', 'history', 'history_labs',
                 'consultation', 'doctor_lists', 'rx_rows', 'lab_requests', 'imaging_requests', 'exam_templates', 'exam', 'attach_token', 'correcting',
-                'default_type', 'default_specialty', 'dx_rows', 'allergy', 'allergy_rules', 'late', 'stay', 'ward_vital'));
+                'default_type', 'default_specialty', 'dx_rows', 'allergy', 'allergy_rules', 'late', 'stay', 'ward_vital', 'on_chart'));
     }
 
     /**
@@ -540,6 +541,7 @@ class ConsultationController extends Controller
             \App\EdutrustPay\Indicators\Workflow::forget($business_id, $consultation->consulted_at->format('Y-m'));
 
             DB::commit();
+            \App\Utils\MedicineChart::syncPatient($business_id, $consultation->contact_id);
 
             $output = [
                 'success' => true,
@@ -631,6 +633,7 @@ class ConsultationController extends Controller
             }
             \App\EdutrustPay\Indicators\Workflow::forget($business_id, $consultation->consulted_at->format('Y-m'));
             DB::commit();
+            \App\Utils\MedicineChart::syncPatient($business_id, $consultation->contact_id);
 
             return redirect()->action([self::class, 'show'], [$consultation->id])->with('status', ['success' => true,
                 'msg' => $is_final ? __('lang_v1.consultation_finalized_success') : __('lang_v1.consultation_saved_draft')]);

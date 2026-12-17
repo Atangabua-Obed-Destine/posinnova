@@ -57,6 +57,7 @@ class ClinicSettings
         'bed_day_rule' => 'nights',        // 'nights': each night spent (a same-day stay counts one) | 'days': each calendar day begun
         'discharge_needs_payment' => true, // discharge only when the stay is paid, or by someone allowed to leave a balance (with a reason)
         'morgue_release_needs_payment' => true, // the same for releasing a body
+        'medicine_hours' => [],            // the hours of the medicine rounds, ['3' => '06:00, 14:00, 22:00'...]; empty = App\Utils\MedicineTimes::DEFAULTS
         // Emergency (App\Utils\ClinicEmergency): the fee of an emergency visit; 0 = the consultation price
         'emergency_fee' => 0,
         // Tests and scans done in another facility (App\Utils\OutsideTests): a fee for the request slip; 0 = free
@@ -150,6 +151,15 @@ class ClinicSettings
         $s['bed_day_rule'] = array_key_exists('bed_day_rule', $input) ? (($input['bed_day_rule'] ?? '') === 'days' ? 'days' : 'nights') : self::get($business_id, 'bed_day_rule');
         $s['emergency_fee'] = array_key_exists('emergency_fee', $input) ? max(0, round((float) ($input['emergency_fee'] ?? 0), 4)) : (float) self::get($business_id, 'emergency_fee');
         $s['outside_slip_fee'] = array_key_exists('outside_slip_fee', $input) ? min(1000000, max(0, round((float) ($input['outside_slip_fee'] ?? 0), 4))) : (float) self::get($business_id, 'outside_slip_fee');
+        $s['medicine_hours'] = (array) self::get($business_id, 'medicine_hours');
+        if (is_array($input['medicine_hours'] ?? null)) {
+            foreach (array_keys(MedicineTimes::DEFAULTS) as $k) {
+                $hours = MedicineTimes::clean($input['medicine_hours'][$k] ?? '');
+                if (count($hours) === MedicineTimes::needs($k)) {
+                    $s['medicine_hours'][$k] = implode(', ', $hours);
+                }
+            }
+        }
         foreach (['discharge_needs_payment', 'morgue_release_needs_payment', 'icd_required'] as $k) {
             $s[$k] = array_key_exists($k, $input) ? ! empty($input[$k]) : (bool) self::get($business_id, $k);
         }

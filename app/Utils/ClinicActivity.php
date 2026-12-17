@@ -41,10 +41,13 @@ class ClinicActivity
         $src['urgent'] = $works ? array_filter(['rx' => $user->can('prescription.dispense'), 'lab' => $user->can('lab_result.enter'), 'img' => $user->can('imaging_result.enter')]) : [];
         $src['admit'] = $works && WardCare::knowsBeds($user) && ClinicSettings::sectionOn($business_id, 'wards');
 
+        // PosInnova: the medicines late or to give now in the nurse's ward (App\Utils\MedicineChart)
+        $src['meds'] = $works && MedicineChart::mayGive($user) && ClinicSettings::sectionOn($business_id, 'wards');
+
         // PosInnova: patients who cannot pay: a request to decide, an answer, payments that did not come (App\Utils\SocialHelp)
         $src['social'] = SocialHelp::available() && SocialHelp::canView($user);
 
-        return ($src['requests'] || $src['waiting'] || $src['resume'] || $src['notify'] || $src['urgent'] || $src['admit'] || $src['social']) ? $src + ['_pending' => $pending] : null;
+        return ($src['requests'] || $src['waiting'] || $src['resume'] || $src['notify'] || $src['urgent'] || $src['admit'] || $src['meds'] || $src['social']) ? $src + ['_pending' => $pending] : null;
     }
 
     /** The list for the widget: {items, needs, total}. */
@@ -65,7 +68,7 @@ class ClinicActivity
                     'icon' => $a['icon'], 'color' => $a['urgent'] ? '#b42318' : '#0e7490',
                     'title' => $a['title'], 'sub' => $a['sub'],
                     'action' => 'link', 'label' => __('wardcare.al_open'), 'url' => url('clinic/alert/'.$a['key']),
-                    'peek' => __($a['urgent'] ? 'wardcare.al_peek' : 'wardcare.al_peek_result'),
+                    'peek' => $a['peek'] ?? __($a['urgent'] ? 'wardcare.al_peek' : 'wardcare.al_peek_result'),
                 ];
             }
         }
@@ -77,6 +80,14 @@ class ClinicActivity
                     'peek' => __('wardcare.al_peek'),
                 ];
             }
+        }
+        if (! empty($src['meds']) && ($m = MedicineChart::forNurse($business_id, $user))) {
+            $items[] = [
+                'key' => $m['key'], 'kind' => 'meds', 'group' => 'now', 'id' => $m['key'], 'icon' => 'fa-pills', 'color' => $m['late'] ? '#b42318' : '#0e7490',
+                'title' => implode(' · ', array_filter([$m['late'] ? trans_choice('medchart.act_late', $m['late'], ['n' => $m['late']]) : null, $m['due'] ? trans_choice('medchart.act_due', $m['due'], ['n' => $m['due']]) : null])),
+                'sub' => implode(' · ', array_filter([$m['ward'], trans_choice('medchart.act_sub', $m['patients'], ['n' => $m['patients']])])),
+                'action' => 'link', 'label' => __('medchart.act_open'), 'url' => url('medicine-round'), 'peek' => __('medchart.act_peek'),
+            ];
         }
         if (! empty($src['admit'])) {
             foreach (WardCare::toAdmit($business_id, 6) as $c) {

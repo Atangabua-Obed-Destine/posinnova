@@ -400,6 +400,7 @@ return [
     'n_morguerecord' => 'Mortuary record',
     'n_morgueslot' => 'Mortuary place',
     'n_notificationtemplate' => 'Message template',
+    'n_wardmedicine' => 'Medicine on the chart',
     'n_nursingnote' => 'Nursing note',
     'n_nursingvital' => 'Vital signs',
     'n_patientdetail' => 'Patient\'s details',

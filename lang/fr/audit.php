@@ -411,6 +411,7 @@ return [
     'n_morguerecord' => 'Dossier de morgue',
     'n_morgueslot' => 'Place de morgue',
     'n_notificationtemplate' => 'Modèle de message',
+    'n_wardmedicine' => 'Médicament de la feuille',
     'n_nursingnote' => 'Note infirmière',
     'n_nursingvital' => 'Constantes',
     'n_patientdetail' => 'Informations du patient',

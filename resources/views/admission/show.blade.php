@@ -66,7 +66,7 @@
             <li><a href="#adm_caretakers" data-toggle="tab"><i class="fas fa-user-friends"></i> @lang('lang_v1.caretakers')</a></li>
             @if($care['may_read'])<li><a href="#adm_doctor" data-toggle="tab"><i class="fas fa-user-md"></i> @lang('wardcare.tab_doctor')@if($care['notes']->count()) <span class="badge">{{ $care['notes']->count() }}</span>@endif</a></li>@endif
             <li><a href="#adm_vitals" data-toggle="tab"><i class="fas fa-heartbeat"></i> @lang('lang_v1.vitals_chart')</a></li>
-            <li><a href="#adm_mar" data-toggle="tab"><i class="fas fa-pills"></i> @lang('lang_v1.mar')</a></li>
+            <li><a href="#adm_mar" data-toggle="tab"><i class="fas fa-pills"></i> @lang('medchart.tab_chart')@if(! empty($chart['n_now'])) <span class="badge" style="background:#b42318">{{ $chart['n_now'] }}</span>@endif</a></li>
             <li><a href="#adm_notes" data-toggle="tab"><i class="fas fa-notes-medical"></i> @lang('lang_v1.nursing_notes')</a></li>
             <li><a href="#adm_transfers" data-toggle="tab"><i class="fas fa-exchange-alt"></i> @lang('lang_v1.ward_transfers')</a></li>
             <li><a href="#adm_bill" data-toggle="tab"><i class="fas fa-file-invoice"></i> @lang('lang_v1.running_bill')</a></li>
@@ -235,64 +235,9 @@
                 </div>
             </div>
 
-            {{-- ============ NURSING: MAR ============ --}}
+            {{-- ============ PosInnova: THE MEDICINE CHART (App\Utils\MedicineChart) ============ --}}
             <div class="tab-pane" id="adm_mar">
-                {{-- Ordered drugs context (from the doctor's prescriptions) --}}
-                @if($nursing['prescriptions']->count() > 0)
-                    <div class="tw-rounded-xl tw-ring-1 tw-ring-gray-200 tw-bg-gray-50 tw-p-3 tw-mb-4">
-                        <p class="tw-text-xs tw-font-semibold tw-text-gray-500 tw-mb-2">@lang('lang_v1.ordered_medications')</p>
-                        <div class="tw-flex tw-flex-wrap tw-gap-2">
-                            @foreach($nursing['prescriptions'] as $rx)
-                                <button type="button" class="tw-dw-btn tw-dw-btn-xs tw-dw-btn-outline mar_quick"
-                                    data-drug="{{ e($rx->displayName()) }}" data-dose="{{ e($rx->dosage) }}" data-rx="{{ $rx->id }}" data-product="{{ $rx->product_id }}">
-                                    <i class="fas fa-prescription-bottle"></i> {{ $rx->displayName() }}
-                                    @if($rx->frequency)<small class="text-muted">· {{ $rx->frequency }}</small>@endif
-                                </button>
-                            @endforeach
-                        </div>
-                    </div>
-                @endif
-
-                @if($a->status == 'active' && auth()->user()->can('nursing.record_medication'))
-                    @component('components.widget', ['class' => 'box-solid', 'title' => __('lang_v1.administer_medication')])
-                        {!! Form::open(['url' => action([\App\Http\Controllers\NursingController::class, 'recordMedication'], [$a->id]), 'method' => 'post', 'id' => 'mar_form']) !!}
-                        {!! Form::hidden('consultation_prescription_id', null, ['id' => 'mar_rx_id']) !!}
-                        {!! Form::hidden('product_id', null, ['id' => 'mar_product_id']) !!}
-                        <div class="row">
-                            <div class="col-sm-4"><div class="form-group">{!! Form::label('drug_name', __('lang_v1.drug_name') . ':*') !!}{!! Form::text('drug_name', null, ['class' => 'form-control', 'id' => 'mar_drug_name', 'required']) !!}</div></div>
-                            <div class="col-sm-2"><div class="form-group">{!! Form::label('dose', __('lang_v1.dose')) !!}{!! Form::text('dose', null, ['class' => 'form-control', 'id' => 'mar_dose']) !!}</div></div>
-                            <div class="col-sm-2"><div class="form-group">{!! Form::label('route', __('lang_v1.route')) !!}{!! Form::select('route', ['' => '-', 'PO' => 'PO', 'IV' => 'IV', 'IM' => 'IM', 'SC' => 'SC', 'PR' => 'PR', 'Topical' => 'Topical', 'Inhaled' => 'Inhaled'], null, ['class' => 'form-control']) !!}</div></div>
-                            <div class="col-sm-2"><div class="form-group">{!! Form::label('status', __('lang_v1.status') . ':*') !!}{!! Form::select('status', ['given' => __('lang_v1.mar_given'), 'refused' => __('lang_v1.mar_refused'), 'held' => __('lang_v1.mar_held'), 'missed' => __('lang_v1.mar_missed')], 'given', ['class' => 'form-control', 'required']) !!}</div></div>
-                            <div class="col-sm-2"><div class="form-group">{!! Form::label('administered_at', __('lang_v1.time')) !!}{!! Form::text('administered_at', \Carbon::now()->format('Y-m-d H:i'), ['class' => 'form-control']) !!}</div></div>
-                            <div class="col-sm-12"><div class="form-group">{!! Form::label('notes', __('lang_v1.notes')) !!}{!! Form::textarea('notes', null, ['class' => 'form-control pi-points pi-quiet', 'rows' => 1, 'maxlength' => 2000]) !!}</div></div>
-                        </div>
-                        <div id="mar_allergy" class="alert alert-danger" role="alert" style="display:none"></div>
-                        <button type="submit" class="tw-dw-btn tw-dw-btn-sm tw-bg-green-600 tw-text-white tw-border-none">@lang('lang_v1.record_administration')</button>
-                        {!! Form::close() !!}
-                    @endcomponent
-                @endif
-
-                <div class="table-responsive">
-                    <table class="table table-bordered table-striped">
-                        <thead><tr><th>@lang('lang_v1.time')</th><th>@lang('lang_v1.drug_name')</th><th>@lang('lang_v1.dose')</th><th>@lang('lang_v1.route')</th><th>@lang('lang_v1.status')</th><th>@lang('lang_v1.by')</th><th>@lang('lang_v1.notes')</th></tr></thead>
-                        <tbody>
-                            @php $mar_labels = ['given'=>'label-success','refused'=>'label-danger','held'=>'label-warning','missed'=>'label-default']; @endphp
-                            @forelse($nursing['mar'] as $m)
-                                <tr>
-                                    <td>{{ @format_datetime($m->administered_at) }}</td>
-                                    <td>{{ $m->drug_name }}</td>
-                                    <td>{{ $m->dose ?: '-' }}</td>
-                                    <td>{{ $m->route ?: '-' }}</td>
-                                    <td><span class="label {{ $mar_labels[$m->status] ?? 'label-default' }}">{{ __('lang_v1.mar_' . $m->status) }}</span></td>
-                                    <td>{{ optional($m->administeredBy)->user_full_name ?? '-' }}</td>
-                                    <td style="white-space:pre-line;">{{ $m->notes ?: '-' }}</td>
-                                </tr>
-                            @empty
-                                <tr><td colspan="7" class="text-center text-muted">@lang('lang_v1.no_mar_yet')</td></tr>
-                            @endforelse
-                        </tbody>
-                    </table>
-                </div>
+                @if($chart['ready'])@include('medicine_chart.partials.chart')@endif
             </div>
 
             {{-- ============ NURSING: NOTES ============ --}}
@@ -451,23 +396,6 @@
                 var target = '#{{ session('open_tab') }}';
                 $('.nav-tabs a[href="' + target + '"]').tab('show');
             @endif
-
-            // MAR quick-fill: clicking an ordered drug fills the administration form.
-            $(document).on('click', '.mar_quick', function () {
-                $('#mar_drug_name').val($(this).data('drug'));
-                $('#mar_dose').val($(this).data('dose'));
-                $('#mar_rx_id').val($(this).data('rx'));
-                $('#mar_product_id').val($(this).data('product'));
-                $('html, body').animate({ scrollTop: $('#mar_form').offset().top - 80 }, 300);
-                marAllergy();
-            });
-            // PosInnova: a medicine the patient is allergic to, said before it is given (window.PiAllergy, the box on top)
-            function marAllergy() {
-                var hit = window.PiAllergy ? PiAllergy.match($('#mar_drug_name').val()) : null;
-                $('#mar_allergy').toggle(!!hit).text(hit ? (hit.kind === 'same' ? @json(__('phealth.alg_hit_same')) : @json(__('phealth.alg_hit_related'))).replace(':allergy', hit.allergy).replace(':family', hit.label) + ' ' + @json(__('wardcare.allergy_stop')) : '');
-            }
-            $(document).on('input change', '#mar_drug_name', marAllergy);
-            if (window.PiAllergy) { PiAllergy.onChange.push(marAllergy); }
         });
     </script>
 @endsection

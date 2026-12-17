@@ -820,7 +820,18 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
 
     //Nursing (tied to an admission)
     Route::post('nursing/{admission_id}/vitals', [\App\Http\Controllers\NursingController::class, 'storeVitals']);
-    Route::post('nursing/{admission_id}/medication', [\App\Http\Controllers\NursingController::class, 'recordMedication']);
+    // PosInnova: the medicine chart with due times, and the medicine round (App\Utils\MedicineChart)
+    Route::get('medicine-round', [\App\Http\Controllers\MedicineChartController::class, 'round']);
+    Route::get('medicine-round/print', [\App\Http\Controllers\MedicineChartController::class, 'printRound']);
+    Route::get('medicine-round/follow-up', [\App\Http\Controllers\MedicineChartController::class, 'followUp']);
+    Route::get('nursing/{admission_id}/medicines/print', [\App\Http\Controllers\MedicineChartController::class, 'printChart']);
+    Route::post('nursing/{admission_id}/medicines', [\App\Http\Controllers\MedicineChartController::class, 'add']);
+    Route::post('nursing/{admission_id}/medicines/give', [\App\Http\Controllers\MedicineChartController::class, 'give']);
+    Route::post('nursing/{admission_id}/medicines/record/{id}/void', [\App\Http\Controllers\MedicineChartController::class, 'void']);
+    Route::post('nursing/{admission_id}/medicines/{id}/hours', [\App\Http\Controllers\MedicineChartController::class, 'change']);
+    Route::post('nursing/{admission_id}/medicines/{id}/stop', [\App\Http\Controllers\MedicineChartController::class, 'stop']);
+    Route::post('nursing/{admission_id}/medicines/{id}/resume', [\App\Http\Controllers\MedicineChartController::class, 'resume']);
+    Route::post('nursing/{admission_id}/medicines/{id}/confirm', [\App\Http\Controllers\MedicineChartController::class, 'confirm']);
     Route::post('nursing/{admission_id}/note', [\App\Http\Controllers\NursingController::class, 'storeNote']);
 
     //Theatre
