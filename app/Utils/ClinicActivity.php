@@ -52,10 +52,13 @@ class ClinicActivity
         $src['blood_bank'] = $blood && $works && BloodBank::mayWork($user);
         $src['blood_ward'] = $blood && $works && $user->can('nursing.chart_vitals');
 
+        // PosInnova: the registers: a certificate asked for, people who did not come (App\Utils\Registers)
+        $src['registers'] = Registers::on($business_id) && Registers::mayAny($user);
+
         // PosInnova: patients who cannot pay: a request to decide, an answer, payments that did not come (App\Utils\SocialHelp)
         $src['social'] = SocialHelp::available() && SocialHelp::canView($user);
 
-        return ($src['requests'] || $src['waiting'] || $src['resume'] || $src['notify'] || $src['urgent'] || $src['admit'] || $src['meds'] || $src['theatre'] || $src['social'] || $src['blood_bank'] || $src['blood_ward']) ? $src + ['_pending' => $pending] : null;
+        return ($src['requests'] || $src['waiting'] || $src['resume'] || $src['notify'] || $src['urgent'] || $src['admit'] || $src['meds'] || $src['theatre'] || $src['social'] || $src['blood_bank'] || $src['blood_ward'] || $src['registers']) ? $src + ['_pending' => $pending] : null;
     }
 
     /** The list for the widget: {items, needs, total}. */
@@ -111,6 +114,12 @@ class ClinicActivity
             $items[] = [
                 'key' => $a['key'], 'kind' => 'blood', 'group' => 'now', 'id' => $a['key'], 'icon' => 'fa-tint', 'color' => $a['urgent'] ? '#b42318' : '#0e7490',
                 'title' => $a['title'], 'sub' => $a['sub'], 'action' => 'link', 'label' => __('wardcare.al_open'), 'url' => $a['url'], 'peek' => $a['title'],
+            ];
+        }
+        foreach (! empty($src['registers']) ? Registers::alerts($business_id, $user) : [] as $a) {
+            $items[] = [
+                'key' => $a['key'], 'kind' => 'registers', 'group' => $a['urgent'] ? 'now' : 'progress', 'id' => $a['key'], 'icon' => 'fa-book-medical', 'color' => $a['urgent'] ? '#b42318' : '#0e7490',
+                'title' => $a['title'], 'sub' => __('reg.menu'), 'action' => 'link', 'label' => __('wardcare.al_open'), 'url' => $a['url'], 'peek' => $a['title'], 'snooze' => ! $a['urgent'],
             ];
         }
         if (! empty($src['admit'])) {

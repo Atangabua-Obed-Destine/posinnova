@@ -9,7 +9,7 @@ class ClinicDocument extends Model
 {
     protected $guarded = ['id'];
 
-    protected $casts = ['issued_at' => 'datetime', 'voided_at' => 'datetime'];
+    protected $casts = ['issued_at' => 'datetime', 'voided_at' => 'datetime', 'handed_at' => 'datetime'];
 
     public function getFieldsAttribute()
     {

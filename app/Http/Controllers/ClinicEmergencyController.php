@@ -91,6 +91,8 @@ class ClinicEmergencyController extends Controller
 
             return redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => __('messages.something_went_wrong')]);
         }
+        // PosInnova: an accident or violence: its line in the register is there, the rest is written later
+        rescue(fn () => \App\Utils\InjuryCases::fromEmergency($visit, $request->input('injury_cause'), auth()->id()));
         $file = optional(optional($visit->patient)->patientDetails)->file_number;
         $msg = __('emergency.saved', ['colour' => ClinicEmergency::label($visit->triage_level), 'file' => $file ?: '-']);
         if ($json) {

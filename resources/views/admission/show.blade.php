@@ -63,6 +63,7 @@
         @endif
         @include('theatre.partials.of_stay')
         @include('blood.partials.of_patient', ['contact_id' => $a->contact_id])
+        @include('registers.partials.of_patient', ['who' => $a->patient])
     </div>
 
     <div class="nav-tabs-custom">

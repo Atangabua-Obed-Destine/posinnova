@@ -585,6 +585,10 @@ class AdminSidebarMenu
                 if (\App\Utils\BloodBank::on($hosp_biz) && \App\Utils\BloodBank::mayLook($u)) {
                     $item(url('blood-bank'), __('blood.menu'), 'droplet', $seg1 == 'blood-bank', 5.265);
                 }
+                // PosInnova: accidents and violence, HIV, tuberculosis, vaccination (App\Utils\Registers)
+                if (\App\Utils\Registers::on($hosp_biz) && \App\Utils\Registers::mayAny($u)) {
+                    $item(url('registers'), __('reg.menu'), 'notebook', $seg1 == 'registers', 5.267);
+                }
                 if ($hosp_on('maternity') && $u->can('antenatal.view')) {
                     $item(action([\App\Http\Controllers\AntenatalController::class, 'index']), __('lang_v1.antenatal'), 'clipboard-heart', $seg1 == 'antenatal', 5.27);
                 }

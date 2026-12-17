@@ -43,6 +43,8 @@ class ClinicServices
         'admission' => 'SVC-ADMISSION',
         'nursing' => 'SVC-NURSING',
         'blood' => 'SVC-BLOOD',
+        'vaccine' => 'SVC-VACCINE',
+        'certificate' => 'SVC-CERTIFICATE',
         'other' => 'SVC-OTHER',
     ];
 

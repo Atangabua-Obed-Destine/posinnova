@@ -2919,4 +2919,6 @@ return [
     'charge_type_bed' => 'Lit',
     'charge_type_nursing' => 'Soins infirmiers',
     'charge_type_blood' => 'Sang',
+    'charge_type_vaccine' => 'Vaccin',
+    'charge_type_certificate' => 'Certificat',
 ];

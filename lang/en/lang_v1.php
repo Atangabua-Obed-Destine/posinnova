@@ -2797,5 +2797,7 @@ return [
     'charge_type_bed' => 'Bed',
     'charge_type_nursing' => 'Nursing care',
     'charge_type_blood' => 'Blood',
+    'charge_type_vaccine' => 'Vaccine',
+    'charge_type_certificate' => 'Certificate',
     'imaging_in_use_cannot_delete' => 'This study is used in a request and cannot be deleted',
 ];

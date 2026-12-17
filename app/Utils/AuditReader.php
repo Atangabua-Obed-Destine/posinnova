@@ -663,6 +663,11 @@ class AuditReader
         if ($op && is_string($v) && is_string($t = __($k = 'theatre.' . $op . $v)) && $t !== $k) {
             return $t;
         }
+        // the registers (App\Utils\Registers): their codes in words
+        $op = ['cause' => 'ca_', 'handed_as' => 'ha_', 'police' => 'yn_', 'vaccine' => 'v_', 'status' => 'end_'][$f] ?? null;
+        if ($op && is_string($v) && is_string($t = __($k = 'reg.' . $op . $v)) && $t !== $k) {
+            return $t;
+        }
         // the blood bank (App\Utils\BloodBank): its codes in words
         $op = ['product' => 'p_', 'crossmatch' => 'x_', 'urgency' => 'urg_', 'cancel_reason' => 'c_', 'reason' => 're_', 'thrown_why' => 'th_'][$f] ?? null;
         if ($op && is_string($v) && is_string($t = __($k = 'blood.' . $op . $v)) && $t !== $k) {
@@ -755,7 +760,7 @@ class AuditReader
         if ($r->subject_type === \App\Product::class) {
             return ['url' => '/products/view/' . $id, 'modal' => true];
         }
-        $own = ['App\Consultation' => 'consultations/', 'App\Admission' => 'admissions/', 'App\LabRequest' => 'lab-requests/', 'App\ImagingRequest' => 'imaging-requests/', 'App\Visit' => 'visits/', 'App\TheatreBooking' => 'theatre/', 'App\BloodRequest' => 'blood-bank/requests/', 'App\BloodBag' => 'blood-bank/bags/', 'App\BloodDonor' => 'blood-bank/donors/',
+        $own = ['App\Consultation' => 'consultations/', 'App\Admission' => 'admissions/', 'App\LabRequest' => 'lab-requests/', 'App\ImagingRequest' => 'imaging-requests/', 'App\Visit' => 'visits/', 'App\TheatreBooking' => 'theatre/', 'App\BloodRequest' => 'blood-bank/requests/', 'App\BloodBag' => 'blood-bank/bags/', 'App\BloodDonor' => 'blood-bank/donors/', 'App\InjuryCase' => 'registers/accidents/', 'App\CareCase' => 'registers/tb/',
             'App\AntenatalRecord' => 'antenatal/', 'App\DeliveryRecord' => 'deliveries/', 'App\MorgueRecord' => 'morgue/', 'App\ClinicDocument' => 'clinic/documents/', 'App\ClinicOutsideTest' => 'clinic/outside-tests/',
             'App\ClinicClaim' => 'clinic/claims/', 'App\ClinicSubscription' => 'clinic/plans/', 'App\HotelReservation' => 'hotel/reservations/', 'App\PressingOrder' => 'pressing/orders/', 'App\GymMember' => 'gym/members/',
             'App\InventoryCountSession' => 'inventory-count/', ][(string) $r->subject_type] ?? null;

@@ -63,6 +63,7 @@
                     <label for="pi_em_complaint">@lang('emergency.complaint') *</label>
                     <input type="text" name="complaint" id="pi_em_complaint" class="form-control" maxlength="250" required placeholder="@lang('emergency.complaint_ph')">
                 </div>
+                @include('registers.partials.cause_select', ['id' => 'pi_em_cause'])
                 <div class="form-group">
                     <label for="pi_em_arrival">@lang('emergency.arrival')</label>
                     <select name="arrival_mode" id="pi_em_arrival" class="form-control">

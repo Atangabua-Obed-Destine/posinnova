@@ -106,6 +106,10 @@
                 @if (\App\Utils\BloodCare::mayAsk() && \App\Utils\BloodBank::on($contact->business_id) && ! optional($pd)->deceased_at)
                     <a href="{{ url('blood-bank/ask?contact_id=' . $contact->id) }}" class="tw-dw-btn tw-dw-btn-sm tw-dw-btn-outline" id="patient_blood"><i class="fas fa-tint"></i> @lang('blood.ask')</a>
                 @endif
+                @if (\App\Utils\Registers::on($contact->business_id))
+                    @if (\App\Utils\Registers::may('vaccine') && ! optional($pd)->deceased_at)<a href="{{ url('registers/vaccines/card/' . $contact->id) }}" class="tw-dw-btn tw-dw-btn-sm tw-dw-btn-outline" id="patient_vaccines"><i class="fas fa-syringe"></i> @lang('reg.card')</a>@endif
+                    @if (\App\Utils\Registers::may('injury'))<a href="{{ url('registers/accidents/new?contact_id=' . $contact->id) }}" class="tw-dw-btn tw-dw-btn-sm tw-dw-btn-outline" id="patient_injury"><i class="fas fa-user-injured"></i> @lang('reg.r_name_injury')</a>@endif
+                @endif
                 @can('patient.update')
                     <a href="{{ action([\App\Http\Controllers\PatientController::class, 'edit'], [$contact->id]) }}"
                         class="tw-dw-btn tw-dw-btn-sm tw-dw-btn-outline">
@@ -128,6 +132,7 @@
         @else
             <div class="tw-mt-3 tw-text-sm" style="color:#93370d" id="pf_alg_unknown"><i class="fas fa-question-circle"></i> @lang('phealth.alg_not_asked')</div>
         @endif
+        @include('registers.partials.of_patient', ['who' => $contact])
     </div>
 
     <div class="nav-tabs-custom">

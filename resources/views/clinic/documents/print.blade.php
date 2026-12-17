@@ -50,6 +50,7 @@
         @if(! $doc->voided_at)<a href="{{ action([\App\Http\Controllers\ClinicDocumentController::class, 'show'], [$doc->id]) }}?print=1" id="doc_print">@lang('hdocs.print')</a>@endif
         <a href="javascript:history.back()">@lang('hdocs.back')</a>
         <small style="color:#6b7280">{{ __('hdocs.copies', ['n' => $doc->prints]) }}</small>
+        @if(in_array($t, ['injury_certificate', 'healing_certificate'], true))<br><small><a href="?lang=en" style="border:0;padding:0">English</a> · <a href="?lang=fr" style="border:0;padding:0">Français</a></small>@endif
     </div>
     @if(! $doc->voided_at && auth()->user()->can('clinic_document.void'))
         <details class="no-print" style="max-width:520px;margin:0 auto 12px">
@@ -80,7 +81,7 @@
         <p style="text-align:center;color:#b42318">{{ __('hdocs.voided_on', ['date' => $doc->voided_at->format('d/m/Y H:i'), 'by' => optional(\App\User::find($doc->voided_by))->user_full_name, 'reason' => $doc->void_reason]) }}</p>
     @endif
 
-    @if(! in_array($t, ['birth_declaration', 'death_certificate'], true))
+    @if(! in_array($t, ['birth_declaration', 'death_certificate', 'injury_certificate', 'healing_certificate'], true))
         <table class="who">
             <tr>
                 <td><b>{{ __('hdocs.patient') }}:</b> {{ $patient->name }}</td>
@@ -138,12 +139,16 @@
                 </table>
             </div>
             @break
+        @case('injury_certificate')
+        @case('healing_certificate')
+            @include('registers.injury.paper_body')
+            @break
     @endswitch
 
     <p class="sent" style="margin-top:16px">{{ __('hdocs.certify') }}</p>
     <div class="sign">
         <div><div class="line">{{ __('hdocs.done_at', ['place' => $city ?: $business->name, 'date' => optional($doc->issued_at)->format('d/m/Y')]) }}</div></div>
-        <div><div class="line">{{ $issuer }} · {{ __('hdocs.signature') }} / {{ __('hdocs.stamp') }}</div></div>
+        <div><div class="line">{{ implode(', ', array_filter([$issuer, $d['doctor_title'] ?? null, ! empty($d['doctor_no']) ? __('reg.order_no', ['no' => $d['doctor_no']]) : null])) }} · {{ __('hdocs.signature') }} / {{ __('hdocs.stamp') }}</div></div>
     </div>
     <script>
         // opened as a printed copy (counted): print it

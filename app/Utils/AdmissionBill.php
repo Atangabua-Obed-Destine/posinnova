@@ -312,7 +312,7 @@ class AdmissionBill
     {
         $map = ['bed' => 'bed', 'admission' => 'admission', 'nursing' => 'nursing', 'pharmacy' => 'pharmacy', 'ward_dispense' => 'pharmacy',
             'lab' => 'lab', 'imaging' => 'imaging', 'procedure' => 'procedure', 'blood' => 'blood', 'consultation' => 'consultation', 'registration' => 'other',
-            'anc' => 'other', 'report' => 'other', 'morgue' => 'other', 'deposit' => 'other', 'other' => 'other'];
+            'anc' => 'other', 'report' => 'other', 'vaccine' => 'pharmacy', 'certificate' => 'other', 'morgue' => 'other', 'deposit' => 'other', 'other' => 'other'];
         if ($charge_type !== null) {
             return $map[$charge_type] ?? 'other';
         }

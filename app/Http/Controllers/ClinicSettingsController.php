@@ -109,7 +109,16 @@ class ClinicSettingsController extends Controller
             // inpatient billing (only when the form shows them: missing keys keep what is stored)
             'bed_day_rule', 'discharge_needs_payment', 'morgue_release_needs_payment',
             'icd_required', 'medicine_hours', 'blood_fees', 'blood_min',
+            // the registers
+            'vaccine_on', 'vaccine_fees',
         ]);
+        $off = ClinicSettings::get($business_id, 'vaccine_off');
+        if ($request->has('registers_shown')) {
+            $input['certificate_fee'] = $this->num_uf($request->input('certificate_fee'));
+            // only people who work here
+            $input['hiv_people'] = \App\User::where('business_id', $business_id)->whereIn('id', array_map('intval', (array) $request->input('hiv_people', [])))->pluck('id')->all();
+            $input['vaccine_on'] = (array) $request->input('vaccine_on', []);
+        }
         $input['report_fee'] = $this->num_uf($request->input('report_fee'));
         if ($request->has('emergency_fee')) {
             $input['emergency_fee'] = $this->num_uf($request->input('emergency_fee'));
@@ -123,6 +132,9 @@ class ClinicSettingsController extends Controller
             array_keys(\App\Utils\ClinicQueue::admins($business_id))
         ));
         ClinicSettings::save($business_id, $input);
+        if (array_diff($off, ClinicSettings::get($business_id, 'vaccine_off')) || array_diff(ClinicSettings::get($business_id, 'vaccine_off'), $off)) {
+            \App\Utils\Vaccines::refreshAll($business_id);   // another calendar: other days due
+        }
 
         // doctors' specialties live on each doctor's user row, not in the settings JSON
         if ($request->has('doctor_specialty')) {

@@ -112,6 +112,7 @@
             @endcomponent
 
             @include('clinic.partials.blood_settings')
+            @include('clinic.partials.register_settings')
             {{-- PosInnova: the hours of the medicine rounds (App\Utils\MedicineTimes) --}}
             @if (! empty($s['sections']['wards']))
                 @component('components.widget', ['class' => 'box-solid', 'title' => __('medchart.set_title')])

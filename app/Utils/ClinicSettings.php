@@ -46,7 +46,7 @@ class ClinicSettings
         // Insurance
         'insurance_covers_plans' => false, // true: an insured patient's monthly plan invoice is split with the insurer too
         // Hospital sections shown in the menu (a consultation centre turns these off)
-        'sections' => ['wards' => true, 'theatre' => true, 'maternity' => true, 'morgue' => true, 'imaging' => true, 'departments' => true, 'blood' => true],
+        'sections' => ['wards' => true, 'theatre' => true, 'maternity' => true, 'morgue' => true, 'imaging' => true, 'departments' => true, 'blood' => true, 'registers' => true],
         // Patient portal
         'portal_enabled' => true,
         'portal_idle_minutes' => 30,       // signed out after this long without activity
@@ -65,10 +65,16 @@ class ClinicSettings
         // The blood bank (App\Utils\BloodBank): the price of a bag, ['whole' => ['full' => 25000, 'less' => 15000]...] (less: when the family gave), and from how few bags of a group the stock is said to be low
         'blood_fees' => [],
         'blood_min' => 2,
+        // The registers (App\Utils\Registers): who keeps the HIV register, named one by one (nobody else opens it); the price of an accident certificate (0: free);
+        // the doses of the calendar this district does not give; the price of the vaccines that are not free ['rabies' => 8000..]
+        'hiv_people' => [],
+        'certificate_fee' => 0,
+        'vaccine_off' => ['rota.3', 'ipv.2'],
+        'vaccine_fees' => [],
         'icd_required' => false,           // finishing a consultation needs an ICD-10 coded diagnosis (App\Utils\ClinicIcd10)
     ];
 
-    const SECTIONS = ['wards', 'theatre', 'maternity', 'morgue', 'imaging', 'departments', 'blood'];
+    const SECTIONS = ['wards', 'theatre', 'maternity', 'morgue', 'imaging', 'departments', 'blood', 'registers'];
 
     private static $cache = [];
 
@@ -162,6 +168,15 @@ class ClinicSettings
                 $s['blood_fees'][$k] = ['full' => $v('full') ?? 0, 'less' => $v('less')];
             }
         }
+        $s['certificate_fee'] = array_key_exists('certificate_fee', $input) ? min(1000000, max(0, round((float) ($input['certificate_fee'] ?? 0), 4))) : (float) self::get($business_id, 'certificate_fee');
+        $s['hiv_people'] = array_key_exists('hiv_people', $input) ? array_values(array_unique(array_filter(array_map('intval', (array) $input['hiv_people'])))) : (array) self::get($business_id, 'hiv_people');
+        $s['vaccine_off'] = array_key_exists('vaccine_on', $input) ? array_values(array_diff(Vaccines::CAN_BE_OFF, array_map('strval', (array) $input['vaccine_on']))) : (array) self::get($business_id, 'vaccine_off');
+        $s['vaccine_fees'] = (array) self::get($business_id, 'vaccine_fees');
+        if (is_array($input['vaccine_fees'] ?? null)) {
+            foreach (array_keys(Vaccines::COURSES) as $k) {
+                $s['vaccine_fees'][$k] = min(1000000, max(0, round((float) (new Util())->num_uf($input['vaccine_fees'][$k] ?? 0), 4)));
+            }
+        }
         $s['medicine_hours'] = (array) self::get($business_id, 'medicine_hours');
         if (is_array($input['medicine_hours'] ?? null)) {
             foreach (array_keys(MedicineTimes::DEFAULTS) as $k) {
@@ -233,6 +248,9 @@ class ClinicSettings
         $s['sections'] = array_merge(self::DEFAULTS['sections'], is_array($stored['sections'] ?? null) ? $stored['sections'] : []);
         if (is_array($stored['sections'] ?? null) && ! array_key_exists('blood', $stored['sections'])) {
             $s['sections']['blood'] = ! empty($s['sections']['wards']); // saved before the blood bank existed: for those who have beds
+        }
+        if (is_array($stored['sections'] ?? null) && ! array_key_exists('registers', $stored['sections'])) {
+            $s['sections']['registers'] = ! empty($s['sections']['wards']) || ! empty($s['sections']['maternity']); // the same for the registers
         }
 
         return $s;

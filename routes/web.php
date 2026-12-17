@@ -900,6 +900,57 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
         Route::get('follow-up', 'followUp');
     });
 
+    // PosInnova: the registers: accidents and violence, HIV, tuberculosis, vaccination (App\Utils\Registers)
+    Route::prefix('registers')->controller(\App\Http\Controllers\RegisterInjuryController::class)->whereNumber('id')->group(function () {
+        Route::get('/', 'home');
+        Route::get('find-patient', 'findPatient');
+        Route::get('figures/{what}', 'figures');
+        Route::get('accidents', 'index');
+        Route::get('accidents/new', 'create');
+        Route::post('accidents', 'store');
+        Route::get('accidents/{id}', 'show');
+        Route::get('accidents/{id}/edit', 'edit');
+        Route::post('accidents/{id}', 'update');
+        Route::post('accidents/{id}/care', 'care');
+        Route::post('accidents/{id}/void', 'void');
+        Route::get('accidents/{id}/certificate', 'paperForm');
+        Route::post('accidents/{id}/certificate', 'writePaper');
+        Route::post('certificates/{id}/handed', 'handed');
+    });
+    Route::prefix('registers/vaccines')->controller(\App\Http\Controllers\RegisterVaccineController::class)->whereNumber('id')->group(function () {
+        Route::get('/', 'index');
+        Route::get('late', 'late');
+        Route::get('all', 'all');
+        Route::post('new', 'newPerson');
+        Route::get('card/{id}', 'card');
+        Route::get('card/{id}/print', 'paper');
+        Route::post('card/{id}/give', 'give');
+        Route::post('card/{id}/elsewhere', 'elsewhere');
+        Route::post('card/{id}/course', 'course');
+        Route::post('card/{id}/close', 'close');
+        Route::post('doses/{id}/after', 'after');
+        Route::post('doses/{id}/void', 'void');
+        Route::get('stock', 'stock');
+        Route::post('stock', 'receive');
+        Route::post('stock/{id}/{what}', 'batch');
+    });
+    Route::prefix('registers')->controller(\App\Http\Controllers\RegisterCareController::class)->where(['program' => 'hiv|tb|baby', 'id' => '[0-9]+', 'pid' => '[0-9]+'])->group(function () {
+        Route::get('hiv/tests', 'testList');
+        Route::post('hiv/tests', 'testStore');
+        Route::post('hiv/tests/{id}/{what}', 'testAct');
+        Route::get('{program}', 'index');
+        Route::get('{program}/all', 'all');
+        Route::get('{program}/new', 'create');
+        Route::post('{program}', 'store');
+        Route::post('{program}/pass', 'pass');
+        Route::get('{program}/{id}', 'show');
+        Route::get('{program}/{id}/edit', 'edit');
+        Route::post('{program}/{id}', 'update');
+        Route::get('{program}/{id}/paper/{what}', 'paper');
+        Route::post('{program}/{id}/{what}', 'act');
+        Route::post('{program}/{id}/{part}/{pid}/{what}', 'part');
+    });
+
     //Maternity
     Route::post('antenatal/{id}/visit', [\App\Http\Controllers\AntenatalController::class, 'recordVisit']);
     Route::resource('antenatal', \App\Http\Controllers\AntenatalController::class)->only(['index', 'create', 'store', 'show']);

@@ -33,6 +33,7 @@
                 </a>
             </div>
         </div>
+        @include('registers.partials.of_patient', ['who' => $r->mother, 'card' => 1])
     </div>
 
     <div class="row">

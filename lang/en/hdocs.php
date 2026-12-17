@@ -39,12 +39,16 @@ return [
     't_counter_referral' => 'Reply from the receiving facility (counter-referral)',
     't_birth_declaration' => 'Birth declaration',
     't_death_certificate' => 'Medical certificate of death',
+    't_injury_certificate' => 'Certificate of injuries (accident, violence, police)',
+    't_healing_certificate' => 'Certificate of healing',
     'h_medical_certificate' => 'CERTIFICAT MÉDICAL · MEDICAL CERTIFICATE',
     'h_sick_leave' => 'CERTIFICAT D\'ARRÊT DE TRAVAIL · SICK LEAVE CERTIFICATE',
     'h_referral' => 'FICHE DE RÉFÉRENCE · REFERRAL LETTER',
     'h_counter_referral' => 'FICHE DE CONTRE-RÉFÉRENCE · COUNTER-REFERRAL',
     'h_birth_declaration' => 'DÉCLARATION DE NAISSANCE · BIRTH DECLARATION',
     'h_death_certificate' => 'CERTIFICAT MÉDICAL DE DÉCÈS · MEDICAL CERTIFICATE OF DEATH',
+    'h_injury_certificate' => 'CERTIFICAT MÉDICAL INITIAL · INITIAL MEDICAL CERTIFICATE',
+    'h_healing_certificate' => 'CERTIFICAT DE GUÉRISON OU DE CONSOLIDATION · CERTIFICATE OF HEALING',
 
     // fields
     'f_examined_on' => 'Examined on',

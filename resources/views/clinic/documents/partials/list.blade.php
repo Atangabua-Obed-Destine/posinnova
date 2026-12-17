@@ -14,6 +14,9 @@
     } else {
         $doc_q->whereRaw('1 = 0');
     }
+    if (! \App\Utils\Registers::may('injury')) {
+        $doc_q->whereNotIn('type', \App\Utils\ClinicDocuments::OWN_FORM); // what was done to somebody is not for everybody who sees the patients
+    }
     $doc_rows = $doc_q->orderBy('id', 'desc')->get();
     $doc_types = \App\Utils\ClinicDocuments::typesFor($doc_source);
     $doc_can_issue = auth()->user()->can('clinic_document.issue');

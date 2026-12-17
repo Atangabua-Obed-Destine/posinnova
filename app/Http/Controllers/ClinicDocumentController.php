@@ -46,6 +46,12 @@ class ClinicDocumentController extends Controller
         if (! $ctx['contact']) {
             abort(404);
         }
+        if (in_array($type, ClinicDocuments::OWN_FORM, true)) {   // the register of accidents and violence
+            $had = \App\InjuryCase::forBusiness($business_id)->valid()->where('contact_id', $ctx['contact']->id)->where('created_at', '>=', now()->subDays($type === 'healing_certificate' ? 400 : 60))->orderByDesc('id')->first();
+
+            return redirect($had ? url('registers/accidents/' . $had->id . '/certificate?type=' . $type)
+                : url('registers/accidents/new?' . http_build_query(array_filter(['contact_id' => $ctx['contact']->id, 'visit_id' => optional($ctx['visit'])->id, 'admission_id' => optional($ctx['admission'])->id, 'paper' => $type]))));
+        }
         if ($type === 'birth_declaration' && ! $ctx['delivery']) {
             return redirect()->back()->with('status', ['success' => false, 'msg' => __('hdocs.err_source', ['source' => __('hdocs.src_delivery')])]);
         }
@@ -62,7 +68,7 @@ class ClinicDocumentController extends Controller
             abort(403, 'Unauthorized action.');
         }
         $type = $request->input('type');
-        if (! in_array($type, ClinicDocuments::TYPES, true)) {
+        if (! in_array($type, ClinicDocuments::TYPES, true) || in_array($type, ClinicDocuments::OWN_FORM, true)) {
             abort(404);
         }
         $ctx = ClinicDocuments::context($business_id, $request->only(self::SOURCE_KEYS), auth()->id());
@@ -86,6 +92,12 @@ class ClinicDocumentController extends Controller
             abort(403, 'Unauthorized action.');
         }
         $doc = ClinicDocument::where('business_id', $business_id)->with(['patient', 'issuer'])->findOrFail($id);
+        if (in_array($doc->type, ClinicDocuments::OWN_FORM, true) && ! \App\Utils\Registers::may('injury') && ! auth()->user()->can('clinic_document.void')) {
+            abort(403, 'Unauthorized action.');   // what was done to somebody is not for everybody who sees the patients
+        }
+        if (in_array($request->input('lang'), ['en', 'fr'], true)) {
+            app()->setLocale($request->input('lang'));
+        }
         if ($request->boolean('print')) {
             ClinicDocument::where('id', $doc->id)->increment('prints');
         }

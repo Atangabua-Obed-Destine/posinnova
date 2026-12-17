@@ -82,6 +82,7 @@
                         <input type="text" name="complaint" id="em_complaint" class="form-control" maxlength="250" placeholder="@lang('emergency.complaint_ph')" value="{{ old('complaint') }}" data-confirm-label="@lang('emergency.complaint')">
                     </div>
                 </div>
+                @include('registers.partials.cause_select', ['id' => 'em_cause'])
                 <div class="col-sm-6">
                     <div class="form-group">
                         <label for="em_arrival">@lang('emergency.arrival')</label>

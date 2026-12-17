@@ -7,6 +7,7 @@
 
 @section('content')
 <section class="content">
+    @include('registers.partials.of_patient', ['who' => $visit->patient, 'visit_id' => $visit->id])
     {{-- PosInnova emergency (App\Utils\ClinicEmergency) --}}
     @if($visit->type === 'emergency')
         @php $eml = (int) ($visit->triage_level ?: 4); @endphp

@@ -8,7 +8,7 @@
     @component('components.filters', ['title' => __('report.filters')])
         <div class="col-md-3"><div class="form-group">{!! Form::label('rev_date_range', __('report.date_range') . ':') !!}{!! Form::text('rev_date_range', null, ['placeholder' => __('lang_v1.select_a_date_range'), 'class' => 'form-control', 'id' => 'rev_date_range', 'readonly']) !!}</div></div>
         <div class="col-md-3"><div class="form-group">{!! Form::label('rev_type', __('lang_v1.charge_type') . ':') !!}
-            {!! Form::select('rev_type', ['' => __('lang_v1.all'), 'consultation' => __('lang_v1.charge_type_consultation'), 'lab' => __('lang_v1.charge_type_lab'), 'blood' => __('lang_v1.charge_type_blood'), 'imaging' => __('lang_v1.charge_type_imaging'), 'pharmacy' => __('lang_v1.charge_type_pharmacy'), 'ward_dispense' => __('lang_v1.charge_type_ward_dispense'), 'procedure' => __('lang_v1.charge_type_procedure'), 'anc' => __('lang_v1.charge_type_anc')], '', ['class' => 'form-control select2', 'id' => 'rev_type']) !!}</div></div>
+            {!! Form::select('rev_type', ['' => __('lang_v1.all'), 'consultation' => __('lang_v1.charge_type_consultation'), 'lab' => __('lang_v1.charge_type_lab'), 'blood' => __('lang_v1.charge_type_blood'), 'imaging' => __('lang_v1.charge_type_imaging'), 'pharmacy' => __('lang_v1.charge_type_pharmacy'), 'ward_dispense' => __('lang_v1.charge_type_ward_dispense'), 'procedure' => __('lang_v1.charge_type_procedure'), 'anc' => __('lang_v1.charge_type_anc'), 'vaccine' => __('lang_v1.charge_type_vaccine'), 'certificate' => __('lang_v1.charge_type_certificate')], '', ['class' => 'form-control select2', 'id' => 'rev_type']) !!}</div></div>
     @endcomponent
 
     <div class="row">

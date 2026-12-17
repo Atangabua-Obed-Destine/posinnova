@@ -181,6 +181,14 @@ class PortalController extends Controller
             }));
         }
 
+        // PosInnova: the result of an HIV test is told by a person, whatever it is: here only that the doctor gives it
+        foreach ($lab_request->lines as $l) {
+            if (\App\Utils\HivTesting::isHiv($l->test_name) && $l->result_value !== null) {
+                $l->result_value = __('reg.portal_ask');
+                $l->result_flag = $l->result_notes = $l->unit = $l->normal_range = null;
+            }
+        }
+
         return view('patient_portal.lab_show')->with(compact('patient', 'lab_request', 'pay', 'locked'));
     }
 

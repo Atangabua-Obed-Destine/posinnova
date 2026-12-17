@@ -17,16 +17,19 @@ use Illuminate\Support\Facades\DB;
 /**
  * PosInnova hospital: medical and legal documents.
  *
- * Six types, each a list of fields (spec), filled in from where it is issued (a consultation, a visit, a stay,
+ * Types, each a list of fields (spec), filled in from where it is issued (a consultation, a visit, a stay,
  * a delivery, a morgue record) and kept as JSON on a clinic_documents row with a number per type and year
  * (CM-2026/0001). A document is never deleted: it is cancelled with a reason, and the print says so.
  */
 class ClinicDocuments
 {
-    const TYPES = ['medical_certificate', 'sick_leave', 'referral', 'counter_referral', 'birth_declaration', 'death_certificate'];
+    const TYPES = ['medical_certificate', 'sick_leave', 'referral', 'counter_referral', 'birth_declaration', 'death_certificate', 'injury_certificate', 'healing_certificate'];
+
+    /** Written in the register of accidents and violence (App\Utils\InjuryCases), with their own form. */
+    const OWN_FORM = ['injury_certificate', 'healing_certificate'];
 
     const PREFIX = ['medical_certificate' => 'CM', 'sick_leave' => 'AT', 'referral' => 'REF', 'counter_referral' => 'CREF',
-        'birth_declaration' => 'DN', 'death_certificate' => 'CD'];
+        'birth_declaration' => 'DN', 'death_certificate' => 'CD', 'injury_certificate' => 'CMI', 'healing_certificate' => 'CGC'];
 
     /**
      * The fields of a type: key => [kind, required, options|null, option label prefix|null].
@@ -130,10 +133,15 @@ class ClinicDocuments
             case 'morgue':
                 return ['death_certificate'];
             case 'admission':
-                return ['medical_certificate', 'sick_leave', 'referral', 'death_certificate'];
+                return array_merge(['medical_certificate', 'sick_leave', 'referral', 'death_certificate'], self::accident());
             default:
-                return ['medical_certificate', 'sick_leave', 'referral', 'counter_referral', 'death_certificate'];
+                return array_merge(['medical_certificate', 'sick_leave', 'referral', 'counter_referral', 'death_certificate'], self::accident());
         }
+    }
+
+    private static function accident(): array
+    {
+        return Registers::on(session('user.business_id')) ? ['injury_certificate'] : [];
     }
 
     /**

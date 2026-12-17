@@ -30,6 +30,7 @@ class AuditSweep
         'App\ClinicOutsideTest' => ['clinic', 65, 1], 'App\ClinicDocument' => ['clinic', 60, 1], 'App\ClinicAttachment' => ['clinic', 50, 1], 'App\ClinicAppointment' => ['clinic', 45, 1],
         'App\ClinicClaim' => ['clinic', 60, 0], 'App\SocialCase' => ['clinic', 70, 1], 'App\ClinicSubscription' => ['clinic', 60, 0], 'App\Visit' => ['clinic', 15, 1],
         'App\BloodRequest' => ['clinic', 72, 1], 'App\BloodBag' => ['clinic', 62, 1], 'App\BloodDonor' => ['clinic', 64, 1],
+        'App\InjuryCase' => ['clinic', 66, 1], 'App\CareCase' => ['clinic', 67, 1], 'App\VaccineFile' => ['clinic', 14, 1], 'App\Vaccination' => ['clinic', 55, 1], 'App\VaccineBatch' => ['clinic', 48, 0],
         'App\ClinicInsurer' => ['setup', 40, 0], 'App\ClinicPackage' => ['setup', 40, 0], 'App\ClinicPartnerFacility' => ['setup', 40, 0], 'App\ClinicExamTemplate' => ['setup', 40, 0],
         'App\ClinicWhatsappAccount' => ['setup', 40, 0], 'App\HospitalService' => ['setup', 40, 0], 'App\LabTest' => ['setup', 40, 0], 'App\ImagingCatalogue' => ['setup', 40, 0],
         'App\Procedure' => ['setup', 40, 0], 'App\Ward' => ['setup', 40, 0], 'App\Bed' => ['setup', 10, 0], 'App\MorgueSlot' => ['setup', 10, 0], 'App\Department' => ['setup', 40, 0],
@@ -54,6 +55,7 @@ class AuditSweep
         'App\NursingNote' => ['App\Admission', 'admission_id', 1], 'App\NursingVital' => ['App\Admission', 'admission_id', 1], 'App\MedicationAdministration' => ['App\Admission', 'admission_id', 1], 'App\WardTransfer' => ['App\Admission', 'admission_id', 1], 'App\WardMedicine' => ['App\Admission', 'admission_id', 1],
         'App\TheatreCheck' => ['App\TheatreBooking', 'theatre_booking_id', 1], 'App\TheatreTeamMember' => ['App\TheatreBooking', 'theatre_booking_id', 1], 'App\TheatreReading' => ['App\TheatreBooking', 'theatre_booking_id', 1], 'App\TheatreNote' => ['App\TheatreBooking', 'theatre_booking_id', 1],
         'App\BloodIssue' => ['App\BloodRequest', 'request_id', 1], 'App\BloodReading' => ['App\BloodRequest', 'request_id', 1], 'App\BloodDonation' => ['App\BloodDonor', 'donor_id', 1],
+        'App\CareVisit' => ['App\CareCase', 'case_id', 1], 'App\CareResult' => ['App\CareCase', 'case_id', 1], 'App\CarePerson' => ['App\CareCase', 'case_id', 1],
         'App\AntenatalVisit' => ['App\AntenatalRecord', 'antenatal_record_id', 1], 'App\MorgueFamilyVisit' => ['App\MorgueRecord', 'morgue_record_id', 1], 'App\VisitCharge' => ['App\Visit', 'visit_id', 1],
         'App\ClinicInsuranceShare' => ['App\ClinicClaim', 'claim_id', 1], 'App\ClinicSubscriptionPeriod' => ['App\ClinicSubscription', 'subscription_id', 0], 'App\SocialCaseShare' => ['App\SocialCase', 'case_id', 0], 'App\SocialInstalment' => ['App\SocialCase', 'case_id', 0], 'App\PatientDetail' => ['App\Contact', 'contact_id', 1],
         'App\ClinicDoctorHour' => ['App\User', 'user_id', 0], 'App\ClinicDoctorDayOff' => ['App\User', 'user_id', 0], 'App\ClinicDoctorFee' => ['App\User', 'user_id', 0], 'App\UserContactAccess' => ['App\User', 'user_id', 0],
@@ -72,7 +74,8 @@ class AuditSweep
         'void_reason', 'cancel_reason', 'discharge_balance_reason', 'legal_hold_reason', 'unpaid_ack_due', 'unpaid_ack_reason', 'unpaid_print_due', 'unpaid_print_reason',
         'debt', 'ask_reduction', 'ask_sponsor', 'sponsor_name', 'reduction', 'sponsor_amount', 'may_leave', 'decision_note', 'plan_down', 'plan_count', 'plan_every', 'plan_first', 'plan_total', 'plan_ended_why',
         'urgency', 'room', 'side', 'est_minutes', 'anaesthesia', 'blood_units', 'consent_by', 'outcome', 'charged_amount', 'step', 'skipped', 'why_anyway', 'cancel_note', 'cancelled_by',
-        'product', 'units', 'crossmatch', 'taken_by', 'out_at', 'back_at', 'back_why', 'needed_at', 'expires_on', 'collected_on', 'facility', 'paid_elsewhere', 'reduced', 'second_id', 'second_name', 'ml', ];
+        'product', 'units', 'crossmatch', 'taken_by', 'out_at', 'back_at', 'back_why', 'needed_at', 'expires_on', 'collected_on', 'facility', 'paid_elsewhere', 'reduced', 'second_id', 'second_name', 'ml',
+        'happened_on', 'happened_time', 'police', 'requisition_no', 'requisition_on', 'handed_at', 'handed_as', 'handed_to', 'handed_why', 'entered_on', 'treatment_on', 'next_on', 'ended_on', 'to_facility', 'from_facility', 'vaccine', 'dose', 'given_on', 'batch_no', 'doses', 'thrown', 'closed_on', ];
 
     const SECRET = '/password|secret|token|api_key|cipher|_pin$|^pin$|bank_account|id_number|credential/i';
 
@@ -94,6 +97,36 @@ class AuditSweep
     /** Changed straight in the database by their screens (no model event): read before and after the change. */
     const RAW = ['business', 'hotel_settings', 'pressing_settings', 'gym_settings', 'payroll_settings', 'clinic_options', 'beds', 'wards', 'barcodes', 'account_types', 'lab_tests', 'imaging_catalogue',
         'channel_category_blocks', 'icd10_codes', ];
+
+    /**
+     * The HIV register (App\Utils\Registers): whoever reads the activity log is not one of the people who keep it. The log
+     * says that an entry was made or a file opened, with the number of the file: never a name, never the illness.
+     */
+    protected static function confidential(Model $m): bool
+    {
+        if ($m instanceof \App\HivTest) {
+            return true;
+        }
+        if ($m instanceof \App\CareCase) {
+            return $m->secret();
+        }
+        if ($m instanceof \App\CareVisit || $m instanceof \App\CareResult || $m instanceof \App\CarePerson) {
+            return \App\CareCase::where('id', $m->case_id)->value('program') !== 'tb';
+        }
+
+        return false;
+    }
+
+    const QUIET_REGISTER = '#^registers/(hiv|baby)(/|$)#';
+
+    public static function openedQuietly($business_id, string $number): void
+    {
+        $k = 'quiet_file_'.$number;
+        if (! session()->has($k) || now()->timestamp - (int) session($k) > 3600) {   // once an hour for one person
+            session([$k => now()->timestamp]);
+            self::write(null, 'acted', ['act' => 'ConfidentialRegister_open', 'doc' => ['no' => $number], 'level' => 1]);
+        }
+    }
 
     /** Nothing is saved in the database, but an auditor wants to know. */
     const ALWAYS = ['BackUpController_create', 'BackUpController_delete', 'BackUpController_download'];
@@ -215,7 +248,7 @@ class AuditSweep
                 return;
             }
             $c = get_class($m);
-            if (! isset(self::ROOTS[$c]) && ! isset(self::PARTS[$c])) {
+            if ((! isset(self::ROOTS[$c]) && ! isset(self::PARTS[$c])) || self::confidential($m)) {
                 return;
             }
             $k = $c . ':' . $m->getKey();
@@ -342,6 +375,14 @@ class AuditSweep
             $get = $request->isMethod('GET');
             if ($get && self::isPage($response)) {
                 return;   // a page that was only opened
+            }
+            if (preg_match(self::QUIET_REGISTER, $request->path())) {
+                if (! $get && array_diff(array_keys(self::$tables), self::QUIET)) {
+                    $no = (int) $request->route('id') && $request->route('program') ? \App\CareCase::where('id', $request->route('id'))->value('number') : null;
+                    self::write(null, 'acted', ['act' => 'ConfidentialRegister_save', 'doc' => $no ? ['no' => $no] : null, 'level' => 1]);
+                }
+
+                return;
             }
             $lines = self::lines($act);
             if (! $lines && ! self::$done) {

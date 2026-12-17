@@ -23,6 +23,7 @@
                 <i class="fa fa-arrow-left"></i> @lang('messages.back')
             </a>
         </div>
+        @include('registers.partials.of_patient', ['who' => $d->baby, 'card' => 1])
     </div>
 
     <div class="row">
