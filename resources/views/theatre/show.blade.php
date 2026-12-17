@@ -151,9 +151,9 @@
                     @if ($write)
                         <form class="th-form" id="th_report" data-url="{{ url('theatre/' . $b->id . '/report') }}" style="display:none;margin-top:12px" autocomplete="off">
                             <div class="alert alert-danger th-msg" role="alert" style="display:none"></div>
-                            <div class="form-group" data-f="intraop_notes"><label for="rp_i">@lang('theatre.found_done') *</label><textarea name="intraop_notes" id="rp_i" class="form-control" rows="6" maxlength="10000">{{ $b->intraop_notes }}</textarea><div class="err" role="alert"></div></div>
-                            <div class="form-group"><label for="rp_c">@lang('theatre.complications')</label><textarea name="complications" id="rp_c" class="form-control" rows="2" maxlength="3000" placeholder="@lang('theatre.complications_ph')">{{ $b->complications }}</textarea></div>
-                            <div class="form-group"><label for="rp_p">@lang('theatre.after')</label><textarea name="postop_notes" id="rp_p" class="form-control" rows="3" maxlength="10000">{{ $b->postop_notes }}</textarea></div>
+                            <div class="form-group" data-f="intraop_notes"><label for="rp_i">@lang('theatre.found_done') *</label><textarea name="intraop_notes" id="rp_i" class="form-control pi-points" rows="6" maxlength="10000">{{ $b->intraop_notes }}</textarea><div class="err" role="alert"></div></div>
+                            <div class="form-group"><label for="rp_c">@lang('theatre.complications')</label><textarea name="complications" id="rp_c" class="form-control pi-points" rows="2" maxlength="3000" placeholder="@lang('theatre.complications_ph')">{{ $b->complications }}</textarea></div>
+                            <div class="form-group"><label for="rp_p">@lang('theatre.after')</label><textarea name="postop_notes" id="rp_p" class="form-control pi-points" rows="3" maxlength="10000">{{ $b->postop_notes }}</textarea></div>
                             <div class="row">
                                 <div class="col-sm-6"><div class="form-group"><label for="rp_s">@lang('theatre.specimens')</label><input type="text" name="specimens" id="rp_s" class="form-control" maxlength="240" value="{{ $b->specimens ?: (optional($checks['sign_out'] ?? null)->notes['specimen'] ?? '') }}"></div></div>
                                 <div class="col-sm-6"><div class="form-group" data-f="blood_loss"><label for="rp_b">@lang('theatre.blood_loss')</label><input type="text" inputmode="numeric" name="blood_loss" id="rp_b" class="form-control" maxlength="5" value="{{ $b->blood_loss }}"><div class="err" role="alert"></div></div></div>
@@ -174,7 +174,7 @@
                         <p style="white-space:pre-line">@if ($n->kind === 'moved')<b>@lang('theatre.moved')</b>{{ $n->reason ? ' (' . __('theatre.x_' . $n->reason) . ')' : '' }}: @endif{{ $n->body }} <span class="th-sub">({{ __('theatre.by_at', ['name' => $name($n->by), 'time' => $t($n->created_at)]) }})</span></p>
                     @endforeach
                     @if ($run)
-                        <form class="th-form" id="th_note" data-url="{{ url('theatre/' . $b->id . '/note') }}" style="display:none;margin-top:10px" autocomplete="off"><div class="alert alert-danger th-msg" role="alert" style="display:none"></div><textarea name="body" class="form-control" rows="3" maxlength="5000" placeholder="@lang('theatre.note_ph')" aria-label="@lang('theatre.note_add')"></textarea><button type="submit" class="btn btn-success th-save" style="margin-top:8px">@lang('messages.save')</button></form>
+                        <form class="th-form" id="th_note" data-url="{{ url('theatre/' . $b->id . '/note') }}" style="display:none;margin-top:10px" autocomplete="off"><div class="alert alert-danger th-msg" role="alert" style="display:none"></div><textarea name="body" class="form-control pi-points" rows="3" maxlength="5000" placeholder="@lang('theatre.note_ph')" aria-label="@lang('theatre.note_add')"></textarea><button type="submit" class="btn btn-success th-save" style="margin-top:8px">@lang('messages.save')</button></form>
                     @endif
                 </div>
             @endif
@@ -214,4 +214,5 @@
 @endforeach
 @include('theatre.partials.windows')
 @include('theatre.partials.js')
+@include('clinic.partials.points_js')
 @endsection

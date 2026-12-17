@@ -35,7 +35,7 @@
         var o = e.target.closest('[data-th-open]');
         if (o) { e.preventDefault(); var w = document.getElementById(o.dataset.thOpen), f = w.querySelector('form'); clear(f); words(f); jQuery(w).modal('show'); return; }
         var s = e.target.closest('[data-th-show]');
-        if (s) { e.preventDefault(); var x = document.getElementById(s.dataset.thShow); x.style.display = ''; s.style.display = 'none'; var i = x.querySelector('input,textarea'); if (i) { i.focus(); } return; }
+        if (s) { e.preventDefault(); var x = document.getElementById(s.dataset.thShow); x.style.display = ''; s.style.display = 'none'; if (window.PiPoints) { PiPoints.init(x); } var i = x.querySelector('input,textarea'); if (i) { i.focus(); } return; }
         var p = e.target.closest('[data-th-post]');
         if (p) { e.preventDefault(); if (p.disabled || (p.dataset.q && !window.confirm(p.dataset.q))) { return; } p.disabled = true; var fd = new FormData(); fd.append('_token', CSRF);
             fetch(p.dataset.thPost, { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json' } }).then(function (r) { return r.json(); }).then(function (d) { if (d.success) { location.reload(); } else { p.disabled = false; toastr.error(d.msg || T.wrong); } }).catch(function () { p.disabled = false; toastr.error(T.wrong); }); }

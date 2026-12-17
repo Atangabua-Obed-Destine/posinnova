@@ -62,7 +62,7 @@
                 <div class="col-sm-6"><div class="form-group"><label for="th_ana">@lang('theatre.anaesthetist')</label>@include('theatre.partials.staff', ['name' => 'anaesthetist_id', 'id' => 'th_ana', 'class' => 'select2', 'value' => optional($b)->anaesthetist_id, 'empty' => __('theatre.not_said')])</div></div>
                 <div class="col-sm-12"><div class="form-group"><label>@lang('theatre.anaesthesia')</label><div class="mc-ch" style="margin-top:2px">@foreach ($S::ANAESTHESIA as $k)<label><input type="radio" name="anaesthesia" value="{{ $k }}" {{ $b && $b->anaesthesia === $k ? 'checked' : '' }}>{{ __('theatre.an_' . $k) }}</label>@endforeach</div></div></div>
                 <div class="col-sm-6"><div class="form-group"><label for="th_blood">@lang('theatre.blood_units')</label><select name="blood_units" id="th_blood" class="form-control"><option value="0">@lang('theatre.blood_0')</option>@for ($i = 1; $i <= 10; $i++)<option {{ (int) optional($b)->blood_units === $i ? 'selected' : '' }}>{{ $i }}</option>@endfor</select></div></div>
-                <div class="col-sm-12"><div class="form-group" style="margin-bottom:0"><label for="th_pre">@lang('theatre.notes_before')</label><textarea name="preop_notes" id="th_pre" class="form-control" rows="2" maxlength="5000" placeholder="@lang('theatre.notes_before_ph')">{{ optional($b)->preop_notes }}</textarea></div></div>
+                <div class="col-sm-12"><div class="form-group" style="margin-bottom:0"><label for="th_pre">@lang('theatre.notes_before')</label><textarea name="preop_notes" id="th_pre" class="form-control pi-points" rows="2" maxlength="5000" placeholder="@lang('theatre.notes_before_ph')">{{ optional($b)->preop_notes }}</textarea></div></div>
             </div>
         </div>
         @include('theatre.partials.ask')
@@ -70,6 +70,7 @@
     </form>
 </section>
 @include('theatre.partials.js')
+@include('clinic.partials.points_js')
 @endsection
 
 @section('javascript')
