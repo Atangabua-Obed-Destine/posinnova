@@ -291,7 +291,7 @@ class WardCare
                 'title' => __('wardcare.al_result', ['name' => $r->name]), 'sub' => $r->study_name.' · '.Carbon::parse($r->reported_at)->format('H:i')];
         }
         // a medicine not given twice running, one given on their word to confirm (App\Utils\MedicineChart)
-        $out = array_merge($out, MedicineChart::forDoctor($business_id, $user_id, $seen), TheatreSafety::forDoctor($business_id, $user_id), BloodCare::forDoctor($business_id, $user_id, $seen));
+        $out = array_merge($out, MedicineChart::forDoctor($business_id, $user_id, $seen), FluidBalance::forDoctor($business_id, $user_id, $seen), TheatreSafety::forDoctor($business_id, $user_id), BloodCare::forDoctor($business_id, $user_id, $seen));
         usort($out, fn ($a, $b) => $b['urgent'] <=> $a['urgent']);
 
         return array_slice($out, 0, 12);
@@ -331,6 +331,14 @@ class WardCare
             }
 
             return $r ? url('admissions/'.$r->admission_id).'#adm_mar' : null;
+        }
+        if (preg_match('/^fu[ox](\d+)x\d+$/', (string) $key, $m)) { // the fluid chart: little urine, over the day's limit
+            $ok = DB::table('admissions')->where('business_id', $business_id)->where('id', (int) $m[1])->exists();
+            if ($ok) {
+                self::markSeen($business_id, $user->id, [$key]);
+            }
+
+            return $ok ? url('admissions/'.$m[1]).'#adm_fluid' : null;
         }
         if (preg_match('/^opr(\d+)$/', (string) $key, $m)) { // an operating report to write (it stays until it is written)
             return DB::table('theatre_bookings')->where('business_id', $business_id)->where('id', (int) $m[1])->exists() ? url('theatre/'.$m[1]).'#report' : null;

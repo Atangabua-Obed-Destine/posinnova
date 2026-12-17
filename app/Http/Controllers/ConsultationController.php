@@ -121,6 +121,7 @@ class ConsultationController extends Controller
         $stay = $correcting ? null : \App\Utils\WardCare::activeAdmission($business_id, $visit->contact_id);
         $on_chart = $stay ? \App\Utils\MedicineChart::current($stay) : collect(); // what the patient receives now
         $ward_vital = $stay ? \App\NursingVital::where('admission_id', $stay->id)->with('recordedBy')->orderByDesc('observed_at')->first() : null;
+        $fluid_sum = $stay ? \App\Utils\FluidBalance::summary($stay) : null; // the last 24 hours in and out, the drips up
         if ($consultation && ! $correcting) {
             \App\Utils\WardCare::seenWithConsultation($consultation, auth()->id());
         }
@@ -194,7 +195,7 @@ class ConsultationController extends Controller
         return view('consultation.create')
             ->with(compact('visit', 'departments', 'default_fee', 'lab_tests', 'imaging_catalogue', 'fee_billed', 'history', 'history_labs',
                 'consultation', 'doctor_lists', 'rx_rows', 'lab_requests', 'imaging_requests', 'exam_templates', 'exam', 'attach_token', 'correcting',
-                'default_type', 'default_specialty', 'dx_rows', 'allergy', 'allergy_rules', 'late', 'stay', 'ward_vital', 'on_chart'));
+                'default_type', 'default_specialty', 'dx_rows', 'allergy', 'allergy_rules', 'late', 'stay', 'ward_vital', 'on_chart', 'fluid_sum'));
     }
 
     /**

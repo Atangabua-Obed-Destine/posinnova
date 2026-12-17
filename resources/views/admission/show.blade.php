@@ -73,6 +73,7 @@
             @if($care['may_read'])<li><a href="#adm_doctor" data-toggle="tab"><i class="fas fa-user-md"></i> @lang('wardcare.tab_doctor')@if($care['notes']->count()) <span class="badge">{{ $care['notes']->count() }}</span>@endif</a></li>@endif
             <li><a href="#adm_vitals" data-toggle="tab"><i class="fas fa-heartbeat"></i> @lang('lang_v1.vitals_chart')</a></li>
             <li><a href="#adm_mar" data-toggle="tab"><i class="fas fa-pills"></i> @lang('medchart.tab_chart')@if(! empty($chart['n_now'])) <span class="badge" style="background:#b42318">{{ $chart['n_now'] }}</span>@endif</a></li>
+            @if($fluid)<li><a href="#adm_fluid" data-toggle="tab"><i class="fas fa-water"></i> @lang('fluid.tab')@if(count($fluid['alerts'])) <span class="badge" style="background:#b42318">{{ count($fluid['alerts']) }}</span>@elseif(count($fluid['running'])) <span class="badge" style="background:#0e7490">{{ count($fluid['running']) }}</span>@endif</a></li>@endif
             <li><a href="#adm_notes" data-toggle="tab"><i class="fas fa-notes-medical"></i> @lang('lang_v1.nursing_notes')</a></li>
             <li><a href="#adm_transfers" data-toggle="tab"><i class="fas fa-exchange-alt"></i> @lang('lang_v1.ward_transfers')</a></li>
             <li><a href="#adm_bill" data-toggle="tab"><i class="fas fa-file-invoice"></i> @lang('lang_v1.running_bill')</a></li>
@@ -246,6 +247,13 @@
                 @if($chart['ready'])@include('medicine_chart.partials.chart')@endif
             </div>
 
+            {{-- ============ PosInnova: THE FLUID BALANCE CHART (App\Utils\FluidBalance) ============ --}}
+            @if($fluid)
+            <div class="tab-pane" id="adm_fluid">
+                @include('fluid.partials.tab', ['a' => $admission])
+            </div>
+            @endif
+
             {{-- ============ NURSING: NOTES ============ --}}
             <div class="tab-pane" id="adm_notes">
                 @if($a->status == 'active' && auth()->user()->can('nursing.add_notes'))
@@ -363,6 +371,7 @@
         @include('clinic.documents.partials.list', ['doc_source' => 'admission', 'doc_ids' => ['contact_id' => $admission->contact_id, 'visit_id' => $admission->visit_id, 'admission_id' => $admission->id]])
     @endif
 </section>
+@if($fluid)@include('fluid.partials.windows')@endif
 @include('clinic.partials.points_js')
 @endsection
 

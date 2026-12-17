@@ -53,6 +53,7 @@ class AuditSweep
         'App\LabRequestLine' => ['App\LabRequest', 'lab_request_id', 1],
         'App\AdmissionBedDay' => ['App\Admission', 'admission_id', 0], 'App\AdmissionCaretaker' => ['App\Admission', 'admission_id', 0], 'App\AdmissionMoney' => ['App\Admission', 'admission_id', 0],
         'App\NursingNote' => ['App\Admission', 'admission_id', 1], 'App\NursingVital' => ['App\Admission', 'admission_id', 1], 'App\MedicationAdministration' => ['App\Admission', 'admission_id', 1], 'App\WardTransfer' => ['App\Admission', 'admission_id', 1], 'App\WardMedicine' => ['App\Admission', 'admission_id', 1],
+        'App\FluidOrder' => ['App\Admission', 'admission_id', 1], 'App\FluidDrip' => ['App\Admission', 'admission_id', 1], 'App\FluidEntry' => ['App\Admission', 'admission_id', 1],
         'App\TheatreCheck' => ['App\TheatreBooking', 'theatre_booking_id', 1], 'App\TheatreTeamMember' => ['App\TheatreBooking', 'theatre_booking_id', 1], 'App\TheatreReading' => ['App\TheatreBooking', 'theatre_booking_id', 1], 'App\TheatreNote' => ['App\TheatreBooking', 'theatre_booking_id', 1],
         'App\BloodIssue' => ['App\BloodRequest', 'request_id', 1], 'App\BloodReading' => ['App\BloodRequest', 'request_id', 1], 'App\BloodDonation' => ['App\BloodDonor', 'donor_id', 1],
         'App\CareVisit' => ['App\CareCase', 'case_id', 1], 'App\CareResult' => ['App\CareCase', 'case_id', 1], 'App\CarePerson' => ['App\CareCase', 'case_id', 1],

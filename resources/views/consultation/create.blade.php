@@ -297,6 +297,18 @@
                 {{ __('clinic.vit_from_front_desk', ['time' => $visit->vitals_taken_at->format('H:i'), 'name' => trim(optional($visit->vitalsTakenBy)->user_full_name)]) }}
                 @if ($visit->vitals_note) · <em>{{ $visit->vitals_note }}</em>@endif</p>
         @endif
+        @if (! empty($fluid_sum) && ! $c_edit)
+                {{-- PosInnova: what went in and came out (App\Utils\FluidBalance) --}}
+                @php $FB = \App\Utils\FluidBalance::class; $fs = $fluid_sum['t']; @endphp
+                <div id="cf_fluids" style="background:#f0fdff;border:1px solid #a5f3fc;border-radius:10px;padding:8px 12px;margin-bottom:10px;color:#164e63">
+                    <strong><i class="fas fa-water" aria-hidden="true"></i> @lang('fluid.sum_title')</strong>:
+                    {{ __('fluid.sum_line', ['in' => $FB::ml($fs['total_in']), 'out' => $FB::ml($fs['total_out']), 'bal' => ($fs['balance'] > 0 ? '+' : '') . $FB::ml($fs['balance'])]) }}
+                    @if ($fluid_sum['urine'] && $fluid_sum['order'] && $fluid_sum['order']->measure_urine) · <span style="{{ $fluid_sum['urine']['low'] ? 'color:#b42318;font-weight:700' : '' }}">{{ __('fluid.sum_urine', ['ml' => $fluid_sum['urine']['ml'], 'h' => $FB::hours($fluid_sum['urine']['hours'])]) }}{{ $fluid_sum['urine']['ml_kg_h'] !== null ? ' (' . ($fluid_sum['urine']['ml_kg_h'] + 0) . ' ml/kg/h)' : '' }}</span>@endif
+                    @if ($fs['not_measured'])<br><small>{{ __('fluid.incomplete', ['what' => collect($fs['not_measured'])->map(fn ($n, $k) => trans_choice('fluid.times_' . $k, $n, ['n' => $n]))->implode(', ')]) }}</small>@endif
+                    @foreach ($fluid_sum['running'] as $fr)<br><small>{{ $fr['d']->fluid }} {{ $fr['d']->volume_ml }} ml · {{ $fr['ml_h'] > 0 ? ($fr['ml_h'] + 0) . ' ml/h' : __('fluid.state_paused') }} · {{ __('fluid.run_in', ['in' => $fr['in'], 'left' => $fr['left']]) }}</small>@endforeach
+                    <br><a href="{{ url('admissions/' . $stay->id) }}#adm_fluid" target="_blank">@lang('fluid.sum_open')</a>
+                </div>
+        @endif
         <div class="row">
             <div class="col-sm-2 col-xs-6">
                 <div class="form-group">

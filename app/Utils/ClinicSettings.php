@@ -58,6 +58,9 @@ class ClinicSettings
         'discharge_needs_payment' => true, // discharge only when the stay is paid, or by someone allowed to leave a balance (with a reason)
         'morgue_release_needs_payment' => true, // the same for releasing a body
         'medicine_hours' => [],            // the hours of the medicine rounds, ['3' => '06:00, 14:00, 22:00'...]; empty = App\Utils\MedicineTimes::DEFAULTS
+        // The fluid balance chart (App\Utils\FluidBalance): the hour its day begins and ends (the balance is made then); drops in one ml of the usual giving set
+        'fluid_day_starts' => 7,
+        'fluid_drops_ml' => 20,
         // Emergency (App\Utils\ClinicEmergency): the fee of an emergency visit; 0 = the consultation price
         'emergency_fee' => 0,
         // Tests and scans done in another facility (App\Utils\OutsideTests): a fee for the request slip; 0 = free
@@ -186,6 +189,8 @@ class ClinicSettings
                 }
             }
         }
+        $s['fluid_day_starts'] = array_key_exists('fluid_day_starts', $input) ? max(0, min(23, (int) $input['fluid_day_starts'])) : (int) self::get($business_id, 'fluid_day_starts');
+        $s['fluid_drops_ml'] = array_key_exists('fluid_drops_ml', $input) && in_array((int) $input['fluid_drops_ml'], [15, 20], true) ? (int) $input['fluid_drops_ml'] : (int) self::get($business_id, 'fluid_drops_ml');
         foreach (['discharge_needs_payment', 'morgue_release_needs_payment', 'icd_required'] as $k) {
             $s[$k] = array_key_exists($k, $input) ? ! empty($input[$k]) : (bool) self::get($business_id, $k);
         }

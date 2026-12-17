@@ -122,6 +122,15 @@
                             <input type="text" class="form-control" id="medicine_hours_{{ $mh }}" name="medicine_hours[{{ $mh }}]" value="{{ old('medicine_hours.' . $mh, $hours) }}" maxlength="60" style="max-width:280px"></div>
                     @endforeach
                 @endcomponent
+                {{-- PosInnova: the fluid balance chart (App\Utils\FluidBalance) --}}
+                @component('components.widget', ['class' => 'box-solid', 'title' => __('fluid.set_title')])
+                    <div class="form-group"><label for="fluid_day_starts">@lang('fluid.set_day')</label>
+                        <select class="form-control" id="fluid_day_starts" name="fluid_day_starts" style="max-width:140px">@for ($fh = 0; $fh < 24; $fh++)<option value="{{ $fh }}" {{ (int) ($s['fluid_day_starts'] ?? 7) === $fh ? 'selected' : '' }}>{{ sprintf('%02d:00', $fh) }}</option>@endfor</select>
+                        <p class="help-block">@lang('fluid.set_day_help')</p></div>
+                    <div class="form-group"><label for="fluid_drops_ml">@lang('fluid.set_drops')</label>
+                        <select class="form-control" id="fluid_drops_ml" name="fluid_drops_ml" style="max-width:280px">@foreach ([20, 15] as $fd)<option value="{{ $fd }}" {{ (int) ($s['fluid_drops_ml'] ?? 20) === $fd ? 'selected' : '' }}>{{ __('fluid.drops_set', ['n' => $fd]) }}</option>@endforeach</select>
+                        <p class="help-block">@lang('fluid.set_drops_help')</p></div>
+                @endcomponent
             @endif
             {{-- PosInnova inpatient billing (App\Utils\AdmissionBill) --}}
             @if (! empty($s['sections']['wards']) || ! empty($s['sections']['morgue']))

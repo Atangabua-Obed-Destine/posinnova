@@ -108,7 +108,7 @@ class ClinicSettingsController extends Controller
             'sections', 'portal_enabled', 'portal_idle_minutes', 'portal_consultation_detail',
             // inpatient billing (only when the form shows them: missing keys keep what is stored)
             'bed_day_rule', 'discharge_needs_payment', 'morgue_release_needs_payment',
-            'icd_required', 'medicine_hours', 'blood_fees', 'blood_min',
+            'icd_required', 'medicine_hours', 'blood_fees', 'blood_min', 'fluid_day_starts', 'fluid_drops_ml',
             // the registers
             'vaccine_on', 'vaccine_fees',
         ]);

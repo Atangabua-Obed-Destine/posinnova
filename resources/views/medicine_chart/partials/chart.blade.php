@@ -50,6 +50,7 @@
                 </div>
                 <small class="mc-mute">{{ $g === 'unset' ? ($m->frequency ? __('medchart.doctor_wrote', ['text' => $m->frequency]) : __('medchart.no_frequency')) : $C::scheduleText($m) }}{{ $m->ends_at && $m->kind === 'times' ? ' · ' . __('medchart.until', ['date' => $m->ends_at->format('d/m H:i')]) : '' }}{{ $m->orderedBy && ! $unsigned ? ' · ' . __('medchart.by_doctor', ['name' => trim($m->orderedBy->user_full_name)]) : '' }}</small>
                 @if ($m->instructions)<div><small><i class="fas fa-info-circle" aria-hidden="true"></i> {{ $m->instructions }}</small></div>@endif
+                @if (\App\Utils\FluidBalance::ready() && \App\Utils\FluidBalance::isFluid($m->drug_name . ' ' . $m->dose, $m->route))<div class="fl-on-mc"><small><i class="fas fa-water" aria-hidden="true"></i> <a href="#adm_fluid" onclick="jQuery('.nav-tabs a[href=&quot;#adm_fluid&quot;]').tab('show');return false;">@lang('fluid.on_med_chart')</a></small></div>@endif
                 @if ($m->allergy)<div class="mc-red" style="font-weight:700">{{ $m->allergy['message'] }} <span class="mc-mute">{{ $m->allergy_reason ? __('medchart.reason_given', ['why' => $m->allergy_reason]) : '' }}</span></div>@endif
                 @if ($s = $C::supply($m))<div class="mc-amber"><small>{{ $s }}</small></div>@endif
                 @if ($unsigned)

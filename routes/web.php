@@ -833,6 +833,15 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::post('nursing/{admission_id}/medicines/{id}/resume', [\App\Http\Controllers\MedicineChartController::class, 'resume']);
     Route::post('nursing/{admission_id}/medicines/{id}/confirm', [\App\Http\Controllers\MedicineChartController::class, 'confirm']);
     Route::post('nursing/{admission_id}/note', [\App\Http\Controllers\NursingController::class, 'storeNote']);
+    // PosInnova: the fluid balance chart (App\Utils\FluidBalance)
+    Route::get('fluid-round', [\App\Http\Controllers\FluidController::class, 'round']);
+    Route::get('nursing/{admission_id}/fluids/print', [\App\Http\Controllers\FluidController::class, 'printChart']);
+    Route::post('nursing/{admission_id}/fluids/order', [\App\Http\Controllers\FluidController::class, 'order']);
+    Route::post('nursing/{admission_id}/fluids/drip', [\App\Http\Controllers\FluidController::class, 'start']);
+    Route::post('nursing/{admission_id}/fluids/drip/{id}/speed', [\App\Http\Controllers\FluidController::class, 'speed']);
+    Route::post('nursing/{admission_id}/fluids/drip/{id}/stop', [\App\Http\Controllers\FluidController::class, 'stop']);
+    Route::post('nursing/{admission_id}/fluids/entry', [\App\Http\Controllers\FluidController::class, 'add']);
+    Route::post('nursing/{admission_id}/fluids/{kind}/{id}/void', [\App\Http\Controllers\FluidController::class, 'void'])->where('kind', 'drip|entry');
 
     //Theatre
     Route::get('theatre-procedures', [\App\Http\Controllers\TheatreController::class, 'catalogue']);
@@ -1105,6 +1114,8 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::get('clinic/whatsapp/inbox', [\App\Http\Controllers\ClinicWhatsAppController::class, 'inbox']);
     Route::post('clinic/whatsapp/inbox/{id}/handled', [\App\Http\Controllers\ClinicWhatsAppController::class, 'handled']);
     Route::post('clinic/whatsapp/inbox/{id}/reply', [\App\Http\Controllers\ClinicWhatsAppController::class, 'reply']);
+    // PosInnova: the hospital guide (every page explained + the glossary)
+    Route::get('clinic/guide', [\App\Http\Controllers\WorkGuideController::class, 'index']);
     Route::get('clinic/my-practice', [\App\Http\Controllers\ClinicMyPracticeController::class, 'index']);
     Route::post('clinic/my-practice/fee', [\App\Http\Controllers\ClinicMyPracticeController::class, 'saveFee']);
     Route::post('clinic/my-practice/phone', [\App\Http\Controllers\ClinicMyPracticeController::class, 'savePhone']);

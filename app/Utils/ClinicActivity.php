@@ -44,6 +44,9 @@ class ClinicActivity
         // PosInnova: the medicines late or to give now in the nurse's ward (App\Utils\MedicineChart)
         $src['meds'] = $works && MedicineChart::mayGive($user) && ClinicSettings::sectionOn($business_id, 'wards');
 
+        // PosInnova: drips ending, little urine, fluid charts not written, in the nurse's ward (App\Utils\FluidBalance)
+        $src['fluids'] = $works && FluidBalance::mayRecord($user) && ClinicSettings::sectionOn($business_id, 'wards');
+
         // PosInnova: patients of the nurse's ward to get ready for the operating room (App\Utils\TheatreSafety)
         $src['theatre'] = $works && $user->can('nursing.chart_vitals') && ClinicSettings::sectionOn($business_id, 'theatre') && ClinicSettings::sectionOn($business_id, 'wards');
 
@@ -58,7 +61,7 @@ class ClinicActivity
         // PosInnova: patients who cannot pay: a request to decide, an answer, payments that did not come (App\Utils\SocialHelp)
         $src['social'] = SocialHelp::available() && SocialHelp::canView($user);
 
-        return ($src['requests'] || $src['waiting'] || $src['resume'] || $src['notify'] || $src['urgent'] || $src['admit'] || $src['meds'] || $src['theatre'] || $src['social'] || $src['blood_bank'] || $src['blood_ward'] || $src['registers']) ? $src + ['_pending' => $pending] : null;
+        return ($src['requests'] || $src['waiting'] || $src['resume'] || $src['notify'] || $src['urgent'] || $src['admit'] || $src['meds'] || $src['fluids'] || $src['theatre'] || $src['social'] || $src['blood_bank'] || $src['blood_ward'] || $src['registers']) ? $src + ['_pending' => $pending] : null;
     }
 
     /** The list for the widget: {items, needs, total}. */
@@ -98,6 +101,13 @@ class ClinicActivity
                 'title' => implode(' · ', array_filter([$m['late'] ? trans_choice('medchart.act_late', $m['late'], ['n' => $m['late']]) : null, $m['due'] ? trans_choice('medchart.act_due', $m['due'], ['n' => $m['due']]) : null])),
                 'sub' => implode(' · ', array_filter([$m['ward'], trans_choice('medchart.act_sub', $m['patients'], ['n' => $m['patients']])])),
                 'action' => 'link', 'label' => __('medchart.act_open'), 'url' => url('medicine-round'), 'peek' => __('medchart.act_peek'),
+            ];
+        }
+        if (! empty($src['fluids']) && ($f = FluidBalance::forNurse($business_id, $user))) {
+            $items[] = [
+                'key' => $f['key'], 'kind' => 'fluids', 'group' => 'now', 'id' => $f['key'], 'icon' => 'fa-water', 'color' => $f['over'] ? '#b42318' : '#0e7490',
+                'title' => implode(' · ', array_filter([$f['bags'] ? trans_choice('fluid.act_bags', $f['bags'], ['n' => $f['bags']]) : null, trans_choice('fluid.act_patients', $f['patients'], ['n' => $f['patients']])])),
+                'sub' => $f['ward'] ?: __('fluid.round_title'), 'action' => 'link', 'label' => __('fluid.act_open'), 'url' => url('fluid-round'), 'peek' => __('fluid.act_peek'),
             ];
         }
         if (! empty($src['theatre'])) {

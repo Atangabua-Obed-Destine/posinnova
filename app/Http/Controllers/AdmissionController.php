@@ -372,12 +372,14 @@ class AdmissionController extends Controller
             ? Bed::where('business_id', $business_id)->where('status', 'available')->orderBy('bed_number')->get(['id', 'ward_id', 'bed_number']) : collect();
         // what the patient must take, with its hours (the day asked for, else today)
         $chart = \App\Utils\MedicineChart::ofStay($admission, request()->input('chart'));
+        // what went in and came out, the drips up (App\Utils\FluidBalance)
+        $fluid = \App\Utils\FluidBalance::ready() && \App\Utils\FluidBalance::maySee() ? \App\Utils\FluidBalance::ofStay($admission, request()->input('fluid')) : null;
         // the doctor is looking at the patient: their danger signs stop calling
         if ($nursing['latest_vital'] && \App\Utils\ClinicQueue::isDoctor(auth()->user(), $business_id)) {
             WardCare::markSeen($business_id, auth()->id(), ['vit'.$nursing['latest_vital']->id]);
         }
 
-        return view('admission.show')->with(compact('admission', 'charges', 'patient_total_due', 'nursing', 'statement', 'services', 'pay_methods', 'care', 'free_beds', 'chart'));
+        return view('admission.show')->with(compact('admission', 'charges', 'patient_total_due', 'nursing', 'statement', 'services', 'pay_methods', 'care', 'free_beds', 'chart', 'fluid'));
     }
 
     /** PosInnova: "Write a ward round": the consultation form on the visit of this stay (a note begun is continued). */
