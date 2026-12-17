@@ -1,0 +1,1 @@
+<div class="th-askbox" style="display:none" role="alert"><ul></ul><div class="w" style="display:none"><label>@lang('theatre.why_anyway') <input type="text" name="why" class="form-control" maxlength="180" style="width:100%;margin-top:6px"></label><div class="mc-mute">@lang('theatre.why_anyway_h')</div></div></div>

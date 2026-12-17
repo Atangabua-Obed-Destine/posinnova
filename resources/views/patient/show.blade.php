@@ -91,7 +91,7 @@
                 @php $p_stay = $wards_on ? \App\Utils\WardCare::activeAdmission($contact->business_id, $contact->id) : null; @endphp
                 @if ($p_stay && auth()->user()->can('admission.view'))
                     {{-- PosInnova: already in a bed: their stay, not a second admission --}}
-                    <a href="{{ url('admissions/' . $p_stay->id) }}" class="tw-dw-btn tw-dw-btn-sm tw-bg-sky-600 tw-text-white tw-border-none" id="patient_stay">
+                    <a href="{{ url('admissions/' . $p_stay->id) }}" class="tw-dw-btn tw-dw-btn-sm tw-text-white tw-border-none" style="background:#0284c7" id="patient_stay">
                         <i class="fas fa-procedures"></i> {{ __('wardcare.in_bed', ['ward' => optional($p_stay->ward)->name]) }}
                     </a>
                 @elseif (! $p_stay && $wards_on && auth()->user()->can('admission.create'))
@@ -99,6 +99,9 @@
                         class="tw-dw-btn tw-dw-btn-sm tw-dw-btn-outline">
                         <i class="fas fa-procedures"></i> @lang('lang_v1.admit')
                     </a>
+                @endif
+                @if (\App\Utils\TheatreSafety::mayBook() && \App\Utils\ClinicSettings::sectionOn($contact->business_id, 'theatre') && ! optional($pd)->deceased_at)
+                    <a href="{{ url('theatre/create?contact_id=' . $contact->id) }}" class="tw-dw-btn tw-dw-btn-sm tw-dw-btn-outline" id="patient_theatre"><i class="fas fa-cut"></i> @lang('theatre.book')</a>
                 @endif
                 @can('patient.update')
                     <a href="{{ action([\App\Http\Controllers\PatientController::class, 'edit'], [$contact->id]) }}"

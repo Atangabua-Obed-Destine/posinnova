@@ -578,8 +578,8 @@ class AdminSidebarMenu
                 if ($hosp_on('wards') && \App\Utils\MedicineChart::ready() && \App\Utils\MedicineChart::maySee($u)) {
                     $item(action([\App\Http\Controllers\MedicineChartController::class, 'round']), __('medchart.menu'), 'calendar-time', $seg1 == 'medicine-round', 5.255);
                 }
-                if ($hosp_on('theatre') && ($u->can('theatre.view') || $u->can('theatre.book'))) {
-                    $item(action([\App\Http\Controllers\TheatreController::class, 'index']), __('lang_v1.theatre'), 'heart-rate-monitor', $seg1 == 'theatre', 5.26);
+                if ($hosp_on('theatre') && \App\Utils\TheatreSafety::mayPlan($u)) {
+                    $item(action([\App\Http\Controllers\TheatreController::class, 'index']), __('lang_v1.theatre'), 'heart-rate-monitor', in_array($seg1, ['theatre', 'theatre-procedures']), 5.26);
                 }
                 if ($hosp_on('maternity') && $u->can('antenatal.view')) {
                     $item(action([\App\Http\Controllers\AntenatalController::class, 'index']), __('lang_v1.antenatal'), 'clipboard-heart', $seg1 == 'antenatal', 5.27);

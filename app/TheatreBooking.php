@@ -21,7 +21,57 @@ class TheatreBooking extends Model
         'fee' => 'decimal:4',
         'anaesthesia_fee' => 'decimal:4',
         'fee_charged' => 'boolean',
+        'charged_amount' => 'decimal:4',
+        'consent_at' => 'datetime',
+        'reported_at' => 'datetime',
+        'cancelled_at' => 'datetime',
     ];
+
+    public function admission()
+    {
+        return $this->belongsTo(Admission::class, 'admission_id');
+    }
+
+    public function checks()
+    {
+        return $this->hasMany(TheatreCheck::class, 'theatre_booking_id');
+    }
+
+    public function team()
+    {
+        return $this->hasMany(TheatreTeamMember::class, 'theatre_booking_id')->orderBy('id');
+    }
+
+    public function readings()
+    {
+        return $this->hasMany(TheatreReading::class, 'theatre_booking_id')->orderBy('taken_at')->orderBy('id');
+    }
+
+    public function notesAdded()
+    {
+        return $this->hasMany(TheatreNote::class, 'theatre_booking_id')->orderBy('id');
+    }
+
+    /** Photos and scans (the signed consent): App\ClinicAttachment. */
+    public function attachments()
+    {
+        return $this->hasMany(ClinicAttachment::class, 'attachable_id')->where('attachable_type', 'theatre_booking')->orderBy('id');
+    }
+
+    public function reporter()
+    {
+        return $this->belongsTo(User::class, 'reported_by');
+    }
+
+    public function canceller()
+    {
+        return $this->belongsTo(User::class, 'cancelled_by');
+    }
+
+    public function consentRecorder()
+    {
+        return $this->belongsTo(User::class, 'consent_recorded_by');
+    }
 
     public function business()
     {

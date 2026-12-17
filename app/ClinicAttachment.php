@@ -18,7 +18,7 @@ class ClinicAttachment extends Model
     protected $guarded = ['id'];
 
     /** attachable_type => model */
-    const TYPES = ['lab_request' => LabRequest::class, 'imaging_request' => ImagingRequest::class, 'consultation' => Consultation::class, 'outside_test' => ClinicOutsideTest::class, 'social_case' => SocialCase::class];
+    const TYPES = ['lab_request' => LabRequest::class, 'imaging_request' => ImagingRequest::class, 'consultation' => Consultation::class, 'outside_test' => ClinicOutsideTest::class, 'social_case' => SocialCase::class, 'theatre_booking' => TheatreBooking::class];
 
     /** What can be uploaded: photos and PDFs (no videos). */
     const EXTENSIONS = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'pdf'];

@@ -796,7 +796,8 @@ class InnovaDemoNetwork extends Command
         DB::table('theatre_bookings')->insert(['business_id' => $this->b['id'], 'visit_id' => $visit, 'contact_id' => $p['id'], 'procedure_id' => $this->b['procs'][$proc]['id'],
             'procedure_name' => $this->b['procs'][$proc]['name'], 'surgeon_id' => $this->b['people']['drngwa'] ?: $this->b['doctors'][0], 'scheduled_at' => $start,
             'started_at' => $start, 'ended_at' => Carbon::parse($start)->addMinutes(mt_rand(30, 120))->toDateTimeString(), 'status' => 'completed',
-            'ref_no' => $this->b['file'].'-T'.$n, 'created_by' => $this->b['people']['nurse'], 'created_at' => $start, 'updated_at' => $start]);
+            'ref_no' => $this->b['file'].'-T'.$n, 'created_by' => $this->b['people']['nurse'], 'created_at' => $start, 'updated_at' => $start]
+            + (\Illuminate\Support\Facades\Schema::hasColumn('theatre_bookings', 'outcome') ? ['outcome' => 'done', 'reported_at' => $start] : []));
     }
 
     private function theatreDay(Carbon $day): void

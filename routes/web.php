@@ -841,8 +841,21 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::get('theatre-procedures/{id}/edit', [\App\Http\Controllers\TheatreController::class, 'editProcedure']);
     Route::put('theatre-procedures/{id}', [\App\Http\Controllers\TheatreController::class, 'updateProcedure']);
     Route::delete('theatre-procedures/{id}', [\App\Http\Controllers\TheatreController::class, 'destroyProcedure']);
-    Route::post('theatre/{id}/record', [\App\Http\Controllers\TheatreController::class, 'record']);
-    Route::resource('theatre', \App\Http\Controllers\TheatreController::class)->only(['index', 'create', 'store', 'show']);
+    // PosInnova: the operation step by step (App\Utils\TheatreSafety)
+    Route::get('theatre/all', [\App\Http\Controllers\TheatreController::class, 'all']);
+    Route::get('theatre/follow-up', [\App\Http\Controllers\TheatreController::class, 'followUp']);
+    Route::get('theatre/print', [\App\Http\Controllers\TheatreController::class, 'printDay']);
+    Route::get('theatre/{id}/paper/{what}', [\App\Http\Controllers\TheatreController::class, 'paper'])->whereNumber('id');
+    Route::post('theatre/{id}/check/{step}', [\App\Http\Controllers\TheatreController::class, 'check'])->whereNumber('id');
+    Route::post('theatre/{id}/start-now', [\App\Http\Controllers\TheatreController::class, 'startNow'])->whereNumber('id');
+    Route::post('theatre/{id}/consent', [\App\Http\Controllers\TheatreController::class, 'consent'])->whereNumber('id');
+    Route::post('theatre/{id}/cancel', [\App\Http\Controllers\TheatreController::class, 'cancel'])->whereNumber('id');
+    Route::post('theatre/{id}/restore', [\App\Http\Controllers\TheatreController::class, 'restore'])->whereNumber('id');
+    Route::post('theatre/{id}/reading', [\App\Http\Controllers\TheatreController::class, 'reading'])->whereNumber('id');
+    Route::post('theatre/{id}/reading/{reading}/remove', [\App\Http\Controllers\TheatreController::class, 'removeReading'])->whereNumber('id')->whereNumber('reading');
+    Route::post('theatre/{id}/report', [\App\Http\Controllers\TheatreController::class, 'report'])->whereNumber('id');
+    Route::post('theatre/{id}/note', [\App\Http\Controllers\TheatreController::class, 'note'])->whereNumber('id');
+    Route::resource('theatre', \App\Http\Controllers\TheatreController::class)->only(['index', 'create', 'store', 'show', 'edit', 'update'])->whereNumber('theatre');
 
     //Maternity
     Route::post('antenatal/{id}/visit', [\App\Http\Controllers\AntenatalController::class, 'recordVisit']);
@@ -884,7 +897,7 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::post('clinic/outside-tests/{id}/cancel', [\App\Http\Controllers\OutsideTestController::class, 'cancel'])->whereNumber('id');
 
     //Clinic settings (hospital module)
-    Route::post('clinic/attachments/{type}/{id}', [\App\Http\Controllers\ClinicAttachmentController::class, 'store'])->where('type', 'lab_request|imaging_request|consultation|outside_test|social_case')->whereNumber('id');
+    Route::post('clinic/attachments/{type}/{id}', [\App\Http\Controllers\ClinicAttachmentController::class, 'store'])->where('type', 'lab_request|imaging_request|consultation|outside_test|social_case|theatre_booking')->whereNumber('id');
     Route::get('clinic/exam-templates', [\App\Http\Controllers\ClinicExamTemplateController::class, 'index']);
     Route::get('clinic/exam-templates/guide', [\App\Http\Controllers\ClinicExamTemplateController::class, 'guide']);
     Route::get('clinic/exam-templates/create', [\App\Http\Controllers\ClinicExamTemplateController::class, 'create']);

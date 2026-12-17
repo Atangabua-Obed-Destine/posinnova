@@ -51,6 +51,7 @@ class AuditSweep
         'App\LabRequestLine' => ['App\LabRequest', 'lab_request_id', 1],
         'App\AdmissionBedDay' => ['App\Admission', 'admission_id', 0], 'App\AdmissionCaretaker' => ['App\Admission', 'admission_id', 0], 'App\AdmissionMoney' => ['App\Admission', 'admission_id', 0],
         'App\NursingNote' => ['App\Admission', 'admission_id', 1], 'App\NursingVital' => ['App\Admission', 'admission_id', 1], 'App\MedicationAdministration' => ['App\Admission', 'admission_id', 1], 'App\WardTransfer' => ['App\Admission', 'admission_id', 1], 'App\WardMedicine' => ['App\Admission', 'admission_id', 1],
+        'App\TheatreCheck' => ['App\TheatreBooking', 'theatre_booking_id', 1], 'App\TheatreTeamMember' => ['App\TheatreBooking', 'theatre_booking_id', 1], 'App\TheatreReading' => ['App\TheatreBooking', 'theatre_booking_id', 1], 'App\TheatreNote' => ['App\TheatreBooking', 'theatre_booking_id', 1],
         'App\AntenatalVisit' => ['App\AntenatalRecord', 'antenatal_record_id', 1], 'App\MorgueFamilyVisit' => ['App\MorgueRecord', 'morgue_record_id', 1], 'App\VisitCharge' => ['App\Visit', 'visit_id', 1],
         'App\ClinicInsuranceShare' => ['App\ClinicClaim', 'claim_id', 1], 'App\ClinicSubscriptionPeriod' => ['App\ClinicSubscription', 'subscription_id', 0], 'App\SocialCaseShare' => ['App\SocialCase', 'case_id', 0], 'App\SocialInstalment' => ['App\SocialCase', 'case_id', 0], 'App\PatientDetail' => ['App\Contact', 'contact_id', 1],
         'App\ClinicDoctorHour' => ['App\User', 'user_id', 0], 'App\ClinicDoctorDayOff' => ['App\User', 'user_id', 0], 'App\ClinicDoctorFee' => ['App\User', 'user_id', 0], 'App\UserContactAccess' => ['App\User', 'user_id', 0],
@@ -67,7 +68,8 @@ class AuditSweep
         'admission_date', 'discharge_date', 'scheduled_at', 'started_at', 'ended_at', 'received_at', 'released_at', 'released_to', 'date', 'start_time', 'end_time', 'location_id', 'package_id', 'partner_facility_id', 'facility_name',
         'from_ward_id', 'to_ward_id', 'from_bed_id', 'to_bed_id', 'voided_by', 'prints', 'queue_no', 'review_date', 'result_date',
         'void_reason', 'cancel_reason', 'discharge_balance_reason', 'legal_hold_reason', 'unpaid_ack_due', 'unpaid_ack_reason', 'unpaid_print_due', 'unpaid_print_reason',
-        'debt', 'ask_reduction', 'ask_sponsor', 'sponsor_name', 'reduction', 'sponsor_amount', 'may_leave', 'decision_note', 'plan_down', 'plan_count', 'plan_every', 'plan_first', 'plan_total', 'plan_ended_why', ];
+        'debt', 'ask_reduction', 'ask_sponsor', 'sponsor_name', 'reduction', 'sponsor_amount', 'may_leave', 'decision_note', 'plan_down', 'plan_count', 'plan_every', 'plan_first', 'plan_total', 'plan_ended_why',
+        'urgency', 'room', 'side', 'est_minutes', 'anaesthesia', 'blood_units', 'consent_by', 'outcome', 'charged_amount', 'step', 'skipped', 'why_anyway', 'cancel_note', 'cancelled_by', ];
 
     const SECRET = '/password|secret|token|api_key|cipher|_pin$|^pin$|bank_account|id_number|credential/i';
 

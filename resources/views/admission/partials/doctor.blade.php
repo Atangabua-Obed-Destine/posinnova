@@ -57,9 +57,13 @@
         <div class="dr-card dr-op">
             <div class="dr-top"><strong>{{ $op->procedure_name }}</strong>
                 <span class="label {{ ['scheduled' => 'label-info', 'in_progress' => 'label-warning', 'completed' => 'label-success', 'cancelled' => 'label-danger'][$op->status] ?? 'label-default' }}">{{ __('lang_v1.theatre_status_' . $op->status) }}</span>
+                @if ($op->outcome && $op->outcome !== 'done')<span class="label label-danger">{{ __('theatre.o_' . $op->outcome) }}</span>@endif
                 <span class="text-muted">{{ $dt($op->started_at ?: $op->scheduled_at) }} · {{ trim(optional($op->surgeon)->user_full_name) }}</span>
-                @can('theatre.view')<a href="{{ url('theatre/' . $op->id) }}">@lang('messages.view')</a>@endcan
+                @if (\App\Utils\TheatreSafety::maySee())<a href="{{ url('theatre/' . $op->id) }}">@lang('messages.view')</a>@endif
             </div>
+            @if ($op->intraop_notes && $care['may_read'])
+                <p style="white-space:pre-line"><span class="text-muted">@lang('theatre.found_done'):</span> {{ $op->intraop_notes }}</p>
+            @endif
             @if ($op->postop_notes)
                 <p><span class="text-muted">@lang('lang_v1.postop_notes'):</span> {{ $op->postop_notes }}</p>
             @endif

@@ -422,6 +422,13 @@ class PatientController extends Controller
         foreach ($admissions as $a) {
             $timeline->push(['t' => $a->admission_date, 'icon' => 'fa-procedures', 'cls' => 'green', 'title' => __('lang_v1.admission') . ' · ' . optional($a->ward)->name, 'sub' => $a->discharge_date ? __('lang_v1.admission_status_' . $a->status) : __('lang_v1.currently_admitted'), 'url' => auth()->user()->can('admission.view') ? action([\App\Http\Controllers\AdmissionController::class, 'show'], [$a->id]) : null]);
         }
+        // PosInnova: operations (App\Utils\TheatreSafety), for those who care for the patient
+        if (\App\Utils\TheatreSafety::maySee()) {
+            foreach (\App\TheatreBooking::forBusiness($business_id)->where('contact_id', $contact->id)->where('status', '!=', 'cancelled')->with('surgeon')->get() as $op) {
+                $timeline->push(['t' => $op->started_at ?: $op->scheduled_at, 'icon' => 'fa-cut', 'cls' => 'rose', 'title' => __('theatre.operation') . ' · ' . ($op->done_name ?: $op->procedure_name) . ($op->side && $op->side !== 'none' ? ' (' . __('theatre.side_' . $op->side) . ')' : ''),
+                    'sub' => trim(($op->status === 'completed' ? __('theatre.o_' . ($op->outcome ?: 'done')) : __('lang_v1.theatre_status_' . $op->status)) . ' · ' . trim((string) optional($op->surgeon)->user_full_name), ' ·'), 'url' => url('theatre/' . $op->id)]);
+            }
+        }
         //PosInnova: bills only for roles with "View patient bills"
         if (! auth()->user()->can('patient.view_bill')) {
             $charge_transactions = collect();

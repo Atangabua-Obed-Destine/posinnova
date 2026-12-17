@@ -655,7 +655,12 @@ class AuditReader
                 }
             }
         }
-        if (in_array($f, ['allow_login', 'is_active', 'is_closed', 'is_default', 'is_export', 'is_cmmsn_agnt', 'selected_contacts', 'is_enable_service_staff_pin', 'is_dispensed', 'is_paid', 'price_pending', 'fee_charged', 'legal_hold', 'may_leave', 'enabled', 'express'], true) || preg_match('/(^|_)(enabled?|needs|requires?|allow|covers|approval)(_|$)/', $f) && in_array((string) $v, ['0', '1'], true) || str_starts_with($f, 'show_')) {
+        // an operation (App\Utils\TheatreSafety): its codes in words
+        $op = ['urgency' => 'urg_', 'side' => 'side_', 'outcome' => 'o_', 'consent_by' => 'c_', 'cancel_reason' => 'x_', 'anaesthesia' => 'an_', 'step' => 's_'][$f] ?? null;
+        if ($op && is_string($v) && is_string($t = __($k = 'theatre.' . $op . $v)) && $t !== $k) {
+            return $t;
+        }
+        if (in_array($f, ['allow_login', 'is_active', 'is_closed', 'is_default', 'is_export', 'is_cmmsn_agnt', 'selected_contacts', 'is_enable_service_staff_pin', 'is_dispensed', 'is_paid', 'price_pending', 'fee_charged', 'legal_hold', 'may_leave', 'enabled', 'express', 'skipped'], true) || preg_match('/(^|_)(enabled?|needs|requires?|allow|covers|approval)(_|$)/', $f) && in_array((string) $v, ['0', '1'], true) || str_starts_with($f, 'show_')) {
             return __((int) $v ? 'messages.yes' : 'messages.no');
         }
         if (is_numeric($v) && preg_match('/(^|_)(fee|fees|amount|price|total|rate|salary|balance|deposit|credit|cost|owes)($|_)/', $f)) {

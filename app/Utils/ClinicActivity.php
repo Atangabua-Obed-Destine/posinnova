@@ -44,10 +44,13 @@ class ClinicActivity
         // PosInnova: the medicines late or to give now in the nurse's ward (App\Utils\MedicineChart)
         $src['meds'] = $works && MedicineChart::mayGive($user) && ClinicSettings::sectionOn($business_id, 'wards');
 
+        // PosInnova: patients of the nurse's ward to get ready for the operating room (App\Utils\TheatreSafety)
+        $src['theatre'] = $works && $user->can('nursing.chart_vitals') && ClinicSettings::sectionOn($business_id, 'theatre') && ClinicSettings::sectionOn($business_id, 'wards');
+
         // PosInnova: patients who cannot pay: a request to decide, an answer, payments that did not come (App\Utils\SocialHelp)
         $src['social'] = SocialHelp::available() && SocialHelp::canView($user);
 
-        return ($src['requests'] || $src['waiting'] || $src['resume'] || $src['notify'] || $src['urgent'] || $src['admit'] || $src['meds'] || $src['social']) ? $src + ['_pending' => $pending] : null;
+        return ($src['requests'] || $src['waiting'] || $src['resume'] || $src['notify'] || $src['urgent'] || $src['admit'] || $src['meds'] || $src['theatre'] || $src['social']) ? $src + ['_pending' => $pending] : null;
     }
 
     /** The list for the widget: {items, needs, total}. */
@@ -88,6 +91,16 @@ class ClinicActivity
                 'sub' => implode(' · ', array_filter([$m['ward'], trans_choice('medchart.act_sub', $m['patients'], ['n' => $m['patients']])])),
                 'action' => 'link', 'label' => __('medchart.act_open'), 'url' => url('medicine-round'), 'peek' => __('medchart.act_peek'),
             ];
+        }
+        if (! empty($src['theatre'])) {
+            foreach (TheatreSafety::toPrepare($business_id, $user) as $b) {
+                $items[] = [
+                    'key' => 'opw'.$b->id, 'kind' => 'theatre', 'group' => 'now', 'id' => $b->id, 'icon' => 'fa-procedures', 'color' => $b->urgency === 'emergency' ? '#b42318' : '#0e7490',
+                    'title' => __('theatre.al_prepare', ['name' => optional($b->patient)->name]),
+                    'sub' => implode(' · ', array_filter([$b->scheduled_at->format($b->scheduled_at->isToday() ? 'H:i' : 'd/m H:i'), $b->procedure_name, optional(optional($b->admission)->ward)->name])),
+                    'action' => 'link', 'label' => __('theatre.al_prepare_go'), 'url' => url('theatre/'.$b->id), 'peek' => __('theatre.al_prepare_peek'),
+                ];
+            }
         }
         if (! empty($src['admit'])) {
             foreach (WardCare::toAdmit($business_id, 6) as $c) {

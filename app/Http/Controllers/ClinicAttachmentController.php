@@ -38,6 +38,9 @@ class ClinicAttachmentController extends Controller
         if ($type == 'social_case') {
             return \App\Utils\SocialHelp::canAsk(); // the signed agreement, an identity card
         }
+        if ($type == 'theatre_booking') {
+            return \App\Utils\TheatreSafety::mayPrepare(); // the signed consent
+        }
 
         return $u->can($type == 'lab_request' ? 'lab_result.enter' : 'imaging_result.enter') || $u->can('consultation.create');
     }
@@ -53,6 +56,9 @@ class ClinicAttachmentController extends Controller
         }
         if ($type == 'social_case') {
             return \App\Utils\SocialHelp::canAsk();
+        }
+        if ($type == 'theatre_booking') {
+            return \App\Utils\TheatreSafety::maySee();
         }
         $perms = $type == 'lab_request' ? ['lab_request.view', 'lab_result.view', 'lab_result.enter'] : ['imaging_request.view', 'imaging_result.view', 'imaging_result.enter'];
         $perms = array_merge($perms, ['consultation.view_own', 'consultation.view_all']);

@@ -58,6 +58,7 @@
         @if($a->status == 'active')
             @include('clinic.partials.allergies_of', ['contact' => $a->patient])
         @endif
+        @include('theatre.partials.of_stay')
     </div>
 
     <div class="nav-tabs-custom">

@@ -123,7 +123,7 @@ class WardCare
             'labs' => $in(\App\LabRequest::query(), 'requested_at')->with('lines')->orderByDesc('requested_at')->limit(40)->get(),
             'imaging' => $in(\App\ImagingRequest::query(), 'requested_at')->orderByDesc('requested_at')->limit(40)->get(),
             'operations' => \App\TheatreBooking::where('business_id', $a->business_id)->where('contact_id', $a->contact_id)
-                ->where(fn ($w) => $w->where('admission_id', $a->id)->orWhereBetween('scheduled_at', [$from, $until->copy()->addMonths(1)]))->with('surgeon')->orderByDesc('scheduled_at')->get(),
+                ->where(fn ($w) => $w->where('admission_id', $a->id)->orWhereBetween('scheduled_at', [$from, $until->copy()->addMonths(1)]))->with(['surgeon', 'checks'])->orderByDesc('scheduled_at')->get(),
             // what doctors wrote is for those who care for the patient, not for the cashier
             'may_read' => collect(['consultation.create', 'consultation.view_all', 'consultation.view_own', 'nursing.chart_vitals', 'nursing.record_medication'])->contains(fn ($p) => auth()->user()->can($p)),
             'round_url' => $a->status === 'active' && auth()->user()->can('consultation.create') ? url('admissions/'.$a->id.'/round') : null,
@@ -291,7 +291,7 @@ class WardCare
                 'title' => __('wardcare.al_result', ['name' => $r->name]), 'sub' => $r->study_name.' · '.Carbon::parse($r->reported_at)->format('H:i')];
         }
         // a medicine not given twice running, one given on their word to confirm (App\Utils\MedicineChart)
-        $out = array_merge($out, MedicineChart::forDoctor($business_id, $user_id, $seen));
+        $out = array_merge($out, MedicineChart::forDoctor($business_id, $user_id, $seen), TheatreSafety::forDoctor($business_id, $user_id));
         usort($out, fn ($a, $b) => $b['urgent'] <=> $a['urgent']);
 
         return array_slice($out, 0, 12);
@@ -331,6 +331,9 @@ class WardCare
             }
 
             return $r ? url('admissions/'.$r->admission_id).'#adm_mar' : null;
+        }
+        if (preg_match('/^opr(\d+)$/', (string) $key, $m)) { // an operating report to write (it stays until it is written)
+            return DB::table('theatre_bookings')->where('business_id', $business_id)->where('id', (int) $m[1])->exists() ? url('theatre/'.$m[1]).'#report' : null;
         }
         if (! preg_match('/^(vit|lab|img)(\d+)$/', (string) $key, $m)) {
             return null;

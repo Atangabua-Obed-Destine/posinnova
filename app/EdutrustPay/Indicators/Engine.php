@@ -788,6 +788,7 @@ class Engine
         $events = [];
         if (Schema::hasTable('theatre_bookings')) {
             $q = DB::table('theatre_bookings')->where('business_id', $this->b)->whereNull('deleted_at')->where('status', 'completed')
+                ->when(Schema::hasColumn('theatre_bookings', 'outcome'), fn ($w) => $w->where(fn ($o) => $o->whereNull('outcome')->orWhere('outcome', '!=', 'stopped'))) // stopped before the end: not an operation done
                 ->whereBetween(DB::raw('COALESCE(ended_at, started_at, scheduled_at)'), [$this->from, $this->to]);
             if ($size === 'major') {
                 $q->where(fn ($w) => $w->whereNull('procedure_id')->orWhereNotIn('procedure_id', $minor ?: [0]));
