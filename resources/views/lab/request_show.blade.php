@@ -129,7 +129,8 @@
                     <h4 class="fbc-res-h">{{ $line->test_name }}
                         @if ($line->result_flag)<span class="label {{ $flag_labels[$line->result_flag] ?? 'label-default' }}">{{ __('lang_v1.lab_flag_' . $line->result_flag) }}</span>@endif
                     </h4>
-                    @include('lab.partials.fbc_table', ['rows' => $fbc_rows[$line->id], 'before' => \App\Utils\BloodCount::before($lr->contact_id, $line->id), 'trend' => \App\Utils\BloodCount::hbTrend($lr->contact_id)])
+                    @php [$fbc_tk, $fbc_tp, $fbc_tl] = \App\Utils\BloodCount::trendFor($lr->contact_id, \App\Utils\BloodCount::panelOfLine($line)); @endphp
+                    @include('lab.partials.fbc_table', ['rows' => $fbc_rows[$line->id], 'before' => \App\Utils\BloodCount::before($lr->contact_id, $line->id, \App\Utils\BloodCount::panelOfLine($line) ?? 'fbc'), 'trend' => $fbc_tp, 'trend_key' => $fbc_tk, 'trend_lim' => $fbc_tl])
                     @if ($line->result_notes)<p style="white-space:pre-line;margin:6px 0 0;"><strong>@lang('lang_v1.notes'):</strong> {{ $line->result_notes }}</p>@endif
                 </div>
             @endif
@@ -151,11 +152,13 @@
             @foreach ($fbc_lines as $line)
                 @php
                     $mine = (int) old('line_id') === $line->id && is_array(old('amend_p'));
-                    $fbc_vals = $mine ? old('amend_p') : collect($fbc_rows[$line->id] ?? [])->map(fn ($r, $k) => \App\Utils\BloodCount::fmt($r->value, \App\Utils\BloodCount::PARAMS[$k][1] ?? 2))->all();
+                    $fbc_vals = $mine ? old('amend_p') : collect($fbc_rows[$line->id] ?? [])->map(fn ($r, $k) => \App\Utils\BloodCount::fmt($r->value, \App\Utils\BloodCount::decFor($k, $r->unit)))->all();
+                    $fbc_p = \App\Utils\BloodCount::panelOfLine($line);
+                    $fbc_at = in_array($fbc_p, ['renal', 'liver'], true) ? __('bloodcount.amend_title_' . $fbc_p) : __('bloodcount.amend_title');
                 @endphp
-                @component('components.widget', ['class' => 'box-solid', 'title' => __('bloodcount.amend_title') . ' · ' . $line->test_name])
+                @component('components.widget', ['class' => 'box-solid', 'title' => $fbc_at . ' · ' . $line->test_name])
                     <details class="fbc-amend" @if ($mine) open @endif>
-                        <summary class="tw-dw-btn tw-dw-btn-sm tw-dw-btn-outline"><i class="fas fa-pen"></i> @lang('bloodcount.amend_title')</summary>
+                        <summary class="tw-dw-btn tw-dw-btn-sm tw-dw-btn-outline"><i class="fas fa-pen"></i> {{ $fbc_at }}</summary>
                         {!! Form::open(['url' => action([\App\Http\Controllers\LabRequestController::class, 'amendResult'], [$lr->id]), 'method' => 'post', 'id' => 'amend_form_' . $line->id, 'style' => 'margin-top:10px;']) !!}
                         <input type="hidden" name="line_id" value="{{ $line->id }}">
                         <p class="help-block">@lang('bloodcount.amend_hint')</p>

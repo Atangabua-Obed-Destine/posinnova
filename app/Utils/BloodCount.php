@@ -9,7 +9,11 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * PosInnova laboratory: the full blood count (FBC, NFS) entered value by value.
+ * PosInnova laboratory: blood tests entered value by value ("panels") - the full blood count (FBC, NFS), the kidneys
+ * and salts (U&E, ionogramme, bilan rénal) and the liver tests (LFT, bilan hépatique).
+ *
+ * Kidneys and liver: each laboratory works in its own units (SI: mmol/L, µmol/L; "conventional": mg/dL; the French
+ * way: g/L, mg/L), chosen in the test's settings. Ranges and limits are kept in the SI unit and shown in the chosen one.
  *
  * A hospital's FBC test (recognised by its name or code, or switched on in the test's settings: lab_tests.panel) gets
  * one box per value instead of one line of text. Each value is checked (a typing slip such as Hb 61 is refused), flagged
@@ -42,10 +46,50 @@ class BloodCount
         'rdw' => ['%', 1, 5, 40, 'extra'],
         'mpv' => ['fL', 1, 3, 20, 'extra'],
         'anc' => ['×10³/µL', 2, 0, 500, 'derived'],
+        // kidneys and salts (in the SI unit)
+        'urea' => ['mmol/L', 1, 0.3, 100, 'renal'],
+        'creat' => ['µmol/L', 0, 10, 3000, 'renal'],
+        'na' => ['mmol/L', 0, 90, 200, 'renal'],
+        'k' => ['mmol/L', 1, 1, 12, 'renal'],
+        'cl' => ['mmol/L', 0, 60, 150, 'renal'],
+        'hco3' => ['mmol/L', 0, 2, 60, 'renal'],
+        // liver
+        'tbil' => ['µmol/L', 0, 0, 1200, 'liver'],
+        'dbil' => ['µmol/L', 0, 0, 800, 'liver'],
+        'alt' => ['U/L', 0, 1, 20000, 'liver'],
+        'ast' => ['U/L', 0, 1, 20000, 'liver'],
+        'alp' => ['U/L', 0, 5, 5000, 'liver'],
+        'ggt' => ['U/L', 0, 1, 5000, 'liver'],
+        'tprot' => ['g/L', 0, 20, 150, 'liver'],
+        'alb' => ['g/L', 0, 5, 70, 'liver'],
     ];
 
-    /** Needed to validate a blood count. */
-    const REQUIRED = ['hb', 'wbc', 'plt'];
+    const PANELS = ['fbc', 'renal', 'liver'];
+
+    /** Every value a panel may have. */
+    const KEYS = [
+        'fbc' => ['hb', 'wbc', 'plt', 'rbc', 'hct', 'mcv', 'mch', 'mchc', 'neut', 'lymph', 'mono', 'eos', 'baso', 'gran', 'lym3', 'mid', 'rdw', 'mpv', 'anc'],
+        'renal' => ['urea', 'creat', 'na', 'k', 'cl', 'hco3'],
+        'liver' => ['tbil', 'dbil', 'alt', 'ast', 'alp', 'ggt', 'tprot', 'alb'],
+    ];
+
+    /** The units a laboratory may work in other than SI: key => system => [unit, × to SI, decimals]. */
+    const UNITS = [
+        'urea' => ['conv' => ['mg/dL', 0.1665, 0], 'fr' => ['g/L', 16.65, 2]],
+        'creat' => ['conv' => ['mg/dL', 88.4, 2], 'fr' => ['mg/L', 8.84, 1]],
+        'tbil' => ['conv' => ['mg/dL', 17.1, 1], 'fr' => ['mg/L', 1.71, 1]],
+        'dbil' => ['conv' => ['mg/dL', 17.1, 1], 'fr' => ['mg/L', 1.71, 1]],
+        'tprot' => ['conv' => ['g/dL', 10, 1]],
+        'alb' => ['conv' => ['g/dL', 10, 1]],
+    ];
+
+    const SYSTEMS = ['si', 'conv', 'fr'];
+
+    /** The value drawn over time on the result page. */
+    const TREND = ['fbc' => 'hb', 'renal' => 'creat', 'liver' => 'tbil'];
+
+    /** Needed to validate: the blood count's three main values (kidneys, liver: any one value is enough). */
+    const REQUIRED = ['fbc' => ['hb', 'wbc', 'plt'], 'renal' => [], 'liver' => []];
 
     const GROUPS = ['newborn', 'infant', 'child', 'man', 'woman'];
 
@@ -55,28 +99,41 @@ class BloodCount
      */
     const RANGES = [
         'newborn' => ['hb' => [13.5, 21.5], 'wbc' => [9, 30], 'plt' => [150, 450], 'rbc' => [3.9, 6.3], 'hct' => [42, 65], 'mcv' => [95, 121], 'mch' => [31, 37], 'mchc' => [30, 36],
-            'neut' => [40, 80], 'lymph' => [20, 40], 'mono' => [2, 12], 'eos' => [0, 6], 'baso' => [0, 1], 'gran' => [40, 80], 'lym3' => [20, 40], 'mid' => [3, 15], 'rdw' => [11.5, 16], 'mpv' => [7.5, 11.5], 'anc' => [5, 21]],
+            'neut' => [40, 80], 'lymph' => [20, 40], 'mono' => [2, 12], 'eos' => [0, 6], 'baso' => [0, 1], 'gran' => [40, 80], 'lym3' => [20, 40], 'mid' => [3, 15], 'rdw' => [11.5, 16], 'mpv' => [7.5, 11.5], 'anc' => [5, 21],
+            'urea' => [1, 5], 'creat' => [27, 88], 'na' => [133, 146], 'k' => [3.7, 5.9], 'cl' => [96, 111], 'hco3' => [17, 24], 'tbil' => [0, 205], 'dbil' => [0, 10], 'alt' => [0, 50], 'ast' => [0, 100], 'alp' => [150, 420], 'ggt' => [0, 200], 'tprot' => [46, 70], 'alb' => [28, 44]],
         'infant' => ['hb' => [10.5, 13.5], 'wbc' => [6, 17.5], 'plt' => [150, 450], 'rbc' => [3.7, 5.3], 'hct' => [33, 39], 'mcv' => [70, 86], 'mch' => [23, 31], 'mchc' => [30, 36],
-            'neut' => [20, 45], 'lymph' => [40, 70], 'mono' => [2, 10], 'eos' => [0, 6], 'baso' => [0, 1], 'gran' => [20, 45], 'lym3' => [40, 70], 'mid' => [3, 15], 'rdw' => [11.5, 15], 'mpv' => [7.5, 11.5], 'anc' => [1, 8.5]],
+            'neut' => [20, 45], 'lymph' => [40, 70], 'mono' => [2, 10], 'eos' => [0, 6], 'baso' => [0, 1], 'gran' => [20, 45], 'lym3' => [40, 70], 'mid' => [3, 15], 'rdw' => [11.5, 15], 'mpv' => [7.5, 11.5], 'anc' => [1, 8.5],
+            'urea' => [1.4, 5.4], 'creat' => [18, 35], 'na' => [133, 145], 'k' => [4.1, 5.3], 'cl' => [98, 107], 'hco3' => [18, 25], 'tbil' => [0, 21], 'dbil' => [0, 5], 'alt' => [0, 45], 'ast' => [0, 60], 'alp' => [150, 420], 'ggt' => [0, 60], 'tprot' => [51, 73], 'alb' => [33, 47]],
         'child' => ['hb' => [11.5, 15.5], 'wbc' => [5, 13], 'plt' => [150, 450], 'rbc' => [4, 5.2], 'hct' => [35, 45], 'mcv' => [77, 95], 'mch' => [25, 33], 'mchc' => [31, 37],
-            'neut' => [30, 60], 'lymph' => [30, 55], 'mono' => [2, 10], 'eos' => [0, 6], 'baso' => [0, 1], 'gran' => [30, 60], 'lym3' => [30, 55], 'mid' => [3, 15], 'rdw' => [11.5, 14.5], 'mpv' => [7.5, 11.5], 'anc' => [1.5, 8]],
+            'neut' => [30, 60], 'lymph' => [30, 55], 'mono' => [2, 10], 'eos' => [0, 6], 'baso' => [0, 1], 'gran' => [30, 60], 'lym3' => [30, 55], 'mid' => [3, 15], 'rdw' => [11.5, 14.5], 'mpv' => [7.5, 11.5], 'anc' => [1.5, 8],
+            'urea' => [1.8, 6.4], 'creat' => [27, 62], 'na' => [135, 145], 'k' => [3.5, 5], 'cl' => [98, 107], 'hco3' => [20, 28], 'tbil' => [0, 21], 'dbil' => [0, 5], 'alt' => [0, 40], 'ast' => [0, 50], 'alp' => [100, 400], 'ggt' => [0, 40], 'tprot' => [60, 80], 'alb' => [35, 50]],
         'man' => ['hb' => [13, 17], 'wbc' => [3.5, 10], 'plt' => [150, 400], 'rbc' => [4.5, 5.9], 'hct' => [40, 52], 'mcv' => [80, 100], 'mch' => [27, 33], 'mchc' => [32, 36],
-            'neut' => [40, 75], 'lymph' => [20, 45], 'mono' => [2, 10], 'eos' => [1, 6], 'baso' => [0, 1], 'gran' => [50, 70], 'lym3' => [20, 45], 'mid' => [3, 15], 'rdw' => [11.5, 14.5], 'mpv' => [7.5, 11.5], 'anc' => [1.5, 7]],
+            'neut' => [40, 75], 'lymph' => [20, 45], 'mono' => [2, 10], 'eos' => [1, 6], 'baso' => [0, 1], 'gran' => [50, 70], 'lym3' => [20, 45], 'mid' => [3, 15], 'rdw' => [11.5, 14.5], 'mpv' => [7.5, 11.5], 'anc' => [1.5, 7],
+            'urea' => [2.5, 7.8], 'creat' => [62, 106], 'na' => [135, 145], 'k' => [3.5, 5.1], 'cl' => [98, 107], 'hco3' => [22, 29], 'tbil' => [0, 21], 'dbil' => [0, 5], 'alt' => [0, 45], 'ast' => [0, 40], 'alp' => [40, 130], 'ggt' => [0, 60], 'tprot' => [60, 80], 'alb' => [35, 50]],
         'woman' => ['hb' => [12, 15.5], 'wbc' => [3.5, 10], 'plt' => [150, 400], 'rbc' => [4, 5.2], 'hct' => [36, 46], 'mcv' => [80, 100], 'mch' => [27, 33], 'mchc' => [32, 36],
-            'neut' => [40, 75], 'lymph' => [20, 45], 'mono' => [2, 10], 'eos' => [1, 6], 'baso' => [0, 1], 'gran' => [50, 70], 'lym3' => [20, 45], 'mid' => [3, 15], 'rdw' => [11.5, 14.5], 'mpv' => [7.5, 11.5], 'anc' => [1.5, 7]],
+            'neut' => [40, 75], 'lymph' => [20, 45], 'mono' => [2, 10], 'eos' => [1, 6], 'baso' => [0, 1], 'gran' => [50, 70], 'lym3' => [20, 45], 'mid' => [3, 15], 'rdw' => [11.5, 14.5], 'mpv' => [7.5, 11.5], 'anc' => [1.5, 7],
+            'urea' => [2.5, 7.8], 'creat' => [44, 80], 'na' => [135, 145], 'k' => [3.5, 5.1], 'cl' => [98, 107], 'hco3' => [22, 29], 'tbil' => [0, 21], 'dbil' => [0, 5], 'alt' => [0, 35], 'ast' => [0, 35], 'alp' => [35, 105], 'ggt' => [0, 40], 'tprot' => [60, 80], 'alb' => [35, 50]],
     ];
 
     /** Values that call the doctor at once: key => [below, above] (null: no limit). Newborns have their own high Hb and WBC. */
-    const CRITICAL = ['hb' => [7, 20], 'wbc' => [2, 30], 'plt' => [50, 1000], 'anc' => [0.5, null]];
+    const CRITICAL = ['hb' => [7, 20], 'wbc' => [2, 30], 'plt' => [50, 1000], 'anc' => [0.5, null],
+        'k' => [2.8, 6.2], 'na' => [120, 160], 'hco3' => [10, 40], 'creat' => [null, 442]];
 
-    const CRITICAL_NEWBORN = ['hb' => [10, 24], 'wbc' => [5, 40]];
+    /** A newborn: its own Hb, WBC and potassium; jaundice (bilirubin over 257 µmol/L = 15 mg/dL) calls the doctor. */
+    const CRITICAL_NEWBORN = ['hb' => [10, 24], 'wbc' => [5, 40], 'k' => [2.5, 7], 'tbil' => [null, 257]];
 
-    /** The names a laboratory gives its blood count. */
-    const NAMES = '/full\s*blood\s*count|complete\s*blood\s*count|blood\s*count|num[eé]ration\s*formule|h[eé]mogramme|\b(nfs|fbc|cbc)\b/iu';
+    /** The names a laboratory gives these tests. */
+    const NAMES = [
+        'fbc' => '/full\s*blood\s*count|complete\s*blood\s*count|blood\s*count|num[eé]ration\s*formule|h[eé]mogramme|\b(nfs|fbc|cbc)\b/iu',
+        'renal' => '/\bu\s*(&|and|et|\/)\s*e\b|ur[eé]e?a?\s*(&|and|et)\s*[eé]lectrolytes?|[eé]lectrolytes|ionogramme|kidney\s*function|renal\s*function|fonction\s*r[eé]nale|bilan\s*r[eé]nal|\b(rft|kft|ue)\b/iu',
+        'liver' => '/liver\s*function|hepatic\s*(panel|function)|fonction\s*h[eé]patique|bilan\s*h[eé]patique|\blfts?\b/iu',
+    ];
 
     /** The words of the text kept on the line (short, both languages read them). */
     const SHORT = ['hb' => 'Hb', 'wbc' => 'WBC', 'plt' => 'PLT', 'rbc' => 'RBC', 'hct' => 'Hct', 'mcv' => 'MCV', 'mch' => 'MCH', 'mchc' => 'MCHC',
-        'neut' => 'Neut', 'lymph' => 'Lymph', 'mono' => 'Mono', 'eos' => 'Eos', 'baso' => 'Baso', 'gran' => 'Gran', 'lym3' => 'Lymph', 'mid' => 'Mid', 'rdw' => 'RDW', 'mpv' => 'MPV', 'anc' => 'ANC'];
+        'neut' => 'Neut', 'lymph' => 'Lymph', 'mono' => 'Mono', 'eos' => 'Eos', 'baso' => 'Baso', 'gran' => 'Gran', 'lym3' => 'Lymph', 'mid' => 'Mid', 'rdw' => 'RDW', 'mpv' => 'MPV', 'anc' => 'ANC',
+        'urea' => 'Urea', 'creat' => 'Creat', 'na' => 'Na', 'k' => 'K', 'cl' => 'Cl', 'hco3' => 'HCO3',
+        'tbil' => 'T.Bil', 'dbil' => 'D.Bil', 'alt' => 'ALT', 'ast' => 'AST', 'alp' => 'ALP', 'ggt' => 'GGT', 'tprot' => 'Prot', 'alb' => 'Alb'];
 
     private static $ready;
 
@@ -85,20 +142,32 @@ class BloodCount
         return self::$ready ??= Schema::hasTable('lab_result_values') && Schema::hasColumn('lab_tests', 'panel');
     }
 
-    /** Is this test entered as a blood count? Switched on or off by hand (panel 'fbc' / 'text'), else by its name or code. */
-    public static function isFbc($test): bool
+    /** Which panel this test is typed as: set by hand (lab_tests.panel; 'text' = none), else found by its name or code. */
+    public static function panelOf($test): ?string
     {
         if (! $test || ! self::ready()) {
-            return false;
+            return null;
         }
-        if ($test->panel === 'fbc') {
-            return true;
+        if (in_array($test->panel, self::PANELS, true)) {
+            return $test->panel;
         }
         if ($test->panel === 'text') {
-            return false;
+            return null;
+        }
+        $name = (string) $test->name.' '.(string) $test->code;
+        foreach (self::NAMES as $p => $re) {
+            if (preg_match($re, $name)) {
+                return $p;
+            }
         }
 
-        return (bool) preg_match(self::NAMES, (string) $test->name.' '.(string) $test->code);
+        return null;
+    }
+
+    /** Is this test entered as a blood count? */
+    public static function isFbc($test): bool
+    {
+        return self::panelOf($test) === 'fbc';
     }
 
     /** The test a request line is read with: its catalogue entry, else one made of the line's name (a test since taken away). */
@@ -107,15 +176,77 @@ class BloodCount
         return $line->labTest ?: new LabTest(['name' => (string) $line->test_name]);
     }
 
+    /** Is this line typed value by value (any panel)? */
     public static function isLine(LabRequestLine $line): bool
     {
-        return self::isFbc(self::testOf($line));
+        return self::panelOf(self::testOf($line)) !== null;
     }
 
-    /** The values that a validated blood count needs and that are missing: [labels]. */
-    public static function missing(array $vals): array
+    public static function panelOfLine(LabRequestLine $line): ?string
     {
-        return array_values(array_map(fn ($k) => __('bloodcount.p_'.$k), array_diff(self::REQUIRED, array_keys($vals))));
+        return self::panelOf(self::testOf($line));
+    }
+
+    /** The values that a validated panel needs and that are missing: [labels]. */
+    public static function missing(array $vals, string $panel = 'fbc'): array
+    {
+        return array_values(array_map(fn ($k) => __('bloodcount.p_'.$k), array_diff(self::REQUIRED[$panel] ?? [], array_keys($vals))));
+    }
+
+    /** The words heading a panel. */
+    public static function title(?string $panel): string
+    {
+        return __(in_array($panel, ['renal', 'liver'], true) ? 'bloodcount.t_'.$panel : 'bloodcount.title');
+    }
+
+    /** The unit a value is typed in for this test: [unit, × to SI, decimals]. */
+    public static function unit($test, string $key): array
+    {
+        $sys = self::options($test)['units'];
+
+        return self::UNITS[$key][$sys] ?? [self::PARAMS[$key][0], 1, self::PARAMS[$key][1]];
+    }
+
+    /** The decimals of a value kept in a given unit. */
+    public static function decFor(string $key, ?string $unit): int
+    {
+        foreach (self::UNITS[$key] ?? [] as [$u, , $d]) {
+            if ($u === $unit) {
+                return $d;
+            }
+        }
+
+        return self::PARAMS[$key][1] ?? 2;
+    }
+
+    /** An SI number shown in another unit, rounded as that unit is written (creatinine 62 µmol/L = 7.0 mg/L). */
+    public static function shown($x, float $factor, int $dec): ?float
+    {
+        return $x === null ? null : ($factor == 1 ? (float) $x : round($x / $factor, $dec));
+    }
+
+    /** What the entry box of a value needs, in the test's unit: unit, decimals, plausible min/max, range, critical limits, part, needed. */
+    public static function spec($test, string $key, ?string $group): array
+    {
+        [$unit, $f, $dec] = self::unit($test, $key);
+        $r = self::rangeBase($test, $group, $key);
+        $c = (($group === 'newborn' ? self::CRITICAL_NEWBORN : []) + self::CRITICAL)[$key] ?? [null, null];
+
+        return ['unit' => $unit, 'dec' => $dec, 'min' => self::shown(self::PARAMS[$key][2], $f, $dec), 'max' => self::shown(self::PARAMS[$key][3], $f, $dec),
+            'low' => self::shown($r[0] ?? null, $f, $dec), 'high' => self::shown($r[1] ?? null, $f, $dec),
+            'clo' => self::shown($c[0], $f, $dec), 'chi' => self::shown($c[1], $f, $dec), 'part' => self::PARAMS[$key][4],
+            'required' => in_array($key, self::REQUIRED[self::panelOfKey($key)] ?? [], true), ];
+    }
+
+    public static function panelOfKey(string $key): ?string
+    {
+        foreach (self::KEYS as $p => $keys) {
+            if (in_array($key, $keys, true)) {
+                return $p;
+            }
+        }
+
+        return null;
     }
 
     /** The test's choices:['diff' => '5' | '3' | 'none', 'extra' => ['rdw', 'mpv'], 'ranges' => [group => [key => [low, high]]]]. */
@@ -125,12 +256,17 @@ class BloodCount
 
         return ['diff' => in_array($o['diff'] ?? '5', ['5', '3', 'none'], true) ? ($o['diff'] ?? '5') : '5',
             'extra' => array_values(array_intersect((array) ($o['extra'] ?? ['rdw']), ['rdw', 'mpv'])),
+            'units' => in_array($o['units'] ?? 'si', self::SYSTEMS, true) ? ($o['units'] ?? 'si') : 'si',
             'ranges' => is_array($o['ranges'] ?? null) ? $o['ranges'] : []];
     }
 
     /** The values asked, in order. */
     public static function keys($test): array
     {
+        $panel = self::panelOf($test) ?? 'fbc';
+        if ($panel !== 'fbc') {
+            return self::KEYS[$panel];
+        }
         $o = self::options($test);
         $k = ['hb', 'wbc', 'plt', 'rbc', 'hct', 'mcv', 'mch', 'mchc'];
         if ($o['diff'] === '5') {
@@ -168,8 +304,20 @@ class BloodCount
         return $s === 'M' ? 'man' : ($s === 'F' ? 'woman' : null);
     }
 
-    /** The normal range of a value for a group (the hospital's own when set); no group: the widest of man and woman. */
+    /** The normal range of a value for a group, in the test's unit (the hospital's own when set); no group: the widest adult one. */
     public static function range($test, ?string $group, string $key): ?array
+    {
+        $r = self::rangeBase($test, $group, $key);
+        if (! $r) {
+            return null;
+        }
+        [, $f, $dec] = self::unit($test, $key);
+
+        return [self::shown($r[0], $f, $dec), self::shown($r[1], $f, $dec)];
+    }
+
+    /** The same in SI (the hospital's own ranges are kept in SI). */
+    public static function rangeBase($test, ?string $group, string $key): ?array
     {
         $own = self::options($test)['ranges'];
         $one = function ($g) use ($own, $key) {
@@ -229,23 +377,27 @@ class BloodCount
         $err = null;
         $warn = [];
         $group = self::group(optional($patient_detail)->date_of_birth, optional($patient_detail)->sex, $at);
-        $out = [];
+        $out = $base = [];
         foreach (self::keys($test) as $k) {
             $v = self::num($in[$k] ?? '');
             if ($v === null) {
                 continue;
             }
-            [$unit, $dec, $min, $max] = self::PARAMS[$k];
-            if (is_nan($v) || $v < $min || $v > $max) {
+            [$unit, $f, $dec] = self::unit($test, $k);
+            [, , $min, $max] = self::PARAMS[$k];
+            if (is_nan($v) || $v * $f < $min - 1e-9 || $v * $f > $max + 1e-9) {
                 $err = $k === 'hb' && ! is_nan($v) && $v > 25 && $v <= 250
                     ? __('bloodcount.err_hb_gl', ['v' => self::fmt($v, 0), 'dl' => self::fmt($v / 10, 1)])
-                    : __('bloodcount.err_value', ['what' => __('bloodcount.p_'.$k), 'v' => trim((string) ($in[$k] ?? '')), 'min' => self::fmt($min, $dec), 'max' => self::fmt($max, $dec), 'unit' => $unit]);
+                    : (self::unitHint($k, $v, $unit, $f, $dec)
+                        ?? __('bloodcount.err_value', ['what' => __('bloodcount.p_'.$k), 'v' => trim((string) ($in[$k] ?? '')), 'min' => self::fmt($min / $f, $dec), 'max' => self::fmt($max / $f, $dec), 'unit' => $unit]));
 
                 return [];
             }
             $v = round($v, $dec);
-            $r = self::range($test, $group, $k);
-            $out[$k] = ['value' => $v, 'unit' => $unit, 'low' => $r[0] ?? null, 'high' => $r[1] ?? null, 'flag' => self::flag($k, $v, $r, $group), 'group' => $group];
+            $base[$k] = $v * $f;
+            $r = self::rangeBase($test, $group, $k);
+            $out[$k] = ['value' => $v, 'unit' => $unit, 'low' => self::shown($r[0] ?? null, $f, $dec), 'high' => self::shown($r[1] ?? null, $f, $dec),
+                'flag' => self::flag($k, $v * $f, $r, $group), 'group' => $group, ];
         }
         if (! $out) {
             return [];
@@ -277,8 +429,35 @@ class BloodCount
                 $warn[] = Unusual::warning('fbc_hct', __('bloodcount.w_hct', ['hb' => self::fmt($out['hb']['value'], 1), 'hct' => self::fmt($out['hct']['value'], 1)]));
             }
         }
+        // a high potassium is often a sample that waited or was shaken (burst red cells): the lab looks before the doctor runs
+        if (isset($base['k']) && $base['k'] >= 6.0) {
+            $warn[] = Unusual::warning('k_haem', __('bloodcount.w_haem', ['k' => self::fmt($out['k']['value'], 1)]));
+        }
+        if (isset($base['dbil'], $base['tbil']) && $base['dbil'] > $base['tbil'] + 1e-9) {
+            $warn[] = Unusual::warning('bil', __('bloodcount.w_bil'));
+        }
+        if (isset($base['alb'], $base['tprot']) && $base['alb'] > $base['tprot'] + 1e-9) {
+            $warn[] = Unusual::warning('alb', __('bloodcount.w_alb'));
+        }
 
         return $out;
+    }
+
+    /** A number that is right in another unit: "type it in the test's unit (that is X), or change the unit in the test's settings". */
+    private static function unitHint(string $k, float $v, string $unit, float $f, int $dec): ?string
+    {
+        if (is_nan($v)) {
+            return null;
+        }
+        $all = ['si' => [self::PARAMS[$k][0], 1, self::PARAMS[$k][1]]] + (self::UNITS[$k] ?? []);
+        foreach ($all as [$u2, $f2]) {
+            if ($u2 !== $unit && $v * $f2 >= self::PARAMS[$k][2] && $v * $f2 <= self::PARAMS[$k][3]) {
+                return __('bloodcount.err_unit', ['what' => __('bloodcount.p_'.$k), 'v' => self::fmt($v, 3), 'unit' => $unit, 'other' => $u2,
+                    'conv' => self::fmt($v * $f2 / $f, $dec), ]);
+            }
+        }
+
+        return null;
     }
 
     public static function fmt($v, int $dec): string
@@ -318,10 +497,21 @@ class BloodCount
     {
         $p = [];
         foreach ($vals as $k => $x) {
-            $p[] = self::SHORT[$k].' '.self::fmt($x['value'], self::PARAMS[$k][1]).(in_array($x['unit'], ['%'], true) ? '%' : ' '.$x['unit']).self::arrow($x['flag']);
+            $p[] = self::SHORT[$k].' '.self::fmt($x['value'], self::decFor($k, $x['unit'])).(in_array($x['unit'], ['%'], true) ? '%' : ' '.$x['unit']).self::arrow($x['flag']);
         }
 
         return implode(' · ', $p);
+    }
+
+    /** For an alert: only the very low / very high values of a value-by-value result ("K 6.9 mmol/L ↑↑"); any other text whole. */
+    public static function criticalPart(string $text): string
+    {
+        if (! str_contains($text, ' · ')) {
+            return $text;
+        }
+        $c = array_filter(explode(' · ', $text), fn ($p) => str_contains($p, '↑↑') || str_contains($p, '↓↓'));
+
+        return $c ? implode(' · ', $c) : $text;
     }
 
     /**
@@ -333,7 +523,7 @@ class BloodCount
         $split = function ($t) {
             $out = [];
             foreach (explode(' · ', (string) $t) as $part) {
-                if (! preg_match('/^([A-Za-z]+) (.+)$/u', $part, $m)) {
+                if (! preg_match('/^(\S+) (.+)$/u', $part, $m)) {
                     return null;
                 }
                 $out[$m[1]] = $part;
@@ -397,15 +587,15 @@ class BloodCount
         return $out;
     }
 
-    /** The patient's blood count before this one: [key => row] with ->at, or []. */
-    public static function before($contact_id, $line_id): array
+    /** The patient's same panel before this one: [key => row] with ->at, or []. */
+    public static function before($contact_id, $line_id, string $panel = 'fbc'): array
     {
         if (! self::ready()) {
             return [];
         }
         $prev = DB::table('lab_result_values as v')->join('lab_request_lines as l', 'l.id', '=', 'v.lab_request_line_id')
             ->join('lab_requests as r', 'r.id', '=', 'l.lab_request_id')->whereNull('r.deleted_at')
-            ->where('v.contact_id', $contact_id)->where('v.lab_request_line_id', '<', $line_id)
+            ->where('v.contact_id', $contact_id)->where('v.lab_request_line_id', '<', $line_id)->whereIn('v.key', self::KEYS[$panel] ?? ['hb'])
             ->orderByDesc('v.lab_request_line_id')->value('v.lab_request_line_id');
         if (! $prev) {
             return [];
@@ -419,33 +609,62 @@ class BloodCount
     /** Hb over the patient's blood counts (oldest first, up to 12): [['t' => 'd/m', 'y' => 6.1]]. */
     public static function hbTrend($contact_id): array
     {
+        return self::trend($contact_id, 'hb');
+    }
+
+    /** One value over time (oldest first, up to 12), in the unit of the latest: [['t' => 'd/m', 'y' => ..., 'unit' => ...]]. */
+    public static function trend($contact_id, string $key): array
+    {
         if (! self::ready()) {
             return [];
         }
-
-        return DB::table('lab_result_values as v')->join('lab_request_lines as l', 'l.id', '=', 'v.lab_request_line_id')
+        $rows = DB::table('lab_result_values as v')->join('lab_request_lines as l', 'l.id', '=', 'v.lab_request_line_id')
             ->join('lab_requests as r', 'r.id', '=', 'l.lab_request_id')->whereNull('r.deleted_at')
-            ->where('v.contact_id', $contact_id)->where('v.key', 'hb')
-            ->orderByDesc('v.lab_request_line_id')->limit(12)->get(['v.value', 'l.resulted_at'])
-            ->reverse()->map(fn ($r) => ['t' => $r->resulted_at ? Carbon::parse($r->resulted_at)->format('d/m') : '', 'y' => (float) $r->value])->values()->all();
+            ->where('v.contact_id', $contact_id)->where('v.key', $key)
+            ->orderByDesc('v.lab_request_line_id')->limit(12)->get(['v.value', 'v.unit', 'l.resulted_at']);
+        $unit = optional($rows->first())->unit;
+
+        return $rows->where('unit', $unit)->reverse()->map(fn ($r) => ['t' => $r->resulted_at ? Carbon::parse($r->resulted_at)->format('d/m') : '', 'y' => (float) $r->value, 'unit' => $r->unit])->values()->all();
     }
 
-    /** The ranges a hospital typed in the test's settings: kept only when both ends are numbers and low < high. */
-    public static function cleanRanges($in): array
+    /** The trend drawn for a panel: [key, points, the critical limit in their unit or null]. */
+    public static function trendFor($contact_id, ?string $panel): array
     {
+        $k = self::TREND[$panel ?: 'fbc'] ?? 'hb';
+        $pts = self::trend($contact_id, $k);
+        $f = 1;
+        foreach (self::UNITS[$k] ?? [] as [$u, $fx]) {
+            if ($pts && $u === end($pts)['unit']) {
+                $f = $fx;
+            }
+        }
+        $c = self::CRITICAL[$k] ?? [null, null];
+        $lim = $c[0] ?? $c[1];
+
+        return [$k, $pts, $lim === null ? null : round($lim / $f, 2)];
+    }
+
+    /**
+     * The ranges a hospital typed in the test's settings, in the test's unit ($test: the test with its new panel and
+     * units). Kept in SI, only when both ends are numbers, low < high, and they are not the usual ones.
+     */
+    public static function cleanRanges($in, $test = null): array
+    {
+        $panel = $test ? (self::panelOf($test) ?? 'fbc') : 'fbc';
         $out = [];
         foreach (self::GROUPS as $g) {
-            foreach (array_keys(self::PARAMS) as $k) {
+            foreach (self::KEYS[$panel] as $k) {
                 $lo = self::num($in[$g][$k][0] ?? '');
                 $hi = self::num($in[$g][$k][1] ?? '');
                 if ($lo === null || $hi === null || is_nan($lo) || is_nan($hi) || $lo >= $hi) {
                     continue;
                 }
+                [, $f, $dec] = $test ? self::unit($test, $k) : [null, 1, self::PARAMS[$k][1]];
                 $d = self::RANGES[$g][$k] ?? null;
-                if ($d && abs($d[0] - $lo) < 1e-9 && abs($d[1] - $hi) < 1e-9) {
+                if ($d && abs(self::shown($d[0], $f, $dec) - $lo) < 1e-9 && abs(self::shown($d[1], $f, $dec) - $hi) < 1e-9) {
                     continue; // the usual one: nothing to keep
                 }
-                $out[$g][$k] = [$lo, $hi];
+                $out[$g][$k] = $f == 1 ? [$lo, $hi] : [round($lo * $f, 4), round($hi * $f, 4)];
             }
         }
 

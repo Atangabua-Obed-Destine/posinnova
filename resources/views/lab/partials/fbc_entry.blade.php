@@ -1,5 +1,6 @@
 {{--
-    PosInnova laboratory: a full blood count typed value by value (App\Utils\BloodCount). One box per value, the patient's
+    PosInnova laboratory: a blood test typed value by value (App\Utils\BloodCount): the full blood count, the kidneys
+    and salts (U&E) or the liver tests (LFT), in the units the laboratory chose for the test. One box per value, the patient's
     normal range beside it, the flag shown while typing, the value of the last blood count. $line (LabRequestLine), $pd
     (the patient's details), $contact_id, $name (the field name the values go under, e.g. results[12][p]), $values (typed values
     to start from: [key => value]), $notes (null: no notes box), $id (unique on the page).
@@ -8,40 +9,39 @@
     $B = \App\Utils\BloodCount::class;
     $test = $B::testOf($line);
     $keys = $B::keys($test);
+    $panel = $B::panelOf($test) ?? 'fbc';
     $group = $B::group(optional($pd)->date_of_birth, optional($pd)->sex, $line->resulted_at ?: now());
-    $crit = ($group === 'newborn' ? $B::CRITICAL_NEWBORN : []) + $B::CRITICAL;
     $diff = $B::diffKeys($test);
-    $before = $B::before($contact_id, $line->id);
+    $before = $B::before($contact_id, $line->id, $panel);
     $prevAt = $before ? (reset($before)->at ?? null) : null;
-    $anc = $B::range($test, $group, 'anc');
+    $anc = $B::spec($test, 'anc', $group);
     $words = collect(['f_normal', 'f_low', 'f_high', 'f_critical_low', 'f_critical_high', 'diff_sum', 'anc_auto'])->mapWithKeys(fn ($w) => [$w => __('bloodcount.' . $w)])->all()
         + ['impossible' => __('bloodcount.f_impossible')];
 @endphp
-<div class="fbc" id="{{ $id }}" data-words="{{ json_encode($words) }}" data-anc="{{ json_encode([$anc[0] ?? null, $anc[1] ?? null, $crit['anc'][0] ?? null]) }}">
+<div class="fbc fbc-{{ $panel }}" id="{{ $id }}" data-panel="{{ $panel }}" data-words="{{ json_encode($words) }}" data-anc="{{ json_encode([$anc['low'], $anc['high'], $anc['clo']]) }}">
     <p class="fbc-hint"><i class="fas fa-vial" aria-hidden="true"></i>
         {{ $group ? __('bloodcount.hint', ['group' => __('bloodcount.g_' . $group)]) : __('bloodcount.hint_nogroup') }}
-        @if ($prevAt)<br><span class="fbc-prev-on">{{ __('bloodcount.before_on', ['date' => \Carbon\Carbon::parse($prevAt)->format('d/m/Y')]) }}</span>@endif
+        @if ($prevAt)<br><span class="fbc-prev-on">{{ __($panel === 'fbc' ? 'bloodcount.before_on' : 'bloodcount.before_on_' . $panel, ['date' => \Carbon\Carbon::parse($prevAt)->format('d/m/Y')]) }}</span>@endif
     </p>
     <div class="fbc-head" aria-hidden="true">
         <span>@lang('bloodcount.col_value')</span><span>@lang('bloodcount.col_result')</span><span>@lang('bloodcount.col_range')</span><span>@lang('bloodcount.col_flag')</span>@if ($before)<span>@lang('bloodcount.col_before')</span>@endif
     </div>
     @foreach ($keys as $k)
         @php
-            [$unit, $dec, $min, $max, $part] = $B::PARAMS[$k];
-            $r = $B::range($test, $group, $k);
-            $c = $crit[$k] ?? [null, null];
+            $sp = $B::spec($test, $k, $group);
+            $dec = $sp['dec'];
             $v = $values[$k] ?? '';
-            $req = in_array($k, $B::REQUIRED, true);
+            $req = $sp['required'];
         @endphp
         @if ($diff && $k === $diff[0])
             <div class="fbc-sub">@lang('bloodcount.diff_title')</div>
         @endif
-        <div class="fbc-row" data-k="{{ $k }}" data-part="{{ $part }}" data-lo="{{ $r[0] ?? '' }}" data-hi="{{ $r[1] ?? '' }}" data-clo="{{ $c[0] ?? '' }}" data-chi="{{ $c[1] ?? '' }}" data-min="{{ $min }}" data-max="{{ $max }}">
+        <div class="fbc-row" data-k="{{ $k }}" data-part="{{ $sp['part'] }}" data-lo="{{ $sp['low'] }}" data-hi="{{ $sp['high'] }}" data-clo="{{ $sp['clo'] }}" data-chi="{{ $sp['chi'] }}" data-min="{{ $sp['min'] }}" data-max="{{ $sp['max'] }}">
             <label class="fbc-label" for="{{ $id }}_{{ $k }}">@lang('bloodcount.p_' . $k)@if ($req) <span class="fbc-req" title="*">*</span>@endif</label>
-            <span class="fbc-in"><input type="text" inputmode="decimal" autocomplete="off" class="form-control fbc-v" id="{{ $id }}_{{ $k }}" name="{{ $name }}[{{ $k }}]" value="{{ $v }}" @if ($req) data-req="1" @endif><span class="fbc-unit">{{ $unit }}</span></span>
-            <span class="fbc-range">{{ $r ? $B::fmt($r[0], $dec) . ' – ' . $B::fmt($r[1], $dec) : '' }}</span>
+            <span class="fbc-in"><input type="text" inputmode="decimal" autocomplete="off" class="form-control fbc-v" id="{{ $id }}_{{ $k }}" name="{{ $name }}[{{ $k }}]" value="{{ $v }}" @if ($req) data-req="1" @endif><span class="fbc-unit">{{ $sp['unit'] }}</span></span>
+            <span class="fbc-range">{{ $sp['low'] !== null ? $B::fmt($sp['low'], $dec + 1) . ' – ' . $B::fmt($sp['high'], $dec + 1) : '' }}</span>
             <span class="fbc-flag" data-flag></span>
-            @if ($before)<span class="fbc-before">{{ isset($before[$k]) ? $B::fmt($before[$k]->value, $dec) . $B::arrow($before[$k]->flag) : '' }}</span>@endif
+            @if ($before)<span class="fbc-before">{{ isset($before[$k]) ? $B::fmt($before[$k]->value, $B::decFor($k, $before[$k]->unit)) . ($before[$k]->unit !== $sp['unit'] ? ' ' . $before[$k]->unit : '') . $B::arrow($before[$k]->flag) : '' }}</span>@endif
         </div>
         @if ($diff && $k === end($diff))
             <div class="fbc-sum" data-sum></div>
@@ -50,7 +50,7 @@
     @endforeach
     <p class="fbc-note"><i class="fas fa-bell" aria-hidden="true"></i> @lang('bloodcount.critical_note')</p>
     @if ($notes !== null)
-        <label class="fbc-label" for="{{ $id }}_notes" style="margin-top:8px;">@lang('bloodcount.notes')</label>
+        <label class="fbc-label" for="{{ $id }}_notes" style="margin-top:8px;">{{ __($panel === 'fbc' ? 'bloodcount.notes' : 'bloodcount.notes_chem') }}</label>
         <textarea name="{{ $notes }}" id="{{ $id }}_notes" class="form-control pi-points pi-quiet" rows="1" maxlength="2000">{{ $notes_value ?? '' }}</textarea>
     @endif
 </div>
@@ -142,8 +142,12 @@
                     return v ? row.querySelector('.fbc-label').firstChild.textContent.trim() + ' ' + v + (fl && fl !== W.f_normal ? ' (' + fl + ')' : '') : '';
                 }).filter(Boolean).join(' · ');
             },
-            // the first needed value left empty (Hb, white cells, platelets), or null
+            // the first needed value left empty (Hb, white cells, platelets), or null; kidneys and liver: the first box when none is typed
             missing: function (box) {
+                if (box.getAttribute('data-panel') !== 'fbc') {
+                    var ins = box.querySelectorAll('.fbc-v');
+                    return [].some.call(ins, function (i) { return i.value.trim() !== ''; }) ? null : (ins[0] || null);
+                }
                 return [].filter.call(box.querySelectorAll('.fbc-v[data-req]'), function (i) { return i.value.trim() === ''; })[0] || null;
             },
             bad: function (box) { return box.querySelector('.fbc-row.fbc-bad .fbc-v'); }

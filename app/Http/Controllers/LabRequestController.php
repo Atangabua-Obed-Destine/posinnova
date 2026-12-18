@@ -277,7 +277,7 @@ class LabRequestController extends Controller
         $new_flag = $request->input('new_flag');
         $new_flag = in_array($new_flag, ['normal', 'high', 'low', 'critical'], true) ? $new_flag : null;
 
-        // PosInnova: a blood count is corrected value by value; the text and flag follow from the values
+        // PosInnova: a blood count (kidneys, liver) is corrected value by value; the text and flag follow from the values
         $panel = null;
         $warnings = [];
         if ($line && \App\Utils\BloodCount::isLine($line)) {
@@ -287,7 +287,7 @@ class LabRequestController extends Controller
             if ($err) {
                 return $refuse($err);
             }
-            if ($panel && ($miss = \App\Utils\BloodCount::missing($panel))) {
+            if ($panel && ($miss = \App\Utils\BloodCount::missing($panel, \App\Utils\BloodCount::panelOfLine($line) ?? 'fbc'))) {
                 return $refuse(__('bloodcount.err_required', ['test' => implode(', ', $miss)]));
             }
             $new_value = $panel ? \App\Utils\BloodCount::text($panel) : '';
@@ -405,7 +405,7 @@ class LabRequestController extends Controller
             $results = $request->input('results', []);
             $back = redirect()->back()->withInput($request->except('unpaid_ack'));
 
-            // PosInnova: a blood count is typed value by value (BloodCount): read, checked against the patient's
+            // PosInnova: a blood count, kidneys/salts or liver tests are typed value by value (BloodCount): read, checked against the patient's
             // normal ranges and flagged here; its short text stands for the value everywhere else.
             $panels = [];
             $warnings = [];
@@ -419,7 +419,7 @@ class LabRequestController extends Controller
                 if ($err) {
                     return $back->with('status', ['success' => false, 'msg' => $l->test_name.': '.$err]);
                 }
-                if ($vals && $request->input('action') === 'validate' && ($miss = \App\Utils\BloodCount::missing($vals))) {
+                if ($vals && $request->input('action') === 'validate' && ($miss = \App\Utils\BloodCount::missing($vals, \App\Utils\BloodCount::panelOfLine($l) ?? 'fbc'))) {
                     return $back->with('status', ['success' => false, 'msg' => __('bloodcount.err_required', ['test' => implode(', ', $miss)])]);
                 }
                 $panels[$l->id] = $vals;

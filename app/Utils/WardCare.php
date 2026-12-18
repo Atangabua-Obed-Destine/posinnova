@@ -272,7 +272,7 @@ class WardCare
             }
             $out[] = ['key' => $key, 'kind' => $bad ? 'critical' : 'result', 'urgent' => (bool) $bad, 'icon' => 'fa-vial',
                 'title' => __($bad ? 'wardcare.al_critical' : 'wardcare.al_result', ['name' => $r->name]),
-                'sub' => ($bad ? $bad->take(2)->map(fn ($l) => trim($l->test_name.' '.mb_strimwidth(preg_replace('/\s+/', ' ', (string) $l->result_value), 0, 40, '…').' '.$l->unit))->implode(', ') : __('wardcare.al_lab'))
+                'sub' => ($bad ? $bad->take(2)->map(fn ($l) => trim($l->test_name.' '.mb_strimwidth(preg_replace('/\s+/', ' ', BloodCount::criticalPart((string) $l->result_value)), 0, 60, '…').' '.$l->unit))->implode(', ') : __('wardcare.al_lab'))
                     .' · '.Carbon::parse($r->resulted_at)->format('H:i')];
         }
 

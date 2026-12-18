@@ -87,16 +87,26 @@ class LabTestController extends Controller
         if (! \App\Utils\BloodCount::ready() || ! $request->has('panel')) {
             return [];
         }
-        $panel = in_array($request->input('panel'), ['fbc', 'text'], true) ? $request->input('panel') : null;
+        $B = \App\Utils\BloodCount::class;
+        $panel = in_array($request->input('panel'), ['fbc', 'renal', 'liver', 'text'], true) ? $request->input('panel') : null;
         $probe = new LabTest(['name' => (string) $request->input('name'), 'code' => (string) $request->input('code'), 'panel' => $panel]);
-        if (! \App\Utils\BloodCount::isFbc($probe)) {
+        $kind = $B::panelOf($probe);
+        if (! $kind) {
             return ['panel' => $panel, 'panel_options' => $lab_test->panel_options ?? null]; // kept as they were
         }
-        $diff = in_array((string) $request->input('panel_diff'), ['5', '3', 'none'], true) ? (string) $request->input('panel_diff') : '5';
-        $extra = array_values(array_intersect((array) $request->input('panel_extra', []), ['rdw', 'mpv']));
+        if ($kind === 'fbc') {
+            $diff = in_array((string) $request->input('panel_diff'), ['5', '3', 'none'], true) ? (string) $request->input('panel_diff') : '5';
+            $extra = array_values(array_intersect((array) $request->input('panel_extra', []), ['rdw', 'mpv']));
 
-        return ['panel' => $panel, 'panel_options' => json_encode(['diff' => $diff, 'extra' => $extra,
-            'ranges' => \App\Utils\BloodCount::cleanRanges((array) $request->input('panel_ranges', []))]) ?: null];
+            return ['panel' => $panel, 'panel_options' => json_encode(['diff' => $diff, 'extra' => $extra,
+                'ranges' => $B::cleanRanges((array) $request->input('panel_ranges', []))]) ?: null];
+        }
+        // kidneys / liver: the laboratory's units; the ranges typed in them (kept in SI)
+        $units = in_array((string) $request->input('panel_units_'.$kind), $B::SYSTEMS, true) ? (string) $request->input('panel_units_'.$kind) : 'si';
+        $probe->panel_options = json_encode(['units' => $units]);
+
+        return ['panel' => $panel, 'panel_options' => json_encode(['units' => $units,
+            'ranges' => $B::cleanRanges((array) $request->input('panel_ranges_'.$kind, []), $probe)]) ?: null];
     }
 
     public function store(Request $request)

@@ -49,15 +49,15 @@
         @php $fbc_saved = \App\Utils\BloodCount::valuesFor($lr->lines->pluck('id')); @endphp
         @foreach($lr->lines as $line)
             @if (\App\Utils\BloodCount::isLine($line))
-                {{-- PosInnova: a blood count: one box per value (BloodCount) --}}
+                {{-- PosInnova: a blood count, kidneys/salts or liver tests: one box per value (BloodCount) --}}
                 @php
                     $fbc_vals = old('results.' . $line->id . '.p');
                     if (! is_array($fbc_vals)) {
-                        $fbc_vals = collect($fbc_saved[$line->id] ?? [])->map(fn ($r, $k) => \App\Utils\BloodCount::fmt($r->value, \App\Utils\BloodCount::PARAMS[$k][1] ?? 2))->all();
+                        $fbc_vals = collect($fbc_saved[$line->id] ?? [])->map(fn ($r, $k) => \App\Utils\BloodCount::fmt($r->value, \App\Utils\BloodCount::decFor($k, $r->unit)))->all();
                     }
                 @endphp
                 <div class="lab-line" data-line="{{ $line->id }}" data-fbc="1" data-test="{{ $line->test_name }}">
-                    <div class="lab-line-head"><strong>{{ $line->test_name }}</strong><span class="lab-line-ref">@lang('bloodcount.title')</span></div>
+                    <div class="lab-line-head"><strong>{{ $line->test_name }}</strong><span class="lab-line-ref">{{ \App\Utils\BloodCount::title(\App\Utils\BloodCount::panelOfLine($line)) }}</span></div>
                     @include('lab.partials.fbc_entry', ['id' => 'fbc_' . $line->id, 'line' => $line, 'pd' => $pd, 'contact_id' => $lr->contact_id,
                         'name' => 'results[' . $line->id . '][p]', 'values' => $fbc_vals, 'notes' => 'results[' . $line->id . '][notes]',
                         'notes_value' => old('results.' . $line->id . '.notes', $line->result_notes)])
@@ -129,7 +129,7 @@
         'patient' => __('lang_v1.patient'),
         'name' => optional($lr->patient)->name,
         'partial' => __('clinic.lab_partial_note'),
-        'bad' => __('bloodcount.js_bad'),
+        'bad' => $lr->lines->contains(fn ($l) => in_array(\App\Utils\BloodCount::panelOfLine($l), ['renal', 'liver'], true)) ? __('bloodcount.js_bad_any') : __('bloodcount.js_bad'),
     ];
 @endphp
 @include('clinic.partials.points_js')
@@ -190,7 +190,7 @@
             var rows = [[L.patient, L.name]], missing = [], filled = 0, badOnes = [];
             [].slice.call(form.querySelectorAll('.lab-line[data-line]')).forEach(function (tr) {
                 if (tr.hasAttribute('data-fbc') && window.PiFbc) {
-                    // a blood count: its values in one line; validating needs Hb, white cells and platelets
+                    // a blood count (or kidneys, liver): its values in one line; validating needs Hb, white cells and platelets (kidneys, liver: one value)
                     var box = tr.querySelector('.fbc'), sv = PiFbc.summary(box), need = PiFbc.missing(box), bad = PiFbc.bad(box);
                     [].forEach.call(box.querySelectorAll('.fbc-v'), function (i) { i.style.borderColor = ''; });
                     if (bad) { badOnes.push(bad); }
