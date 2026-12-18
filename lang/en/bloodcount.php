@@ -124,4 +124,6 @@ return [
     'u_conv_liver' => 'mg/dL and g/dL (bilirubin mg/dL, proteins g/dL)',
     'u_fr_liver' => 'mg/L (bilirubin mg/L)',
     'notes_chem' => 'Notes (e.g. "sample slightly haemolysed", "lipaemic serum")',
+    'hint_paper' => 'Type the values as printed on the paper. The normal range shown is the usual one for this patient (:group); the flags follow it.',
+    'hint_paper_nogroup' => 'Type the values as printed on the paper. The patient\'s age or sex is not on file, so the widest adult range is shown.',
 ];

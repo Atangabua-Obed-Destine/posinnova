@@ -146,4 +146,15 @@ return [
     'err_partner_town' => 'The town is 100 characters at most.',
     'err_partner_phone' => 'The phone number has digits only (and + ( ) - spaces), 6 to 25.',
     'err_partner_twice' => '":name" is already on the list.',
+    // a blood count / kidney / liver result from the paper, value by value
+    'flag_normal' => 'Normal',
+    'flag_low' => 'Low',
+    'flag_high' => 'High',
+    'flag_critical' => 'Critical',
+    'comment' => 'Comment',
+    'comment_optional' => 'Comment (optional)',
+    'comment_ph' => 'e.g. "sickle cells seen on the film", "sample taken after transfusion"',
+    'paper_units' => 'Units on the paper:',
+    'paper_diff' => 'White cell differential on the paper:',
+    'paper_first' => 'Choose this first, as printed on the paper: the boxes and normal ranges follow.',
 ];

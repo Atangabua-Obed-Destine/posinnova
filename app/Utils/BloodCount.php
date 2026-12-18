@@ -587,23 +587,109 @@ class BloodCount
         return $out;
     }
 
-    /** The patient's same panel before this one: [key => row] with ->at, or []. */
-    public static function before($contact_id, $line_id, string $panel = 'fbc'): array
+    /**
+     * The patient's same panel before this one: [key => row] with ->at (and ->where for a result from another facility),
+     * or []. $line_id: a result of ours ($outside_id null); $outside_id: a result brought from elsewhere. The latest
+     * before it, ours or from elsewhere (by date).
+     */
+    public static function before($contact_id, $line_id, string $panel = 'fbc', ?int $outside_id = null): array
     {
         if (! self::ready()) {
             return [];
         }
+        $keys = self::KEYS[$panel] ?? ['hb'];
+        $upTo = null; // the day of the result looked at
+        if ($outside_id) {
+            $upTo = DB::table('clinic_outside_tests')->where('id', $outside_id)->value('result_date') ?: today()->toDateString();
+        } elseif ($line_id) {
+            $upTo = Carbon::parse(DB::table('lab_request_lines')->where('id', $line_id)->value('resulted_at') ?: now())->toDateString();
+        }
         $prev = DB::table('lab_result_values as v')->join('lab_request_lines as l', 'l.id', '=', 'v.lab_request_line_id')
             ->join('lab_requests as r', 'r.id', '=', 'l.lab_request_id')->whereNull('r.deleted_at')
-            ->where('v.contact_id', $contact_id)->where('v.lab_request_line_id', '<', $line_id)->whereIn('v.key', self::KEYS[$panel] ?? ['hb'])
+            ->where('v.contact_id', $contact_id)->whereIn('v.key', $keys)
+            ->when($line_id && ! $outside_id, fn ($q) => $q->where('v.lab_request_line_id', '<', $line_id))
+            ->when($outside_id, fn ($q) => $q->whereNotNull('l.resulted_at')->where('l.resulted_at', '<', Carbon::parse($upTo)->addDay()->toDateString()))
             ->orderByDesc('v.lab_request_line_id')->value('v.lab_request_line_id');
+        $at = $prev ? DB::table('lab_request_lines')->where('id', $prev)->value('resulted_at') : null;
+        $out = null;
+        if (self::outsideReady()) {
+            $out = DB::table('lab_result_values as v')->join('clinic_outside_tests as o', 'o.id', '=', 'v.outside_test_id')
+                ->where('o.status', 'received')->where('v.contact_id', $contact_id)->whereIn('v.key', $keys)
+                ->when($outside_id, fn ($q) => $q->where('o.id', '!=', $outside_id)->where(fn ($w) => $w->where('o.result_date', '<', $upTo)->orWhere(fn ($x) => $x->where('o.result_date', $upTo)->where('o.id', '<', $outside_id))))
+                ->when(! $outside_id && $upTo, fn ($q) => $q->where('o.result_date', '<=', $upTo))
+                ->orderByDesc('o.result_date')->orderByDesc('o.id')->first(['o.id', 'o.result_date', 'o.done_at_facility']);
+        }
+        if ($out && (! $prev || $out->result_date > Carbon::parse($at)->toDateString())) {
+            return DB::table('lab_result_values')->where('outside_test_id', $out->id)->get()
+                ->mapWithKeys(fn ($r) => [$r->key => (object) ((array) $r + ['at' => $out->result_date, 'where' => $out->done_at_facility])])->all();
+        }
         if (! $prev) {
             return [];
         }
-        $at = DB::table('lab_request_lines')->where('id', $prev)->value('resulted_at');
 
         return DB::table('lab_result_values')->where('lab_request_line_id', $prev)->get()
             ->mapWithKeys(fn ($r) => [$r->key => (object) ((array) $r + ['at' => $at])])->all();
+    }
+
+    // ------------------------------------------------------------------ results brought from another facility
+
+    public static function outsideReady(): bool
+    {
+        return self::ready() && Schema::hasColumn('lab_result_values', 'outside_test_id');
+    }
+
+    private static function baseOfOutside($t)
+    {
+        return ($t->lab_test_id ? LabTest::find($t->lab_test_id) : null) ?: new LabTest(['name' => (string) $t->name]);
+    }
+
+    /** The panel of a laboratory test done in another facility (App\ClinicOutsideTest), or null. */
+    public static function panelOfOutside($t): ?string
+    {
+        if (! $t || $t->kind !== 'lab' || ! self::outsideReady()) {
+            return null;
+        }
+
+        return self::panelOf(self::baseOfOutside($t));
+    }
+
+    /**
+     * The test a paper from another facility is read with: the usual normal ranges (not our machine's), the units or the
+     * white cell differential printed on the paper (default: as our own test), RDW and MPV boxes offered.
+     */
+    public static function testForOutside($t, ?string $units = null, ?string $diff = null): LabTest
+    {
+        $base = self::baseOfOutside($t);
+        $o = self::options($base);
+
+        return new LabTest(['name' => $base->name, 'code' => $base->code, 'panel' => self::panelOf($base), 'panel_options' => json_encode([
+            'units' => in_array($units, self::SYSTEMS, true) ? $units : $o['units'],
+            'diff' => in_array($diff, ['5', '3', 'none'], true) ? $diff : $o['diff'],
+            'extra' => ['rdw', 'mpv'], ])]);
+    }
+
+    /** Keeps the values of a result brought from elsewhere (they replace any kept before). */
+    public static function saveOutside($t, array $vals): void
+    {
+        $now = now();
+        DB::table('lab_result_values')->where('outside_test_id', $t->id)->delete();
+        foreach ($vals as $k => $x) {
+            DB::table('lab_result_values')->insert(['business_id' => $t->business_id, 'lab_request_id' => null, 'lab_request_line_id' => null,
+                'outside_test_id' => $t->id, 'contact_id' => $t->contact_id, 'key' => $k, 'value' => $x['value'], 'unit' => $x['unit'],
+                'low' => $x['low'], 'high' => $x['high'], 'flag' => $x['flag'], 'range_group' => $x['group'], 'created_at' => $now, 'updated_at' => $now, ]);
+        }
+    }
+
+    /** The values kept for a result from elsewhere: [key => row], in the order of the parameters. */
+    public static function valuesForOutside($id): array
+    {
+        if (! self::outsideReady()) {
+            return [];
+        }
+        $order = array_flip(array_keys(self::PARAMS));
+
+        return DB::table('lab_result_values')->where('outside_test_id', $id)->get()
+            ->sortBy(fn ($r) => $order[$r->key] ?? 99)->keyBy('key')->all();
     }
 
     /** Hb over the patient's blood counts (oldest first, up to 12): [['t' => 'd/m', 'y' => 6.1]]. */
@@ -621,10 +707,18 @@ class BloodCount
         $rows = DB::table('lab_result_values as v')->join('lab_request_lines as l', 'l.id', '=', 'v.lab_request_line_id')
             ->join('lab_requests as r', 'r.id', '=', 'l.lab_request_id')->whereNull('r.deleted_at')
             ->where('v.contact_id', $contact_id)->where('v.key', $key)
-            ->orderByDesc('v.lab_request_line_id')->limit(12)->get(['v.value', 'v.unit', 'l.resulted_at']);
+            ->orderByDesc('v.lab_request_line_id')->limit(12)->get(['v.value', 'v.unit', 'l.resulted_at', 'v.lab_request_line_id as n'])
+            ->map(fn ($r) => (object) ['value' => $r->value, 'unit' => $r->unit, 'at' => (string) $r->resulted_at, 'n' => $r->n]);
+        if (self::outsideReady()) { // results brought from elsewhere, on their date
+            $rows = $rows->concat(DB::table('lab_result_values as v')->join('clinic_outside_tests as o', 'o.id', '=', 'v.outside_test_id')
+                ->where('o.status', 'received')->where('v.contact_id', $contact_id)->where('v.key', $key)
+                ->orderByDesc('o.result_date')->limit(12)->get(['v.value', 'v.unit', 'o.result_date', 'o.id'])
+                ->map(fn ($r) => (object) ['value' => $r->value, 'unit' => $r->unit, 'at' => (string) $r->result_date, 'n' => $r->id]));
+        }
+        $rows = $rows->sortByDesc(fn ($r) => $r->at.sprintf('|%012d', $r->n))->take(12)->values();
         $unit = optional($rows->first())->unit;
 
-        return $rows->where('unit', $unit)->reverse()->map(fn ($r) => ['t' => $r->resulted_at ? Carbon::parse($r->resulted_at)->format('d/m') : '', 'y' => (float) $r->value, 'unit' => $r->unit])->values()->all();
+        return $rows->where('unit', $unit)->reverse()->map(fn ($r) => ['t' => $r->at ? Carbon::parse($r->at)->format('d/m') : '', 'y' => (float) $r->value, 'unit' => $r->unit])->values()->all();
     }
 
     /** The trend drawn for a panel: [key, points, the critical limit in their unit or null]. */

@@ -139,4 +139,15 @@ return [
     'err_partner_town' => 'La ville fait au plus 100 caractères.',
     'err_partner_phone' => 'Le téléphone ne contient que des chiffres (et + ( ) - espaces), 6 à 25.',
     'err_partner_twice' => '« :name » est déjà sur la liste.',
+    // une NFS / un bilan rénal / hépatique tapé valeur par valeur depuis le papier
+    'flag_normal' => 'Normal',
+    'flag_low' => 'Bas',
+    'flag_high' => 'Élevé',
+    'flag_critical' => 'Critique',
+    'comment' => 'Remarque',
+    'comment_optional' => 'Remarque (facultatif)',
+    'comment_ph' => 'ex. « drépanocytes vus au frottis », « prélevé après transfusion »',
+    'paper_units' => 'Unités sur le papier :',
+    'paper_diff' => 'Formule leucocytaire sur le papier :',
+    'paper_first' => 'Choisissez d\'abord ceci, comme imprimé sur le papier : les cases et les normales suivent.',
 ];

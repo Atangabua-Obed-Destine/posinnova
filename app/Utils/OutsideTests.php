@@ -247,7 +247,8 @@ class OutsideTests
         }
     }
 
-    public static function resultRefusal(ClinicOutsideTest $t, array $in): ?string
+    /** $vals: a blood count / kidney / liver result typed value by value (App\Utils\BloodCount::read), null for others. */
+    public static function resultRefusal(ClinicOutsideTest $t, array $in, ?array $vals = null): ?string
     {
         if ($t->status === 'received') {
             return __('outside.err_already', ['date' => optional($t->received_at)->format('d/m/Y')]);
@@ -273,31 +274,44 @@ class OutsideTests
         if (mb_strlen($text) > self::RESULT_MAX) {
             return __('outside.err_result_long', ['max' => self::RESULT_MAX]);
         }
-        $flag = (string) ($in['result_flag'] ?? '');
+        $flag = $vals === null ? (string) ($in['result_flag'] ?? '') : '';
         if ($flag !== '' && ! in_array($flag, self::FLAGS, true)) {
             return __('outside.err_flag');
         }
         $files = DB::table('clinic_attachments')->where('business_id', $t->business_id)->where('attachable_type', 'outside_test')->where('attachable_id', $t->id)->count();
-        if ($text === '' && $flag === '' && $files === 0) {
+        if ($text === '' && $flag === '' && ! $vals && $files === 0) {
             return __('outside.err_nothing');
         }
 
         return null;
     }
 
-    public static function recordResult(ClinicOutsideTest $t, array $in, int $user_id): ?string
+    public static function recordResult(ClinicOutsideTest $t, array $in, int $user_id, ?array $vals = null): ?string
     {
-        if ($why = self::resultRefusal($t, $in)) {
+        if ($why = self::resultRefusal($t, $in, $vals)) {
             return $why;
         }
+        $comment = trim((string) ($in['result_text'] ?? ''));
         $t->done_at_facility = self::clean($in['done_at_facility']);
         $t->result_date = self::date($in['result_date'])->toDateString();
-        $t->result_text = trim((string) ($in['result_text'] ?? '')) ?: null;
-        $t->result_flag = ($in['result_flag'] ?? '') !== '' ? $in['result_flag'] : null;
+        if ($vals !== null) {
+            // value by value: the short text of the values (read everywhere results are read), then the comment;
+            // the flag is the values' (normal, low, high, critical - critical calls the doctor who asked)
+            $t->result_text = trim(BloodCount::text($vals)."\n".$comment) ?: null;
+            $t->result_flag = BloodCount::lineFlag($vals);
+        } else {
+            $t->result_text = $comment ?: null;
+            $t->result_flag = ($in['result_flag'] ?? '') !== '' ? $in['result_flag'] : null;
+        }
         $t->status = 'received';
         $t->received_by = $user_id;
         $t->received_at = now();
-        $t->save();
+        DB::transaction(function () use ($t, $vals) {
+            $t->save();
+            if ($vals !== null) {
+                BloodCount::saveOutside($t, $vals);
+            }
+        });
 
         return null;
     }

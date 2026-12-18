@@ -3,16 +3,18 @@
     and salts (U&E) or the liver tests (LFT), in the units the laboratory chose for the test. One box per value, the patient's
     normal range beside it, the flag shown while typing, the value of the last blood count. $line (LabRequestLine), $pd
     (the patient's details), $contact_id, $name (the field name the values go under, e.g. results[12][p]), $values (typed values
-    to start from: [key => value]), $notes (null: no notes box), $id (unique on the page).
+    to start from: [key => value]), $notes (null: no notes box), $id (unique on the page). A paper from another facility
+    (no request line): $line null, $entry_test (BloodCount::testForOutside), $entry_at (its date), $entry_before
+    (BloodCount::before for it), $entry_paper (true: "type the values from the paper").
 --}}
 @php
     $B = \App\Utils\BloodCount::class;
-    $test = $B::testOf($line);
+    $test = $entry_test ?? $B::testOf($line);
     $keys = $B::keys($test);
     $panel = $B::panelOf($test) ?? 'fbc';
-    $group = $B::group(optional($pd)->date_of_birth, optional($pd)->sex, $line->resulted_at ?: now());
+    $group = $B::group(optional($pd)->date_of_birth, optional($pd)->sex, ($entry_at ?? null) ?: (optional($line)->resulted_at ?: now()));
     $diff = $B::diffKeys($test);
-    $before = $B::before($contact_id, $line->id, $panel);
+    $before = isset($entry_test) ? ($entry_before ?? []) : $B::before($contact_id, $line->id, $panel);
     $prevAt = $before ? (reset($before)->at ?? null) : null;
     $anc = $B::spec($test, 'anc', $group);
     $words = collect(['f_normal', 'f_low', 'f_high', 'f_critical_low', 'f_critical_high', 'diff_sum', 'anc_auto'])->mapWithKeys(fn ($w) => [$w => __('bloodcount.' . $w)])->all()
@@ -20,8 +22,12 @@
 @endphp
 <div class="fbc fbc-{{ $panel }}" id="{{ $id }}" data-panel="{{ $panel }}" data-words="{{ json_encode($words) }}" data-anc="{{ json_encode([$anc['low'], $anc['high'], $anc['clo']]) }}">
     <p class="fbc-hint"><i class="fas fa-vial" aria-hidden="true"></i>
-        {{ $group ? __('bloodcount.hint', ['group' => __('bloodcount.g_' . $group)]) : __('bloodcount.hint_nogroup') }}
-        @if ($prevAt)<br><span class="fbc-prev-on">{{ __($panel === 'fbc' ? 'bloodcount.before_on' : 'bloodcount.before_on_' . $panel, ['date' => \Carbon\Carbon::parse($prevAt)->format('d/m/Y')]) }}</span>@endif
+        @if (! empty($entry_paper))
+            {{ $group ? __('bloodcount.hint_paper', ['group' => __('bloodcount.g_' . $group)]) : __('bloodcount.hint_paper_nogroup') }}
+        @else
+            {{ $group ? __('bloodcount.hint', ['group' => __('bloodcount.g_' . $group)]) : __('bloodcount.hint_nogroup') }}
+        @endif
+        @if ($prevAt)<br><span class="fbc-prev-on">{{ __($panel === 'fbc' ? 'bloodcount.before_on' : 'bloodcount.before_on_' . $panel, ['date' => \Carbon\Carbon::parse($prevAt)->format('d/m/Y')]) }}@if (! empty(reset($before)->where)) · {{ reset($before)->where }}@endif</span>@endif
     </p>
     <div class="fbc-head" aria-hidden="true">
         <span>@lang('bloodcount.col_value')</span><span>@lang('bloodcount.col_result')</span><span>@lang('bloodcount.col_range')</span><span>@lang('bloodcount.col_flag')</span>@if ($before)<span>@lang('bloodcount.col_before')</span>@endif

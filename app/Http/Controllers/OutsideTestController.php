@@ -4,7 +4,9 @@ namespace App\Http\Controllers;
 
 use App\ClinicOutsideTest;
 use App\ClinicPartnerFacility;
+use App\Utils\BloodCount;
 use App\Utils\OutsideTests;
+use App\Utils\Unusual;
 use Illuminate\Http\Request;
 
 /**
@@ -58,8 +60,22 @@ class OutsideTestController extends Controller
         abort_unless(OutsideTests::canView(), 403, 'Unauthorized action.');
         $t = $this->test($id);
         $same_slip = ClinicOutsideTest::forBusiness($this->bid())->where('slip_no', $t->slip_no)->where('id', '!=', $t->id)->orderBy('id')->get();
+        // a blood count, kidney or liver result: typed value by value, in the units / differential printed on the paper
+        $panel = BloodCount::panelOfOutside($t);
+        $paper = $panel ? $this->paper($t, request()) : null;
 
-        return view('clinic.outside.show', compact('t', 'same_slip'));
+        return view('clinic.outside.show', compact('t', 'same_slip', 'panel', 'paper'));
+    }
+
+    /** The units / differential of the paper being typed (?paper_units=, ?paper_diff=, or the form sent back): [units, diff, test]. */
+    private function paper(ClinicOutsideTest $t, Request $request): array
+    {
+        $units = $request->input('paper_units', old('paper_units'));
+        $diff = $request->input('paper_diff', old('paper_diff'));
+        $test = BloodCount::testForOutside($t, $units, $diff);
+        $o = BloodCount::options($test);
+
+        return ['units' => $o['units'], 'diff' => $o['diff'], 'test' => $test];
     }
 
     public function saveResult(Request $request, $id)
@@ -67,9 +83,28 @@ class OutsideTestController extends Controller
         $this->on();
         abort_unless(OutsideTests::canRecord(), 403, 'Unauthorized action.');
         $t = $this->test($id);
-        $why = OutsideTests::recordResult($t, $request->only(['done_at_facility', 'result_date', 'result_text', 'result_flag']), (int) auth()->id());
+        $back = fn ($m) => redirect()->action([self::class, 'show'], [$t->id])->withInput()->with('status', ['success' => false, 'msg' => $m]);
+        $vals = null;
+        $warnings = [];
+        if (BloodCount::panelOfOutside($t) && is_array($request->input('p')) && $t->status === 'awaited') {
+            $err = null;
+            $date = OutsideTests::date($request->input('result_date'));
+            $vals = BloodCount::read($this->paper($t, $request)['test'], $request->input('p'), optional($t->patient)->patientDetails, $err, $warnings, $date);
+            if ($err) {
+                return $back($err);
+            }
+            // a paper: the sample is not here to look at; the other questions are about copying the numbers right
+            $warnings = array_values(array_filter($warnings, fn ($w) => ($w['code'] ?? '') !== 'k_haem'));
+            if ($vals && ! Unusual::cleared($request, $warnings)) {
+                return Unusual::ask($warnings, '#out_result_form', [], null, null, action([self::class, 'show'], [$t->id]));
+            }
+        }
+        $why = OutsideTests::recordResult($t, $request->only(['done_at_facility', 'result_date', 'result_text', 'result_flag']), (int) auth()->id(), $vals);
         if ($why) {
-            return redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => $why]);
+            return $back($why);
+        }
+        if ($vals) {
+            Unusual::record($this->bid(), 'outside', (string) $t->slip_no, $warnings, $request->input('unusual_reason'));
         }
 
         return redirect()->action([self::class, 'show'], [$t->id])->with('status', ['success' => true, 'msg' => __('outside.result_saved')]);

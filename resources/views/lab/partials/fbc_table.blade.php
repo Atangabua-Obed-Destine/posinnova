@@ -17,7 +17,7 @@
 <table class="fbc-t {{ $print ? 'fbc-t-print' : '' }}">
     <thead><tr>
         <th>@lang('bloodcount.col_value')</th><th>@lang('bloodcount.col_result')</th><th>@lang('bloodcount.col_range')</th><th>@lang('bloodcount.col_flag')</th>
-        @if ($before)<th>@lang('bloodcount.col_before') <small>({{ \Carbon\Carbon::parse(reset($before)->at ?? now())->format('d/m/y') }})</small></th>@endif
+        @if ($before)<th>@lang('bloodcount.col_before') <small>({{ \Carbon\Carbon::parse(reset($before)->at ?? now())->format('d/m/y') }}@if (! empty(reset($before)->where)) · {{ reset($before)->where }}@endif)</small></th>@endif
     </tr></thead>
     <tbody>
         @foreach ($rows as $k => $r)

@@ -123,4 +123,6 @@ return [
     'u_conv_liver' => 'mg/dL et g/dL (bilirubine en mg/dL, protéines en g/dL)',
     'u_fr_liver' => 'mg/L (bilirubine en mg/L)',
     'notes_chem' => 'Remarques (ex. « prélèvement légèrement hémolysé », « sérum lactescent »)',
+    'hint_paper' => 'Tapez les valeurs comme imprimées sur le papier. Les normales montrées sont les habituelles pour ce patient (:group) ; les indications les suivent.',
+    'hint_paper_nogroup' => 'Tapez les valeurs comme imprimées sur le papier. L\'âge ou le sexe du patient manque au dossier : les normales adultes les plus larges sont montrées.',
 ];

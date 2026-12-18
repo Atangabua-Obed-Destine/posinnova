@@ -40,14 +40,49 @@
         <div class="col-md-7">
             @if($t->status === 'received')
                 @component('components.widget', ['class' => 'box-solid', 'title' => __('outside.result')])
+                    @php $out_vals = $panel ? \App\Utils\BloodCount::valuesForOutside($t->id) : []; @endphp
                     <p><strong>{{ $t->done_at_facility }}</strong> · {{ optional($t->result_date)->format('d/m/Y') }}
-                        @if($t->result_flag) <span class="label {{ $t->result_flag === 'positive' ? 'label-danger' : 'label-default' }}">@lang('outside.flag_'.$t->result_flag)</span>@endif</p>
-                    @if($t->result_text)<div style="white-space:pre-wrap" id="out_result_text">{{ $t->result_text }}</div>@endif
+                        @if($t->result_flag) <span class="label {{ in_array($t->result_flag, ['positive', 'critical'], true) ? 'label-danger' : (in_array($t->result_flag, ['high', 'low'], true) ? 'label-warning' : 'label-default') }}">@lang('outside.flag_'.$t->result_flag)</span>@endif</p>
+                    @if($out_vals)
+                        {{-- PosInnova: a blood count / kidney / liver result from elsewhere, value by value (BloodCount) --}}
+                        <div class="fbc-res" id="out_values">
+                            <h4 class="fbc-res-h">{{ \App\Utils\BloodCount::title($panel) }}</h4>
+                            @php [$out_tk, $out_tp, $out_tl] = \App\Utils\BloodCount::trendFor($t->contact_id, $panel); @endphp
+                            @include('lab.partials.fbc_table', ['rows' => $out_vals, 'before' => \App\Utils\BloodCount::before($t->contact_id, null, $panel, $t->id), 'trend' => $out_tp, 'trend_key' => $out_tk, 'trend_lim' => $out_tl])
+                        </div>
+                        @if(str_contains((string) $t->result_text, "\n"))<div style="white-space:pre-wrap;margin-top:8px" id="out_result_text"><strong>@lang('outside.comment'):</strong> {{ \Illuminate\Support\Str::after($t->result_text, "\n") }}</div>@endif
+                    @elseif($t->result_text)<div style="white-space:pre-wrap" id="out_result_text">{{ $t->result_text }}</div>@endif
                     <p class="text-muted" style="margin-top:8px">{{ __('outside.recorded_by', ['who' => optional($t->receivedBy)->user_full_name, 'when' => optional($t->received_at)->format('d/m/Y H:i')]) }}</p>
                 @endcomponent
             @elseif($t->status === 'awaited' && \App\Utils\OutsideTests::canRecord())
                 @component('components.widget', ['class' => 'box-solid', 'title' => __('outside.record_result')])
                     <p class="text-muted">@lang('outside.record_hint')</p>
+                    @if($panel)
+                        {{-- PosInnova: what the paper shows: its units (kidneys, liver) or its white cell differential (blood count) --}}
+                        <form method="GET" action="{{ url('clinic/outside-tests/'.$t->id) }}" id="out_paper_form" style="margin:6px 0 12px;padding:8px 10px;background:#f8fafc;border:1px solid #e5e7eb;border-radius:8px">
+                            <div style="display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center">
+                            @if($panel === 'fbc')
+                                <label for="paper_diff" style="margin:0">@lang('outside.paper_diff')</label>
+                                <select name="paper_diff" id="paper_diff" class="form-control input-sm" style="width:auto;max-width:100%" onchange="this.form.submit()">
+                                    @foreach(['5' => 'set_diff5', '3' => 'set_diff3', 'none' => 'set_diffnone'] as $v => $w)
+                                        <option value="{{ $v }}" @selected($paper['diff'] === (string) $v)>@lang('bloodcount.'.$w)</option>
+                                    @endforeach
+                                </select>
+                            @else
+                                <label for="paper_units" style="margin:0">@lang('outside.paper_units')</label>
+                                <select name="paper_units" id="paper_units" class="form-control input-sm" style="width:auto;max-width:100%" onchange="this.form.submit()">
+                                    @foreach(\App\Utils\BloodCount::SYSTEMS as $u)
+                                        @if($u === 'si' || collect(\App\Utils\BloodCount::KEYS[$panel])->contains(fn ($k) => isset(\App\Utils\BloodCount::UNITS[$k][$u])))
+                                            <option value="{{ $u }}" @selected($paper['units'] === $u)>@lang('bloodcount.u_'.$u.'_'.$panel)</option>
+                                        @endif
+                                    @endforeach
+                                </select>
+                            @endif
+                            <noscript><button type="submit" class="btn btn-default btn-sm">OK</button></noscript>
+                            </div>
+                            <p class="help-block" style="margin:4px 0 0">@lang('outside.paper_first')</p>
+                        </form>
+                    @endif
                     <form method="POST" action="{{ url('clinic/outside-tests/'.$t->id.'/result') }}" id="out_result_form">
                         @csrf
                         <div class="row">
@@ -60,6 +95,13 @@
                                 <input type="date" class="form-control" name="result_date" id="result_date" required min="{{ $t->requested_at->toDateString() }}" max="{{ today()->toDateString() }}" value="{{ old('result_date', today()->toDateString()) }}">
                             </div>
                         </div>
+                        @if($panel)
+                            <input type="hidden" name="paper_units" value="{{ $paper['units'] }}">
+                            <input type="hidden" name="paper_diff" value="{{ $paper['diff'] }}">
+                            @include('lab.partials.fbc_entry', ['id' => 'out_fbc', 'line' => null, 'pd' => optional($t->patient)->patientDetails, 'contact_id' => $t->contact_id,
+                                'name' => 'p', 'values' => (array) old('p', []), 'notes' => null, 'entry_test' => $paper['test'], 'entry_paper' => true,
+                                'entry_at' => old('result_date') ?: now(), 'entry_before' => \App\Utils\BloodCount::before($t->contact_id, null, $panel, $t->id)])
+                        @else
                         <div class="form-group">
                             <label for="result_flag">@lang('outside.result_flag')</label>
                             <select class="form-control" name="result_flag" id="result_flag" style="max-width:260px">
@@ -68,9 +110,10 @@
                                 <option value="negative" @selected(old('result_flag') === 'negative')>@lang('outside.flag_negative')</option>
                             </select>
                         </div>
-                        <div class="form-group">
-                            <label for="result_text">@lang('outside.result_text')</label>
-                            <textarea class="form-control pi-points" name="result_text" id="result_text" rows="4" maxlength="5000" placeholder="{{ __('outside.result_text_ph') }}">{{ old('result_text') }}</textarea>
+                        @endif
+                        <div class="form-group" @if($panel) style="margin-top:10px" @endif>
+                            <label for="result_text">{{ $panel ? __('outside.comment_optional') : __('outside.result_text') }}</label>
+                            <textarea class="form-control pi-points" name="result_text" id="result_text" rows="4" maxlength="5000" placeholder="{{ $panel ? __('outside.comment_ph') : __('outside.result_text_ph') }}">{{ old('result_text') }}</textarea>
                         </div>
                         <p class="help-block">@lang('outside.paper_hint')</p>
                         <button type="submit" class="btn btn-primary"><i class="fas fa-check"></i> @lang('outside.save_result')</button>
@@ -97,4 +140,22 @@
     </div>
 </section>
 @include('clinic.partials.points_js')
+@if($panel ?? null)
+<script>
+    // PosInnova: a value that cannot be right (in red) stops the saving; at least one value or the paper
+    (function () {
+        var f = document.getElementById('out_result_form');
+        if (!f || !window.PiFbc) { return; }
+        f.addEventListener('submit', function (e) {
+            var box = f.querySelector('.fbc'), bad = box && PiFbc.bad(box);
+            if (bad) {
+                e.preventDefault();
+                // (the page's double-send guard disables the button on every send: give it back)
+                setTimeout(function () { [].forEach.call(f.querySelectorAll('button[type=submit]'), function (b) { b.disabled = false; }); }, 0);
+                alert(@json(__('bloodcount.js_bad_any'))); bad.focus();
+            }
+        });
+    })();
+</script>
+@endif
 @endsection

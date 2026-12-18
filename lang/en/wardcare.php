@@ -64,4 +64,5 @@ return [
     'person_saved' => 'Patient details corrected.',
     'allergy_stop' => 'Do not give it before speaking with the doctor.',
     'person_not_now' => 'This patient is already identified: reception corrects the file.',
+    'al_elsewhere' => 'done elsewhere',
 ];

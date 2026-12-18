@@ -276,6 +276,24 @@ class WardCare
                     .' · '.Carbon::parse($r->resulted_at)->format('H:i')];
         }
 
+        // a critical result brought back from another facility (App\Utils\OutsideTests), for the doctor who asked for it
+        if (Schema::hasTable('clinic_outside_tests')) {
+            $outs = DB::table('clinic_outside_tests as o')->join('contacts as c', 'c.id', '=', 'o.contact_id')
+                ->where('o.business_id', $business_id)->where('o.status', 'received')->where('o.result_flag', 'critical')
+                ->where('o.requested_by', $user_id)->where('o.received_at', '>=', $since)
+                ->select('o.id', 'o.name as test', 'o.result_text', 'o.received_at', 'c.name')->orderByDesc('o.received_at')->limit(20)->get();
+            foreach ($outs as $r) {
+                $key = 'out'.$r->id;
+                if (isset($seen[$key])) {
+                    continue;
+                }
+                $out[] = ['key' => $key, 'kind' => 'critical', 'urgent' => true, 'icon' => 'fa-vial',
+                    'title' => __('wardcare.al_critical', ['name' => $r->name]),
+                    'sub' => trim($r->test.' '.mb_strimwidth(BloodCount::criticalPart(explode("\n", (string) $r->result_text)[0]), 0, 60, '…'))
+                        .' · '.__('wardcare.al_elsewhere').' · '.Carbon::parse($r->received_at)->format('H:i')];
+            }
+        }
+
         // imaging reports of patients still in our hands
         $img = DB::table('imaging_requests as r')->join('contacts as c', 'c.id', '=', 'r.contact_id')->leftJoin('visits as v', 'v.id', '=', 'r.visit_id')
             ->where('r.business_id', $business_id)->whereNull('r.deleted_at')->where('r.status', 'done')->where('r.reported_at', '>=', $since)
@@ -358,6 +376,14 @@ class WardCare
             }
 
             return $url;
+        }
+        if (preg_match('/^out(\d+)$/', (string) $key, $m)) { // a critical result brought from another facility
+            $ok = DB::table('clinic_outside_tests')->where('business_id', $business_id)->where('id', (int) $m[1])->exists();
+            if ($ok) {
+                self::markSeen($business_id, $user->id, [$key]);
+            }
+
+            return $ok ? url('clinic/outside-tests/'.$m[1]) : null;
         }
         if (! preg_match('/^(vit|lab|img)(\d+)$/', (string) $key, $m)) {
             return null;

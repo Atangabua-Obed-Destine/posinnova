@@ -64,4 +64,5 @@ return [
     'person_saved' => 'Informations du patient corrigées.',
     'allergy_stop' => 'Ne le donnez pas avant d’en parler au médecin.',
     'person_not_now' => 'Ce patient est déjà identifié : la réception corrige le dossier.',
+    'al_elsewhere' => 'fait ailleurs',
 ];
