@@ -46,7 +46,24 @@
     </style>
     @component('components.widget', ['class' => 'box-solid', 'title' => __('lang_v1.test_results')])
         <p class="lab-help"><i class="fas fa-info-circle"></i> @lang('clinic.lab_result_help')</p>
+        @php $fbc_saved = \App\Utils\BloodCount::valuesFor($lr->lines->pluck('id')); @endphp
         @foreach($lr->lines as $line)
+            @if (\App\Utils\BloodCount::isLine($line))
+                {{-- PosInnova: a blood count: one box per value (BloodCount) --}}
+                @php
+                    $fbc_vals = old('results.' . $line->id . '.p');
+                    if (! is_array($fbc_vals)) {
+                        $fbc_vals = collect($fbc_saved[$line->id] ?? [])->map(fn ($r, $k) => \App\Utils\BloodCount::fmt($r->value, \App\Utils\BloodCount::PARAMS[$k][1] ?? 2))->all();
+                    }
+                @endphp
+                <div class="lab-line" data-line="{{ $line->id }}" data-fbc="1" data-test="{{ $line->test_name }}">
+                    <div class="lab-line-head"><strong>{{ $line->test_name }}</strong><span class="lab-line-ref">@lang('bloodcount.title')</span></div>
+                    @include('lab.partials.fbc_entry', ['id' => 'fbc_' . $line->id, 'line' => $line, 'pd' => $pd, 'contact_id' => $lr->contact_id,
+                        'name' => 'results[' . $line->id . '][p]', 'values' => $fbc_vals, 'notes' => 'results[' . $line->id . '][notes]',
+                        'notes_value' => old('results.' . $line->id . '.notes', $line->result_notes)])
+                </div>
+                @continue
+            @endif
             @php $wordy = trim((string) $line->unit) === '' && trim((string) $line->normal_range) === ''; @endphp
             <div class="lab-line" data-line="{{ $line->id }}" data-test="{{ $line->test_name }}" data-unit="{{ $line->unit }}" data-range="{{ $line->normal_range }}">
                 <div class="lab-line-head">
@@ -58,7 +75,7 @@
                     <div>
                         <label for="lab_v_{{ $line->id }}">@lang('lang_v1.result')</label>
                         <textarea name="results[{{ $line->id }}][value]" id="lab_v_{{ $line->id }}" class="form-control lab-value pi-points {{ $wordy ? '' : 'pi-quiet' }}" rows="{{ $wordy ? 3 : 1 }}" maxlength="5000"
-                            placeholder="{{ __($wordy ? 'clinic.lab_result_ph_words' : 'clinic.lab_result_ph') }}">{{ $line->result_value }}</textarea>
+                            placeholder="{{ __($wordy ? 'clinic.lab_result_ph_words' : 'clinic.lab_result_ph') }}">{{ old('results.' . $line->id . '.value', $line->result_value) }}</textarea>
                         @if (! empty($result_options[$line->lab_test_id]))
                             <div class="lab-opts" style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;">
                                 @foreach ($result_options[$line->lab_test_id] as $opt)
@@ -70,12 +87,12 @@
                     <div class="lab-side">
                         <div>
                             <label for="lab_f_{{ $line->id }}">@lang('lang_v1.flag')</label>
-                            {!! Form::select("results[{$line->id}][flag]", $flags, $line->result_flag, ['class' => 'form-control lab-flag', 'id' => 'lab_f_' . $line->id]) !!}
+                            {!! Form::select("results[{$line->id}][flag]", $flags, old('results.' . $line->id . '.flag', $line->result_flag), ['class' => 'form-control lab-flag', 'id' => 'lab_f_' . $line->id]) !!}
                             <small class="text-muted lab-flag-auto" style="display:none;">@lang('clinic.lab_flag_suggested')</small>
                         </div>
                         <div>
                             <label for="lab_n_{{ $line->id }}">@lang('lang_v1.notes')</label>
-                            <textarea name="results[{{ $line->id }}][notes]" id="lab_n_{{ $line->id }}" class="form-control pi-points pi-quiet" rows="1" maxlength="2000" placeholder="{{ __('clinic.lab_notes_ph') }}">{{ $line->result_notes }}</textarea>
+                            <textarea name="results[{{ $line->id }}][notes]" id="lab_n_{{ $line->id }}" class="form-control pi-points pi-quiet" rows="1" maxlength="2000" placeholder="{{ __('clinic.lab_notes_ph') }}">{{ old('results.' . $line->id . '.notes', $line->result_notes) }}</textarea>
                         </div>
                     </div>
                 </div>
@@ -112,6 +129,7 @@
         'patient' => __('lang_v1.patient'),
         'name' => optional($lr->patient)->name,
         'partial' => __('clinic.lab_partial_note'),
+        'bad' => __('bloodcount.js_bad'),
     ];
 @endphp
 @include('clinic.partials.points_js')
@@ -169,8 +187,17 @@
             if (form.getAttribute('data-rc-ok') === '1') { form.removeAttribute('data-rc-ok'); return; }
             var btn = e.submitter && e.submitter.form === form ? e.submitter : null;
             var validate = btn && btn.value === 'validate';
-            var rows = [[L.patient, L.name]], missing = [], filled = 0;
+            var rows = [[L.patient, L.name]], missing = [], filled = 0, badOnes = [];
             [].slice.call(form.querySelectorAll('.lab-line[data-line]')).forEach(function (tr) {
+                if (tr.hasAttribute('data-fbc') && window.PiFbc) {
+                    // a blood count: its values in one line; validating needs Hb, white cells and platelets
+                    var box = tr.querySelector('.fbc'), sv = PiFbc.summary(box), need = PiFbc.missing(box), bad = PiFbc.bad(box);
+                    [].forEach.call(box.querySelectorAll('.fbc-v'), function (i) { i.style.borderColor = ''; });
+                    if (bad) { badOnes.push(bad); }
+                    if (sv) { filled++; rows.push([tr.getAttribute('data-test'), sv]); }
+                    if (!sv || (validate && need)) { missing.push(need || box.querySelector('.fbc-v')); }
+                    return;
+                }
                 var input = tr.querySelector('[name$="[value]"]'), flag = tr.querySelector('select[name$="[flag]"]');
                 var v = input.value.trim();
                 input.style.borderColor = '';
@@ -190,6 +217,7 @@
                 if (inputs[0]) { inputs[0].focus(); }
                 if (window.toastr) { toastr.error(msg); }
             };
+            if (badOnes.length) { stop(L.bad, badOnes); return; }
             if (!filled) { stop(L.enter_one, missing); return; }
             if (validate && missing.length) { stop(L.fill_all.replace(':n', missing.length), missing); return; }
             if (!window.PosConfirm) { return; }

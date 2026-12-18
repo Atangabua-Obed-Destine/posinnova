@@ -268,7 +268,7 @@ class LabRequestController extends Controller
         }
 
         $business_id = $request->session()->get('user.business_id');
-        $lab_request = LabRequest::forBusiness($business_id)->with('lines')->findOrFail($id);
+        $lab_request = LabRequest::forBusiness($business_id)->with(['lines.labTest', 'patient.patientDetails'])->findOrFail($id);
         $back = redirect()->action([\App\Http\Controllers\LabRequestController::class, 'show'], [$lab_request->id]);
 
         $line = $lab_request->lines->firstWhere('id', (int) $request->input('line_id'));
@@ -277,8 +277,34 @@ class LabRequestController extends Controller
         $new_flag = $request->input('new_flag');
         $new_flag = in_array($new_flag, ['normal', 'high', 'low', 'critical'], true) ? $new_flag : null;
 
+        // PosInnova: a blood count is corrected value by value; the text and flag follow from the values
+        $panel = null;
+        $warnings = [];
+        if ($line && \App\Utils\BloodCount::isLine($line)) {
+            $err = null;
+            $panel = \App\Utils\BloodCount::read(\App\Utils\BloodCount::testOf($line), (array) $request->input('amend_p', []), optional($lab_request->patient)->patientDetails, $err, $warnings, $line->resulted_at);
+            $refuse = fn ($m) => redirect()->action([\App\Http\Controllers\LabRequestController::class, 'show'], [$lab_request->id])->withInput()->with('status', ['success' => false, 'msg' => $m]);
+            if ($err) {
+                return $refuse($err);
+            }
+            if ($panel && ($miss = \App\Utils\BloodCount::missing($panel))) {
+                return $refuse(__('bloodcount.err_required', ['test' => implode(', ', $miss)]));
+            }
+            $new_value = $panel ? \App\Utils\BloodCount::text($panel) : '';
+            $new_flag = \App\Utils\BloodCount::lineFlag($panel);
+            if ($new_value === $line->result_value && $reason !== '') {
+                return $refuse(__('bloodcount.amend_same'));
+            }
+            if ($new_value === '' || $reason === '') {
+                return $refuse(__('clinic.amend_required'));
+            }
+        }
+
         if ($lab_request->status !== 'validated' || ! $line || $new_value === '' || $reason === '') {
             return $back->with('status', ['success' => false, 'msg' => __('clinic.amend_required')]);
+        }
+        if (! \App\Utils\Unusual::cleared($request, $warnings)) {
+            return \App\Utils\Unusual::ask($warnings, '#amend_form_'.$line->id, [], null, null, action([\App\Http\Controllers\LabRequestController::class, 'show'], [$lab_request->id]));
         }
 
         try {
@@ -296,9 +322,14 @@ class LabRequestController extends Controller
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
-            $line->result_value = $new_value;
-            $line->result_flag = $new_flag;
-            $line->save();
+            if ($panel !== null) {
+                \App\Utils\BloodCount::save($line, $panel, $lab_request->contact_id, $business_id, null, true);
+                \App\Utils\Unusual::record((int) $business_id, 'lab', (string) ($lab_request->ref_no ?: 'lab #'.$lab_request->id), $warnings, $request->input('unusual_reason'));
+            } else {
+                $line->result_value = $new_value;
+                $line->result_flag = $new_flag;
+                $line->save();
+            }
             DB::commit();
         } catch (\Exception $e) {
             DB::rollBack();
@@ -360,7 +391,7 @@ class LabRequestController extends Controller
         try {
             $business_id = $request->session()->get('user.business_id');
 
-            $lab_request = LabRequest::forBusiness($business_id)->with('lines')->findOrFail($id);
+            $lab_request = LabRequest::forBusiness($business_id)->with(['lines.labTest', 'patient.patientDetails'])->findOrFail($id);
 
             //PosInnova: a validated result is locked. Before this, saving here
             //overwrote a validated value silently and dropped the status back.
@@ -373,6 +404,30 @@ class LabRequestController extends Controller
             // go on (recorded with their name, the amount still due and the reason). Asked once per request.
             $results = $request->input('results', []);
             $back = redirect()->back()->withInput($request->except('unpaid_ack'));
+
+            // PosInnova: a blood count is typed value by value (BloodCount): read, checked against the patient's
+            // normal ranges and flagged here; its short text stands for the value everywhere else.
+            $panels = [];
+            $warnings = [];
+            foreach ($lab_request->lines as $l) {
+                if (! is_array($results[$l->id]['p'] ?? null) || ! \App\Utils\BloodCount::isLine($l)) {
+                    continue;
+                }
+                $err = null;
+                $w = [];
+                $vals = \App\Utils\BloodCount::read(\App\Utils\BloodCount::testOf($l), $results[$l->id]['p'], optional($lab_request->patient)->patientDetails, $err, $w);
+                if ($err) {
+                    return $back->with('status', ['success' => false, 'msg' => $l->test_name.': '.$err]);
+                }
+                if ($vals && $request->input('action') === 'validate' && ($miss = \App\Utils\BloodCount::missing($vals))) {
+                    return $back->with('status', ['success' => false, 'msg' => __('bloodcount.err_required', ['test' => implode(', ', $miss)])]);
+                }
+                $panels[$l->id] = $vals;
+                foreach ($w as $x) {
+                    $warnings[] = $x;
+                }
+                $results[$l->id]['value'] = $vals ? \App\Utils\BloodCount::text($vals) : '';
+            }
 
             // nothing to save without a result; validating needs every test to have one
             $filled_now = collect($results)->filter(function ($r) {
@@ -404,6 +459,11 @@ class LabRequestController extends Controller
                 $lab_request->unpaid_ack_reason = mb_substr(trim((string) $request->input('unpaid_reason')), 0, 191) ?: null;
             }
 
+            // a blood count that does not add up: asked once, the answer kept
+            if (! \App\Utils\Unusual::cleared($request, $warnings)) {
+                return \App\Utils\Unusual::ask($warnings, '#lab_result_form', ['action' => (string) $request->input('action')]);
+            }
+
             DB::beginTransaction();
 
             // the choice is written now: the request is re-read further down
@@ -418,6 +478,12 @@ class LabRequestController extends Controller
                 $r = $results[$line->id];
                 // a result can be several lines (findings written as points): kept as typed, tidy line ends
                 $clean = fn ($v, $max) => ($v = trim(str_replace(["\r\n", "\r"], "\n", (string) $v))) === '' ? null : mb_substr($v, 0, $max);
+                if (array_key_exists($line->id, $panels)) {
+                    $line->result_notes = $clean($r['notes'] ?? null, 2000);
+                    \App\Utils\BloodCount::save($line, $panels[$line->id], $lab_request->contact_id, $business_id, $request->session()->get('user.id'));
+
+                    continue;
+                }
                 $line->result_value = $clean($r['value'] ?? null, 5000);
                 $line->result_flag = ! empty($r['flag']) ? $r['flag'] : null;
                 $line->result_notes = $clean($r['notes'] ?? null, 2000);
@@ -449,6 +515,8 @@ class LabRequestController extends Controller
             }
 
             $lab_request->save();
+
+            \App\Utils\Unusual::record((int) $business_id, 'lab', (string) ($lab_request->ref_no ?: 'lab #'.$lab_request->id), $warnings, $request->input('unusual_reason'));
 
             DB::commit();
 

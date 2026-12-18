@@ -78,6 +78,27 @@ class LabTestController extends Controller
         return view('lab.test_create');
     }
 
+    /**
+     * PosInnova: how the result is typed (BloodCount): automatic, blood count or free text; for a blood count, the
+     * differential, RDW / MPV and the machine's own normal ranges (only those that differ from the usual ones).
+     */
+    private function panelFields(Request $request, $lab_test = null): array
+    {
+        if (! \App\Utils\BloodCount::ready() || ! $request->has('panel')) {
+            return [];
+        }
+        $panel = in_array($request->input('panel'), ['fbc', 'text'], true) ? $request->input('panel') : null;
+        $probe = new LabTest(['name' => (string) $request->input('name'), 'code' => (string) $request->input('code'), 'panel' => $panel]);
+        if (! \App\Utils\BloodCount::isFbc($probe)) {
+            return ['panel' => $panel, 'panel_options' => $lab_test->panel_options ?? null]; // kept as they were
+        }
+        $diff = in_array((string) $request->input('panel_diff'), ['5', '3', 'none'], true) ? (string) $request->input('panel_diff') : '5';
+        $extra = array_values(array_intersect((array) $request->input('panel_extra', []), ['rdw', 'mpv']));
+
+        return ['panel' => $panel, 'panel_options' => json_encode(['diff' => $diff, 'extra' => $extra,
+            'ranges' => \App\Utils\BloodCount::cleanRanges((array) $request->input('panel_ranges', []))]) ?: null];
+    }
+
     public function store(Request $request)
     {
         $this->checkHospitalEnabled();
@@ -104,6 +125,7 @@ class LabTestController extends Controller
             $validated['created_by'] = $request->session()->get('user.id');
             $validated['fee'] = $request->filled('fee') ? $request->input('fee') : 0;
             $validated['is_active'] = 1;
+            $validated += $this->panelFields($request);
 
             LabTest::create($validated);
             // PosInnova: a test that is on the shared list is linked to it (statistics, the doctor's search)
@@ -176,7 +198,7 @@ class LabTestController extends Controller
                 'turnaround_hours' => $request->filled('turnaround_hours') ? $request->input('turnaround_hours') : null,
                 'result_options' => $validated['result_options'] ?? null,
                 'is_active' => $request->has('is_active') ? 1 : 0,
-            ]);
+            ] + $this->panelFields($request, $lab_test));
             $lab_test->save();
             // PosInnova: a test asked "done here" gets its price here: the requests that waited are billed (SharedTests)
             if ($was_pending && $lab_test->is_active && (float) $lab_test->fee > 0) {

@@ -464,6 +464,8 @@ return [
     'f_result_value' => 'Result',
     'f_result_flag' => 'Result flag',
     'f_result_notes' => 'Result notes',
+    'f_panel' => 'Result form',
+    'f_panel_options' => 'Blood count settings',
     'f_reason_for_admission' => 'Reason for admission',
     'f_discharge_notes' => 'Discharge notes',
     'f_discharge_outcome' => 'Outcome',

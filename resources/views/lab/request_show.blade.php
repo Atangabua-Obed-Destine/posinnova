@@ -78,9 +78,22 @@
                     </tr>
                 </thead>
                 <tbody>
+                    @php
+                        // PosInnova: a blood count shows its values one by one (BloodCount)
+                        $fbc_rows = \App\Utils\BloodCount::valuesFor($lr->lines->pluck('id'));
+                        $fbc_lines = $lr->lines->filter(fn ($l) => \App\Utils\BloodCount::isLine($l));
+                    @endphp
                     @foreach($lr->lines as $line)
                         <tr>
                             <td>{{ $line->test_name }}</td>
+                            @if (! empty($fbc_rows[$line->id]))
+                            <td colspan="3">
+                                <a href="#fbc_res_{{ $line->id }}"><i class="fas fa-arrow-down"></i> @lang('bloodcount.see_below')</a>
+                                @if (($amendments ?? collect())->where('lab_request_line_id', $line->id)->count())
+                                    <span class="label label-warning">@lang('clinic.amended')</span>
+                                @endif
+                            </td>
+                            @else
                             <td>
                                 <strong style="white-space:pre-line;">{{ $line->result_value ?: '-' }}</strong>
                                 @if (($amendments ?? collect())->where('lab_request_line_id', $line->id)->count())
@@ -89,6 +102,7 @@
                             </td>
                             <td>{{ $line->normal_range ?: '-' }}</td>
                             <td>{{ $line->unit ?: '-' }}</td>
+                            @endif
                             <td>
                                 @if($line->result_flag)
                                     <span class="label {{ $flag_labels[$line->result_flag] ?? 'label-default' }}">{{ __('lang_v1.lab_flag_' . $line->result_flag) }}</span>
@@ -108,6 +122,18 @@
                 </tfoot>
             </table>
         </div>
+        {{-- PosInnova: each blood count in full width under the table (readable on a phone) --}}
+        @foreach ($lr->lines as $line)
+            @if (! empty($fbc_rows[$line->id]))
+                <div class="fbc-res" id="fbc_res_{{ $line->id }}">
+                    <h4 class="fbc-res-h">{{ $line->test_name }}
+                        @if ($line->result_flag)<span class="label {{ $flag_labels[$line->result_flag] ?? 'label-default' }}">{{ __('lang_v1.lab_flag_' . $line->result_flag) }}</span>@endif
+                    </h4>
+                    @include('lab.partials.fbc_table', ['rows' => $fbc_rows[$line->id], 'before' => \App\Utils\BloodCount::before($lr->contact_id, $line->id), 'trend' => \App\Utils\BloodCount::hbTrend($lr->contact_id)])
+                    @if ($line->result_notes)<p style="white-space:pre-line;margin:6px 0 0;"><strong>@lang('lang_v1.notes'):</strong> {{ $line->result_notes }}</p>@endif
+                </div>
+            @endif
+        @endforeach
     @endcomponent
 
     @component('components.widget', ['class' => 'box-solid', 'title' => __('clinic.att_title')])
@@ -121,13 +147,37 @@
             <i class="fas fa-lock"></i> @lang('clinic.result_locked')
         </div>
         @if (auth()->user()->can('lab_result.amend'))
+            {{-- PosInnova: a blood count is corrected value by value --}}
+            @foreach ($fbc_lines as $line)
+                @php
+                    $mine = (int) old('line_id') === $line->id && is_array(old('amend_p'));
+                    $fbc_vals = $mine ? old('amend_p') : collect($fbc_rows[$line->id] ?? [])->map(fn ($r, $k) => \App\Utils\BloodCount::fmt($r->value, \App\Utils\BloodCount::PARAMS[$k][1] ?? 2))->all();
+                @endphp
+                @component('components.widget', ['class' => 'box-solid', 'title' => __('bloodcount.amend_title') . ' · ' . $line->test_name])
+                    <details class="fbc-amend" @if ($mine) open @endif>
+                        <summary class="tw-dw-btn tw-dw-btn-sm tw-dw-btn-outline"><i class="fas fa-pen"></i> @lang('bloodcount.amend_title')</summary>
+                        {!! Form::open(['url' => action([\App\Http\Controllers\LabRequestController::class, 'amendResult'], [$lr->id]), 'method' => 'post', 'id' => 'amend_form_' . $line->id, 'style' => 'margin-top:10px;']) !!}
+                        <input type="hidden" name="line_id" value="{{ $line->id }}">
+                        <p class="help-block">@lang('bloodcount.amend_hint')</p>
+                        @include('lab.partials.fbc_entry', ['id' => 'fbca_' . $line->id, 'line' => $line, 'pd' => optional($lr->patient)->patientDetails, 'contact_id' => $lr->contact_id,
+                            'name' => 'amend_p', 'values' => $fbc_vals, 'notes' => null])
+                        <div class="form-group" style="margin-top:10px;max-width:520px;">
+                            <label for="amend_reason_{{ $line->id }}">{{ __('clinic.amend_reason') }}:*</label>
+                            <input type="text" name="reason" id="amend_reason_{{ $line->id }}" class="form-control" required maxlength="500" value="{{ $mine ? old('reason') : '' }}">
+                        </div>
+                        <button type="submit" class="btn btn-warning btn-sm"><i class="fas fa-check"></i> @lang('clinic.amend_save')</button>
+                        {!! Form::close() !!}
+                    </details>
+                @endcomponent
+            @endforeach
+            @if ($lr->lines->count() > $fbc_lines->count())
             @component('components.widget', ['class' => 'box-solid', 'title' => __('clinic.amend_result')])
                 {!! Form::open(['url' => action([\App\Http\Controllers\LabRequestController::class, 'amendResult'], [$lr->id]), 'method' => 'post', 'id' => 'lab_amend_form']) !!}
                 <div class="row">
                     <div class="col-md-3">
                         <div class="form-group">
                             {!! Form::label('line_id', __('clinic.amend_test') . ':*') !!}
-                            {!! Form::select('line_id', $lr->lines->pluck('test_name', 'id'), null, ['class' => 'form-control', 'required']) !!}
+                            {!! Form::select('line_id', $lr->lines->diffKeys($fbc_lines)->pluck('test_name', 'id'), null, ['class' => 'form-control', 'required']) !!}
                         </div>
                     </div>
                     <div class="col-md-3">
@@ -152,6 +202,7 @@
                 <button type="submit" class="tw-dw-btn tw-dw-btn-sm tw-dw-btn-outline">@lang('clinic.amend_save')</button>
                 {!! Form::close() !!}
             @endcomponent
+            @endif
         @endif
     @endif
 
@@ -160,7 +211,7 @@
             <ul class="list-unstyled" style="margin:0;">
                 @foreach ($amendments as $am)
                     <li style="padding:6px 0; border-bottom:1px solid #eee;">
-                        <strong style="white-space:pre-line;">{{ __('clinic.amended_from_to', ['test' => $am->test_name, 'from' => $am->old_value ?? '-', 'to' => $am->new_value]) }}</strong>
+                        <strong style="white-space:pre-line;">{{ __('clinic.amended_from_to', ['test' => $am->test_name, 'from' => (\App\Utils\BloodCount::changes($am->old_value, $am->new_value) ?? [$am->old_value ?? '-'])[0], 'to' => (\App\Utils\BloodCount::changes($am->old_value, $am->new_value) ?? [null, $am->new_value])[1]]) }}</strong>
                         <span class="text-muted">· {{ __('clinic.amended_by_on', ['user' => $am->amended_by_name ?: '-', 'date' => app(\App\Utils\Util::class)->format_date($am->created_at, true)]) }}</span>
                         <br>{{ $am->reason }}
                     </li>

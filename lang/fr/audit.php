@@ -475,6 +475,8 @@ return [
     'f_result_value' => 'Résultat',
     'f_result_flag' => 'Indication du résultat',
     'f_result_notes' => 'Notes du résultat',
+    'f_panel' => 'Forme du résultat',
+    'f_panel_options' => 'Réglages de la NFS',
     'f_reason_for_admission' => 'Motif d\'hospitalisation',
     'f_discharge_notes' => 'Notes de sortie',
     'f_discharge_outcome' => 'Issue',

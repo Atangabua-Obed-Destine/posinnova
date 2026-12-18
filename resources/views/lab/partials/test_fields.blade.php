@@ -48,4 +48,6 @@
             <p class="help-block">@lang('clinic.lab_result_options_help')</p>
         </div>
     </div>
+    {{-- PosInnova: a blood count typed value by value (BloodCount) --}}
+    @include('lab.partials.fbc_settings')
 </div>

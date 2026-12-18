@@ -63,7 +63,17 @@
             </tr>
         </thead>
         <tbody>
+            @php $fbc_rows = \App\Utils\BloodCount::valuesFor($lab_request->lines->pluck('id')); @endphp
             @foreach($lab_request->lines as $line)
+                @if (! empty($fbc_rows[$line->id]))
+                    {{-- PosInnova: a blood count, value by value --}}
+                    <tr>
+                        <td>{{ $line->test_name }}</td>
+                        <td colspan="4">@include('lab.partials.fbc_table', ['rows' => $fbc_rows[$line->id], 'print' => true])
+                            @if ($line->result_notes)<div style="white-space:pre-line;">{{ $line->result_notes }}</div>@endif</td>
+                    </tr>
+                    @continue
+                @endif
                 <tr>
                     <td>{{ $line->test_name }}</td>
                     <td class="{{ in_array($line->result_flag, ['high','low','critical']) ? 'flag-' . $line->result_flag : '' }}" style="white-space:pre-line;">{{ $line->result_value ?: '-' }}</td>
@@ -80,7 +90,7 @@
         <div style="margin-top:10px; font-size:11px;">
             <strong>@lang('clinic.amendments')</strong>
             @foreach ($amendments as $am)
-                <div>{{ __('clinic.amended_from_to', ['test' => $am->test_name, 'from' => $am->old_value ?? '-', 'to' => $am->new_value]) }}
+                <div>{{ __('clinic.amended_from_to', ['test' => $am->test_name, 'from' => (\App\Utils\BloodCount::changes($am->old_value, $am->new_value) ?? [$am->old_value ?? '-'])[0], 'to' => (\App\Utils\BloodCount::changes($am->old_value, $am->new_value) ?? [null, $am->new_value])[1]]) }}
                     ({{ __('clinic.amended_by_on', ['user' => $am->amended_by_name ?: '-', 'date' => app(\App\Utils\Util::class)->format_date($am->created_at, true)]) }}): {{ $am->reason }}</div>
             @endforeach
         </div>
