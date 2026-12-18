@@ -322,7 +322,11 @@ class TheatreController extends Controller
     {
         try {
             $msg = $do($go); // an action may say where to go next
-            session()->flash('status', ['success' => true, 'msg' => $msg]);
+            $warn = false;
+            if (is_array($msg)) { // [words, true]: saved, but the words are a warning (shown in red)
+                [$msg, $warn] = $msg;
+            }
+            session()->flash('status', ['success' => ! $warn, 'msg' => $msg]);
 
             return response()->json(['success' => true, 'msg' => $msg, 'go' => $go]);
         } catch (TheatreException $e) {
@@ -376,9 +380,11 @@ class TheatreController extends Controller
         $b = $this->booking($business_id, $id);
 
         return $this->answer(function () use ($b, $step, $request) {
-            Theatre::record($b, $step, $request->all(), auth()->id(), $request->boolean('fix'));
+            $check = Theatre::record($b, $step, $request->all(), auth()->id(), $request->boolean('fix'));
+            // a coma score that is worse than before, or deep: tell the doctor now
+            $tell = $check->relationLoaded('coma') && $check->coma ? \App\Utils\ComaScore::tellNow($check->coma) : null;
 
-            return __('theatre.done_'.$step);
+            return $tell ? [__('theatre.done_'.$step).' '.$tell, true] : __('theatre.done_'.$step);
         });
     }
 
@@ -431,9 +437,10 @@ class TheatreController extends Controller
         $b = $this->booking($this->open(Theatre::mayRun()), $id);
 
         return $this->answer(function () use ($b, $request) {
-            Theatre::reading($b, $request->all(), auth()->id());
+            $r = Theatre::reading($b, $request->all(), auth()->id());
+            $tell = $r->relationLoaded('coma') && $r->coma ? \App\Utils\ComaScore::tellNow($r->coma) : null;
 
-            return __('theatre.reading_saved');
+            return $tell ? [__('theatre.reading_saved').' '.$tell, true] : __('theatre.reading_saved');
         });
     }
 
@@ -446,6 +453,12 @@ class TheatreController extends Controller
         return $this->answer(function () use ($r) {
             if ((int) $r->recorded_by !== (int) auth()->id() || $r->created_at->lt(now()->subDay())) {
                 throw new TheatreException(__('theatre.e_reading_mine'));
+            }
+            // its coma score goes with it
+            if (\App\Utils\ComaScore::ready()) {
+                \App\ComaScore::where('business_id', $r->business_id)->where('theatre_booking_id', $r->theatre_booking_id)
+                    ->whereBetween('observed_at', [$r->taken_at->copy()->startOfMinute(), $r->taken_at->copy()->endOfMinute()])
+                    ->whereNotIn('id', [(int) (optional(\App\TheatreCheck::where('theatre_booking_id', $r->theatre_booking_id)->where('step', 'recovery')->first())->notes['coma_id'] ?? 0)])->delete();
             }
             $r->delete();
 

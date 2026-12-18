@@ -214,7 +214,7 @@ class ComaScore
     }
 
     /**
-     * Records a reading. $links: visit_id, admission_id, consultation_id, nursing_vital_id.
+     * Records a reading. $links: visit_id, admission_id, consultation_id, nursing_vital_id, theatre_booking_id.
      */
     public static function record($business_id, $contact_id, array $d, array $links, $user_id, $at = null): Reading
     {
@@ -223,7 +223,7 @@ class ComaScore
             'visit_id' => $links['visit_id'] ?? null, 'admission_id' => $links['admission_id'] ?? null,
             'consultation_id' => $links['consultation_id'] ?? null, 'nursing_vital_id' => $links['nursing_vital_id'] ?? null,
             'observed_at' => $at ?: now(), 'recorded_by' => $user_id,
-        ]);
+        ] + (isset($links['theatre_booking_id']) ? ['theatre_booking_id' => $links['theatre_booking_id']] : []));
     }
 
     /**
@@ -258,11 +258,12 @@ class ComaScore
         return self::record($consultation->business_id, $consultation->contact_id, $d, ['visit_id' => $consultation->visit_id, 'consultation_id' => $consultation->id], $user_id);
     }
 
-    /** The reading before this one, for the same patient, within 24 h. */
+    /** The reading before this one, for the same patient, within 24 h (also for one not kept yet). */
     public static function before(Reading $r): ?Reading
     {
         return Reading::where('business_id', $r->business_id)->where('contact_id', $r->contact_id)
-            ->where(fn ($q) => $q->where('observed_at', '<', $r->observed_at)->orWhere(fn ($w) => $w->where('observed_at', $r->observed_at)->where('id', '<', $r->id)))
+            ->where(fn ($q) => $r->id ? $q->where('observed_at', '<', $r->observed_at)->orWhere(fn ($w) => $w->where('observed_at', $r->observed_at)->where('id', '<', $r->id))
+                : $q->where('observed_at', '<', $r->observed_at)) // not kept yet (asked before saving): what came before it
             ->where('observed_at', '>=', $r->observed_at->copy()->subHours(self::COMPARE_HOURS))
             ->orderByDesc('observed_at')->orderByDesc('id')->first();
     }

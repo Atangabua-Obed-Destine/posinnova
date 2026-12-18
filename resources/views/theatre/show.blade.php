@@ -99,6 +99,7 @@
                     @if ($c && $c->answers)
                         <details {{ $is_bad ? 'open' : '' }}><summary>@lang('theatre.more')</summary><ul class="th-ans">
                             @foreach ($c->answers as $item => $v)<li><span>{{ __('theatre.i_' . $s . '_' . $item, ['n' => $b->blood_units]) }}{{ ! empty($c->notes[$item]) ? ' · ' . $c->notes[$item] : '' }}</span><b class="{{ in_array($v, $S::BAD, true) ? 'bad' : 'mc-green' }}">{{ __('theatre.a_' . $v) }}</b></li>@endforeach
+                            @if ($s === 'recovery' && ! empty($c->notes['coma_id']) && ($cr = \App\ComaScore::find($c->notes['coma_id'])))<li><span>@lang('theatre.coma')</span><b style="color:{{ \App\Utils\ComaScore::colour($cr) }}">{{ \App\Utils\ComaScore::line($cr) }}</b></li>@endif
                             @if ($s === 'recovery' && $c->notes)<li><span>@lang('theatre.to')</span><b>{{ __('theatre.to_' . ($c->notes['to'] ?? 'ward')) }}{{ ! empty($c->notes['handed_to']) ? ' · ' . $c->notes['handed_to'] : '' }}</b></li>@endif
                         </ul></details>
                     @endif
@@ -118,9 +119,11 @@
                     @if ($b->readings->isEmpty())
                         <p class="mc-mute">@lang('theatre.no_reading') @lang('theatre.readings_h')</p>
                     @else
-                        <div class="table-responsive" style="margin-top:8px"><table class="th-tbl"><thead><tr><th>@lang('theatre.time')</th><th>@lang('theatre.v_bp')</th><th>@lang('theatre.v_pulse')</th><th>@lang('theatre.v_spo2')</th><th>@lang('theatre.v_respiratory_rate')</th><th>@lang('theatre.v_temperature')</th><th>@lang('theatre.given')</th><th></th></tr></thead><tbody>
+                        @php $th_coma = $S::comaByTime($b); @endphp
+                        <div class="table-responsive" style="margin-top:8px"><table class="th-tbl"><thead><tr><th>@lang('theatre.time')</th>@if ($th_coma)<th>@lang('theatre.coma')</th>@endif<th>@lang('theatre.v_bp')</th><th>@lang('theatre.v_pulse')</th><th>@lang('theatre.v_spo2')</th><th>@lang('theatre.v_respiratory_rate')</th><th>@lang('theatre.v_temperature')</th><th>@lang('theatre.given')</th><th></th></tr></thead><tbody>
                             @foreach ($b->readings as $r)
-                                <tr class="{{ \App\Utils\WardCare::danger($r) ? 'mc-red' : '' }}"><td><b>{{ $r->taken_at->format('H:i') }}</b></td><td>{{ $r->bp_systolic ? $r->bp_systolic . '/' . ($r->bp_diastolic ?: '–') : '' }}</td><td>{{ $r->pulse }}</td><td>{{ $r->spo2 }}</td><td>{{ $r->respiratory_rate }}</td><td>{{ $r->temperature ? (float) $r->temperature : '' }}</td><td>{{ $r->given }}</td>
+                                @php $rc = $th_coma[$r->taken_at->format('Y-m-d H:i')] ?? null; @endphp
+                                <tr class="{{ \App\Utils\WardCare::danger($r) || ($rc && \App\Utils\ComaScore::deep($rc)) ? 'mc-red' : '' }}"><td><b>{{ $r->taken_at->format('H:i') }}</b></td>@if ($th_coma)<td>@if ($rc)<b style="color:{{ \App\Utils\ComaScore::colour($rc) }}" title="{{ \App\Utils\ComaScore::line($rc) }}">{{ \App\Utils\ComaScore::short($rc) ?: '•' }}</b>@endif</td>@endif<td>{{ $r->bp_systolic ? $r->bp_systolic . '/' . ($r->bp_diastolic ?: '–') : '' }}</td><td>{{ $r->pulse }}</td><td>{{ $r->spo2 }}</td><td>{{ $r->respiratory_rate }}</td><td>{{ $r->temperature ? (float) $r->temperature : '' }}</td><td>{{ $r->given }}</td>
                                     <td>@if ($run && (int) $r->recorded_by === (int) auth()->id() && $r->created_at->gt(now()->subDay()))<button type="button" class="btn btn-default btn-xs" data-th-post="{{ url('theatre/' . $b->id . '/reading/' . $r->id . '/remove') }}" data-q="@lang('theatre.reading_remove_q')" aria-label="@lang('theatre.reading_remove')" title="@lang('theatre.reading_remove')"><i class="fas fa-times" aria-hidden="true"></i></button>@endif</td></tr>
                             @endforeach
                         </tbody></table></div>

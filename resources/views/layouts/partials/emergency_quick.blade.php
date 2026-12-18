@@ -76,6 +76,10 @@
                     <label>SpO2 % <input type="number" name="vitals_spo2" min="40" max="100" class="form-control input-sm"></label>
                     <label>T° <input type="text" inputmode="decimal" name="vitals_temperature" class="form-control input-sm"></label>
                 </div>
+                @if (\App\Utils\ComaScore::ready())
+                    {{-- PosInnova: the coma score at the door, from any page (ComaScore; the same save reads it) --}}
+                    <div style="margin-top:10px;">@include('clinic.partials.coma_picker', ['id' => 'pi_em_coma', 'fresh' => true, 'dob' => null])</div>
+                @endif
                 <div id="pi_em_dup" class="alert alert-warning" style="display:none;margin:10px 0 0;">
                     <strong id="pi_em_dup_msg"></strong> <a id="pi_em_dup_open" href="#" style="font-weight:700;">@lang('emergency.dup_open')</a>
                     <label style="display:block;margin-top:6px;font-weight:600;"><input type="checkbox" name="not_duplicate" value="1"> @lang('emergency.dup_other')</label>
@@ -124,7 +128,15 @@
                 $('#pi_em_dup').hide(); $('#pi_em_err').text('');
                 mark($f.find('.em-q-tri')); mark($f.find('.em-q-who'));
                 $('#pi_em_unknown').show(); $('#pi_em_known').hide();
+                $f.find('.pi-coma').each(function () { this.open = false; if (window.PiComa) { PiComa.update(this); } });
             }
+            // a child under 5 (age typed): the Blantyre score first, while nothing is picked yet
+            $f.on('input', '#pi_em_age', function () {
+                var a = parseInt(this.value, 10), el = $f.find('.pi-coma')[0];
+                if (! el || isNaN(a) || $(el).find('input[name^=gcs_g_]:checked, input[name^=gcs_b_]:checked').length) return;
+                $(el).find('input[name=gcs_scale][value=' + (a < 5 ? 'blantyre' : 'glasgow') + ']').prop('checked', true);
+                if (window.PiComa) { PiComa.update(el); }
+            });
             $m.on('hidden.bs.modal', function () { $('#pi_em_err').text(''); });
             $f.on('submit', function (e) {
                 e.preventDefault();

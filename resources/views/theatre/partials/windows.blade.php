@@ -44,6 +44,10 @@
         <div class="modal-body">@include('theatre.partials.who')
             <div class="alert alert-danger th-msg" role="alert" style="display:none"></div>@include('theatre.partials.vitals', ['pre' => 'rd'])
             <div class="form-group"><label for="rd_g">@lang('theatre.given')</label><input type="text" name="given" id="rd_g" class="form-control" maxlength="240" placeholder="@lang('theatre.given_ph')"></div>
+            @if ($S::comaInReadings($b))
+                {{-- in the recovery room: the coma score with the signs --}}
+                <div data-f="gcs">@include('clinic.partials.coma_picker', ['id' => 'rd_coma', 'fresh' => true, 'dob' => optional(optional($b->patient)->patientDetails)->date_of_birth])<div class="err" role="alert"></div></div>
+            @endif
             @include('theatre.partials.when', ['keep' => null])@include('theatre.partials.ask')</div>
         <div class="modal-footer"><button type="button" class="btn btn-default" data-dismiss="modal">@lang('messages.close')</button> <button type="submit" class="btn btn-success th-save">@lang('messages.save')</button></div>
     </form></div></div>

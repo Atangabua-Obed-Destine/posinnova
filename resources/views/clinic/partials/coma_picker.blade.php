@@ -1,14 +1,14 @@
 {{--
     PosInnova hospital: the coma score picker (App\Utils\ComaScore). One tap per row, the total and its colour at once.
     $id (unique on the page), $values (ComaScore::values() of a reading to start from), $open (shown opened), $dob (the
-    patient's birth date: Blantyre first under 5). Fields: gcs_scale, gcs_g_eyes|words|moves, gcs_b_..., gcs_pupil_r,
+    patient's birth date: Blantyre first under 5), $fresh (ignore what another form sent back). Fields: gcs_scale, gcs_g_eyes|words|moves, gcs_b_..., gcs_pupil_r,
     gcs_pupil_l, gcs_pupil_size, gcs_limbs. Read with ComaScore::read($request->all(), $err).
 --}}
 @php
     $C = \App\Utils\ComaScore::class;
     $old = session()->getOldInput();
     $vals = [];
-    if ($old) {
+    if ($old && empty($fresh)) { // $fresh: a window on every page (the quick emergency) never takes another form's typing
         foreach ($old as $k => $v) {
             if (str_starts_with((string) $k, 'gcs_')) { $vals[substr($k, 4)] = $v; }
         }

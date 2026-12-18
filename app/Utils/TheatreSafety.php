@@ -489,6 +489,14 @@ class TheatreSafety
             if ($step === 'sign_out' && ! in_array($in['outcome'] ?? '', self::OUTCOMES, true)) {
                 $errors['outcome'] = __('theatre.e_outcome');
             }
+            // leaving the recovery room: the coma score (optional), read with the rest
+            $coma = null;
+            if ($step === 'recovery' && ComaScore::ready()) {
+                $coma = ComaScore::read($in, $cerr);
+                if ($cerr) {
+                    $errors['gcs'] = $cerr;
+                }
+            }
             if ($errors) {
                 throw TheatreException::items($errors);
             }
@@ -505,11 +513,17 @@ class TheatreSafety
             if ($vit && WardCare::danger($v = (object) ($vit + array_fill_keys(array_keys(self::VITALS), null)))) {
                 $bad[] = __('theatre.q_vitals', ['v' => WardCare::vitalsLine($v)]);
             }
+            if ($coma) {
+                foreach (self::comaWorries($b, $coma, $at, ($answers['awake'] ?? '') === 'yes') as $w) {
+                    $bad[] = $w;
+                }
+            }
             $why = mb_substr(trim((string) ($in['why'] ?? '')), 0, 190);
             if ($bad && mb_strlen($why) < 3) {
                 throw TheatreException::ask($bad, true);
             }
 
+            $comaWas = $old ? ($old->notes['coma_id'] ?? null) : null;
             $row = ['answers' => $answers, 'notes' => $notes ?: null, 'why_anyway' => $bad ? $why : null, 'done_at' => $at, 'done_by' => $user_id];
             if ($old) {
                 $old->update($row);
@@ -526,7 +540,17 @@ class TheatreSafety
                 self::bill($b, $in, $user_id);
             }
             if ($step === 'recovery') {
-                self::backToWard($b, $check, $in, $vit, $at, $user_id);
+                $vital = self::backToWard($b, $check, $in, $vit, $at, $user_id);
+                if ($coma || $comaWas) {
+                    $reading = self::keepComa($b, $coma, $at, $vital, $comaWas, $user_id);
+                    $n = (array) $check->notes;
+                    unset($n['coma_id']);
+                    if ($reading) {
+                        $n['coma_id'] = $reading->id;
+                        $check->setRelation('coma', $reading);
+                    }
+                    $check->update(['notes' => $n ?: null]);
+                }
             }
 
             return $check;
@@ -678,7 +702,15 @@ class TheatreSafety
         }
         $v = self::readVitals($in);
         $given = mb_substr(trim((string) ($in['given'] ?? '')), 0, 250);
-        if (! $v && $given === '') {
+        // in the recovery room (after the operation): the coma score too
+        $coma = null;
+        if (self::comaInReadings($b)) {
+            $coma = ComaScore::read($in, $cerr);
+            if ($cerr) {
+                throw TheatreException::items(['gcs' => $cerr]);
+            }
+        }
+        if (! $v && $given === '' && ! $coma) {
             throw new TheatreException(__('theatre.e_empty'));
         }
         $at = self::time($in['at'] ?? null);
@@ -686,7 +718,27 @@ class TheatreSafety
             throw TheatreException::ask([$hit['message']]);
         }
 
-        return TheatreReading::create($v + ['business_id' => $b->business_id, 'theatre_booking_id' => $b->id, 'taken_at' => $at, 'given' => $given ?: null, 'recorded_by' => $user_id]);
+        return DB::transaction(function () use ($b, $v, $at, $given, $user_id, $coma) {
+            $r = TheatreReading::create($v + ['business_id' => $b->business_id, 'theatre_booking_id' => $b->id, 'taken_at' => $at, 'given' => $given ?: null, 'recorded_by' => $user_id]);
+            if ($coma) {
+                $r->setRelation('coma', self::keepComa($b, $coma, $at, null, null, $user_id));
+            }
+
+            return $r;
+        });
+    }
+
+    /** The recovery room: the operation is over, readings still taken. */
+    public static function comaInReadings(TheatreBooking $b): bool
+    {
+        return ComaScore::ready() && $b->status === 'completed' && self::takesReadings($b);
+    }
+
+    /** The coma scores of an operation, by the time they were taken ('Y-m-d H:i:s'). */
+    public static function comaByTime(TheatreBooking $b): array
+    {
+        return ComaScore::ready() ? \App\ComaScore::where('business_id', $b->business_id)->where('theatre_booking_id', $b->id)->get()
+            ->keyBy(fn ($r) => $r->observed_at->format('Y-m-d H:i'))->all() : [];
     }
 
     public static function takesReadings(TheatreBooking $b): bool
@@ -696,8 +748,46 @@ class TheatreSafety
         return $b->status === 'in_progress' || ($b->status === 'scheduled' && isset($c['sign_in'])) || ($b->status === 'completed' && isset($c['sign_out']) && $b->ended_at && $b->ended_at->gt(now()->subDay()));
     }
 
+    /**
+     * What a coma score in the recovery room says before it is kept: worse than before, a fixed or unequal pupil, a weak
+     * side, a deep score - and, leaving the room, "awake" ticked with less than the full score.
+     */
+    private static function comaWorries(TheatreBooking $b, array $coma, Carbon $at, bool $awake): array
+    {
+        $probe = new \App\ComaScore($coma + ['business_id' => $b->business_id, 'contact_id' => $b->contact_id, 'observed_at' => $at]);
+        $w = array_values(ComaScore::worries($probe, ComaScore::before($probe)));
+        if (! $w && $awake && $coma['total'] !== null && (int) $coma['total'] < ComaScore::MAX[$coma['scale']]) {
+            $w[] = __('theatre.q_coma_awake', ['score' => ComaScore::short($probe)]);
+        }
+
+        return $w;
+    }
+
+    /** The coma score of the operation: kept with it, on the ward's chart when the patient has a stay; corrected in place. */
+    private static function keepComa(TheatreBooking $b, ?array $coma, Carbon $at, $vital, $was, $user_id): ?\App\ComaScore
+    {
+        $old = $was ? \App\ComaScore::where('business_id', $b->business_id)->find($was) : null;
+        if (! $coma) {
+            if ($old) {
+                $old->delete();
+            }
+
+            return null;
+        }
+        if ($old) {
+            $old->update(array_intersect_key($coma, array_flip(['scale', 'eyes', 'words', 'moves', 'total', 'pupil_r', 'pupil_l', 'pupil_size', 'limbs']))
+                + ['observed_at' => $at, 'recorded_by' => $user_id, 'nursing_vital_id' => optional($vital)->id ?? $old->nursing_vital_id]);
+
+            return $old;
+        }
+        $stay = $b->admission_id ? Admission::where('status', 'active')->find($b->admission_id) : null;
+
+        return ComaScore::record($b->business_id, $b->contact_id, $coma, ['visit_id' => $b->visit_id ?: optional($stay)->visit_id, 'admission_id' => optional($stay)->id,
+            'nursing_vital_id' => optional($vital)->id, 'theatre_booking_id' => $b->id, ], $user_id, $at);
+    }
+
     /** Out of the recovery room: the last signs go to the ward's chart, where the nurse and the doctor see them. */
-    private static function backToWard(TheatreBooking $b, TheatreCheck $check, array $in, array $vit, Carbon $at, $user_id): void
+    private static function backToWard(TheatreBooking $b, TheatreCheck $check, array $in, array $vit, Carbon $at, $user_id): ?NursingVital
     {
         $n = (array) $check->notes;
         $n['to'] = in_array($in['to'] ?? '', self::GOING, true) ? $in['to'] : 'ward';
@@ -707,13 +797,15 @@ class TheatreSafety
         }
         $check->update(['notes' => $n]);
         if (! $vit) {
-            return;
+            return null;
         }
         TheatreReading::updateOrCreate(['theatre_booking_id' => $b->id, 'taken_at' => $at], $vit + ['business_id' => $b->business_id, 'recorded_by' => $user_id]);
         $stay = $b->admission_id ? Admission::where('status', 'active')->find($b->admission_id) : null;
         if ($stay) {
-            NursingVital::updateOrCreate(['admission_id' => $stay->id, 'observed_at' => $at, 'notes' => __('theatre.after_op')], $vit + ['business_id' => $b->business_id, 'contact_id' => $stay->contact_id, 'recorded_by' => $user_id]);
+            return NursingVital::updateOrCreate(['admission_id' => $stay->id, 'observed_at' => $at, 'notes' => __('theatre.after_op')], $vit + ['business_id' => $b->business_id, 'contact_id' => $stay->contact_id, 'recorded_by' => $user_id]);
         }
+
+        return null;
     }
 
     // ------------------------------------------------------------------ the report, notes

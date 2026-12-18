@@ -61,6 +61,13 @@
 
             @if ($step === 'recovery')
                 <div class="th-q"><div class="q">@lang('theatre.last_signs') <span class="th-sub">@if ($b->admission_id)@lang('theatre.last_signs_h')@endif</span></div>@include('theatre.partials.vitals', ['pre' => 'rc'])</div>
+                @if (\App\Utils\ComaScore::ready())
+                    {{-- the coma score leaving the recovery room (TheatreSafety::comaWorries) --}}
+                    @php $rc_coma = $old && ! empty($old->notes['coma_id']) ? \App\ComaScore::find($old->notes['coma_id']) : null; @endphp
+                    <div class="th-q" data-f="gcs"><div class="q">@lang('theatre.coma') <span class="th-sub">@lang('theatre.coma_h')</span></div>
+                        @include('clinic.partials.coma_picker', ['id' => 'rc_coma', 'fresh' => true, 'open' => true, 'values' => $rc_coma ? \App\Utils\ComaScore::values($rc_coma) : [], 'dob' => optional(optional($b->patient)->patientDetails)->date_of_birth])
+                        <div class="err" role="alert"></div></div>
+                @endif
                 <div class="row">
                     <div class="col-sm-6"><div class="form-group"><label for="rc_to">@lang('theatre.to')</label><select name="to" id="rc_to" class="form-control">@foreach ($S::GOING as $k)<option value="{{ $k }}" {{ ($old ? ($old->notes['to'] ?? '') : ($b->admission_id ? 'ward' : 'home')) === $k ? 'selected' : '' }}>{{ __('theatre.to_' . $k) }}</option>@endforeach</select></div></div>
                     <div class="col-sm-6"><div class="form-group"><label for="rc_nurse">@lang('theatre.handed_to')</label>@include('theatre.partials.staff', ['name' => 'handed_to', 'id' => 'rc_nurse', 'value' => null])</div></div>
