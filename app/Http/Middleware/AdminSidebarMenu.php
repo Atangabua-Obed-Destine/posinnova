@@ -578,6 +578,10 @@ class AdminSidebarMenu
                 if ($hosp_on('wards') && \App\Utils\MedicineChart::ready() && \App\Utils\MedicineChart::maySee($u)) {
                     $item(action([\App\Http\Controllers\MedicineChartController::class, 'round']), __('medchart.menu'), 'calendar-time', in_array($seg1, ['medicine-round', 'fluid-round']), 5.255);
                 }
+                // PosInnova: the ward cupboard, and the wards' requests for the pharmacy (App\Utils\WardStock)
+                if ($hosp_on('wards') && \App\Utils\WardStock::ready() && \App\Utils\WardStock::maySee($u)) {
+                    $item(url(\App\Utils\WardStock::mayIssue($u) && ! \App\Utils\WardStock::mayUse($u) ? 'ward-stock/requests' : 'ward-stock'), __('wardstock.menu'), 'first-aid-kit', $seg1 == 'ward-stock', 5.257);
+                }
                 if ($hosp_on('theatre') && \App\Utils\TheatreSafety::mayPlan($u)) {
                     $item(action([\App\Http\Controllers\TheatreController::class, 'index']), __('lang_v1.theatre'), 'heart-rate-monitor', in_array($seg1, ['theatre', 'theatre-procedures']), 5.26);
                 }

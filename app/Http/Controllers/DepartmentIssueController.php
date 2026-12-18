@@ -315,6 +315,14 @@ class DepartmentIssueController extends Controller
                 ->where('type', 'department_issue')
                 ->findOrFail($id);
 
+            // PosInnova: items given to a ward cupboard are in that ward now: deleting the issue would put them back into the
+            // pharmacy's stock as well. The ward sends them back instead (App\Utils\WardStock).
+            if (\Illuminate\Support\Facades\Schema::hasTable('ward_stock_requests') && \App\WardStockRequest::where('transaction_id', $issue->id)->exists()) {
+                DB::rollBack();
+
+                return ['success' => false, 'msg' => __('wardstock.issue_locked')];
+            }
+
             // Restore stock if it was finalized
             if ($issue->status === 'final') {
                 foreach ($issue->sell_lines as $line) {

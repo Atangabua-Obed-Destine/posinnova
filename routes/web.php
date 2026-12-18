@@ -843,6 +843,35 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::post('nursing/{admission_id}/fluids/entry', [\App\Http\Controllers\FluidController::class, 'add']);
     Route::post('nursing/{admission_id}/fluids/{kind}/{id}/void', [\App\Http\Controllers\FluidController::class, 'void'])->where('kind', 'drip|entry');
 
+    // PosInnova: the ward cupboard and the wards' requests to the pharmacy (App\Utils\WardStock)
+    Route::get('ward-stock', [\App\Http\Controllers\WardStockController::class, 'index']);
+    Route::get('ward-stock/patients', [\App\Http\Controllers\WardStockController::class, 'patients']);
+    Route::get('ward-stock/products', [\App\Http\Controllers\WardStockController::class, 'products']);
+    Route::get('ward-stock/history', [\App\Http\Controllers\WardStockController::class, 'history']);
+    Route::get('ward-stock/report', [\App\Http\Controllers\WardStockController::class, 'report']);
+    Route::get('ward-stock/requests', [\App\Http\Controllers\WardStockController::class, 'requests']);
+    Route::get('ward-stock/requests/{id}', [\App\Http\Controllers\WardStockController::class, 'showRequest'])->whereNumber('id');
+    Route::get('ward-stock/requests/{id}/print', [\App\Http\Controllers\WardStockController::class, 'printRequest'])->whereNumber('id');
+    Route::post('ward-stock/requests/{id}/issue', [\App\Http\Controllers\WardStockController::class, 'issue'])->whereNumber('id');
+    Route::post('ward-stock/requests/{id}/receive', [\App\Http\Controllers\WardStockController::class, 'receive'])->whereNumber('id');
+    Route::post('ward-stock/requests/{id}/take-back', [\App\Http\Controllers\WardStockController::class, 'takeBack'])->whereNumber('id');
+    Route::post('ward-stock/requests/{id}/cancel', [\App\Http\Controllers\WardStockController::class, 'cancel'])->whereNumber('id');
+    Route::post('ward-stock/loans/{id}/back', [\App\Http\Controllers\WardStockController::class, 'loanBack'])->whereNumber('id');
+    Route::post('ward-stock/loans/{id}/bill', [\App\Http\Controllers\WardStockController::class, 'loanBill'])->whereNumber('id');
+    Route::post('ward-stock/moves/{id}/void', [\App\Http\Controllers\WardStockController::class, 'void'])->whereNumber('id');
+    Route::post('ward-stock/stay/{admission_id}/bill-loans', [\App\Http\Controllers\WardStockController::class, 'billStayLoans'])->whereNumber('admission_id');
+    Route::get('ward-stock/{ward_id}/count', [\App\Http\Controllers\WardStockController::class, 'countPage'])->whereNumber('ward_id');
+    Route::post('ward-stock/{ward_id}/count', [\App\Http\Controllers\WardStockController::class, 'count'])->whereNumber('ward_id');
+    Route::get('ward-stock/{ward_id}/list', [\App\Http\Controllers\WardStockController::class, 'listPage'])->whereNumber('ward_id');
+    Route::post('ward-stock/{ward_id}/list', [\App\Http\Controllers\WardStockController::class, 'setItem'])->whereNumber('ward_id');
+    Route::post('ward-stock/{ward_id}/list/remove', [\App\Http\Controllers\WardStockController::class, 'unlist'])->whereNumber('ward_id');
+    Route::post('ward-stock/{ward_id}/list/copy', [\App\Http\Controllers\WardStockController::class, 'copyList'])->whereNumber('ward_id');
+    Route::post('ward-stock/{ward_id}/use', [\App\Http\Controllers\WardStockController::class, 'useFor'])->whereNumber('ward_id');
+    Route::post('ward-stock/{ward_id}/ask', [\App\Http\Controllers\WardStockController::class, 'ask'])->whereNumber('ward_id');
+    Route::post('ward-stock/{ward_id}/send', [\App\Http\Controllers\WardStockController::class, 'send'])->whereNumber('ward_id');
+    Route::post('ward-stock/{ward_id}/back', [\App\Http\Controllers\WardStockController::class, 'sendBack'])->whereNumber('ward_id');
+    Route::post('ward-stock/{ward_id}/take-out', [\App\Http\Controllers\WardStockController::class, 'takeOut'])->whereNumber('ward_id');
+
     //Theatre
     Route::get('theatre-procedures', [\App\Http\Controllers\TheatreController::class, 'catalogue']);
     Route::get('theatre-procedures/create', [\App\Http\Controllers\TheatreController::class, 'createProcedure']);

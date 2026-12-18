@@ -26,6 +26,8 @@
         <span class="tw-text-sm tw-text-gray-600 tw-ml-3"><strong>@lang('lang_v1.days_admitted'):</strong> {{ $a->days_admitted }}</span>
     </div>
 
+    @include('ward_stock.partials.discharge_loans', ['a' => $a])
+
     {!! Form::open(['url' => action([\App\Http\Controllers\AdmissionController::class, 'discharge'], [$a->id]), 'method' => 'post', 'id' => 'discharge_form', 'data-record-confirm' => 'default']) !!}
 
     {{-- PosInnova inpatient billing: the bill as it will stand when the patient leaves --}}

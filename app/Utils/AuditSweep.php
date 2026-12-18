@@ -30,6 +30,7 @@ class AuditSweep
         'App\ClinicOutsideTest' => ['clinic', 65, 1], 'App\ClinicDocument' => ['clinic', 60, 1], 'App\ClinicAttachment' => ['clinic', 50, 1], 'App\ClinicAppointment' => ['clinic', 45, 1],
         'App\ClinicClaim' => ['clinic', 60, 0], 'App\SocialCase' => ['clinic', 70, 1], 'App\ClinicSubscription' => ['clinic', 60, 0], 'App\Visit' => ['clinic', 15, 1],
         'App\BloodRequest' => ['clinic', 72, 1], 'App\BloodBag' => ['clinic', 62, 1], 'App\BloodDonor' => ['clinic', 64, 1],
+        'App\WardStockRequest' => ['clinic', 58, 0],
         'App\InjuryCase' => ['clinic', 66, 1], 'App\CareCase' => ['clinic', 67, 1], 'App\VaccineFile' => ['clinic', 14, 1], 'App\Vaccination' => ['clinic', 55, 1], 'App\VaccineBatch' => ['clinic', 48, 0],
         'App\ClinicInsurer' => ['setup', 40, 0], 'App\ClinicPackage' => ['setup', 40, 0], 'App\ClinicPartnerFacility' => ['setup', 40, 0], 'App\ClinicExamTemplate' => ['setup', 40, 0],
         'App\ClinicWhatsappAccount' => ['setup', 40, 0], 'App\HospitalService' => ['setup', 40, 0], 'App\LabTest' => ['setup', 40, 0], 'App\ImagingCatalogue' => ['setup', 40, 0],
@@ -54,6 +55,7 @@ class AuditSweep
         'App\AdmissionBedDay' => ['App\Admission', 'admission_id', 0], 'App\AdmissionCaretaker' => ['App\Admission', 'admission_id', 0], 'App\AdmissionMoney' => ['App\Admission', 'admission_id', 0],
         'App\NursingNote' => ['App\Admission', 'admission_id', 1], 'App\NursingVital' => ['App\Admission', 'admission_id', 1], 'App\MedicationAdministration' => ['App\Admission', 'admission_id', 1], 'App\WardTransfer' => ['App\Admission', 'admission_id', 1], 'App\WardMedicine' => ['App\Admission', 'admission_id', 1],
         'App\FluidOrder' => ['App\Admission', 'admission_id', 1], 'App\FluidDrip' => ['App\Admission', 'admission_id', 1], 'App\FluidEntry' => ['App\Admission', 'admission_id', 1],
+        'App\WardStockItem' => ['App\Ward', 'ward_id', 0], 'App\WardStockMove' => ['App\Ward', 'ward_id', 0], 'App\WardStockBatch' => ['App\Ward', 'ward_id', 0], 'App\WardStockRequestLine' => ['App\WardStockRequest', 'request_id', 0],
         'App\TheatreCheck' => ['App\TheatreBooking', 'theatre_booking_id', 1], 'App\TheatreTeamMember' => ['App\TheatreBooking', 'theatre_booking_id', 1], 'App\TheatreReading' => ['App\TheatreBooking', 'theatre_booking_id', 1], 'App\TheatreNote' => ['App\TheatreBooking', 'theatre_booking_id', 1],
         'App\BloodIssue' => ['App\BloodRequest', 'request_id', 1], 'App\BloodReading' => ['App\BloodRequest', 'request_id', 1], 'App\BloodDonation' => ['App\BloodDonor', 'donor_id', 1],
         'App\CareVisit' => ['App\CareCase', 'case_id', 1], 'App\CareResult' => ['App\CareCase', 'case_id', 1], 'App\CarePerson' => ['App\CareCase', 'case_id', 1],
@@ -90,7 +92,7 @@ class AuditSweep
     const QUIET = ['social_plan_invoices', 'activity_log', 'activity_reviews', 'sessions', 'cache', 'cache_locks', 'jobs', 'failed_jobs', 'notifications', 'patient_access_logs', 'oversight_access_log', 'patient_portal_logins', 'password_resets',
         'ai_questions', 'unusual_confirmations', 'reference_counts', 'system', 'clinic_wa_sessions', 'clinic_whatsapp_messages', 'channel_outbox', 'channel_sent', 'channel_hotel_sent', 'channel_orders', 'edutrustpay_outbox',
         'health_indicator_catalogues', 'transaction_mappings', 'journal_entries', 'journal_entry_lines', 'chart_of_accounts', 'inventory_count_session_lines', 'oauth_access_tokens', 'dashboard_configurations',
-        'role_has_permissions', 'model_has_roles', 'model_has_permissions', 'permissions', ];
+        'role_has_permissions', 'model_has_roles', 'model_has_permissions', 'permissions', 'ward_stock_batches', ];
 
     /** Requests that say nothing: typing in a long count, looking something up, signing in (its own line). */
     const SKIP_ACTS = '/^(InventoryCountController_(saveLine|scanLookup)|LoginController_|AuthController_|AiAssistantController_ask|BusinessController_postRegister|RegisterController_|InnovaSetupController_|UnusualCheckController_|ClinicWhatsAppController_(testConnection|checkTemplates|sendTest)|WhatsAppWebhookController_)/';

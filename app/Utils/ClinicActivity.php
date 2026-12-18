@@ -47,6 +47,9 @@ class ClinicActivity
         // PosInnova: drips ending, little urine, fluid charts not written, in the nurse's ward (App\Utils\FluidBalance)
         $src['fluids'] = $works && FluidBalance::mayRecord($user) && ClinicSettings::sectionOn($business_id, 'wards');
 
+        // PosInnova: the ward cupboard: deliveries to confirm, items low or expired, families owing (the ward); requests (the pharmacy)
+        $src['wardstock'] = $works && WardStock::on($business_id) && (WardStock::mayUse($user) || WardStock::mayIssue($user));
+
         // PosInnova: patients of the nurse's ward to get ready for the operating room (App\Utils\TheatreSafety)
         $src['theatre'] = $works && $user->can('nursing.chart_vitals') && ClinicSettings::sectionOn($business_id, 'theatre') && ClinicSettings::sectionOn($business_id, 'wards');
 
@@ -61,7 +64,7 @@ class ClinicActivity
         // PosInnova: patients who cannot pay: a request to decide, an answer, payments that did not come (App\Utils\SocialHelp)
         $src['social'] = SocialHelp::available() && SocialHelp::canView($user);
 
-        return ($src['requests'] || $src['waiting'] || $src['resume'] || $src['notify'] || $src['urgent'] || $src['admit'] || $src['meds'] || $src['fluids'] || $src['theatre'] || $src['social'] || $src['blood_bank'] || $src['blood_ward'] || $src['registers']) ? $src + ['_pending' => $pending] : null;
+        return ($src['requests'] || $src['waiting'] || $src['resume'] || $src['notify'] || $src['urgent'] || $src['admit'] || $src['meds'] || $src['fluids'] || $src['wardstock'] || $src['theatre'] || $src['social'] || $src['blood_bank'] || $src['blood_ward'] || $src['registers']) ? $src + ['_pending' => $pending] : null;
     }
 
     /** The list for the widget: {items, needs, total}. */
@@ -109,6 +112,15 @@ class ClinicActivity
                 'title' => implode(' · ', array_filter([$f['bags'] ? trans_choice('fluid.act_bags', $f['bags'], ['n' => $f['bags']]) : null, trans_choice('fluid.act_patients', $f['patients'], ['n' => $f['patients']])])),
                 'sub' => $f['ward'] ?: __('fluid.round_title'), 'action' => 'link', 'label' => __('fluid.act_open'), 'url' => url('fluid-round'), 'peek' => __('fluid.act_peek'),
             ];
+        }
+        if (! empty($src['wardstock'])) {
+            foreach (array_filter([WardStock::mayUse($user) ? WardStock::forNurse($business_id, $user) : null, WardStock::mayIssue($user) ? WardStock::forPharmacy($business_id) : null]) as $f) {
+                $items[] = [
+                    'key' => $f['key'], 'kind' => 'wardstock', 'group' => $f['urgent'] ? 'now' : 'progress', 'id' => $f['key'], 'icon' => 'fa-box-open', 'color' => $f['urgent'] ? '#b54708' : '#0e7490',
+                    'title' => $f['title'], 'sub' => $f['sub'], 'action' => 'link', 'label' => __('wardstock.act_open'), 'url' => $f['url'], 'peek' => __('wardstock.act_peek'),
+                    'snooze' => ! $f['urgent'],
+                ];
+            }
         }
         if (! empty($src['theatre'])) {
             foreach (TheatreSafety::toPrepare($business_id, $user) as $b) {
