@@ -1028,6 +1028,8 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::get('clinic/outside-tests/{id}/slip', [\App\Http\Controllers\OutsideTestController::class, 'slip'])->whereNumber('id');
     Route::get('clinic/outside-tests/{id}', [\App\Http\Controllers\OutsideTestController::class, 'show'])->whereNumber('id');
     Route::post('clinic/outside-tests/{id}/result', [\App\Http\Controllers\OutsideTestController::class, 'saveResult'])->whereNumber('id');
+    Route::post('clinic/outside-tests/{id}/amend', [\App\Http\Controllers\OutsideTestController::class, 'amend'])->whereNumber('id');
+    Route::post('clinic/outside-tests/{id}/undo', [\App\Http\Controllers\OutsideTestController::class, 'undo'])->whereNumber('id');
     Route::post('clinic/outside-tests/{id}/cancel', [\App\Http\Controllers\OutsideTestController::class, 'cancel'])->whereNumber('id');
 
     //Clinic settings (hospital module)

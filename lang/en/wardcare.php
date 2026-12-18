@@ -65,4 +65,6 @@ return [
     'allergy_stop' => 'Do not give it before speaking with the doctor.',
     'person_not_now' => 'This patient is already identified: reception corrects the file.',
     'al_elsewhere' => 'done elsewhere',
+    'al_corrected' => 'Result corrected: :name',
+    'al_withdrawn' => 'Result taken back: :name',
 ];

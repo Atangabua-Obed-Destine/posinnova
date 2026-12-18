@@ -17,7 +17,7 @@
                 <td>
                     @if($o->status === 'received')
                         {{ optional($o->result_date)->format('d/m/Y') }}
-                        @if($o->result_flag)<span class="label {{ in_array($o->result_flag, ['positive', 'critical'], true) ? 'label-danger' : (in_array($o->result_flag, ['high', 'low'], true) ? 'label-warning' : 'label-default') }}">@lang('outside.flag_'.$o->result_flag)</span>@endif
+                        @if($o->result_flag)<span class="label {{ in_array($o->result_flag, ['positive', 'critical'], true) ? 'label-danger' : (in_array($o->result_flag, ['high', 'low'], true) ? 'label-warning' : 'label-default') }}">@lang('outside.flag_'.$o->result_flag)</span>@endif @if($o->amended_at) <span class="label label-warning">@lang('outside.h_corrected')</span>@endif
                         @if($o->result_text)<br><small style="white-space:pre-wrap">{{ \Illuminate\Support\Str::limit($o->result_text, 160) }}</small>@endif
                     @elseif($o->status === 'awaited')
                         <span class="label label-warning">{{ trans_choice('outside.waiting_days', $o->waitingDays(), ['n' => $o->waitingDays()]) }}</span>

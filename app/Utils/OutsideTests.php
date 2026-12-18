@@ -256,6 +256,13 @@ class OutsideTests
         if ($t->status === 'cancelled') {
             return __('outside.err_cancelled');
         }
+
+        return self::paperRefusal($t, $in, $vals);
+    }
+
+    /** Where and when it was done, the text, the flag, something to keep: recording and correcting alike. */
+    private static function paperRefusal(ClinicOutsideTest $t, array $in, ?array $vals): ?string
+    {
         $where = self::clean($in['done_at_facility'] ?? '');
         if (mb_strlen($where) < self::NAME_MIN || mb_strlen($where) > self::NAME_MAX) {
             return __('outside.err_done_at', ['min' => self::NAME_MIN, 'max' => self::NAME_MAX]);
@@ -306,14 +313,177 @@ class OutsideTests
         $t->status = 'received';
         $t->received_by = $user_id;
         $t->received_at = now();
+        if (self::amendmentsReady()) {
+            $t->amended_at = null; // a result recorded again after one was taken back: not "corrected"
+        }
         DB::transaction(function () use ($t, $vals) {
             $t->save();
             if ($vals !== null) {
                 BloodCount::saveOutside($t, $vals);
             }
         });
+        self::alertAgain($t);
 
         return null;
+    }
+
+    // ------------------------------------------------------------------ correcting a recorded result
+
+    /** The result as it would be after these entries: [text, flag, where, date]. */
+    private static function stateFrom(array $in, ?array $vals): array
+    {
+        $comment = trim((string) ($in['result_text'] ?? ''));
+        if ($vals !== null) {
+            $text = trim(BloodCount::text($vals)."\n".$comment) ?: null;
+            $flag = BloodCount::lineFlag($vals);
+        } else {
+            $text = $comment ?: null;
+            $flag = ($in['result_flag'] ?? '') !== '' ? $in['result_flag'] : null;
+        }
+
+        return [$text, $flag, self::clean($in['done_at_facility'] ?? ''), optional(self::date($in['result_date'] ?? ''))->toDateString()];
+    }
+
+    /** Why this correction cannot be kept, or null. $in as for recording, plus reason. */
+    public static function amendRefusal(ClinicOutsideTest $t, array $in, ?array $vals = null): ?string
+    {
+        if ($t->status !== 'received') {
+            return __('outside.err_amend_status');
+        }
+        $reason = self::clean($in['reason'] ?? '');
+        if (mb_strlen($reason) < self::REASON_MIN || mb_strlen($reason) > 255) {
+            return __('outside.err_amend_reason', ['min' => self::REASON_MIN]);
+        }
+        if ($why = self::paperRefusal($t, $in, $vals)) {
+            return $why;
+        }
+        [$text, $flag, $where, $date] = self::stateFrom($in, $vals);
+        if ($text === $t->result_text && $flag === $t->result_flag && $where === $t->done_at_facility && $date === optional($t->result_date)->toDateString()) {
+            return __('outside.err_amend_same');
+        }
+
+        return null;
+    }
+
+    /**
+     * A recorded result corrected (a value copied wrong, the wrong date or facility): the old one is kept in
+     * clinic_outside_amendments with the reason; the doctor who asked is told (at once again when it is now critical).
+     */
+    public static function amend(ClinicOutsideTest $t, array $in, int $user_id, ?array $vals = null): ?string
+    {
+        if ($why = self::amendRefusal($t, $in, $vals)) {
+            return $why;
+        }
+        [$text, $flag, $where, $date] = self::stateFrom($in, $vals);
+        DB::transaction(function () use ($t, $in, $user_id, $vals, $text, $flag, $where, $date) {
+            DB::table('clinic_outside_amendments')->insert(['business_id' => $t->business_id, 'outside_test_id' => $t->id, 'kind' => 'correct',
+                'old_text' => $t->result_text, 'new_text' => $text, 'old_flag' => $t->result_flag, 'new_flag' => $flag,
+                'old_where' => $t->done_at_facility, 'new_where' => $where, 'old_date' => optional($t->result_date)->toDateString(), 'new_date' => $date,
+                'reason' => self::clean($in['reason']), 'amended_by' => $user_id, 'created_at' => now()]);
+            $t->result_text = $text;
+            $t->result_flag = $flag;
+            $t->done_at_facility = $where;
+            $t->result_date = $date;
+            $t->amended_at = now();
+            $t->save();
+            if ($vals !== null) {
+                BloodCount::saveOutside($t, $vals);
+            }
+        });
+        self::alertAgain($t);
+
+        return null;
+    }
+
+    /** A result recorded on the wrong test (or the wrong patient): taken back, the test awaited again; kept in the history. */
+    public static function undo(ClinicOutsideTest $t, $reason, int $user_id): ?string
+    {
+        if ($t->status !== 'received') {
+            return __('outside.err_amend_status');
+        }
+        $reason = self::clean($reason);
+        if (mb_strlen($reason) < self::REASON_MIN || mb_strlen($reason) > 255) {
+            return __('outside.err_amend_reason', ['min' => self::REASON_MIN]);
+        }
+        DB::transaction(function () use ($t, $reason, $user_id) {
+            DB::table('clinic_outside_amendments')->insert(['business_id' => $t->business_id, 'outside_test_id' => $t->id, 'kind' => 'undo',
+                'old_text' => $t->result_text, 'old_flag' => $t->result_flag, 'old_where' => $t->done_at_facility,
+                'old_date' => optional($t->result_date)->toDateString(), 'reason' => $reason, 'amended_by' => $user_id, 'created_at' => now()]);
+            $t->status = 'awaited';
+            $t->result_text = $t->result_flag = $t->done_at_facility = $t->result_date = null;
+            $t->received_by = $t->received_at = null;
+            $t->amended_at = now();
+            $t->save();
+            if (BloodCount::outsideReady()) {
+                DB::table('lab_result_values')->where('outside_test_id', $t->id)->delete();
+            }
+        });
+
+        return null;
+    }
+
+    /** A critical result recorded or corrected: the doctor's "seen" mark goes, so he is called again. */
+    private static function alertAgain(ClinicOutsideTest $t): void
+    {
+        if ($t->result_flag === 'critical' && Schema::hasTable('clinic_seen_alerts')) {
+            DB::table('clinic_seen_alerts')->where('business_id', $t->business_id)->where('alert', 'out'.$t->id)->delete();
+        }
+    }
+
+    public static function amendmentsReady(): bool
+    {
+        static $on = null;
+
+        return $on ??= Schema::hasTable('clinic_outside_amendments');
+    }
+
+    /** The changes of a test, newest first, each with ->lines (what changed, in words) and ->who. */
+    public static function amendments(ClinicOutsideTest $t)
+    {
+        if (! self::amendmentsReady()) {
+            return collect();
+        }
+
+        return DB::table('clinic_outside_amendments as a')->leftJoin('users as u', 'u.id', '=', 'a.amended_by')
+            ->where('a.outside_test_id', $t->id)->where('a.business_id', $t->business_id)
+            ->orderByDesc('a.id')->get(['a.*', DB::raw("TRIM(CONCAT(COALESCE(u.surname, ''), ' ', COALESCE(u.first_name, ''), ' ', COALESCE(u.last_name, ''))) as who")])
+            ->map(function ($a) {
+                $a->lines = self::changeLines($a);
+
+                return $a;
+            });
+    }
+
+    /** What a change changed, in words: ["Glucose 0.42 g/L ↓↓ → Glucose 0.92 g/L", "Result: Positive → Negative", ...]. */
+    public static function changeLines($a): array
+    {
+        $flag = fn ($f) => $f ? __('outside.flag_'.$f) : '—';
+        $date = fn ($d) => $d ? Carbon::parse($d)->format('d/m/Y') : '—';
+        if ($a->kind === 'undo') {
+            return array_values(array_filter([trim(($a->old_text ? explode("\n", $a->old_text)[0] : '').($a->old_flag ? ' ('.$flag($a->old_flag).')' : '')), $a->old_where ? $a->old_where.' · '.$date($a->old_date) : null]));
+        }
+        $out = [];
+        // the flag first: what the doctor acts on (positive → negative)
+        if ($a->old_flag !== $a->new_flag) {
+            $out[] = __('outside.h_change', ['what' => __('outside.result_flag'), 'from' => $flag($a->old_flag), 'to' => $flag($a->new_flag)]);
+        }
+        [$o1, $oc] = array_pad(explode("\n", (string) $a->old_text, 2), 2, '');
+        [$n1, $nc] = array_pad(explode("\n", (string) $a->new_text, 2), 2, '');
+        if ($o1 !== $n1) {
+            [$from, $to] = BloodCount::changes($o1, $n1) ?? [$o1, $n1];
+            $out[] = ($from !== '' ? $from : '—').' → '.($to !== '' ? $to : '—');
+        }
+        if (trim($oc) !== trim($nc)) {
+            $out[] = __('outside.h_change', ['what' => __('outside.comment'), 'from' => trim($oc) !== '' ? \Illuminate\Support\Str::limit(trim($oc), 120) : '—', 'to' => trim($nc) !== '' ? \Illuminate\Support\Str::limit(trim($nc), 120) : '—']);
+        }
+        if ($a->old_where !== $a->new_where) {
+            $out[] = __('outside.h_change', ['what' => __('outside.done_at'), 'from' => $a->old_where, 'to' => $a->new_where]);
+        }
+        if ($a->old_date !== $a->new_date) {
+            $out[] = __('outside.h_change', ['what' => __('outside.result_date'), 'from' => $date($a->old_date), 'to' => $date($a->new_date)]);
+        }
+
+        return $out;
     }
 
     public static function cancel(ClinicOutsideTest $t, $reason, int $user_id): ?string

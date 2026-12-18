@@ -43,7 +43,7 @@
                                 <span class="label {{ $t->waitingDays() >= 7 ? 'label-danger' : 'label-warning' }}">{{ trans_choice('outside.waiting_days', $t->waitingDays(), ['n' => $t->waitingDays()]) }}</span>
                             @elseif($t->status === 'received')
                                 <span class="label label-success">@lang('outside.st_received')</span>
-                                @if($t->result_flag) <span class="label {{ in_array($t->result_flag, ['positive', 'critical'], true) ? 'label-danger' : (in_array($t->result_flag, ['high', 'low'], true) ? 'label-warning' : 'label-default') }}">@lang('outside.flag_'.$t->result_flag)</span>@endif
+                                @if($t->result_flag) <span class="label {{ in_array($t->result_flag, ['positive', 'critical'], true) ? 'label-danger' : (in_array($t->result_flag, ['high', 'low'], true) ? 'label-warning' : 'label-default') }}">@lang('outside.flag_'.$t->result_flag)</span>@endif @if($t->amended_at) <span class="label label-warning">@lang('outside.h_corrected')</span>@endif
                             @else
                                 <span class="label label-default">@lang('outside.st_cancelled')</span>
                             @endif

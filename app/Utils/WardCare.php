@@ -280,7 +280,8 @@ class WardCare
         if (Schema::hasTable('clinic_outside_tests')) {
             $outs = DB::table('clinic_outside_tests as o')->join('contacts as c', 'c.id', '=', 'o.contact_id')
                 ->where('o.business_id', $business_id)->where('o.status', 'received')->where('o.result_flag', 'critical')
-                ->where('o.requested_by', $user_id)->where('o.received_at', '>=', $since)
+                ->where('o.requested_by', $user_id)
+                ->where(fn ($w) => $w->where('o.received_at', '>=', $since)->when(OutsideTests::amendmentsReady(), fn ($x) => $x->orWhere('o.amended_at', '>=', $since)))
                 ->select('o.id', 'o.name as test', 'o.result_text', 'o.received_at', 'c.name')->orderByDesc('o.received_at')->limit(20)->get();
             foreach ($outs as $r) {
                 $key = 'out'.$r->id;
@@ -291,6 +292,24 @@ class WardCare
                     'title' => __('wardcare.al_critical', ['name' => $r->name]),
                     'sub' => trim($r->test.' '.mb_strimwidth(BloodCount::criticalPart(explode("\n", (string) $r->result_text)[0]), 0, 60, '…'))
                         .' · '.__('wardcare.al_elsewhere').' · '.Carbon::parse($r->received_at)->format('H:i')];
+            }
+            // corrected or taken back by someone else after it was recorded (a critical one is called above)
+            if (OutsideTests::amendmentsReady()) {
+                $fixes = DB::table('clinic_outside_amendments as a')->join('clinic_outside_tests as o', 'o.id', '=', 'a.outside_test_id')
+                    ->join('contacts as c', 'c.id', '=', 'o.contact_id')->where('a.business_id', $business_id)->where('o.requested_by', $user_id)
+                    ->where('a.amended_by', '!=', $user_id)->where('a.created_at', '>=', $since)
+                    ->where(fn ($w) => $w->where('a.kind', 'undo')->orWhereNull('a.new_flag')->orWhere('a.new_flag', '!=', 'critical'))
+                    ->select('a.*', 'o.name as test', 'c.name')->orderByDesc('a.id')->limit(20)->get();
+                foreach ($fixes as $a) {
+                    $key = 'outc'.$a->id;
+                    if (isset($seen[$key])) {
+                        continue;
+                    }
+                    $what = OutsideTests::changeLines($a);
+                    $out[] = ['key' => $key, 'kind' => 'result', 'urgent' => false, 'icon' => 'fa-pen',
+                        'title' => __($a->kind === 'undo' ? 'wardcare.al_withdrawn' : 'wardcare.al_corrected', ['name' => $a->name]),
+                        'sub' => trim($a->test.' '.mb_strimwidth((string) ($what[0] ?? ''), 0, 70, '…')).' · '.__('wardcare.al_elsewhere').' · '.Carbon::parse($a->created_at)->format('H:i')];
+                }
             }
         }
 
@@ -376,6 +395,14 @@ class WardCare
             }
 
             return $url;
+        }
+        if (preg_match('/^outc(\d+)$/', (string) $key, $m)) { // a result from another facility corrected or taken back
+            $tid = OutsideTests::amendmentsReady() ? DB::table('clinic_outside_amendments')->where('business_id', $business_id)->where('id', (int) $m[1])->value('outside_test_id') : null;
+            if ($tid) {
+                self::markSeen($business_id, $user->id, [$key]);
+            }
+
+            return $tid ? url('clinic/outside-tests/'.$tid) : null;
         }
         if (preg_match('/^out(\d+)$/', (string) $key, $m)) { // a critical result brought from another facility
             $ok = DB::table('clinic_outside_tests')->where('business_id', $business_id)->where('id', (int) $m[1])->exists();

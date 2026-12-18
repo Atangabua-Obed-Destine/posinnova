@@ -63,8 +63,30 @@ class OutsideTestController extends Controller
         // a blood count, kidney or liver result: typed value by value, in the units / differential printed on the paper
         $panel = BloodCount::panelOfOutside($t);
         $paper = $panel ? $this->paper($t, request()) : null;
+        // a received result: its corrections, and the correction form in the units the values were typed in
+        $amendments = OutsideTests::amendments($t);
+        $amend = $panel && $t->status === 'received' ? $this->amendPaper($t, request()) : null;
 
-        return view('clinic.outside.show', compact('t', 'same_slip', 'panel', 'paper'));
+        return view('clinic.outside.show', compact('t', 'same_slip', 'panel', 'paper', 'amendments', 'amend'));
+    }
+
+    /** The correction's units / differential: chosen (?amend_units=, the form sent back), else those of the saved values; and the values to start from. */
+    private function amendPaper(ClinicOutsideTest $t, Request $request): array
+    {
+        $rows = BloodCount::valuesForOutside($t->id);
+        $was = BloodCount::paperOf($rows);
+        $units = $request->input('amend_units', old('amend_units')) ?: $was['units'];
+        $diff = $request->input('amend_diff', old('amend_diff')) ?: $was['diff'];
+        $test = BloodCount::testForOutside($t, $units, $diff);
+        $o = BloodCount::options($test);
+        $vals = old('amend_p');
+        if (! is_array($vals)) {
+            // the saved numbers, only when they are in the units shown
+            $vals = $o['units'] === $was['units'] ? collect($rows)->map(fn ($r, $k) => BloodCount::fmt($r->value, BloodCount::decFor($k, $r->unit)))->all() : [];
+        }
+
+        return ['units' => $o['units'], 'diff' => $o['diff'], 'test' => $test, 'vals' => $vals,
+            'open' => $request->has('amend_units') || $request->has('amend_diff') || old('amend_reason') !== null];
     }
 
     /** The units / differential of the paper being typed (?paper_units=, ?paper_diff=, or the form sent back): [units, diff, test]. */
@@ -108,6 +130,55 @@ class OutsideTestController extends Controller
         }
 
         return redirect()->action([self::class, 'show'], [$t->id])->with('status', ['success' => true, 'msg' => __('outside.result_saved')]);
+    }
+
+    /** A recorded result corrected (with a reason); the old one is kept. */
+    public function amend(Request $request, $id)
+    {
+        $this->on();
+        abort_unless(OutsideTests::canRecord(), 403, 'Unauthorized action.');
+        $t = $this->test($id);
+        $back = fn ($m) => redirect()->to(url('clinic/outside-tests/'.$t->id).'#out_amend')->withInput()->with('status', ['success' => false, 'msg' => $m]);
+        $vals = null;
+        $warnings = [];
+        $in = ['done_at_facility' => $request->input('amend_where'), 'result_date' => $request->input('amend_date'), 'result_text' => $request->input('amend_text'),
+            'result_flag' => $request->input('amend_flag'), 'reason' => $request->input('amend_reason')];
+        if (BloodCount::panelOfOutside($t) && $t->status === 'received') {
+            $err = null;
+            $test = BloodCount::testForOutside($t, $request->input('amend_units'), $request->input('amend_diff'));
+            $vals = BloodCount::read($test, (array) $request->input('amend_p', []), optional($t->patient)->patientDetails, $err, $warnings, OutsideTests::date($in['result_date']));
+            if ($err) {
+                return $back($err);
+            }
+            $warnings = array_values(array_filter($warnings, fn ($w) => ($w['code'] ?? '') !== 'k_haem'));
+        }
+        if ($why = OutsideTests::amendRefusal($t, $in, $vals)) {
+            return $back($why);
+        }
+        if ($vals && ! Unusual::cleared($request, $warnings)) {
+            return Unusual::ask($warnings, '#out_amend_form', [], null, null, url('clinic/outside-tests/'.$t->id));
+        }
+        if ($why = OutsideTests::amend($t, $in, (int) auth()->id(), $vals)) {
+            return $back($why);
+        }
+        if ($vals) {
+            Unusual::record($this->bid(), 'outside', (string) $t->slip_no, $warnings, $request->input('unusual_reason'));
+        }
+
+        return redirect()->action([self::class, 'show'], [$t->id])->with('status', ['success' => true, 'msg' => __('outside.amend_saved')]);
+    }
+
+    /** A result recorded on the wrong test: taken back, the test awaited again. */
+    public function undo(Request $request, $id)
+    {
+        $this->on();
+        abort_unless(OutsideTests::canRecord(), 403, 'Unauthorized action.');
+        $t = $this->test($id);
+        if ($why = OutsideTests::undo($t, $request->input('undo_reason'), (int) auth()->id())) {
+            return redirect()->to(url('clinic/outside-tests/'.$t->id).'#out_undo')->withInput()->with('status', ['success' => false, 'msg' => $why]);
+        }
+
+        return redirect()->action([self::class, 'show'], [$t->id])->with('status', ['success' => true, 'msg' => __('outside.undone')]);
     }
 
     public function cancel(Request $request, $id)

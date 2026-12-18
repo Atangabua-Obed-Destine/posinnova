@@ -797,6 +797,22 @@ class BloodCount
     }
 
     /** The values kept for a result from elsewhere: [key => row], in the order of the parameters. */
+    /** The units and white cell differential the saved values were typed in: ['units' => si|conv|fr, 'diff' => 5|3|null]. */
+    public static function paperOf(array $rows): array
+    {
+        $units = 'si';
+        foreach ($rows as $k => $r) {
+            foreach (self::UNITS[$k] ?? [] as $sys => [$u]) {
+                if ($u === $r->unit) {
+                    $units = $sys;
+                    break 2;
+                }
+            }
+        }
+
+        return ['units' => $units, 'diff' => isset($rows['neut']) ? '5' : (isset($rows['gran']) ? '3' : null)]; // none typed: as the test
+    }
+
     public static function valuesForOutside($id): array
     {
         if (! self::outsideReady()) {

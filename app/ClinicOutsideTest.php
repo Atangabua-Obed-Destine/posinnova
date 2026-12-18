@@ -12,7 +12,7 @@ class ClinicOutsideTest extends Model
 {
     protected $guarded = ['id'];
 
-    protected $casts = ['requested_at' => 'datetime', 'received_at' => 'datetime', 'cancelled_at' => 'datetime', 'result_date' => 'date'];
+    protected $casts = ['requested_at' => 'datetime', 'received_at' => 'datetime', 'amended_at' => 'datetime', 'cancelled_at' => 'datetime', 'result_date' => 'date'];
 
     public function scopeForBusiness($query, $business_id)
     {
