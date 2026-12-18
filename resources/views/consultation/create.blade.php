@@ -429,7 +429,7 @@
                 @if ($exam_now && $exam && (string) $exam->template_id === (string) $exam_now)
                     @include('consultation.exam.form', ['blocks' => $exam->blocks ?: [], 'values' => $exam->answers(), 'exam' => $exam])
                 @elseif ($exam_now && ($tpl_now = \App\ClinicExamTemplate::where('business_id', $visit->business_id)->find($exam_now)))
-                    @include('consultation.exam.form', ['blocks' => $tpl_now->blocks ?: [], 'values' => [], 'exam' => null])
+                    @include('consultation.exam.form', ['blocks' => \App\Utils\ClinicExamTemplates::localBlocks($tpl_now), 'values' => [], 'exam' => null])
                 @endif
             </div>
             <div style="border-top:1px solid #eef2f7;margin-top:6px;padding-top:10px;">

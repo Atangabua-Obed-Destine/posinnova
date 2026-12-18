@@ -32,7 +32,7 @@ class ConsultationExamController extends Controller
         $business_id = $request->session()->get('user.business_id');
         $template = ClinicExamTemplate::where('business_id', $business_id)->findOrFail((int) $request->input('template_id'));
 
-        return view('consultation.exam.form', ['blocks' => $template->blocks ?: [], 'values' => [], 'exam' => null]);
+        return view('consultation.exam.form', ['blocks' => ClinicExamTemplates::localBlocks($template), 'values' => [], 'exam' => null]);
     }
 
     public function drawing($id, $block)
@@ -97,8 +97,9 @@ class ConsultationExamController extends Controller
             if (! $template) {
                 return;
             }
-            $blocks = $template->blocks ?: [];
-            $name = $template->name;
+            // the words the doctor saw (a ready-made form in his language), so what was ticked matches what is kept
+            $blocks = ClinicExamTemplates::localBlocks($template);
+            $name = ClinicExamTemplates::localName($template->name);
             if ($existing) {
                 $old_files = array_values($existing->values['_draw'] ?? []);
             }

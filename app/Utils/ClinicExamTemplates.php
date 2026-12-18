@@ -257,11 +257,11 @@ class ClinicExamTemplates
     const EMERGENCY = ['emergency', 'urgences', 'emergency medicine', 'médecine d\'urgence'];
 
     /**
-     * A ready-made form in the current language: ['name', 'specialties', 'blocks'].
+     * A ready-made form in the current language (or $locale): ['name', 'specialties', 'blocks'].
      */
-    public static function readyMade($key)
+    public static function readyMade($key, $locale = null)
     {
-        $fr = str_starts_with((string) app()->getLocale(), 'fr');
+        $fr = str_starts_with((string) ($locale ?: app()->getLocale()), 'fr');
         $L = fn ($en, $fr_text) => $fr ? $fr_text : $en;
         $n = 0;
         $B = function ($type, $label, array $extra = []) use (&$n) {
@@ -498,6 +498,110 @@ class ClinicExamTemplates
         return null;
     }
 
+    // ------------------------------------------------------------------ the reader's language
+
+    /** The ready-made forms in both languages, cleaned as they are stored: [key => ['en' => def, 'fr' => def]]. */
+    private static function bothLanguages(): array
+    {
+        static $all = null;
+        if ($all !== null) {
+            return $all;
+        }
+        $all = [];
+        foreach (array_keys(self::READY_MADE) as $key) {
+            foreach (['en', 'fr'] as $lang) {
+                $d = self::readyMade($key, $lang);
+                $d['name'] = self::clean($d['name']);
+                $d['by_id'] = [];
+                foreach ($d['blocks'] as $b) {
+                    $b['label'] = self::clean($b['label']);
+                    $b['options'] = array_map(fn ($o) => self::clean($o), $b['options'] ?? []);
+                    $d['by_id'][$b['id']] = $b;
+                }
+                $all[$key][$lang] = $d;
+            }
+        }
+
+        return $all;
+    }
+
+    /** A form's name in the reader's language when it is still a ready-made form's name (in either language). */
+    public static function localName($name, $locale = null): string
+    {
+        $want = str_starts_with((string) ($locale ?: app()->getLocale()), 'fr') ? 'fr' : 'en';
+        foreach (self::bothLanguages() as $both) {
+            if (in_array((string) $name, [$both['en']['name'], $both['fr']['name']], true)) {
+                return $both[$want]['name'];
+            }
+        }
+
+        return (string) $name;
+    }
+
+    /**
+     * A form's blocks in the reader's language. A ready-made form (trauma, ENT, eye) is stored in the language of whoever
+     * first opened it; each title and answer still as it came (in English or French) is shown in the reader's language,
+     * what the hospital changed or added stays as written. What a consultation keeps is what the doctor saw.
+     */
+    public static function localBlocks($template, $locale = null): array
+    {
+        $blocks = $template->blocks ?: [];
+        if (! $blocks) {
+            return [];
+        }
+        $want = str_starts_with((string) ($locale ?: app()->getLocale()), 'fr') ? 'fr' : 'en';
+        // which ready-made form it is: the one most of its blocks still match (same place, same kind, same title)
+        $best = null;
+        $most = 0;
+        foreach (self::bothLanguages() as $key => $both) {
+            $n = 0;
+            foreach ($blocks as $b) {
+                $e = $both['en']['by_id'][$b['id'] ?? ''] ?? null;
+                $f = $both['fr']['by_id'][$b['id'] ?? ''] ?? null;
+                if ($e && $e['type'] === ($b['type'] ?? null) && in_array($b['label'] ?? null, [$e['label'], $f['label']], true)) {
+                    $n++;
+                }
+            }
+            if ($n > $most) {
+                [$best, $most] = [$key, $n];
+            }
+        }
+        if (! $best || $most < max(3, count($blocks) / 2)) {
+            return $blocks;
+        }
+        $both = self::bothLanguages()[$best];
+        foreach ($blocks as &$b) {
+            $e = $both['en']['by_id'][$b['id'] ?? ''] ?? null;
+            $f = $both['fr']['by_id'][$b['id'] ?? ''] ?? null;
+            if (! $e || $e['type'] !== ($b['type'] ?? null)) {
+                continue;
+            }
+            $to = $want === 'fr' ? $f : $e;
+            if (in_array($b['label'] ?? null, [$e['label'], $f['label']], true)) {
+                $b['label'] = $to['label'];
+            }
+            if (! empty($b['options'])) {
+                $map = [];
+                foreach ($e['options'] as $i => $o) {
+                    $map[$o] = $to['options'][$i] ?? $o;
+                    $map[$f['options'][$i] ?? $o] = $to['options'][$i] ?? $o;
+                }
+                $seen = [];
+                $b['options'] = array_values(array_filter(array_map(fn ($o) => $map[$o] ?? $o, $b['options']), function ($o) use (&$seen) {
+                    $k = mb_strtolower($o);
+                    if (isset($seen[$k])) {
+                        return false;
+                    }
+
+                    return $seen[$k] = true;
+                }));
+            }
+        }
+        unset($b);
+
+        return $blocks;
+    }
+
     /** Adds a ready-made form to the business. */
     public static function addReadyMade($business_id, $key, $user_id = null)
     {
@@ -592,7 +696,7 @@ class ClinicExamTemplates
 
         return ClinicExamTemplate::where('business_id', $business_id)->where('is_active', 1)
             ->orderBy('sort_order')->orderBy('name')->get(['id', 'name', 'specialties'])
-            ->map(fn ($t) => ['id' => $t->id, 'name' => $t->name,
+            ->map(fn ($t) => ['id' => $t->id, 'name' => self::localName($t->name),
                 'specialties' => array_values(array_map(fn ($s) => mb_strtolower(trim($s)), (array) $t->specialties))])
             ->values()->all();
     }

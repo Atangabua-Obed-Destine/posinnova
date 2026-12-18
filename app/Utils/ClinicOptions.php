@@ -131,6 +131,39 @@ class ClinicOptions
     }
 
     /**
+     * Every list as the doctor reads it: the ready-made entries (seeded in the language of whoever first opened the
+     * clinic) in the reader's language, the clinic's own entries as written. Specialties stay as stored (doctors are
+     * matched on them).
+     */
+    public static function forReader($business_id, $locale = null)
+    {
+        $want = str_starts_with((string) ($locale ?: app()->getLocale()), 'fr') ? 'fr' : 'en';
+        $out = self::all($business_id);
+        foreach ($out as $key => $values) {
+            if ($key === 'specialty' || ! isset(self::DEFAULTS['en'][$key], self::DEFAULTS['fr'][$key])) {
+                continue;
+            }
+            $map = [];
+            foreach (self::DEFAULTS['en'][$key] as $i => $en) {
+                $to = self::DEFAULTS[$want][$key][$i] ?? $en;
+                $map[$en] = $to;
+                $map[self::DEFAULTS['fr'][$key][$i] ?? $en] = $to;
+            }
+            $seen = [];
+            $out[$key] = array_values(array_filter(array_map(fn ($v) => $map[$v] ?? $v, $values), function ($v) use (&$seen) {
+                $k = mb_strtolower($v);
+                if (isset($seen[$k])) {
+                    return false;
+                }
+
+                return $seen[$k] = true;
+            }));
+        }
+
+        return $out;
+    }
+
+    /**
      * Rows of one list (id, value) for the Clinic setup page.
      */
     public static function rows($business_id, $key)

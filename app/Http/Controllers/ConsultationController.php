@@ -156,7 +156,8 @@ class ConsultationController extends Controller
             ->orderByDesc('requested_at')->limit(3)->get();
 
         // PosInnova: the lists doctors pick from (specialty, complaint, findings, diagnosis, dosage...)
-        $doctor_lists = \App\Utils\ClinicOptions::all($business_id);
+        // (the ready-made entries in the doctor's language: App\Utils\ClinicOptions::forReader)
+        $doctor_lists = \App\Utils\ClinicOptions::forReader($business_id);
 
         // continuing: the prescription lines as they are, and what the lab / imaging sent back
         $rx_rows = $consultation ? $this->rxRowsForForm($consultation, $visit) : [];
