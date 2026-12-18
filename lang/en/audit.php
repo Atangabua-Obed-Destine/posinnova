@@ -689,4 +689,13 @@ return [
     'f_skipped' => 'Not filled in',
     'f_why_anyway' => 'Why they went on',
     'f_cancel_note' => 'Details',
+    'n_comascore' => 'Coma score',
+    'f_scale' => 'Which score',
+    'f_eyes' => 'Eyes',
+    'f_words' => 'Words',
+    'f_moves' => 'Movement',
+    'f_pupil_r' => 'Right pupil',
+    'f_pupil_l' => 'Left pupil',
+    'f_pupil_size' => 'Pupil size',
+    'f_limbs' => 'Arms and legs',
 ];

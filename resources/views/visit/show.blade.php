@@ -239,6 +239,9 @@
                 @endif
             </div>
         @endif
+        {{-- PosInnova: the coma scores of this visit, when more than one was taken (App\Utils\ComaScore) --}}
+        @php $visit_comas = \App\Utils\ComaScore::forVisit($visit->id); @endphp
+        @if ($visit_comas->count() > 1)@include('clinic.partials.coma_history', ['comas' => $visit_comas, 'id' => 'visit_coma'])@endif
     @endif
 
     @component('components.widget', ['class' => 'box-primary', 'title' => __('lang_v1.consultations')])

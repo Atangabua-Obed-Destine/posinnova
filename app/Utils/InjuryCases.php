@@ -266,6 +266,12 @@ class InjuryCases
         $stay = $c->admission;
         $from = $stay ? Carbon::parse($stay->admission_date)->format('d/m/Y') : null;
 
+        // PosInnova: the coma score on arrival (App\Utils\ComaScore), written for the doctor to keep or change
+        $first = $c->visit_id && ComaScore::ready() ? \App\ComaScore::where('business_id', $c->business_id)->where('visit_id', $c->visit_id)->orderBy('observed_at')->orderBy('id')->first() : null;
+        if ($first && ($line = ComaScore::line($first))) {
+            $out['general'] = __('coma.on_arrival', ['time' => $first->observed_at->format('d/m/Y H:i'), 'line' => $line]);
+        }
+
         return $out + ['said' => $c->how, 'care' => ! $stay ? null : ($stay->discharge_date ? __('reg.in_bed_from_to', ['from' => $from, 'to' => Carbon::parse($stay->discharge_date)->format('d/m/Y')]) : __('reg.in_bed_since', ['from' => $from]))];
     }
 

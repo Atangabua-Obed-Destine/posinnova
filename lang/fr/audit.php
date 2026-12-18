@@ -699,4 +699,13 @@ return [
     'f_skipped' => 'Non remplie',
     'f_why_anyway' => 'Pourquoi ils ont continué',
     'f_cancel_note' => 'Précisions',
+    'n_comascore' => 'Score de coma',
+    'f_scale' => 'Quel score',
+    'f_eyes' => 'Yeux',
+    'f_words' => 'Parole',
+    'f_moves' => 'Mouvement',
+    'f_pupil_r' => 'Pupille droite',
+    'f_pupil_l' => 'Pupille gauche',
+    'f_pupil_size' => 'Taille des pupilles',
+    'f_limbs' => 'Bras et jambes',
 ];

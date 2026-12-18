@@ -321,6 +321,7 @@ class ConsultationController extends Controller
             }
             // drawings replaced keep their files: the earlier version still shows them
             ConsultationExamController::save($consultation, $request->input('exam'), auth()->id(), true);
+            $this->saveComa($request, $consultation);
 
             $changed = \App\Utils\ConsultationCorrections::diff($before, \App\Utils\ConsultationCorrections::snapshot($consultation));
             if (empty($changed)) {
@@ -532,6 +533,7 @@ class ConsultationController extends Controller
             $this->saveOutside($request, $consultation, $visit, $outside);
             // PosInnova: the examination form (ENT, eye...) and the photos / videos taken meanwhile
             ConsultationExamController::save($consultation, $request->input('exam'), auth()->id());
+            $this->saveComa($request, $consultation);
             ClinicAttachmentController::claimDraft($request->input('attach_token'), $consultation);
 
             //Bill the consultation fee to the patient (only once it is final).
@@ -627,6 +629,7 @@ class ConsultationController extends Controller
             $this->saveImagingRequests($request, $consultation, $visit);
             $this->saveOutside($request, $consultation, $visit, $outside);
             ConsultationExamController::save($consultation, $request->input('exam'), auth()->id());
+            $this->saveComa($request, $consultation);
 
             if ($is_final) {
                 $this->chargeConsultationFee($consultation, $visit);
@@ -697,13 +700,22 @@ class ConsultationController extends Controller
         }
     }
 
+    /** PosInnova: the doctor's coma score (App\Utils\ComaScore), when the form had the picker. */
+    private function saveComa(Request $request, Consultation $consultation)
+    {
+        if ($request->has('gcs_present')) {
+            \App\Utils\ComaScore::forConsultation($consultation, \App\Utils\ComaScore::read($request->all(), $err), auth()->id());
+        }
+    }
+
     private function vitalsRefused(Request $request)
     {
         $v = [];
         foreach (array_keys(\App\Utils\ClinicalChecks::VITALS) as $k) {
             $v[$k] = $request->input('vitals_'.$k);
         }
-        $refused = \App\Utils\ClinicalChecks::vitalsRefusal($v)
+        \App\Utils\ComaScore::read($request->all(), $coma_err);
+        $refused = $coma_err ?: \App\Utils\ClinicalChecks::vitalsRefusal($v)
             ?: \App\Utils\ClinicalChecks::amountRefusal($request->filled('consultation_fee') ? $this->commonUtil->num_uf($request->input('consultation_fee')) : null, __('checks.fee'));
 
         return $refused ? redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => $refused]) : null;

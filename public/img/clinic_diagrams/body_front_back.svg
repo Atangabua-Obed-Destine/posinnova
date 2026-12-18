@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 400 440" width="400" height="440">
+  <rect width="400" height="440" fill="#fff"/>
+  <defs>
+    <g id="body" fill="none" stroke="#111" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <ellipse cx="70" cy="34" rx="21" ry="26"/>
+      <path d="M62 59 L62 72 M78 59 L78 72"/>
+      <path d="M62 72 L38 80 Q26 84 25 100 L18 175 L10 240 Q6 256 12 262 Q20 262 22 246 L30 180 L38 120 L40 190 L38 230 L40 300 L42 370 L34 388 Q34 394 50 394 L58 392 L60 370 L64 300 L68 240 L72 240 L76 300 L80 370 L82 392 L90 394 Q106 394 106 388 L98 370 L100 300 L102 230 L100 190 L102 120 L110 180 L118 246 Q120 262 128 262 Q134 256 130 240 L122 175 L115 100 Q114 84 102 80 L78 72"/>
+    </g>
+  </defs>
+  <use xlink:href="#body" href="#body" x="40" y="24"/>
+  <use xlink:href="#body" href="#body" x="220" y="24"/>
+  <!-- front: the patient's right is on the viewer's left; back: on the viewer's right -->
+  <g stroke="#777" stroke-width="1.2" fill="none">
+    <path d="M102 56 Q110 62 118 56"/>
+    <circle cx="103" cy="52" r="1.6"/><circle cx="117" cy="52" r="1.6"/>
+    <path d="M100 140 Q110 146 120 140"/>
+    <circle cx="110" cy="190" r="2"/>
+    <path d="M290 100 L290 250" stroke-dasharray="4 4"/>
+    <path d="M268 112 Q276 122 284 112 M296 112 Q304 122 312 112"/>
+  </g>
+  <g font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#333" text-anchor="middle">
+    <text x="110" y="436">FRONT · FACE</text>
+    <text x="290" y="436">BACK · DOS</text>
+  </g>
+  <g font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="bold" fill="#1d4ed8" text-anchor="middle">
+    <text x="26" y="210">R/D</text><text x="192" y="210">L/G</text>
+    <text x="210" y="110">L/G</text><text x="374" y="110">R/D</text>
+  </g>
+</svg>

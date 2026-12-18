@@ -52,7 +52,9 @@
                                     @if(optional($pd)->is_unidentified)<br><span class="label label-warning">@lang('emergency.unidentified')</span>@endif
                                     @if(optional($pd)->file_number)<br><small class="text-muted">{{ $pd->file_number }}</small>@endif
                                 </td>
-                                <td>{{ $v->chief_complaint }}@if($v->arrival_mode)<br><small class="text-muted">{{ __('emergency.arrival_' . $v->arrival_mode) }}</small>@endif</td>
+                                @php $vc = \App\Utils\ComaScore::latestForVisit($v->id); @endphp
+                                <td>{{ $v->chief_complaint }}@if($v->arrival_mode)<br><small class="text-muted">{{ __('emergency.arrival_' . $v->arrival_mode) }}</small>@endif
+                                    @if($vc && \App\Utils\ComaScore::short($vc))<br><span class="em-coma" style="background:{{ \App\Utils\ComaScore::colour($vc) }};color:#fff;border-radius:999px;padding:1px 8px;font-size:12px;font-weight:700" title="{{ \App\Utils\ComaScore::line($vc) }}"><i class="fas fa-brain" aria-hidden="true"></i> {{ __('coma.scale_' . $vc->scale) }} {{ \App\Utils\ComaScore::short($vc) }}</span>@endif</td>
                                 <td>{{ optional($v->doctor)->user_full_name ?: __('emergency.any_doctor') }}</td>
                                 <td>{{ __('emergency.st_' . $st) }}</td>
                                 <td><a href="{{ action([\App\Http\Controllers\VisitController::class, 'show'], [$v->id]) }}" class="tw-dw-btn tw-dw-btn-sm tw-dw-btn-outline">@lang('emergency.open')</a></td>

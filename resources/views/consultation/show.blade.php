@@ -163,6 +163,8 @@
                     <tr><th>@lang('lang_v1.pulse_bpm')</th><td>{{ $c->vitals_pulse ?? '-' }}</td></tr>
                     <tr><th>@lang('clinic.cons_resp_rate')</th><td>{{ $c->vitals_resp_rate ?? '-' }}</td></tr>
                     <tr><th>@lang('lang_v1.spo2')</th><td>{{ $c->vitals_spo2 ? $c->vitals_spo2 . '%' : '-' }}</td></tr>
+                    @php $coma_c = \App\Utils\ComaScore::ready() ? \App\ComaScore::where('business_id', $c->business_id)->where('consultation_id', $c->id)->first() : null; @endphp
+                    @if ($coma_c)<tr id="cons_coma"><th>@lang('coma.title')</th><td style="color:{{ \App\Utils\ComaScore::colour($coma_c) }};font-weight:700">{{ \App\Utils\ComaScore::line($coma_c) }}</td></tr>@endif
                 </table>
             @endcomponent
         </div>

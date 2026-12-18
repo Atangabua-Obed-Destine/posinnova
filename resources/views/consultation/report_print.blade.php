@@ -108,6 +108,8 @@
         <span><strong>@lang('clinic.rp_temperature'):</strong> {{ $c->vitals_temperature ? ($c->vitals_temperature + 0) . ' °C' : '' }}</span>
         @if ($c->vitals_spo2)<span><strong>SpO₂:</strong> {{ $c->vitals_spo2 }}%</span>@endif
         @if ($c->vitals_weight)<span><strong>@lang('lang_v1.weight_kg'):</strong> {{ $c->vitals_weight + 0 }}</span>@endif
+        @php $coma_c = \App\Utils\ComaScore::ready() ? \App\ComaScore::where('business_id', $c->business_id)->where('consultation_id', $c->id)->first() : null; @endphp
+        @if ($coma_c)<span><strong>@lang('coma.title'):</strong> {{ \App\Utils\ComaScore::line($coma_c) }}</span>@endif
     </div>
     @if ($c->examination_notes)
         <p class="rp-text"><strong>@lang('clinic.rp_general'):</strong> {{ $c->examination_notes }}</p>

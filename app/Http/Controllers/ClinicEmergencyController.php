@@ -69,6 +69,15 @@ class ClinicEmergencyController extends Controller
                     ->with('status', ['success' => false, 'msg' => $msg]);
             }
         }
+        // PosInnova: the coma score at the door (App\Utils\ComaScore), checked before anything is written
+        $coma = \App\Utils\ComaScore::read($request->all(), $coma_err);
+        if ($coma_err) {
+            if ($json) {
+                return response()->json(['success' => false, 'msg' => $coma_err], 422);
+            }
+
+            return redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => $coma_err]);
+        }
         try {
             $visit = ClinicEmergency::register($business_id, [
                 'unknown' => $request->input('who') === 'unknown',
@@ -90,6 +99,12 @@ class ClinicEmergencyController extends Controller
             }
 
             return redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => __('messages.something_went_wrong')]);
+        }
+        if ($coma) {
+            \App\Utils\ComaScore::record($business_id, $visit->contact_id, $coma, ['visit_id' => $visit->id], auth()->id());
+            if (! $visit->vitals_taken_at) {
+                $visit->forceFill(['vitals_taken_by' => auth()->id(), 'vitals_taken_at' => now()])->save();
+            }
         }
         // PosInnova: an accident or violence: its line in the register is there, the rest is written later
         rescue(fn () => \App\Utils\InjuryCases::fromEmergency($visit, $request->input('injury_cause'), auth()->id()));

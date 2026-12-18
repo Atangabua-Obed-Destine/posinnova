@@ -34,7 +34,7 @@ class Visit extends Model
     ];
 
     /** Vitals fields shared with consultations (same names, same units). */
-    const VITALS = ['vitals_weight', 'vitals_height', 'vitals_bp_systolic', 'vitals_bp_diastolic', 'vitals_temperature', 'vitals_pulse', 'vitals_spo2'];
+    const VITALS = ['vitals_weight', 'vitals_height', 'vitals_bp_systolic', 'vitals_bp_diastolic', 'vitals_temperature', 'vitals_pulse', 'vitals_spo2', 'vitals_resp_rate'];
 
     /** The paid visit whose fee covers this return visit (ClinicCover). */
     public function coveredBy()
@@ -63,6 +63,11 @@ class Visit extends Model
         if ($this->vitals_temperature) { $parts[] = $n($this->vitals_temperature).' °C'; }
         if ($this->vitals_pulse) { $parts[] = __('clinic.vit_pulse_short').' '.$this->vitals_pulse; }
         if ($this->vitals_spo2) { $parts[] = 'SpO₂ '.$this->vitals_spo2.'%'; }
+        if ($this->vitals_resp_rate) { $parts[] = __('wardcare.rr').' '.$this->vitals_resp_rate; }
+        // PosInnova: the latest coma score of the visit (App\Utils\ComaScore)
+        if ($this->id && ($coma = \App\Utils\ComaScore::latestForVisit($this->id))) {
+            $parts[] = \App\Utils\ComaScore::line($coma);
+        }
 
         return implode(' · ', $parts);
     }

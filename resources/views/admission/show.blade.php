@@ -205,6 +205,9 @@
                     @include('nursing.partials.sparkline', ['series' => $nursing['vital_series']['bp_systolic'], 'label' => __('lang_v1.bp_systolic'), 'unit' => 'mmHg', 'color' => '#8e44ad', 'lo' => 90, 'hi' => 130])
                 </div>
 
+                {{-- PosInnova: the coma score over time (App\Utils\ComaScore) --}}
+                @php $comas = $nursing['coma'] ?? collect(); $coma_by_vital = $comas->whereNotNull('nursing_vital_id')->keyBy('nursing_vital_id'); @endphp
+                @include('clinic.partials.coma_history', ['comas' => $comas, 'id' => 'adm_coma'])
                 @if($a->status == 'active' && auth()->user()->can('nursing.chart_vitals'))
                     @component('components.widget', ['class' => 'box-solid', 'title' => __('lang_v1.record_vitals')])
                         {!! Form::open(['url' => action([\App\Http\Controllers\NursingController::class, 'storeVitals'], [$a->id]), 'method' => 'post']) !!}
@@ -219,6 +222,7 @@
                             <div class="col-sm-2 col-xs-6"><div class="form-group">{!! Form::label('weight', __('lang_v1.weight_kg')) !!}{!! Form::number('weight', null, ['class' => 'form-control', 'step' => '0.01', 'min' => 0]) !!}</div></div>
                             <div class="col-sm-6"><div class="form-group">{!! Form::label('notes', __('lang_v1.notes')) !!}{!! Form::textarea('notes', null, ['class' => 'form-control pi-points pi-quiet', 'rows' => 1, 'maxlength' => 2000]) !!}</div></div>
                         </div>
+                        @include('clinic.partials.coma_picker', ['id' => 'adm_coma_pick', 'open' => $comas->isNotEmpty() && $comas->last()->observed_at->gt(now()->subDay()), 'dob' => optional(optional($a->patient)->patientDetails)->date_of_birth])
                         <button type="submit" class="tw-dw-btn tw-dw-btn-sm tw-dw-btn-primary tw-text-white">@lang('lang_v1.record_vitals')</button>
                         {!! Form::close() !!}
                     @endcomponent
@@ -229,7 +233,7 @@
                         <thead><tr>
                             <th>@lang('lang_v1.time')</th><th>@lang('lang_v1.temperature_c')</th><th>@lang('lang_v1.pulse_bpm')</th>
                             <th>@lang('lang_v1.resp_rate')</th><th>@lang('lang_v1.blood_pressure')</th><th>@lang('lang_v1.spo2')</th>
-                            <th>@lang('lang_v1.pain_score')</th><th>@lang('lang_v1.by')</th>
+                            <th>@lang('lang_v1.pain_score')</th>@if($coma_by_vital->isNotEmpty())<th>@lang('coma.col')</th>@endif<th>@lang('lang_v1.by')</th>
                         </tr></thead>
                         <tbody>
                             @forelse($nursing['vitals']->sortByDesc('observed_at') as $v)
@@ -241,6 +245,7 @@
                                     <td>{{ ($v->bp_systolic && $v->bp_diastolic) ? $v->bp_systolic.'/'.$v->bp_diastolic : '-' }}</td>
                                     <td>{{ $v->spo2 ? $v->spo2.'%' : '-' }}</td>
                                     <td>{{ $v->pain_score !== null ? $v->pain_score.'/10' : '-' }}</td>
+                                    @if($coma_by_vital->isNotEmpty())@php $cv = $coma_by_vital[$v->id] ?? null; @endphp<td>@if($cv)<span style="color:{{ \App\Utils\ComaScore::colour($cv) }};font-weight:700">{{ \App\Utils\ComaScore::short($cv) }}</span>@if($cv->pupil_r === 'fixed' || $cv->pupil_l === 'fixed' || ($cv->pupil_size && $cv->pupil_size !== 'equal')) <i class="fas fa-eye" style="color:#b42318" title="{{ \App\Utils\ComaScore::pupilsLine($cv) }}"></i>@endif @else-@endif</td>@endif
                                     <td>{{ optional($v->recordedBy)->user_full_name ?? '-' }}</td>
                                 </tr>
                             @empty

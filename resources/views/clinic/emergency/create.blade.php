@@ -107,8 +107,12 @@
                 <label>FC / Pulse <input type="number" name="vitals_pulse" min="20" max="250" value="{{ old('vitals_pulse') }}"></label>
                 <label>T° <input type="text" inputmode="decimal" name="vitals_temperature" value="{{ old('vitals_temperature') }}"></label>
                 <label>SpO2 % <input type="number" name="vitals_spo2" min="40" max="100" value="{{ old('vitals_spo2') }}"></label>
+                <label>FR / RR <input type="number" name="vitals_resp_rate" min="4" max="80" value="{{ old('vitals_resp_rate') }}"></label>
                 <label>@lang('lang_v1.weight') kg <input type="text" inputmode="decimal" name="vitals_weight" value="{{ old('vitals_weight') }}"></label>
             </div>
+            {{-- PosInnova: the coma score at the door (App\Utils\ComaScore) --}}
+            @include('clinic.partials.coma_picker', ['id' => 'em_coma', 'dob' => optional(optional($preselected ?? null)->patientDetails)->date_of_birth])
+            <p class="alert alert-danger" id="em_coma_red" style="display:none;margin:0 0 8px;font-weight:700;"><i class="fas fa-exclamation-triangle" aria-hidden="true"></i> @lang('coma.suggest_red')</p>
             <p class="em-pay"><i class="fas fa-hand-holding-medical" aria-hidden="true"></i> @lang('emergency.pay_later')</p>
         @endcomponent
 
@@ -148,6 +152,12 @@
                 processResults: function (data) { return { results: data.results }; },
             },
             minimumInputLength: 1, width: '100%', placeholder: @json(__('emergency.find_patient')),
+        });
+        // PosInnova: a coma score this low is red: chosen for them when no colour was, said when another was
+        document.getElementById('em_form').addEventListener('pi-coma', function (e) {
+            var picked = $('input[name=triage_level]:checked').val();
+            if (e.detail.deep && !picked) { $('input[name=triage_level][value=1]').prop('checked', true); }
+            $('#em_coma_red').toggle(!!e.detail.deep);
         });
         $('input[name=who]').on('change', function () {
             var unknown = this.value === 'unknown';

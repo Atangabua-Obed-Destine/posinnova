@@ -31,6 +31,11 @@
         '_label_strength' => __('clinic.rx_strength'), '_label_route' => __('clinic.rx_route'), '_ph_strength' => __('clinic.rx_strength_ph'), '_ph_route' => __('clinic.rx_route_ph')];
     // PosInnova: examination forms (ENT, eye...) - picked by the specialty, or by hand
     $exam_now = old('exam.template_id', optional($exam ?? null)->template_id);
+    // PosInnova: an injured emergency (its line in the accident register): the trauma form opens by itself
+    if (! $exam_now && empty($exam) && ($visit->type ?? null) === 'emergency' && \Illuminate\Support\Facades\Schema::hasTable('injury_cases')
+        && \App\InjuryCase::where('business_id', $visit->business_id)->where('visit_id', $visit->id)->whereNull('voided_at')->exists()) {
+        $exam_now = optional(\App\Utils\ClinicExamTemplates::forEmergency($visit->business_id))->id;
+    }
     $exam_js = ['templates' => $exam_templates, 'form_url' => action([\App\Http\Controllers\ConsultationExamController::class, 'form']),
         'switch_confirm' => __('clinic.ex_switch_confirm'), 'error' => __('messages.something_went_wrong')];
 @endphp
@@ -283,7 +288,7 @@
     @php
         $front_vitals = $c_edit
             ? collect(\App\Visit::VITALS)->mapWithKeys(fn ($f) => [$f => $num($c_edit->{$f})])->all()
-            : (! empty($ward_vital) ? collect(['temperature' => 'temperature', 'pulse' => 'pulse', 'bp_systolic' => 'bp_systolic', 'bp_diastolic' => 'bp_diastolic', 'spo2' => 'spo2', 'weight' => 'weight'])->mapWithKeys(fn ($f) => ['vitals_' . $f => $num($ward_vital->{$f})])->all()
+            : (! empty($ward_vital) ? collect(['temperature' => 'temperature', 'pulse' => 'pulse', 'bp_systolic' => 'bp_systolic', 'bp_diastolic' => 'bp_diastolic', 'spo2' => 'spo2', 'weight' => 'weight', 'resp_rate' => 'respiratory_rate'])->mapWithKeys(fn ($f, $k) => ['vitals_' . $k => $num($ward_vital->{$f})])->all()
             : ($visit->hasVitals() ? collect(\App\Visit::VITALS)->mapWithKeys(fn ($f) => [$f => $num($visit->{$f})])->all() : []));
     @endphp
     <div class="cf-sec" id="cf_sec_vitals" data-step="{{ __('clinic.cf_step_vitals') }}">
@@ -354,7 +359,7 @@
             <div class="col-sm-2 col-xs-6">
                 <div class="form-group">
                     {!! Form::label('vitals_resp_rate', __('clinic.cons_resp_rate') . ':') !!}
-                    {!! Form::number('vitals_resp_rate', $c_edit ? $c_edit->vitals_resp_rate : old('vitals_resp_rate'), ['class' => 'form-control', 'min' => 0, 'max' => 200, 'id' => 'vitals_resp_rate']) !!}
+                    {!! Form::number('vitals_resp_rate', $front_vitals['vitals_resp_rate'] ?? null, ['class' => 'form-control', 'min' => 0, 'max' => 200, 'id' => 'vitals_resp_rate']) !!}
                 </div>
             </div>
             <div class="col-sm-2 col-xs-6">
@@ -381,6 +386,17 @@
             </div>
             @endif
         </div>
+        {{-- PosInnova: the doctor's coma score (App\Utils\ComaScore); the nurse's last one is said above it --}}
+        @php
+            $coma_mine = $c_edit && \App\Utils\ComaScore::ready() ? \App\ComaScore::where('business_id', $visit->business_id)->where('consultation_id', $c_edit->id)->first() : null;
+            $coma_seen = ! $c_edit ? \App\Utils\ComaScore::latestFor($visit->business_id, $visit->contact_id, 12) : null;
+        @endphp
+        <input type="hidden" name="gcs_present" value="1">
+        @if ($coma_seen)
+            <p class="text-muted" id="cf_coma_seen" style="margin:0 0 4px;"><i class="fas fa-brain" aria-hidden="true"></i>
+                <span style="color:{{ \App\Utils\ComaScore::colour($coma_seen) }};font-weight:700">{{ __('coma.of_door', ['time' => $coma_seen->observed_at->format('d/m H:i'), 'name' => trim(optional($coma_seen->recordedBy)->user_full_name), 'line' => \App\Utils\ComaScore::line($coma_seen)]) }}</span></p>
+        @endif
+        @include('clinic.partials.coma_picker', ['id' => 'cf_coma', 'values' => \App\Utils\ComaScore::values($coma_mine), 'open' => $visit->type === 'emergency' || $coma_seen || $coma_mine, 'dob' => optional($pd)->date_of_birth])
     @endcomponent
     </div>
 

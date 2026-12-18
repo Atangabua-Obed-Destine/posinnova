@@ -71,12 +71,15 @@ class NursingController extends Controller
                     'weight' => $request->input('weight'),
                 ])
                 ?: $C::rangeRefusal($request->input('pain_score'), 0, 10, __('lang_v1.pain_score'), true);
+            // PosInnova: the coma score (App\Utils\ComaScore)
+            $coma = \App\Utils\ComaScore::read($request->all(), $coma_err);
+            $refused = $refused ?: $coma_err;
             if ($refused) {
                 return redirect()->action([\App\Http\Controllers\AdmissionController::class, 'show'], [$admission_id])
-                    ->with('status', ['success' => false, 'msg' => $refused])->with('open_tab', 'adm_vitals');
+                    ->withInput()->with('status', ['success' => false, 'msg' => $refused])->with('open_tab', 'adm_vitals');
             }
 
-            NursingVital::create([
+            $vital = NursingVital::create([
                 'business_id' => $admission->business_id,
                 'admission_id' => $admission->id,
                 'contact_id' => $admission->contact_id,
@@ -95,6 +98,13 @@ class NursingController extends Controller
             ]);
 
             $output = ['success' => true, 'msg' => __('lang_v1.vitals_recorded_success')];
+            if ($coma) {
+                $reading = \App\Utils\ComaScore::record($admission->business_id, $admission->contact_id, $coma,
+                    ['admission_id' => $admission->id, 'visit_id' => $admission->visit_id, 'nursing_vital_id' => $vital->id], $request->session()->get('user.id'), $vital->observed_at);
+                if ($tell = \App\Utils\ComaScore::tellNow($reading)) {
+                    $output = ['success' => false, 'msg' => $output['msg'].' '.$tell];
+                }
+            }
         } catch (\Exception $e) {
             \Log::emergency('File:'.$e->getFile().'Line:'.$e->getLine().'Message:'.$e->getMessage());
             $output = ['success' => false, 'msg' => __('messages.something_went_wrong')];
@@ -175,6 +185,7 @@ class NursingController extends Controller
             'notes' => $notes,
             'latest_vital' => $latest,
             'vital_series' => $series,
+            'coma' => \App\Utils\ComaScore::forStay($admission),
             'kpis' => [
                 'meds_given_today' => MedicationAdministration::valid()->where('admission_id', $admission->id)->where('status', 'given')->whereDate('administered_at', today())->count(),
                 'vitals_today' => $vitals->filter(fn ($v) => $v->observed_at->isToday())->count(),

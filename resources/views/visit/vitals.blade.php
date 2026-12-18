@@ -109,10 +109,23 @@
                     <input type="number" name="vitals_spo2" id="vitals_spo2" class="form-control" min="50" max="100" inputmode="numeric" value="{{ $val('vitals_spo2') }}" data-label="SpO₂" data-unit="%" aria-describedby="vitals_spo2_err">
                     <div class="vt-err" id="vitals_spo2_err" role="alert" @if (! $errors->has('vitals_spo2')) hidden @endif><i class="fa fa-exclamation-triangle" aria-hidden="true"></i><span>{{ $errors->first('vitals_spo2') }}</span></div>
                 </div>
+                <div class="vt-field">
+                    <label for="vitals_resp_rate">@lang('coma.rr_label') <span class="vt-unit">/min</span></label>
+                    <input type="number" name="vitals_resp_rate" id="vitals_resp_rate" class="form-control" min="4" max="80" inputmode="numeric" value="{{ $val('vitals_resp_rate') }}" data-label="@lang('coma.rr_label')" data-unit="/min" aria-describedby="vitals_resp_rate_err">
+                    <div class="vt-err" id="vitals_resp_rate_err" role="alert" @if (! $errors->has('vitals_resp_rate')) hidden @endif><i class="fa fa-exclamation-triangle" aria-hidden="true"></i><span>{{ $errors->first('vitals_resp_rate') }}</span></div>
+                </div>
             </div>
             <div class="form-group" style="margin-top:14px; margin-bottom:0;">
                 <label for="vitals_note">@lang('clinic.vit_note')</label>
                 <input type="text" name="vitals_note" id="vitals_note" class="form-control" maxlength="191" placeholder="@lang('clinic.vit_note_ph')" value="{{ old('vitals_note', $visit->vitals_note) }}">
+            </div>
+            {{-- PosInnova: the coma score (App\Utils\ComaScore): each time a new reading, the last one said above it --}}
+            @php $coma_last = \App\Utils\ComaScore::latestForVisit($visit->id); @endphp
+            <div style="margin-top:14px;">
+                @if ($coma_last)
+                    <p class="help-block" id="vt_coma_last" style="margin:0 0 4px;"><i class="fas fa-brain" aria-hidden="true"></i> {{ __('coma.of_door', ['time' => $coma_last->observed_at->format('H:i'), 'name' => trim(optional($coma_last->recordedBy)->user_full_name), 'line' => \App\Utils\ComaScore::line($coma_last)]) }}</p>
+                @endif
+                @include('clinic.partials.coma_picker', ['id' => 'vt_coma', 'open' => $visit->type === 'emergency' || $coma_last, 'dob' => optional(optional($visit->patient)->patientDetails)->date_of_birth])
             </div>
             @if ($last)
                 <p class="help-block" style="margin-bottom:0;">{{ __('clinic.vit_last_from', ['date' => @format_date($last->vitals_taken_at)]) }}</p>

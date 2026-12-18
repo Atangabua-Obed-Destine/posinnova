@@ -291,7 +291,7 @@ class WardCare
                 'title' => __('wardcare.al_result', ['name' => $r->name]), 'sub' => $r->study_name.' · '.Carbon::parse($r->reported_at)->format('H:i')];
         }
         // a medicine not given twice running, one given on their word to confirm (App\Utils\MedicineChart)
-        $out = array_merge($out, MedicineChart::forDoctor($business_id, $user_id, $seen), FluidBalance::forDoctor($business_id, $user_id, $seen), TheatreSafety::forDoctor($business_id, $user_id), BloodCare::forDoctor($business_id, $user_id, $seen));
+        $out = array_merge($out, MedicineChart::forDoctor($business_id, $user_id, $seen), FluidBalance::forDoctor($business_id, $user_id, $seen), TheatreSafety::forDoctor($business_id, $user_id), BloodCare::forDoctor($business_id, $user_id, $seen), ComaScore::forDoctor($business_id, $user_id, $seen));
         usort($out, fn ($a, $b) => $b['urgent'] <=> $a['urgent']);
 
         return array_slice($out, 0, 12);
@@ -350,6 +350,14 @@ class WardCare
             }
 
             return $id ? url('blood-bank/requests/'.$id) : null;
+        }
+        if (preg_match('/^gcs(\d+)$/', (string) $key, $m)) { // a coma score that worries (App\Utils\ComaScore)
+            $url = ComaScore::openUrl($business_id, (int) $m[1]);
+            if ($url) {
+                self::markSeen($business_id, $user->id, [$key]);
+            }
+
+            return $url;
         }
         if (! preg_match('/^(vit|lab|img)(\d+)$/', (string) $key, $m)) {
             return null;

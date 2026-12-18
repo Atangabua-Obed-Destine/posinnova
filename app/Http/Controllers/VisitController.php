@@ -559,17 +559,23 @@ class VisitController extends Controller
             'vitals_temperature' => 'nullable|numeric|min:30|max:45',
             'vitals_pulse' => 'nullable|integer|min:20|max:250',
             'vitals_spo2' => 'nullable|integer|min:50|max:100',
+            'vitals_resp_rate' => 'nullable|integer|min:4|max:80',
             'vitals_note' => 'nullable|string|max:191',
         ], [], [
             'vitals_weight' => __('lang_v1.weight_kg'), 'vitals_height' => __('lang_v1.height_cm'),
             'vitals_bp_systolic' => __('lang_v1.systolic'), 'vitals_bp_diastolic' => __('lang_v1.diastolic'),
-            'vitals_temperature' => __('lang_v1.temperature_c'), 'vitals_pulse' => __('lang_v1.pulse_bpm'), 'vitals_spo2' => __('lang_v1.spo2'),
+            'vitals_temperature' => __('lang_v1.temperature_c'), 'vitals_pulse' => __('lang_v1.pulse_bpm'), 'vitals_spo2' => __('lang_v1.spo2'), 'vitals_resp_rate' => __('coma.rr_label'),
         ]);
+        // PosInnova: the coma score (App\Utils\ComaScore): a new reading each time one is given
+        $coma = \App\Utils\ComaScore::read($request->all(), $coma_err);
+        if ($coma_err) {
+            return redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => $coma_err]);
+        }
         $values = [];
         foreach (Visit::VITALS as $f) {
             $values[$f] = $request->filled($f) ? $request->input($f) : null;
         }
-        if (! array_filter($values, fn ($v) => $v !== null)) {
+        if (! array_filter($values, fn ($v) => $v !== null) && ! $coma) {
             return redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => __('clinic.vit_none_entered')]);
         }
 
@@ -582,6 +588,12 @@ class VisitController extends Controller
         $this->commonUtil->activityLog($visit, $first ? 'vitals_taken' : 'vitals_updated', null, ['ref_no' => $visit->ref_no]);
 
         $msg = ['success' => true, 'msg' => __('clinic.vit_saved', ['name' => optional($visit->patient)->name])];
+        if ($coma) {
+            $reading = \App\Utils\ComaScore::record($business_id, $visit->contact_id, $coma, ['visit_id' => $visit->id], $request->session()->get('user.id'));
+            if ($tell = \App\Utils\ComaScore::tellNow($reading)) {
+                $msg = ['success' => false, 'msg' => $msg['msg'].' '.$tell];
+            }
+        }
         switch ($request->input('return')) {
             case 'visits':
                 return redirect()->action([self::class, 'index'])->with('status', $msg);

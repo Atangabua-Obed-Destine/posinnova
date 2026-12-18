@@ -45,6 +45,7 @@ class ClinicExamTemplates
         'img/clinic_diagrams/eye_front_left.svg' => 'clinic.ex_img_eye_left',
         'img/clinic_diagrams/eye_fundus_right.svg' => 'clinic.ex_img_fundus_right',
         'img/clinic_diagrams/eye_fundus_left.svg' => 'clinic.ex_img_fundus_left',
+        'img/clinic_diagrams/body_front_back.svg' => 'coma.ex_img_body',
     ];
 
     /** Pictures a clinic uploads for its forms (public: they are drawings, not patient data). */
@@ -247,7 +248,13 @@ class ClinicExamTemplates
     /* ------------------------------------------------------------------ ready-made forms */
 
     /** The forms that come with the system: key => lang key of the name. */
-    const READY_MADE = ['ent' => 'clinic.ex_ready_ent', 'eye' => 'clinic.ex_ready_eye'];
+    const READY_MADE = ['ent' => 'clinic.ex_ready_ent', 'eye' => 'clinic.ex_ready_eye', 'trauma' => 'coma.ex_ready_trauma'];
+
+    /** Forms that came later: added once to the clinics that already had their first forms. */
+    const LATER = ['trauma'];
+
+    /** The specialties that mark the trauma form (it opens by itself for an injured emergency). */
+    const EMERGENCY = ['emergency', 'urgences', 'emergency medicine', 'médecine d\'urgence'];
 
     /**
      * A ready-made form in the current language: ['name', 'specialties', 'blocks'].
@@ -355,6 +362,88 @@ class ClinicExamTemplates
             ];
         }
 
+        if ($key == 'trauma') {
+            $done = $L('Done', 'Fait');
+            $blocks = [
+                $B('heading', $L('What happened', 'Circonstances')),
+                $B('choice', $L('How', 'Mécanisme'), ['width' => 'half', 'options' => $L(
+                    ['Motorbike', 'Car', 'Pedestrian hit', 'Fall from a height', 'Blows (assault)', 'Machete / knife', 'Gunshot', 'Burn', 'Crushed', 'Bite'],
+                    ['Moto', 'Voiture', 'Piéton renversé', 'Chute d\'une hauteur', 'Coups (agression)', 'Machette / couteau', 'Arme à feu', 'Brûlure', 'Écrasement', 'Morsure'])]),
+                $B('multi', $L('Protection', 'Protection'), ['width' => 'half', 'options' => $L(
+                    ['Helmet worn', 'No helmet', 'Seat belt', 'No seat belt', 'Thrown off', 'Trapped (took time to free)', 'Not known'],
+                    ['Casque porté', 'Sans casque', 'Ceinture', 'Sans ceinture', 'Éjecté', 'Incarcéré (désincarcération)', 'Inconnu'])]),
+                $B('choice', $L('Lost consciousness', 'Perte de connaissance'), ['width' => 'half', 'options' => $L(
+                    ['No', 'Yes, a short time', 'Yes, still unconscious', 'Not known'], ['Non', 'Oui, brève', 'Oui, toujours inconscient', 'Inconnu'])]),
+                $B('text', $L('Time of the accident', 'Heure de l\'accident'), ['width' => 'half']),
+
+                $B('heading', $L('A: Airway and neck', 'A : Voies aériennes et rachis cervical')),
+                $B('choice', $L('Airway', 'Voies aériennes'), ['width' => 'half', 'options' => $L(
+                    ['Clear (talks)', 'Noisy (snoring, gurgling)', 'Blocked', 'Blood or vomit in the mouth'],
+                    ['Libres (parle)', 'Bruyantes (ronflement, gargouillement)', 'Obstruées', 'Sang ou vomissement dans la bouche'])]),
+                $B('choice', $L('Neck', 'Cou'), ['width' => 'half', 'options' => $L(
+                    ['Not painful', 'Painful / tender', 'Cannot be checked (unconscious)'], ['Non douloureux', 'Douloureux', 'Non évaluable (inconscient)'])]),
+                $B('multi', $L('Done for the airway', 'Gestes voies aériennes'), ['options' => $L(
+                    ['Suction', 'Jaw thrust', 'Oral airway (Guedel)', 'Neck collar', 'Intubated', 'Recovery position'],
+                    ['Aspiration', 'Subluxation de la mâchoire', 'Canule de Guedel', 'Minerve', 'Intubé', 'Position latérale de sécurité'])]),
+
+                $B('heading', $L('B: Breathing', 'B : Respiration')),
+                $B('choice', $L('Chest moves', 'Ampliation thoracique'), ['width' => 'half', 'options' => $L(
+                    ['Both sides equally', 'Less on one side', 'Part moves the wrong way (flail)'], ['Symétrique', 'Diminuée d\'un côté', 'Volet costal (mouvement paradoxal)'])]),
+                $B('choice', $L('Air entry', 'Murmure vésiculaire'), ['sides' => true, 'width' => 'half', 'options' => $L(['Good', 'Reduced', 'Absent'], ['Bon', 'Diminué', 'Aboli'])]),
+                $B('multi', $L('Chest signs', 'Signes thoraciques'), ['options' => $L(
+                    ['Nothing abnormal', 'Chest wound', 'Sucking wound', 'Rib tenderness', 'Crackling under the skin', 'Windpipe pushed to one side'],
+                    ['Rien d\'anormal', 'Plaie thoracique', 'Plaie soufflante', 'Douleur costale', 'Emphysème sous-cutané', 'Trachée déviée'])]),
+                $B('multi', $L('Done for breathing', 'Gestes respiration'), ['options' => $L(
+                    ['Oxygen', 'Wound sealed', 'Needle in the chest', 'Chest drain'], ['Oxygène', 'Pansement occlusif', 'Exsufflation à l\'aiguille', 'Drain thoracique'])]),
+
+                $B('heading', $L('C: Circulation and bleeding', 'C : Circulation et hémorragie')),
+                $B('choice', $L('Bleeding', 'Saignement'), ['width' => 'third', 'options' => $L(['None seen', 'Controlled', 'Still bleeding'], ['Aucun visible', 'Contrôlé', 'Persistant'])]),
+                $B('choice', $L('Skin', 'Peau'), ['width' => 'third', 'options' => $L(['Warm, pink', 'Cold, pale', 'Cold, sweating'], ['Chaude, rose', 'Froide, pâle', 'Froide, en sueur'])]),
+                $B('choice', $L('Capillary refill', 'Temps de recoloration'), ['width' => 'third', 'options' => $L(['Under 2 seconds', 'Over 2 seconds'], ['Moins de 2 secondes', 'Plus de 2 secondes'])]),
+                $B('multi', $L('Where blood may be lost', 'Sources de saignement'), ['options' => $L(
+                    ['None found', 'Belly (tender, swollen)', 'Pelvis (unstable)', 'Thigh (broken femur)', 'Chest', 'Outside (wounds)'],
+                    ['Aucune trouvée', 'Abdomen (douloureux, distendu)', 'Bassin (instable)', 'Cuisse (fracture du fémur)', 'Thorax', 'Extérieur (plaies)'])]),
+                $B('multi', $L('Done for circulation', 'Gestes circulation'), ['options' => $L(
+                    ['Two IV lines', 'Fluids', 'Pressure dressing', 'Tourniquet', 'Pelvic binder', 'Splint', 'Blood asked'],
+                    ['Deux voies veineuses', 'Remplissage', 'Pansement compressif', 'Garrot', 'Ceinture pelvienne', 'Attelle', 'Sang demandé'])]),
+
+                $B('heading', $L('D: Brain (the coma score and pupils are in Vital signs)', 'D : Neurologique (score de coma et pupilles dans Signes vitaux)')),
+                $B('number', $L('Blood sugar', 'Glycémie'), ['width' => 'third', 'unit' => 'mg/dL']),
+                $B('choice', $L('Fits', 'Convulsions'), ['width' => 'third', 'options' => $L(['None', 'Before arrival', 'Here'], ['Aucune', 'Avant l\'arrivée', 'Ici'])]),
+                $B('choice', $L('Remembers the accident', 'Se souvient de l\'accident'), ['width' => 'third', 'options' => $L(['Yes', 'No', 'Cannot say'], ['Oui', 'Non', 'Non évaluable'])]),
+                $B('multi', $L('Head', 'Tête'), ['options' => $L(
+                    ['No injury', 'Scalp wound', 'Swelling', 'Blood or fluid from the ear', 'Blood or fluid from the nose', 'Bruising around the eyes', 'Bruise behind the ear', 'Skull pushed in'],
+                    ['Pas de lésion', 'Plaie du cuir chevelu', 'Tuméfaction', 'Otorragie / otorrhée', 'Épistaxis / rhinorrhée', 'Ecchymose péri-orbitaire (lunettes)', 'Ecchymose rétro-auriculaire', 'Embarrure'])]),
+
+                $B('heading', $L('E: The whole body (undressed)', 'E : Tout le corps (déshabillé)')),
+                $B('drawing', $L('Mark the injuries', 'Marquer les lésions'), ['width' => 'half', 'image' => $img('body_front_back.svg')]),
+                $B('multi', $L('Broken bone suspected', 'Fracture suspectée'), ['sides' => true, 'options' => $L(
+                    ['Collarbone', 'Arm', 'Forearm', 'Wrist / hand', 'Ribs', 'Pelvis', 'Thigh (femur)', 'Leg (tibia)', 'Ankle / foot', 'Spine', 'Jaw'],
+                    ['Clavicule', 'Bras', 'Avant-bras', 'Poignet / main', 'Côtes', 'Bassin', 'Cuisse (fémur)', 'Jambe (tibia)', 'Cheville / pied', 'Rachis', 'Mâchoire'])]),
+                $B('multi', $L('Wounds', 'Plaies'), ['options' => $L(
+                    ['Cut', 'Deep cut', 'Road rash (graze)', 'Crush', 'Bite', 'Burn', 'Bone seen (open fracture)', 'Foreign body'],
+                    ['Plaie simple', 'Plaie profonde', 'Dermabrasion', 'Écrasement', 'Morsure', 'Brûlure', 'Os visible (fracture ouverte)', 'Corps étranger'])]),
+                $B('number', $L('Burnt skin', 'Surface brûlée'), ['width' => 'third', 'unit' => '%']),
+                $B('choice', $L('Body temperature', 'Température du corps'), ['width' => 'third', 'options' => $L(['Normal', 'Cold', 'Hot'], ['Normale', 'Froide', 'Chaude'])]),
+                $B('choice', $L('Tetanus', 'Tétanos'), ['width' => 'third', 'options' => $L(['Given today', 'Up to date', 'To give'], ['Fait aujourd\'hui', 'À jour', 'À faire'])]),
+
+                $B('heading', $L('Next', 'Suite')),
+                $B('multi', $L('Tests', 'Examens'), ['options' => $L(
+                    ['X-ray', 'Ultrasound of the belly (FAST)', 'CT scan (elsewhere)', 'Blood group', 'Haemoglobin', 'Blood sugar'],
+                    ['Radiographie', 'Échographie abdominale (FAST)', 'Scanner (ailleurs)', 'Groupe sanguin', 'Hémoglobine', 'Glycémie'])]),
+                $B('choice', $L('Decision', 'Décision'), ['options' => $L(
+                    ['Watch in emergency', 'Admit to a ward', 'Theatre', 'Refer (scanner, neurosurgery)', 'Home with advice'],
+                    ['Surveillance aux urgences', 'Hospitaliser', 'Bloc opératoire', 'Référer (scanner, neurochirurgie)', 'Retour à domicile avec conseils'])]),
+                $B('notes', $L('Other findings', 'Autres constatations')),
+            ];
+
+            return [
+                'name' => $L('Trauma: first look (ABCDE)', 'Traumatisme : bilan initial (ABCDE)'),
+                'specialties' => ['Emergency', 'Urgences', 'Emergency medicine', 'Médecine d\'urgence'],
+                'blocks' => $blocks,
+            ];
+        }
+
         if ($key == 'eye') {
             $va = ['6/6', '6/9', '6/12', '6/18', '6/24', '6/36', '6/60', '3/60', $L('Counts fingers', 'Compte les doigts'),
                 $L('Hand movements', 'Voit bouger la main'), $L('Perceives light', 'Perception lumineuse'), $L('No light perception', 'Pas de perception lumineuse')];
@@ -456,11 +545,50 @@ class ClinicExamTemplates
     }
 
     /**
+     * Forms that came later (the trauma form): added once to a clinic that already had its first forms. A clinic that
+     * deletes it does not get it back, except from the "add a ready-made form" button.
+     */
+    public static function seedLater($business_id)
+    {
+        foreach (self::LATER as $key) {
+            $marker = fn () => DB::table('clinic_options')->where('business_id', $business_id)->where('list_key', '_seeded')->where('value', 'exam_templates_'.$key);
+            if ($marker()->exists()) {
+                continue;
+            }
+            DB::transaction(function () use ($business_id, $marker, $key) {
+                DB::table('business')->where('id', $business_id)->lockForUpdate()->first();
+                if ($marker()->exists()) {
+                    return;
+                }
+                if ($key !== 'trauma' || ! self::forEmergency($business_id, true)) {
+                    self::addReadyMade($business_id, $key);
+                }
+                DB::table('clinic_options')->insert(['business_id' => $business_id, 'list_key' => '_seeded', 'value' => 'exam_templates_'.$key,
+                    'sort_order' => 0, 'created_at' => now(), 'updated_at' => now()]);
+            });
+        }
+    }
+
+    /** The clinic's trauma form (its specialties say "emergency"), or null. */
+    public static function forEmergency($business_id, $with_trashed = false)
+    {
+        $q = ClinicExamTemplate::where('business_id', $business_id)->orderBy('sort_order')->orderBy('id');
+        if ($with_trashed) {
+            $q->withTrashed();
+        } else {
+            $q->where('is_active', 1);
+        }
+
+        return $q->get(['id', 'specialties'])->first(fn ($t) => (bool) array_intersect(self::EMERGENCY, array_map(fn ($x) => mb_strtolower(trim($x)), (array) $t->specialties)));
+    }
+
+    /**
      * Active forms of the business for the consultation: [id => ['name', 'specialties' (lower case)]].
      */
     public static function forConsultation($business_id)
     {
         self::seed($business_id);
+        self::seedLater($business_id);
 
         return ClinicExamTemplate::where('business_id', $business_id)->where('is_active', 1)
             ->orderBy('sort_order')->orderBy('name')->get(['id', 'name', 'specialties'])
