@@ -138,6 +138,7 @@ return [
     'DeliveryController_void' => 'Accouchement annulé',
     'MorgueController_store' => 'Corps reçu à la morgue',
     'MorgueController_release' => 'Corps remis à la famille',
+    'MorgueController_receive' => 'Argent reçu pour un corps à la morgue',
     'MorgueController_recordVisit' => 'Visite de la famille à la morgue',
     'MorgueController_slots' => 'Place de morgue ajoutée',
     'OutsideTestController_saveResult' => 'Résultat d\'une autre structure enregistré',

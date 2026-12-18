@@ -55,6 +55,8 @@ class MorgueBill
     public static function bill(MorgueRecord $r, $at, $user_id)
     {
         if ($r->transaction_id) {
+            self::billMoreDays($r, $at, $user_id);   // PosInnova: the fees were billed earlier (paid at the cashier): the days since
+
             return \App\Transaction::find($r->transaction_id);
         }
         $fee = self::fee($r, $at);
@@ -77,6 +79,39 @@ class MorgueBill
             $r->transaction_id = $tx->id;
             $r->save();
         }
+
+        return $tx;
+    }
+
+    /** Fees not billed yet: the days since the fees were billed (once billed, the body may stay longer). */
+    public static function notBilled(MorgueRecord $r, $at = null): float
+    {
+        if (! $r->transaction_id) {
+            return (float) self::fee($r, $at)['total'];
+        }
+
+        return max(0.0, round(self::fee($r, $at)['total'] - (float) $r->total_fee_charged, 4));
+    }
+
+    /** An invoice for the days in storage after the fees were billed. */
+    private static function billMoreDays(MorgueRecord $r, $at, $user_id)
+    {
+        $more = self::notBilled($r, $at);
+        if ($more <= 0.004) {
+            return null;
+        }
+        $days = (float) $r->daily_storage_fee > 0 ? (int) round($more / (float) $r->daily_storage_fee) : 0;
+        $v = ClinicServices::generic($r->business_id, 'morgue', $user_id);
+        $label = __('morgue.line_more_days', ['name' => $r->deceased_name, 'days' => $days]);
+        $tx = (new HospitalBillingUtil())->chargePatientFee([
+            'business_id' => $r->business_id, 'contact_id' => self::contactFor($r, $user_id),
+            'location_id' => BusinessLocation::where('business_id', $r->business_id)->orderBy('id')->value('id'),
+            'created_by' => $user_id, 'charge_type' => 'morgue', 'description' => mb_substr($label, 0, 250),
+            'lines' => [['variation_id' => $v->id, 'product_id' => $v->product_id, 'quantity' => 1, 'unit_price' => $more, 'note' => mb_substr($label, 0, 180)]],
+            'no_insurance' => true,
+        ]);
+        $r->total_fee_charged = round((float) $r->total_fee_charged + $more, 4);
+        $r->save();
 
         return $tx;
     }

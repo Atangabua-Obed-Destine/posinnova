@@ -96,7 +96,10 @@ class MorgueController extends Controller
                 ->addColumn('action', function ($row) {
                     return '<a href="'.action([\App\Http\Controllers\MorgueController::class, 'show'], [$row->id]).'" class="btn btn-xs btn-info"><i class="fas fa-eye"></i> '.__('messages.view').'</a>';
                 })
-                ->rawColumns(['status', 'action'])
+                ->editColumn('deceased_name', function ($row) {
+                    return '<a href="'.action([\App\Http\Controllers\MorgueController::class, 'show'], [$row->id]).'">'.e($row->deceased_name).'</a>';
+                })
+                ->rawColumns(['status', 'action', 'deceased_name'])
                 ->make(true);
         }
 
@@ -186,6 +189,10 @@ class MorgueController extends Controller
                     }
                 }
             }
+            // the time written when the death was recorded on the ward (no certificate yet)
+            if (empty($prefill['death_at']) && $pd && ! empty($pd->deceased_at)) {
+                $prefill['death_at'] = \Carbon::parse($pd->deceased_at)->format('Y-m-d H:i');
+            }
         }
 
         return view('morgue.create')->with(compact('slots', 'default_daily_fee', 'preselected_patient', 'prefill'));
@@ -255,8 +262,13 @@ class MorgueController extends Controller
             ]);
 
             // PosInnova (safety step 4): a patient of the hospital who died is marked deceased (coming appointments cancelled)
+            $closed = null;
             if ($record->contact_id) {
                 \App\Utils\Deceased::mark((int) $business_id, $record->contact_id, $record->date_of_death, 'morgue', $request->session()->get('user.id'));
+                // PosInnova: the death ends the stay (bed days stop, the bed is free), never blocked by what is owed
+                if (\App\Utils\BodyRelease::ready()) {
+                    $closed = \App\Utils\BodyRelease::endCare((int) $business_id, $record->contact_id, $record->date_of_death, $request->session()->get('user.id'));
+                }
             }
 
             if ($slot) {
@@ -266,7 +278,7 @@ class MorgueController extends Controller
 
             DB::commit();
 
-            $output = ['success' => true, 'msg' => __('lang_v1.morgue_intake_success')];
+            $output = ['success' => true, 'msg' => __('lang_v1.morgue_intake_success').($closed !== null ? ' '.__('morgue.stay_closed', ['amount' => $this->commonUtil->num_f($closed, true)]) : '')];
 
             return redirect()->action([\App\Http\Controllers\MorgueController::class, 'show'], [$record->id])->with('status', $output);
         } catch (\Exception $e) {
@@ -378,84 +390,79 @@ class MorgueController extends Controller
             abort(403, 'Unauthorized action.');
         }
 
-        $request->validate([
-            'released_to' => 'required|string|max:191',
-        ]);
+        $business_id = $request->session()->get('user.business_id');
+        $record = MorgueRecord::forBusiness($business_id)->findOrFail($id);
+        if ($record->status !== 'in_storage') {
+            return redirect()->action([\App\Http\Controllers\MorgueController::class, 'show'], [$id]);
+        }
 
+        // PosInnova: the family's whole bill, who took the body, who answers for what is owed (App\Utils\BodyRelease)
         try {
-            $business_id = $request->session()->get('user.business_id');
-            $record = MorgueRecord::forBusiness($business_id)->with('slot')->findOrFail($id);
-
-            if ($record->status !== 'in_storage') {
-                return redirect()->action([\App\Http\Controllers\MorgueController::class, 'show'], [$id]);
-            }
-
-            if ($record->legal_hold) {
-                return redirect()->back()->with('status', ['success' => false, 'msg' => __('lang_v1.legal_hold_blocks_release')]);
-            }
-
-            // PosInnova (safety step 1): released at a time that has come, not before the body was received
-            // (the storage days were counted from it, possibly below zero)
-            if ($refused = \App\Utils\ClinicalChecks::pastDateRefusal($request->input('released_at'), __('checks.the_release_date'), $record->received_at, __('checks.the_reception_lower'))) {
-                return redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => $refused]);
-            }
-
-            DB::beginTransaction();
-
-            $released_at = $request->filled('released_at') ? \Carbon::parse($request->input('released_at')) : now();
-
-            // PosInnova: the fees are a real invoice now (they used to be computed and never billed), paid here
-            // or left owing only by someone allowed to, with a reason (Clinic settings: morgue_release_needs_payment).
-            $uid = auth()->id();
-            \App\Utils\MorgueBill::bill($record, $released_at, $uid);
-            $record->refresh();
-            $pay = (float) $this->commonUtil->num_uf($request->input('pay_amount') ?: 0);
-            if ($pay > 0) {
-                if (! auth()->user()->can('sell.payments')) {
-                    DB::rollBack();
-                    abort(403, 'Unauthorized action.');
-                }
-                $extra = $request->filled('pay_transaction_no') ? ['transaction_no' => mb_substr($request->input('pay_transaction_no'), 0, 100)] : [];
-                \App\Utils\MorgueBill::pay($record, $pay, $request->input('pay_method', 'cash'), $uid, $extra);
-            }
-            $owed = \App\Utils\MorgueBill::due($record);
-            if ($owed > 0.004 && \App\Utils\ClinicSettings::get($business_id, 'morgue_release_needs_payment')) {
-                $reason = trim((string) $request->input('unpaid_reason'));
-                if (! $request->boolean('release_unpaid') || ! auth()->user()->can('morgue.release_unpaid') || $reason === '') {
-                    DB::rollBack();
-
-                    return redirect()->back()->withInput()->with('status', ['success' => false,
-                        'msg' => $reason === '' && $request->boolean('release_unpaid') ? __('inpatient.err_reason') : __('inpatient.err_morgue_unpaid', ['amount' => $this->commonUtil->num_f($owed, true)])]);
-                }
-            }
-            if ($owed > 0.004) {
-                $record->release_balance = $owed;
-                $record->release_balance_reason = trim((string) $request->input('unpaid_reason')) ?: null;
-            }
-
-            $record->status = 'released';
-            $record->released_at = $released_at;
-            $record->released_to = $request->input('released_to');
-            $record->release_authorized_by = $request->input('release_authorized_by') ?: optional(auth()->user())->user_full_name;
-            $record->save();
-
-            //Free the slot.
-            if ($record->morgue_slot_id) {
-                MorgueSlot::where('id', $record->morgue_slot_id)->update(['status' => 'available']);
-            }
-
-            DB::commit();
-
-            $output = ['success' => true, 'msg' => __('lang_v1.body_released_success')];
-
-            return redirect()->action([\App\Http\Controllers\MorgueController::class, 'show'], [$id])->with('status', $output);
-        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
-            throw $e;
+            $res = \App\Utils\BodyRelease::release($record, $request->all(), auth()->user());
+        } catch (\App\Utils\BodyReleaseException $e) {
+            return redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => $e->getMessage()]);
         } catch (\Exception $e) {
-            DB::rollBack();
             \Log::emergency('File:'.$e->getFile().'Line:'.$e->getLine().'Message:'.$e->getMessage());
 
-            return redirect()->back()->with('status', ['success' => false, 'msg' => __('messages.something_went_wrong')]);
+            return redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => __('messages.something_went_wrong')]);
         }
+        $msg = __('lang_v1.body_released_success');
+        if ($res['paid'] > 0) {
+            $msg .= ' '.__('morgue.paid_now', ['amount' => $this->commonUtil->num_f($res['paid'], true)]);
+        }
+        if ($res['owed'] > 0.004) {
+            $msg .= ' '.__('morgue.left_owed', ['amount' => $this->commonUtil->num_f($res['owed'], true)]);
+        }
+
+        return redirect()->action([\App\Http\Controllers\MorgueController::class, 'show'], [$id])->with('status', ['success' => true, 'msg' => $msg]);
+    }
+
+    /** PosInnova: money the family brings, before the release (on what is billed) or after it (on what was owed). */
+    public function receive(Request $request, $id)
+    {
+        $this->checkHospitalEnabled();
+
+        if (! auth()->user()->can('sell.payments') || ! auth()->user()->can('morgue.view')) {
+            abort(403, 'Unauthorized action.');
+        }
+        $business_id = $request->session()->get('user.business_id');
+        $record = MorgueRecord::forBusiness($business_id)->findOrFail($id);
+        try {
+            $extra = $request->filled('transaction_no') ? ['transaction_no' => mb_substr($request->input('transaction_no'), 0, 100)] : [];
+            $res = \App\Utils\BodyRelease::receive($record, $this->commonUtil->num_uf($request->input('amount') ?: 0), $request->input('method', 'cash'), auth()->id(), $extra);
+        } catch (\App\Utils\BodyReleaseException $e) {
+            return redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => $e->getMessage()]);
+        } catch (\Exception $e) {
+            \Log::emergency('File:'.$e->getFile().'Line:'.$e->getLine().'Message:'.$e->getMessage());
+
+            return redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => __('messages.something_went_wrong')]);
+        }
+
+        return redirect()->action([\App\Http\Controllers\MorgueController::class, 'show'], [$id])
+            ->with('status', ['success' => true, 'msg' => __('morgue.received', ['amount' => $this->commonUtil->num_f($res['paid'], true), 'ref' => $res['ref']])]);
+    }
+
+    /** PosInnova: the release paper, with the acknowledgement of what is still owed, to sign. */
+    public function releaseForm($id)
+    {
+        $this->checkHospitalEnabled();
+
+        if (! auth()->user()->can('morgue.view')) {
+            abort(403, 'Unauthorized action.');
+        }
+        $business_id = request()->session()->get('user.business_id');
+        $record = MorgueRecord::forBusiness($business_id)->with(['contact', 'certifiedBy'])->findOrFail($id);
+        if ($record->status !== 'released') {
+            abort(404);
+        }
+        $business = \App\Business::find($business_id);
+        $owed_now = \App\Utils\BodyRelease::owedNow($record);
+        $ids = array_filter(array_map('intval', (array) json_decode((string) $record->release_invoices, true)));
+        $invoices = $ids ? \App\Transaction::whereIn('id', $ids)->select(['id', 'invoice_no', 'final_total', 'consultation_id',
+            \DB::raw('(SELECT vc.description FROM visit_charges vc WHERE vc.reference_id = transactions.id ORDER BY vc.id LIMIT 1) as charge_description'),
+            \DB::raw("(SELECT GROUP_CONCAT(p.name ORDER BY tsl.id SEPARATOR ', ') FROM transaction_sell_lines tsl JOIN products p ON p.id = tsl.product_id WHERE tsl.transaction_id = transactions.id AND tsl.parent_sell_line_id IS NULL) as items")])->orderBy('id')->get() : collect();
+        $owing_by = $record->release_owing_by ? \App\User::find($record->release_owing_by) : null;
+
+        return view('morgue.release_form')->with(compact('record', 'business', 'owed_now', 'invoices', 'owing_by'));
     }
 }

@@ -999,6 +999,8 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::match(['get', 'post'], 'morgue/slots', [\App\Http\Controllers\MorgueController::class, 'slots']);
     Route::post('morgue/{id}/release', [\App\Http\Controllers\MorgueController::class, 'release']);
     Route::post('morgue/{id}/visit', [\App\Http\Controllers\MorgueController::class, 'recordVisit']);
+    Route::post('morgue/{id}/receive', [\App\Http\Controllers\MorgueController::class, 'receive'])->whereNumber('id');
+    Route::get('morgue/{id}/release-form', [\App\Http\Controllers\MorgueController::class, 'releaseForm'])->whereNumber('id');
     Route::resource('morgue', \App\Http\Controllers\MorgueController::class)->only(['index', 'create', 'store', 'show']);
 
     //Hospital reports

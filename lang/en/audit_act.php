@@ -138,6 +138,7 @@ return [
     'DeliveryController_void' => 'Delivery record cancelled',
     'MorgueController_store' => 'Body received at the mortuary',
     'MorgueController_release' => 'Body released from the mortuary',
+    'MorgueController_receive' => 'Money received for a body at the mortuary',
     'MorgueController_recordVisit' => 'Family visit at the mortuary',
     'MorgueController_slots' => 'Mortuary place added',
     'OutsideTestController_saveResult' => 'Result from another facility recorded',

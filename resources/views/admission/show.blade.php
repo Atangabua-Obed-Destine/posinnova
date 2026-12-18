@@ -53,6 +53,14 @@
                         </a>
                     @endcan
                 @endif
+                @if((($a->status == 'discharged' && $a->discharge_outcome === 'died') || ! empty(optional($pd)->deceased_at)) && \App\Utils\ClinicSettings::sectionOn(session('user.business_id'), 'morgue'))
+                    @php $mg_rec = \App\MorgueRecord::forBusiness($a->business_id)->where('contact_id', $a->contact_id)->latest('id')->first(); @endphp
+                    @if($mg_rec && auth()->user()->can('morgue.view'))
+                        <a href="{{ action([\App\Http\Controllers\MorgueController::class, 'show'], [$mg_rec->id]) }}" class="tw-dw-btn tw-dw-btn-sm tw-dw-btn-outline" id="adm_morgue"><i class="fas fa-procedures"></i> @lang('morgue.in_morgue') {{ $mg_rec->ref_no }}</a>
+                    @elseif(! $mg_rec && auth()->user()->can('morgue.receive'))
+                        <a href="{{ action([\App\Http\Controllers\MorgueController::class, 'create'], ['contact_id' => $a->contact_id]) }}" class="tw-dw-btn tw-dw-btn-sm tw-text-white tw-border-none" style="background:#334155" id="adm_morgue"><i class="fas fa-procedures"></i> @lang('morgue.to_morgue')</a>
+                    @endif
+                @endif
                 <a href="{{ action([\App\Http\Controllers\AdmissionController::class, 'index']) }}" class="tw-dw-btn tw-dw-btn-sm tw-dw-btn-outline">
                     <i class="fa fa-arrow-left"></i> @lang('messages.back')
                 </a>

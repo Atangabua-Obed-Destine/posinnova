@@ -18,6 +18,9 @@
             @endcan
         </div>
 
+        {{-- PosInnova: bodies released while the family still owes (App\Utils\BodyRelease) --}}
+        @include('morgue.partials.owing')
+
         {{-- Slot occupancy grid --}}
         @if($slots->count() > 0)
             <div class="tw-bg-white tw-shadow-sm tw-rounded-xl tw-ring-1 tw-ring-gray-200 tw-p-4 tw-mb-4">
@@ -29,12 +32,12 @@
                             $cls = $slot->status === 'occupied' ? 'tw-bg-red-100 tw-text-red-700 tw-ring-red-300'
                                 : ($slot->status === 'maintenance' ? 'tw-bg-gray-100 tw-text-gray-500 tw-ring-gray-300' : 'tw-bg-green-100 tw-text-green-700 tw-ring-green-300');
                         @endphp
-                        <div class="tw-inline-flex tw-flex-col tw-items-center tw-justify-center tw-min-w-[72px] tw-px-2 tw-py-2 tw-rounded-lg tw-ring-1 {{ $cls }}"
+                        <{{ $rec ? 'a' : 'div' }} @if($rec) href="{{ action([\App\Http\Controllers\MorgueController::class, 'show'], [$rec->id]) }}" @endif class="tw-inline-flex tw-flex-col tw-items-center tw-justify-center tw-min-w-[72px] tw-px-2 tw-py-2 tw-rounded-lg tw-ring-1 {{ $cls }}"
                             title="{{ $rec ? $rec->deceased_name : __('lang_v1.morgue_status_' . ($slot->status === 'occupied' ? 'in_storage' : 'available')) }}">
                             <i class="fas fa-snowflake"></i>
                             <span class="tw-text-xs tw-font-semibold tw-mt-1">{{ $slot->slot_number }}</span>
                             @if($rec)<span class="tw-text-[10px] tw-truncate tw-max-w-[80px]">{{ \Illuminate\Support\Str::limit($rec->deceased_name, 12) }}</span>@endif
-                        </div>
+                        </{{ $rec ? 'a' : 'div' }}>
                     @endforeach
                 </div>
             </div>

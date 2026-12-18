@@ -602,6 +602,10 @@ class AdmissionController extends Controller
             if ($when->lt(Carbon::parse($admission->admission_date))) {
                 $when = Carbon::parse($admission->admission_date);
             }
+            // PosInnova: a death written late: the bed days billed after it come off (unless already paid)
+            if ($request->input('discharge_outcome') === 'died' && \App\Utils\BodyRelease::ready()) {
+                \App\Utils\BodyRelease::dropDaysAfter($admission, $when->copy());
+            }
             $last_billed = \App\AdmissionBedDay::where('admission_id', $admission->id)->max('day_key');
             $min_date = $last_billed ? Carbon::parse($last_billed)->addDays(AdmissionBill::rule($business_id) === 'nights' ? 1 : 0)->startOfDay() : null;
             if ($min_date && $when->copy()->startOfDay()->lt($min_date)) {
@@ -629,7 +633,12 @@ class AdmissionController extends Controller
             if ($help_leave && trim((string) $request->input('unpaid_reason')) === '') {
                 $request->merge(['unpaid_reason' => __('social.leave_reason', ['ref' => $help_leave->ref_no, 'by' => optional($help_leave->decidedBy)->user_full_name])]);
             }
-            if ($owed > 0.004 && ! $help_leave && ClinicSettings::get($business_id, 'discharge_needs_payment')) {
+            // PosInnova: a death ends the stay at once; what is owed is settled with the family at the release of the body
+            $died = $request->input('discharge_outcome') === 'died';
+            if ($died && $owed > 0.004 && trim((string) $request->input('unpaid_reason')) === '') {
+                $request->merge(['unpaid_reason' => __('morgue.died_balance')]);
+            }
+            if ($owed > 0.004 && ! $help_leave && ! $died && ClinicSettings::get($business_id, 'discharge_needs_payment')) {
                 $reason = trim((string) $request->input('unpaid_reason'));
                 if (! $request->boolean('discharge_unpaid') || ! auth()->user()->can('admission.discharge_unpaid')) {
                     DB::rollBack();

@@ -92,7 +92,9 @@
         @endif
         @if($owed_at_discharge > 0.004)@include('clinic.social.partials.cant_pay', ['contact_id' => $a->contact_id, 'owes' => ! $help_leave])@endif
         @if($owed_at_discharge > 0.004 && $needs_payment && ! $help_leave)
-            <div class="ib-leave {{ $can_leave ? '' : 'ib-leave-off' }}">
+            {{-- PosInnova: a death ends the stay at once; the bill is settled at the release of the body --}}
+            <p class="help-block" id="dis_died_note" style="display:none;color:#9a3412;font-weight:600"><i class="fas fa-info-circle" aria-hidden="true"></i> @lang('morgue.died_note')</p>
+            <div class="ib-leave {{ $can_leave ? '' : 'ib-leave-off' }}" id="dis_unpaid_box">
                 <label class="ib-check">
                     <input type="checkbox" name="discharge_unpaid" value="1" id="discharge_unpaid" @if(! $can_leave) disabled @endif @if(old('discharge_unpaid')) checked @endif>
                     <span>@lang('inpatient.discharge_unpaid')</span>
@@ -180,5 +182,7 @@
 @section('javascript')
     <script>
         $(document).on('change', '#discharge_unpaid', function () { $('#unpaid_reason_box').toggle(this.checked); });
+        // PosInnova: "died": no payment asked first (the note says why)
+        $(document).on('change', '#discharge_outcome', function () { var d = this.value === 'died'; $('#dis_died_note').toggle(d); $('#dis_unpaid_box').toggle(!d); }).find('#discharge_outcome').trigger('change');
     </script>
 @endsection

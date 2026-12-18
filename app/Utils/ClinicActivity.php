@@ -64,7 +64,10 @@ class ClinicActivity
         // PosInnova: patients who cannot pay: a request to decide, an answer, payments that did not come (App\Utils\SocialHelp)
         $src['social'] = SocialHelp::available() && SocialHelp::canView($user);
 
-        return ($src['requests'] || $src['waiting'] || $src['resume'] || $src['notify'] || $src['urgent'] || $src['admit'] || $src['meds'] || $src['fluids'] || $src['wardstock'] || $src['theatre'] || $src['social'] || $src['blood_bank'] || $src['blood_ward'] || $src['registers']) ? $src + ['_pending' => $pending] : null;
+        // PosInnova: bodies released while the family owed, the promised date passed (App\Utils\BodyRelease)
+        $src['morgue_debts'] = BodyRelease::ready() && BodyRelease::mayFollow($user);
+
+        return ($src['requests'] || $src['waiting'] || $src['resume'] || $src['notify'] || $src['urgent'] || $src['admit'] || $src['meds'] || $src['fluids'] || $src['wardstock'] || $src['theatre'] || $src['social'] || $src['morgue_debts'] || $src['blood_bank'] || $src['blood_ward'] || $src['registers']) ? $src + ['_pending' => $pending] : null;
     }
 
     /** The list for the widget: {items, needs, total}. */
@@ -121,6 +124,12 @@ class ClinicActivity
                     'snooze' => ! $f['urgent'],
                 ];
             }
+        }
+        if (! empty($src['morgue_debts']) && ($f = BodyRelease::forBubble($user, (int) $business_id))) {
+            $items[] = [
+                'key' => $f['key'], 'kind' => 'morgue_debt', 'group' => 'unfinished', 'id' => $f['key'], 'icon' => 'fa-hand-holding-usd', 'color' => '#b54708',
+                'title' => $f['title'], 'sub' => $f['sub'], 'action' => 'link', 'label' => __('morgue.al_open'), 'url' => $f['url'], 'peek' => __('morgue.al_peek'), 'snooze' => true,
+            ];
         }
         if (! empty($src['theatre'])) {
             foreach (TheatreSafety::toPrepare($business_id, $user) as $b) {
