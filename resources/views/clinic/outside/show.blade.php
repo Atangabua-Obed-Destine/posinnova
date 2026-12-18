@@ -57,7 +57,7 @@
             @elseif($t->status === 'awaited' && \App\Utils\OutsideTests::canRecord())
                 @component('components.widget', ['class' => 'box-solid', 'title' => __('outside.record_result')])
                     <p class="text-muted">@lang('outside.record_hint')</p>
-                    @if($panel)
+                    @if($panel && ($panel === 'fbc' || count(\App\Utils\BloodCount::systemsFor($panel)) > 1))
                         {{-- PosInnova: what the paper shows: its units (kidneys, liver) or its white cell differential (blood count) --}}
                         <form method="GET" action="{{ url('clinic/outside-tests/'.$t->id) }}" id="out_paper_form" style="margin:6px 0 12px;padding:8px 10px;background:#f8fafc;border:1px solid #e5e7eb;border-radius:8px">
                             <div style="display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center">
@@ -71,10 +71,8 @@
                             @else
                                 <label for="paper_units" style="margin:0">@lang('outside.paper_units')</label>
                                 <select name="paper_units" id="paper_units" class="form-control input-sm" style="width:auto;max-width:100%" onchange="this.form.submit()">
-                                    @foreach(\App\Utils\BloodCount::SYSTEMS as $u)
-                                        @if($u === 'si' || collect(\App\Utils\BloodCount::KEYS[$panel])->contains(fn ($k) => isset(\App\Utils\BloodCount::UNITS[$k][$u])))
-                                            <option value="{{ $u }}" @selected($paper['units'] === $u)>@lang('bloodcount.u_'.$u.'_'.$panel)</option>
-                                        @endif
+                                    @foreach(\App\Utils\BloodCount::systemsFor($panel) as $u)
+                                        <option value="{{ $u }}" @selected($paper['units'] === $u)>{{ \App\Utils\BloodCount::unitLabel($u, $panel) }}</option>
                                     @endforeach
                                 </select>
                             @endif

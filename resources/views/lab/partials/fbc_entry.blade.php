@@ -27,7 +27,7 @@
         @else
             {{ $group ? __('bloodcount.hint', ['group' => __('bloodcount.g_' . $group)]) : __('bloodcount.hint_nogroup') }}
         @endif
-        @if ($prevAt)<br><span class="fbc-prev-on">{{ __($panel === 'fbc' ? 'bloodcount.before_on' : 'bloodcount.before_on_' . $panel, ['date' => \Carbon\Carbon::parse($prevAt)->format('d/m/Y')]) }}@if (! empty(reset($before)->where)) · {{ reset($before)->where }}@endif</span>@endif
+        @if ($prevAt)<br><span class="fbc-prev-on">{{ $B::beforeLabel($panel, \Carbon\Carbon::parse($prevAt)->format('d/m/Y')) }}@if (! empty(reset($before)->where)) · {{ reset($before)->where }}@endif</span>@endif
     </p>
     <div class="fbc-head" aria-hidden="true">
         <span>@lang('bloodcount.col_value')</span><span>@lang('bloodcount.col_result')</span><span>@lang('bloodcount.col_range')</span><span>@lang('bloodcount.col_flag')</span>@if ($before)<span>@lang('bloodcount.col_before')</span>@endif
@@ -88,7 +88,9 @@
     .fbc-note { color: #64748b; font-size: 12px; margin: 8px 0 0; }
     @media (max-width: 767px) {
         .fbc-head { display: none; }
-        .fbc-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "l l" "i f" "r b"; padding: 8px 4px; }
+        /* the number box keeps its width; a long flag ("Très bas : prévenir le médecin tout de suite") wraps beside it */
+        .fbc-row { grid-template-columns: minmax(130px, auto) minmax(0, 1fr); grid-template-areas: "l l" "i f" "r b"; padding: 8px 4px; }
+        .fbc-flag .fl { white-space: normal; line-height: 1.3; }
         .fbc-label { grid-area: l; }
         .fbc-in { grid-area: i; }
         .fbc-flag { grid-area: f; text-align: right; }

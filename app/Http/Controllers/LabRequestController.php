@@ -277,10 +277,11 @@ class LabRequestController extends Controller
         $new_flag = $request->input('new_flag');
         $new_flag = in_array($new_flag, ['normal', 'high', 'low', 'critical'], true) ? $new_flag : null;
 
-        // PosInnova: a blood count (kidneys, liver) is corrected value by value; the text and flag follow from the values
+        // PosInnova: a blood count (kidneys, liver, one number) is corrected value by value; the text and flag follow from the
+        // values. A result typed as words before the test had boxes keeps the ordinary correction.
         $panel = null;
         $warnings = [];
-        if ($line && \App\Utils\BloodCount::isLine($line)) {
+        if ($line && \App\Utils\BloodCount::isLine($line) && ($request->has('amend_p') || \App\Utils\BloodCount::valuesFor([$line->id]))) {
             $err = null;
             $panel = \App\Utils\BloodCount::read(\App\Utils\BloodCount::testOf($line), (array) $request->input('amend_p', []), optional($lab_request->patient)->patientDetails, $err, $warnings, $line->resulted_at);
             $refuse = fn ($m) => redirect()->action([\App\Http\Controllers\LabRequestController::class, 'show'], [$lab_request->id])->withInput()->with('status', ['success' => false, 'msg' => $m]);

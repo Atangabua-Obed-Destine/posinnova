@@ -11,6 +11,7 @@
     $panel = $t->panel ?? '';
     $sel = 'pi_fbcset_' . ($t->id ?? 'new');
     $names = collect($B::NAMES)->map(fn ($re) => preg_replace('~^/(.*)/[a-z]*$~s', '$1', $re))->all();
+    $notSingle = preg_replace('~^/(.*)/[a-z]*$~s', '$1', $B::NOT_SINGLE);
 @endphp
 @if ($B::ready())
 <div class="col-sm-12 fbcset" id="{{ $sel }}">
@@ -19,12 +20,12 @@
         <select name="panel" id="{{ $sel }}_panel" class="form-control fbcset-panel" style="max-width:420px;">
             <option value="" @if ($panel === '') selected @endif>@lang('bloodcount.set_auto')</option>
             @foreach ($B::PANELS as $p)
-                <option value="{{ $p }}" @if ($panel === $p) selected @endif>@lang('bloodcount.set_' . $p)</option>
+                <option value="{{ $p }}" @if ($panel === $p) selected @endif>{{ $B::setLabel($p) }}</option>
             @endforeach
             <option value="text" @if ($panel === 'text') selected @endif>@lang('bloodcount.set_text')</option>
         </select>
         @foreach ($B::PANELS as $p)
-            <p class="help-block fbcset-auto" data-p="{{ $p }}" style="display:none;"><i class="fas fa-vial"></i> @lang($p === 'fbc' ? 'bloodcount.set_auto_now' : 'bloodcount.set_auto_now_' . $p)</p>
+            <p class="help-block fbcset-auto" data-p="{{ $p }}" style="display:none;"><i class="fas fa-vial"></i> {{ $B::autoNowLabel($p) }}</p>
         @endforeach
     </div>
     @foreach ($B::PANELS as $p)
@@ -43,13 +44,11 @@
                         <label class="checkbox-inline"><input type="checkbox" name="panel_extra[]" value="{{ $k }}" @if (in_array($k, $o['extra'], true)) checked @endif> @lang('bloodcount.p_' . $k)</label>
                     @endforeach
                 </div>
-            @else
+            @elseif (count($B::systemsFor($p)) > 1)
                 <div class="form-group">
                     <label>@lang('bloodcount.set_units'):</label>
-                    @foreach ($B::SYSTEMS as $u)
-                        @if ($u === 'si' || collect($B::KEYS[$p])->contains(fn ($k) => isset($B::UNITS[$k][$u])))
-                            <div class="radio" style="margin:2px 0;"><label><input type="radio" class="fbcset-u" name="panel_units_{{ $p }}" value="{{ $u }}" @if ($o['units'] === $u) checked @endif> @lang('bloodcount.u_' . $u . '_' . $p)</label></div>
-                        @endif
+                    @foreach ($B::systemsFor($p) as $u)
+                        <div class="radio" style="margin:2px 0;"><label><input type="radio" class="fbcset-u" name="panel_units_{{ $p }}" value="{{ $u }}" @if ($o['units'] === $u) checked @endif> {{ $B::unitLabel($u, $p) }}</label></div>
                     @endforeach
                     <p class="help-block">@lang('bloodcount.set_units_hint')</p>
                 </div>
@@ -90,11 +89,14 @@
     (function () {
         var box = document.getElementById(@json($sel));
         if (!box) { return; }
-        var form = box.closest('form'), sel = box.querySelector('.fbcset-panel'), names = @json($names), res = {};
+        var form = box.closest('form'), sel = box.querySelector('.fbcset-panel'), names = @json($names), singles = @json($B::SINGLES), not1 = new RegExp(@json($notSingle), 'i'), res = {};
         Object.keys(names).forEach(function (p) { res[p] = new RegExp(names[p], 'i'); });
         function looks() {
-            var n = form && form.querySelector('[name="name"]'), c = form && form.querySelector('[name="code"]'), s = (n ? n.value : '') + ' ' + (c ? c.value : '');
-            for (var p in res) { if (res[p].test(s)) { return p; } }
+            var n = form && form.querySelector('[name="name"]'), c = form && form.querySelector('[name="code"]'), nm = n ? n.value : '', s = nm + ' ' + (c ? c.value : '');
+            for (var p in res) {
+                if (singles.indexOf(p) >= 0) { if (!not1.test(nm) && res[p].test(nm)) { return p; } continue; }
+                if (res[p].test(s)) { return p; }
+            }
             return '';
         }
         function show() {

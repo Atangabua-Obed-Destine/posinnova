@@ -12,6 +12,9 @@ use Illuminate\Support\Facades\Schema;
  * PosInnova laboratory: blood tests entered value by value ("panels") - the full blood count (FBC, NFS), the kidneys
  * and salts (U&E, ionogramme, bilan rénal) and the liver tests (LFT, bilan hépatique).
  *
+ * Single-number tests are typed the same way, one box: blood sugar (fasting / random), haemoglobin, creatinine, urea,
+ * potassium, sodium, bilirubin - each a "panel" of one value (its key).
+ *
  * Kidneys and liver: each laboratory works in its own units (SI: mmol/L, µmol/L; "conventional": mg/dL; the French
  * way: g/L, mg/L), chosen in the test's settings. Ranges and limits are kept in the SI unit and shown in the chosen one.
  *
@@ -62,15 +65,22 @@ class BloodCount
         'ggt' => ['U/L', 0, 1, 5000, 'liver'],
         'tprot' => ['g/L', 0, 20, 150, 'liver'],
         'alb' => ['g/L', 0, 5, 70, 'liver'],
+        // blood sugar (glucose), fasting and random
+        'fbs' => ['mmol/L', 1, 1, 60, 'one'],
+        'rbs' => ['mmol/L', 1, 1, 60, 'one'],
     ];
 
-    const PANELS = ['fbc', 'renal', 'liver'];
+    /** Tests of one value: the panel is the value's key. */
+    const SINGLES = ['fbs', 'rbs', 'hb', 'creat', 'urea', 'k', 'na', 'tbil'];
+
+    const PANELS = ['fbc', 'renal', 'liver', 'fbs', 'rbs', 'hb', 'creat', 'urea', 'k', 'na', 'tbil'];
 
     /** Every value a panel may have. */
     const KEYS = [
         'fbc' => ['hb', 'wbc', 'plt', 'rbc', 'hct', 'mcv', 'mch', 'mchc', 'neut', 'lymph', 'mono', 'eos', 'baso', 'gran', 'lym3', 'mid', 'rdw', 'mpv', 'anc'],
         'renal' => ['urea', 'creat', 'na', 'k', 'cl', 'hco3'],
         'liver' => ['tbil', 'dbil', 'alt', 'ast', 'alp', 'ggt', 'tprot', 'alb'],
+        'fbs' => ['fbs'], 'rbs' => ['rbs'], 'hb' => ['hb'], 'creat' => ['creat'], 'urea' => ['urea'], 'k' => ['k'], 'na' => ['na'], 'tbil' => ['tbil'],
     ];
 
     /** The units a laboratory may work in other than SI: key => system => [unit, × to SI, decimals]. */
@@ -81,15 +91,17 @@ class BloodCount
         'dbil' => ['conv' => ['mg/dL', 17.1, 1], 'fr' => ['mg/L', 1.71, 1]],
         'tprot' => ['conv' => ['g/dL', 10, 1]],
         'alb' => ['conv' => ['g/dL', 10, 1]],
+        'fbs' => ['conv' => ['mg/dL', 0.0555, 0], 'fr' => ['g/L', 5.55, 2]],
+        'rbs' => ['conv' => ['mg/dL', 0.0555, 0], 'fr' => ['g/L', 5.55, 2]],
     ];
 
     const SYSTEMS = ['si', 'conv', 'fr'];
 
     /** The value drawn over time on the result page. */
-    const TREND = ['fbc' => 'hb', 'renal' => 'creat', 'liver' => 'tbil'];
+    const TREND = ['fbc' => 'hb', 'renal' => 'creat', 'liver' => 'tbil', 'fbs' => 'fbs', 'rbs' => 'rbs', 'hb' => 'hb', 'creat' => 'creat', 'urea' => 'urea', 'k' => 'k', 'na' => 'na', 'tbil' => 'tbil'];
 
     /** Needed to validate: the blood count's three main values (kidneys, liver: any one value is enough). */
-    const REQUIRED = ['fbc' => ['hb', 'wbc', 'plt'], 'renal' => [], 'liver' => []];
+    const REQUIRED = ['fbc' => ['hb', 'wbc', 'plt'], 'renal' => [], 'liver' => [], 'fbs' => ['fbs'], 'rbs' => ['rbs'], 'hb' => ['hb'], 'creat' => ['creat'], 'urea' => ['urea'], 'k' => ['k'], 'na' => ['na'], 'tbil' => ['tbil']];
 
     const GROUPS = ['newborn', 'infant', 'child', 'man', 'woman'];
 
@@ -100,40 +112,53 @@ class BloodCount
     const RANGES = [
         'newborn' => ['hb' => [13.5, 21.5], 'wbc' => [9, 30], 'plt' => [150, 450], 'rbc' => [3.9, 6.3], 'hct' => [42, 65], 'mcv' => [95, 121], 'mch' => [31, 37], 'mchc' => [30, 36],
             'neut' => [40, 80], 'lymph' => [20, 40], 'mono' => [2, 12], 'eos' => [0, 6], 'baso' => [0, 1], 'gran' => [40, 80], 'lym3' => [20, 40], 'mid' => [3, 15], 'rdw' => [11.5, 16], 'mpv' => [7.5, 11.5], 'anc' => [5, 21],
-            'urea' => [1, 5], 'creat' => [27, 88], 'na' => [133, 146], 'k' => [3.7, 5.9], 'cl' => [96, 111], 'hco3' => [17, 24], 'tbil' => [0, 205], 'dbil' => [0, 10], 'alt' => [0, 50], 'ast' => [0, 100], 'alp' => [150, 420], 'ggt' => [0, 200], 'tprot' => [46, 70], 'alb' => [28, 44]],
+            'urea' => [1, 5], 'creat' => [27, 88], 'na' => [133, 146], 'k' => [3.7, 5.9], 'cl' => [96, 111], 'hco3' => [17, 24], 'tbil' => [0, 205], 'dbil' => [0, 10], 'alt' => [0, 50], 'ast' => [0, 100], 'alp' => [150, 420], 'ggt' => [0, 200], 'tprot' => [46, 70], 'alb' => [28, 44], 'fbs' => [2.6, 5.5], 'rbs' => [2.6, 7.8]],
         'infant' => ['hb' => [10.5, 13.5], 'wbc' => [6, 17.5], 'plt' => [150, 450], 'rbc' => [3.7, 5.3], 'hct' => [33, 39], 'mcv' => [70, 86], 'mch' => [23, 31], 'mchc' => [30, 36],
             'neut' => [20, 45], 'lymph' => [40, 70], 'mono' => [2, 10], 'eos' => [0, 6], 'baso' => [0, 1], 'gran' => [20, 45], 'lym3' => [40, 70], 'mid' => [3, 15], 'rdw' => [11.5, 15], 'mpv' => [7.5, 11.5], 'anc' => [1, 8.5],
-            'urea' => [1.4, 5.4], 'creat' => [18, 35], 'na' => [133, 145], 'k' => [4.1, 5.3], 'cl' => [98, 107], 'hco3' => [18, 25], 'tbil' => [0, 21], 'dbil' => [0, 5], 'alt' => [0, 45], 'ast' => [0, 60], 'alp' => [150, 420], 'ggt' => [0, 60], 'tprot' => [51, 73], 'alb' => [33, 47]],
+            'urea' => [1.4, 5.4], 'creat' => [18, 35], 'na' => [133, 145], 'k' => [4.1, 5.3], 'cl' => [98, 107], 'hco3' => [18, 25], 'tbil' => [0, 21], 'dbil' => [0, 5], 'alt' => [0, 45], 'ast' => [0, 60], 'alp' => [150, 420], 'ggt' => [0, 60], 'tprot' => [51, 73], 'alb' => [33, 47], 'fbs' => [3.3, 5.5], 'rbs' => [3.3, 7.8]],
         'child' => ['hb' => [11.5, 15.5], 'wbc' => [5, 13], 'plt' => [150, 450], 'rbc' => [4, 5.2], 'hct' => [35, 45], 'mcv' => [77, 95], 'mch' => [25, 33], 'mchc' => [31, 37],
             'neut' => [30, 60], 'lymph' => [30, 55], 'mono' => [2, 10], 'eos' => [0, 6], 'baso' => [0, 1], 'gran' => [30, 60], 'lym3' => [30, 55], 'mid' => [3, 15], 'rdw' => [11.5, 14.5], 'mpv' => [7.5, 11.5], 'anc' => [1.5, 8],
-            'urea' => [1.8, 6.4], 'creat' => [27, 62], 'na' => [135, 145], 'k' => [3.5, 5], 'cl' => [98, 107], 'hco3' => [20, 28], 'tbil' => [0, 21], 'dbil' => [0, 5], 'alt' => [0, 40], 'ast' => [0, 50], 'alp' => [100, 400], 'ggt' => [0, 40], 'tprot' => [60, 80], 'alb' => [35, 50]],
+            'urea' => [1.8, 6.4], 'creat' => [27, 62], 'na' => [135, 145], 'k' => [3.5, 5], 'cl' => [98, 107], 'hco3' => [20, 28], 'tbil' => [0, 21], 'dbil' => [0, 5], 'alt' => [0, 40], 'ast' => [0, 50], 'alp' => [100, 400], 'ggt' => [0, 40], 'tprot' => [60, 80], 'alb' => [35, 50], 'fbs' => [3.3, 5.5], 'rbs' => [3.3, 7.8]],
         'man' => ['hb' => [13, 17], 'wbc' => [3.5, 10], 'plt' => [150, 400], 'rbc' => [4.5, 5.9], 'hct' => [40, 52], 'mcv' => [80, 100], 'mch' => [27, 33], 'mchc' => [32, 36],
             'neut' => [40, 75], 'lymph' => [20, 45], 'mono' => [2, 10], 'eos' => [1, 6], 'baso' => [0, 1], 'gran' => [50, 70], 'lym3' => [20, 45], 'mid' => [3, 15], 'rdw' => [11.5, 14.5], 'mpv' => [7.5, 11.5], 'anc' => [1.5, 7],
-            'urea' => [2.5, 7.8], 'creat' => [62, 106], 'na' => [135, 145], 'k' => [3.5, 5.1], 'cl' => [98, 107], 'hco3' => [22, 29], 'tbil' => [0, 21], 'dbil' => [0, 5], 'alt' => [0, 45], 'ast' => [0, 40], 'alp' => [40, 130], 'ggt' => [0, 60], 'tprot' => [60, 80], 'alb' => [35, 50]],
+            'urea' => [2.5, 7.8], 'creat' => [62, 106], 'na' => [135, 145], 'k' => [3.5, 5.1], 'cl' => [98, 107], 'hco3' => [22, 29], 'tbil' => [0, 21], 'dbil' => [0, 5], 'alt' => [0, 45], 'ast' => [0, 40], 'alp' => [40, 130], 'ggt' => [0, 60], 'tprot' => [60, 80], 'alb' => [35, 50], 'fbs' => [3.9, 5.5], 'rbs' => [3.9, 7.8]],
         'woman' => ['hb' => [12, 15.5], 'wbc' => [3.5, 10], 'plt' => [150, 400], 'rbc' => [4, 5.2], 'hct' => [36, 46], 'mcv' => [80, 100], 'mch' => [27, 33], 'mchc' => [32, 36],
             'neut' => [40, 75], 'lymph' => [20, 45], 'mono' => [2, 10], 'eos' => [1, 6], 'baso' => [0, 1], 'gran' => [50, 70], 'lym3' => [20, 45], 'mid' => [3, 15], 'rdw' => [11.5, 14.5], 'mpv' => [7.5, 11.5], 'anc' => [1.5, 7],
-            'urea' => [2.5, 7.8], 'creat' => [44, 80], 'na' => [135, 145], 'k' => [3.5, 5.1], 'cl' => [98, 107], 'hco3' => [22, 29], 'tbil' => [0, 21], 'dbil' => [0, 5], 'alt' => [0, 35], 'ast' => [0, 35], 'alp' => [35, 105], 'ggt' => [0, 40], 'tprot' => [60, 80], 'alb' => [35, 50]],
+            'urea' => [2.5, 7.8], 'creat' => [44, 80], 'na' => [135, 145], 'k' => [3.5, 5.1], 'cl' => [98, 107], 'hco3' => [22, 29], 'tbil' => [0, 21], 'dbil' => [0, 5], 'alt' => [0, 35], 'ast' => [0, 35], 'alp' => [35, 105], 'ggt' => [0, 40], 'tprot' => [60, 80], 'alb' => [35, 50], 'fbs' => [3.9, 5.5], 'rbs' => [3.9, 7.8]],
     ];
 
     /** Values that call the doctor at once: key => [below, above] (null: no limit). Newborns have their own high Hb and WBC. */
     const CRITICAL = ['hb' => [7, 20], 'wbc' => [2, 30], 'plt' => [50, 1000], 'anc' => [0.5, null],
-        'k' => [2.8, 6.2], 'na' => [120, 160], 'hco3' => [10, 40], 'creat' => [null, 442]];
+        'k' => [2.8, 6.2], 'na' => [120, 160], 'hco3' => [10, 40], 'creat' => [null, 442], 'fbs' => [2.5, 25], 'rbs' => [2.5, 25]];
 
     /** A newborn: its own Hb, WBC and potassium; jaundice (bilirubin over 257 µmol/L = 15 mg/dL) calls the doctor. */
-    const CRITICAL_NEWBORN = ['hb' => [10, 24], 'wbc' => [5, 40], 'k' => [2.5, 7], 'tbil' => [null, 257]];
+    const CRITICAL_NEWBORN = ['hb' => [10, 24], 'wbc' => [5, 40], 'k' => [2.5, 7], 'tbil' => [null, 257], 'fbs' => [2.6, 20], 'rbs' => [2.6, 20]];
 
     /** The names a laboratory gives these tests. */
     const NAMES = [
         'fbc' => '/full\s*blood\s*count|complete\s*blood\s*count|blood\s*count|num[eé]ration\s*formule|h[eé]mogramme|\b(nfs|fbc|cbc)\b/iu',
         'renal' => '/\bu\s*(&|and|et|\/)\s*e\b|ur[eé]e?a?\s*(&|and|et)\s*[eé]lectrolytes?|[eé]lectrolytes|ionogramme|kidney\s*function|renal\s*function|fonction\s*r[eé]nale|bilan\s*r[eé]nal|\b(rft|kft|ue)\b/iu',
         'liver' => '/liver\s*function|hepatic\s*(panel|function)|fonction\s*h[eé]patique|bilan\s*h[eé]patique|\blfts?\b/iu',
+        // one value (checked after the panels, and never when NOT_SINGLE says it is something else)
+        'fbs' => '/fasting\s*(blood\s*|plasma\s*)?(sugar|glucose)|\bfbs\b|\bfbg\b|\bfpg\b|glyc[eé]mie\s*[àa]\s*jeun|\bgaj\b/iu',
+        'rbs' => '/random\s*(blood\s*)?(sugar|glucose)|\brbs\b|\brbg\b|blood\s*(sugar|glucose)|glyc[eé]mie|\bglucose\b|post\s*-?\s*prandial/iu',
+        'hb' => '/^\s*(taux\s*d\W?)?(h(ae|e|a)?moglobin[e]?|h[eé]moglobine|hb|hgb)(\s*(level|rate|taux))?\s*(\(.*\))?\s*$/iu',
+        'creat' => '/^\s*(serum\s*|blood\s*|plasma\s*)?cr[eé]atinine?(\s*(s[eé]rique|sanguine))?\s*(\(.*\))?\s*$|cr[eé]atinin[eé]mie/iu',
+        'urea' => '/^\s*(serum\s*|blood\s*|plasma\s*)?ur[eé]e?a?(\s*(s[eé]rique|sanguine))?\s*(\(.*\))?\s*$|ur[eé]mie/iu',
+        'k' => '/^\s*(serum\s*|plasma\s*)?potassium(\s*(s[eé]rique|sanguin))?\s*(\(.*\))?\s*$|kali[eé]mie/iu',
+        'na' => '/^\s*(serum\s*|plasma\s*)?sodium(\s*(s[eé]rique|sanguin))?\s*(\(.*\))?\s*$|natr[eé]mie/iu',
+        'tbil' => '/bilirubin|bilirubine/iu',
     ];
+
+    /** Names that look like a one-value test but are another thing (urine, tolerance test, HbA1c, electrophoresis...). */
+    const NOT_SINGLE = '/urin|tol[eé]ran|ogtt|hgpo|provoqu|a1c|glyqu|glycat|glycos|electro|[eé]lectro|genotyp|sickle|falciform|\bcsf\b|\blcr\b|liquid|clearance|ratio|direct|conjug|indirect|fr[ae]ction|profile|profil|curve|courbe|cycle|phosphat|g6pd|dehydrog|d[eé]shydrog/iu';
 
     /** The words of the text kept on the line (short, both languages read them). */
     const SHORT = ['hb' => 'Hb', 'wbc' => 'WBC', 'plt' => 'PLT', 'rbc' => 'RBC', 'hct' => 'Hct', 'mcv' => 'MCV', 'mch' => 'MCH', 'mchc' => 'MCHC',
         'neut' => 'Neut', 'lymph' => 'Lymph', 'mono' => 'Mono', 'eos' => 'Eos', 'baso' => 'Baso', 'gran' => 'Gran', 'lym3' => 'Lymph', 'mid' => 'Mid', 'rdw' => 'RDW', 'mpv' => 'MPV', 'anc' => 'ANC',
         'urea' => 'Urea', 'creat' => 'Creat', 'na' => 'Na', 'k' => 'K', 'cl' => 'Cl', 'hco3' => 'HCO3',
-        'tbil' => 'T.Bil', 'dbil' => 'D.Bil', 'alt' => 'ALT', 'ast' => 'AST', 'alp' => 'ALP', 'ggt' => 'GGT', 'tprot' => 'Prot', 'alb' => 'Alb'];
+        'tbil' => 'T.Bil', 'dbil' => 'D.Bil', 'alt' => 'ALT', 'ast' => 'AST', 'alp' => 'ALP', 'ggt' => 'GGT', 'tprot' => 'Prot', 'alb' => 'Alb',
+        'fbs' => 'Glucose', 'rbs' => 'Glucose'];
 
     private static $ready;
 
@@ -156,6 +181,14 @@ class BloodCount
         }
         $name = (string) $test->name.' '.(string) $test->code;
         foreach (self::NAMES as $p => $re) {
+            if (in_array($p, self::SINGLES, true)) {
+                // a one-value test: by its name only (a code like HB may be hepatitis B), never something else that mentions it
+                if (preg_match(self::NOT_SINGLE, (string) $test->name) || ! preg_match($re, (string) $test->name)) {
+                    continue;
+                }
+
+                return $p;
+            }
             if (preg_match($re, $name)) {
                 return $p;
             }
@@ -196,7 +229,59 @@ class BloodCount
     /** The words heading a panel. */
     public static function title(?string $panel): string
     {
+        if (in_array($panel, self::SINGLES, true)) {
+            return __('bloodcount.p_'.$panel);
+        }
+
         return __(in_array($panel, ['renal', 'liver'], true) ? 'bloodcount.t_'.$panel : 'bloodcount.title');
+    }
+
+    /** "Correct the blood count / the kidney tests / the blood sugar". */
+    public static function amendTitle(?string $panel): string
+    {
+        if (in_array($panel, self::SINGLES, true)) {
+            return __('bloodcount.amend_title_one', ['what' => __('bloodcount.p_'.$panel)]);
+        }
+
+        return __(in_array($panel, ['renal', 'liver'], true) ? 'bloodcount.amend_title_'.$panel : 'bloodcount.amend_title');
+    }
+
+    /** "Last kidney tests: 12/03/2026" above the boxes (one value: "Last result"). */
+    public static function beforeLabel(string $panel, string $date): string
+    {
+        $k = $panel === 'fbc' ? 'before_on' : (in_array($panel, self::SINGLES, true) ? 'before_on_one' : 'before_on_'.$panel);
+
+        return __('bloodcount.'.$k, ['date' => $date]);
+    }
+
+    /** The test settings' words for a panel: its choice in the list, "recognised by its name", a unit system. */
+    public static function setLabel(string $panel): string
+    {
+        return in_array($panel, self::SINGLES, true) ? __('bloodcount.set_one', ['what' => __('bloodcount.p_'.$panel)]) : __('bloodcount.set_'.$panel);
+    }
+
+    public static function autoNowLabel(string $panel): string
+    {
+        if (in_array($panel, self::SINGLES, true)) {
+            return __('bloodcount.set_auto_now_one', ['what' => __('bloodcount.p_'.$panel)]);
+        }
+
+        return __($panel === 'fbc' ? 'bloodcount.set_auto_now' : 'bloodcount.set_auto_now_'.$panel);
+    }
+
+    public static function unitLabel(string $sys, string $panel): string
+    {
+        if (in_array($panel, self::SINGLES, true)) {
+            return $sys === 'si' ? __('bloodcount.u_si_one', ['u' => self::PARAMS[$panel][0]]) : (self::UNITS[$panel][$sys][0] ?? $sys);
+        }
+
+        return __('bloodcount.u_'.$sys.'_'.$panel);
+    }
+
+    /** The unit systems offered for a panel (SI always; the others when one of its values has them). */
+    public static function systemsFor(string $panel): array
+    {
+        return array_values(array_filter(self::SYSTEMS, fn ($u) => $u === 'si' || collect(self::KEYS[$panel] ?? [])->contains(fn ($k) => isset(self::UNITS[$k][$u]))));
     }
 
     /** The unit a value is typed in for this test: [unit, × to SI, decimals]. */
@@ -256,8 +341,16 @@ class BloodCount
 
         return ['diff' => in_array($o['diff'] ?? '5', ['5', '3', 'none'], true) ? ($o['diff'] ?? '5') : '5',
             'extra' => array_values(array_intersect((array) ($o['extra'] ?? ['rdw']), ['rdw', 'mpv'])),
-            'units' => in_array($o['units'] ?? 'si', self::SYSTEMS, true) ? ($o['units'] ?? 'si') : 'si',
+            'units' => in_array($o['units'] ?? null, self::SYSTEMS, true) ? $o['units'] : self::unitsFromText($test->unit ?? null),
             'ranges' => is_array($o['ranges'] ?? null) ? $o['ranges'] : []];
+    }
+
+    /** Units not chosen yet: those already written on the test (mg/dl: the American way; g/l, mg/l: the French way). */
+    private static function unitsFromText($unit): string
+    {
+        $u = strtolower(str_replace([' ', 'µ'], ['', 'u'], (string) $unit));
+
+        return str_contains($u, 'mg/dl') ? 'conv' : (in_array($u, ['g/l', 'mg/l'], true) ? 'fr' : 'si');
     }
 
     /** The values asked, in order. */
@@ -438,6 +531,29 @@ class BloodCount
         }
         if (isset($base['alb'], $base['tprot']) && $base['alb'] > $base['tprot'] + 1e-9) {
             $warn[] = Unusual::warning('alb', __('bloodcount.w_alb'));
+        }
+        // very low or very high - but normal in another unit (creatinine 62 typed in mg/L from a paper in µmol/L), or so far
+        // out that it is more likely another unit where it is not dangerous (fasting sugar 1.1: g/L, not mmol/L): asked
+        // before the doctor is called. An ordinary dangerous value (sugar 2.2 mmol/L) is not questioned.
+        $crit = ($group === 'newborn' ? self::CRITICAL_NEWBORN : []) + self::CRITICAL;
+        foreach ($out as $k => $x) {
+            if (! str_starts_with($x['flag'], 'critical') || ! isset(self::UNITS[$k])) {
+                continue;
+            }
+            $r = self::rangeBase($test, $group, $k);
+            [$clo, $chi] = $crit[$k] ?? [null, null];
+            $si = $base[$k];
+            $far = ($clo !== null && $si < $clo / 2) || ($chi !== null && $si > $chi * 2);
+            $all = ['si' => [self::PARAMS[$k][0], 1, self::PARAMS[$k][1]]] + self::UNITS[$k];
+            foreach ($all as [$u2, $f2]) {
+                $o = $x['value'] * $f2;
+                $normal = $r && $o >= $r[0] && $o <= $r[1];
+                $safe = $o >= self::PARAMS[$k][2] && $o <= self::PARAMS[$k][3] && ($clo === null || $o >= $clo) && ($chi === null || $o <= $chi);
+                if ($u2 !== $x['unit'] && ($normal || ($far && $safe))) {
+                    $warn[] = Unusual::warning('unit_'.$k, __('bloodcount.w_unit', ['what' => __('bloodcount.p_'.$k), 'v' => self::fmt($x['value'], self::decFor($k, $x['unit'])), 'unit' => $x['unit'], 'other' => $u2]));
+                    break;
+                }
+            }
         }
 
         return $out;
@@ -620,14 +736,14 @@ class BloodCount
                 ->orderByDesc('o.result_date')->orderByDesc('o.id')->first(['o.id', 'o.result_date', 'o.done_at_facility']);
         }
         if ($out && (! $prev || $out->result_date > Carbon::parse($at)->toDateString())) {
-            return DB::table('lab_result_values')->where('outside_test_id', $out->id)->get()
+            return DB::table('lab_result_values')->where('outside_test_id', $out->id)->whereIn('key', $keys)->get()
                 ->mapWithKeys(fn ($r) => [$r->key => (object) ((array) $r + ['at' => $out->result_date, 'where' => $out->done_at_facility])])->all();
         }
         if (! $prev) {
             return [];
         }
 
-        return DB::table('lab_result_values')->where('lab_request_line_id', $prev)->get()
+        return DB::table('lab_result_values')->where('lab_request_line_id', $prev)->whereIn('key', $keys)->get()
             ->mapWithKeys(fn ($r) => [$r->key => (object) ((array) $r + ['at' => $at])])->all();
     }
 

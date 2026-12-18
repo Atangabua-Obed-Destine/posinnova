@@ -81,13 +81,15 @@
                     @php
                         // PosInnova: a blood count shows its values one by one (BloodCount)
                         $fbc_rows = \App\Utils\BloodCount::valuesFor($lr->lines->pluck('id'));
-                        $fbc_lines = $lr->lines->filter(fn ($l) => \App\Utils\BloodCount::isLine($l));
+                        // (a result typed as text before the test was value by value keeps the ordinary correction)
+                        $fbc_lines = $lr->lines->filter(fn ($l) => \App\Utils\BloodCount::isLine($l) && (! empty($fbc_rows[$l->id]) || $l->result_value === null));
                     @endphp
                     @foreach($lr->lines as $line)
                         <tr>
                             <td>{{ $line->test_name }}</td>
                             @if (! empty($fbc_rows[$line->id]))
                             <td colspan="3">
+                                @if (in_array(\App\Utils\BloodCount::panelOfLine($line), \App\Utils\BloodCount::SINGLES, true))<strong>{{ $line->result_value }}</strong> · @endif
                                 <a href="#fbc_res_{{ $line->id }}"><i class="fas fa-arrow-down"></i> @lang('bloodcount.see_below')</a>
                                 @if (($amendments ?? collect())->where('lab_request_line_id', $line->id)->count())
                                     <span class="label label-warning">@lang('clinic.amended')</span>
@@ -154,7 +156,7 @@
                     $mine = (int) old('line_id') === $line->id && is_array(old('amend_p'));
                     $fbc_vals = $mine ? old('amend_p') : collect($fbc_rows[$line->id] ?? [])->map(fn ($r, $k) => \App\Utils\BloodCount::fmt($r->value, \App\Utils\BloodCount::decFor($k, $r->unit)))->all();
                     $fbc_p = \App\Utils\BloodCount::panelOfLine($line);
-                    $fbc_at = in_array($fbc_p, ['renal', 'liver'], true) ? __('bloodcount.amend_title_' . $fbc_p) : __('bloodcount.amend_title');
+                    $fbc_at = \App\Utils\BloodCount::amendTitle($fbc_p);
                 @endphp
                 @component('components.widget', ['class' => 'box-solid', 'title' => $fbc_at . ' · ' . $line->test_name])
                     <details class="fbc-amend" @if ($mine) open @endif>

@@ -63,7 +63,8 @@
             <polyline points="{{ $pts }}" fill="none" stroke="#0f766e" stroke-width="2"/>
             @foreach ($trend as $i => $t)
                 <circle cx="{{ round($px($i), 1) }}" cy="{{ round($py($t['y']), 1) }}" r="3" fill="{{ $bad($t['y']) ? '#dc2626' : '#0f766e' }}"/>
-                <text x="{{ round($px($i), 1) }}" y="{{ $H - 2 }}" font-size="9" text-anchor="middle" fill="#64748b">{{ $t['t'] }}</text>
+                {{-- the first and last dates kept inside the drawing --}}
+                <text x="{{ $n > 1 && $i === 0 ? 1 : ($n > 1 && $i === $n - 1 ? $W - 1 : round($px($i), 1)) }}" y="{{ $H - 2 }}" font-size="9" text-anchor="{{ $n > 1 && $i === 0 ? 'start' : ($n > 1 && $i === $n - 1 ? 'end' : 'middle') }}" fill="#64748b">{{ $t['t'] }}</text>
                 <text x="{{ round($px($i), 1) }}" y="{{ round($py($t['y']), 1) - 5 }}" font-size="9" text-anchor="middle" fill="#334155">{{ $B::fmt($t['y'], $tdec) }}</text>
             @endforeach
         </svg>

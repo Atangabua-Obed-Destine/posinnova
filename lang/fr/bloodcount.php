@@ -67,7 +67,7 @@ return [
     'notes' => 'Notes (frottis, p. ex. « cellules cibles, drépanocytes vus »)',
 
     'set_form' => 'Forme du résultat',
-    'set_auto' => 'Automatique (NFS, bilan rénal ou hépatique quand le nom le dit)',
+    'set_auto' => 'Automatique (NFS, bilan rénal, hépatique, glycémie, Hb, créatinine... quand le nom le dit)',
     'set_fbc' => 'NFS : une case par valeur',
     'set_text' => 'Texte libre',
     'set_auto_now' => 'Cet examen est reconnu comme une NFS par son nom.',
@@ -125,4 +125,18 @@ return [
     'notes_chem' => 'Remarques (ex. « prélèvement légèrement hémolysé », « sérum lactescent »)',
     'hint_paper' => 'Tapez les valeurs comme imprimées sur le papier. Les normales montrées sont les habituelles pour ce patient (:group) ; les indications les suivent.',
     'hint_paper_nogroup' => 'Tapez les valeurs comme imprimées sur le papier. L\'âge ou le sexe du patient manque au dossier : les normales adultes les plus larges sont montrées.',
+    // examens d'une seule valeur
+    'p_fbs' => 'Glycémie (à jeun)',
+    'p_rbs' => 'Glycémie (aléatoire)',
+    'set_one' => ':what : une case avec ses normales',
+    'set_auto_now_one' => 'Cet examen est reconnu comme :what par son nom.',
+    'u_si_one' => ':u (unités internationales)',
+    'amend_title_one' => 'Corriger : :what',
+    'before_on_one' => 'Dernier résultat : :date',
+    'w_unit' => ':what :v :unit est dangereusement bas ou élevé, mais en :other ce ne serait pas dangereux. Vérifiez l\'unité sur l\'automate ou le papier avant que le médecin soit appelé.',
+    'trend_fbs' => 'La glycémie dans le temps',
+    'trend_rbs' => 'La glycémie dans le temps',
+    'trend_urea' => 'L\'urée dans le temps',
+    'trend_k' => 'Le potassium dans le temps',
+    'trend_na' => 'Le sodium dans le temps',
 ];

@@ -129,7 +129,7 @@
         'patient' => __('lang_v1.patient'),
         'name' => optional($lr->patient)->name,
         'partial' => __('clinic.lab_partial_note'),
-        'bad' => $lr->lines->contains(fn ($l) => in_array(\App\Utils\BloodCount::panelOfLine($l), ['renal', 'liver'], true)) ? __('bloodcount.js_bad_any') : __('bloodcount.js_bad'),
+        'bad' => $lr->lines->contains(fn ($l) => ! in_array(\App\Utils\BloodCount::panelOfLine($l), [null, 'fbc'], true)) ? __('bloodcount.js_bad_any') : __('bloodcount.js_bad'),
     ];
 @endphp
 @include('clinic.partials.points_js')

@@ -68,7 +68,7 @@ return [
 
     // test settings
     'set_form' => 'Result form',
-    'set_auto' => 'Automatic (blood count, kidneys or liver tests when the name says so)',
+    'set_auto' => 'Automatic (blood count, kidneys, liver, blood sugar, Hb, creatinine... when the name says so)',
     'set_fbc' => 'Blood count: one box per value',
     'set_text' => 'Free text',
     'set_auto_now' => 'This test is recognised as a blood count by its name.',
@@ -126,4 +126,18 @@ return [
     'notes_chem' => 'Notes (e.g. "sample slightly haemolysed", "lipaemic serum")',
     'hint_paper' => 'Type the values as printed on the paper. The normal range shown is the usual one for this patient (:group); the flags follow it.',
     'hint_paper_nogroup' => 'Type the values as printed on the paper. The patient\'s age or sex is not on file, so the widest adult range is shown.',
+    // one-value tests
+    'p_fbs' => 'Blood sugar (fasting)',
+    'p_rbs' => 'Blood sugar (random)',
+    'set_one' => ':what: one box with its normal range',
+    'set_auto_now_one' => 'This test is recognised as :what by its name.',
+    'u_si_one' => ':u (international units)',
+    'amend_title_one' => 'Correct: :what',
+    'before_on_one' => 'Last result: :date',
+    'w_unit' => ':what :v :unit is dangerously low or high, but in :other it would not be dangerous. Check the unit on the machine or the paper before the doctor is called.',
+    'trend_fbs' => 'Blood sugar over time',
+    'trend_rbs' => 'Blood sugar over time',
+    'trend_urea' => 'Urea over time',
+    'trend_k' => 'Potassium over time',
+    'trend_na' => 'Sodium over time',
 ];
