@@ -446,6 +446,7 @@ return [
     'n_variationtemplate' => 'Variation',
     'n_variationvaluetemplate' => 'Variation value',
     'n_visitcharge' => 'Visit charge',
+    'n_visitcheck' => 'Check of vital signs',
     'n_ward' => 'Ward',
     'n_wardtransfer' => 'Transfer',
     'n_warranty' => 'Warranty',

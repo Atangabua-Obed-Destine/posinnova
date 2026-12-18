@@ -235,9 +235,14 @@
                 </div>
                 @if ($visit->status == 'open' && auth()->user()->can('visit.record_vitals'))
                     <a href="{{ action([\App\Http\Controllers\VisitController::class, 'vitals'], [$visit->id]) }}" class="tw-dw-btn tw-dw-btn-sm {{ $visit->hasVitals() ? 'tw-dw-btn-outline' : 'tw-dw-btn-primary tw-text-white' }}">
-                        <i class="fas fa-heartbeat"></i> {{ $visit->hasVitals() ? __('clinic.vit_edit') : __('clinic.vit_take') }}</a>
+                        <i class="fas fa-heartbeat"></i> {{ $visit->hasVitals() ? (\App\Utils\VisitChecks::ready() ? __('vchecks.btn_repeat') : __('clinic.vit_edit')) : __('clinic.vit_take') }}</a>
                 @endif
             </div>
+        @endif
+        {{-- PosInnova: the checks of the vital signs, when more than one was taken or more are planned (App\Utils\VisitChecks) --}}
+        @php $visit_checks = \App\Utils\VisitChecks::forVisit($visit->id); @endphp
+        @if ($visit_checks->count() > 1 || ($visit_checks->isNotEmpty() && $visit->check_every_min))
+            @include('visit.partials.checks', ['visit' => $visit, 'checks' => $visit_checks, 'strike' => auth()->user()->can('visit.record_vitals')])
         @endif
         {{-- PosInnova: the coma scores of this visit, when more than one was taken (App\Utils\ComaScore) --}}
         @php $visit_comas = \App\Utils\ComaScore::forVisit($visit->id); @endphp

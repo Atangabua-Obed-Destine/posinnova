@@ -532,9 +532,13 @@ class VisitController extends Controller
             $last = new Visit(collect(Visit::VITALS)->mapWithKeys(fn ($f) => [$f => $last_consult->{$f}])->all());
             $last->vitals_taken_at = $last_consult->created_at;
         }
-        $return = in_array(request()->input('return'), ['visit', 'visits', 'home', 'account']) ? request()->input('return') : 'visit';
+        $return = in_array(request()->input('return'), ['visit', 'visits', 'home', 'account', 'emergency']) ? request()->input('return') : 'visit';
+        // PosInnova: a repeat check (App\Utils\VisitChecks): the checks so far, and the usual time to check again
+        $checks = \App\Utils\VisitChecks::forVisit($visit->id);
+        $repeat = $visit->hasVitals() && \App\Utils\VisitChecks::ready();
+        $usual = $visit->type === 'emergency' ? \App\Utils\VisitChecks::usualFor($visit->triage_level) : null;
 
-        return view('visit.vitals', compact('visit', 'last', 'return'));
+        return view('visit.vitals', compact('visit', 'last', 'return', 'checks', 'repeat', 'usual'));
     }
 
     public function saveVitals(Request $request, $id)
@@ -561,6 +565,7 @@ class VisitController extends Controller
             'vitals_spo2' => 'nullable|integer|min:50|max:100',
             'vitals_resp_rate' => 'nullable|integer|min:4|max:80',
             'vitals_note' => 'nullable|string|max:191',
+            'check_every' => 'nullable|in:0,'.implode(',', \App\Utils\VisitChecks::EVERY),
         ], [], [
             'vitals_weight' => __('lang_v1.weight_kg'), 'vitals_height' => __('lang_v1.height_cm'),
             'vitals_bp_systolic' => __('lang_v1.systolic'), 'vitals_bp_diastolic' => __('lang_v1.diastolic'),
@@ -580,21 +585,43 @@ class VisitController extends Controller
         }
 
         $first = ! $visit->hasVitals();
-        $visit->fill($values);
-        $visit->vitals_note = $request->filled('vitals_note') ? trim($request->input('vitals_note')) : null;
-        $visit->vitals_taken_by = $request->session()->get('user.id');
-        $visit->vitals_taken_at = now();
-        $visit->save();
-        $this->commonUtil->activityLog($visit, $first ? 'vitals_taken' : 'vitals_updated', null, ['ref_no' => $visit->ref_no]);
-
+        $note = $request->filled('vitals_note') ? trim($request->input('vitals_note')) : null;
+        $user_id = $request->session()->get('user.id');
         $msg = ['success' => true, 'msg' => __('clinic.vit_saved', ['name' => optional($visit->patient)->name])];
-        if ($coma) {
-            $reading = \App\Utils\ComaScore::record($business_id, $visit->contact_id, $coma, ['visit_id' => $visit->id], $request->session()->get('user.id'));
-            if ($tell = \App\Utils\ComaScore::tellNow($reading)) {
-                $msg = ['success' => false, 'msg' => $msg['msg'].' '.$tell];
+        $tell = [];
+        $reading = $coma ? \App\Utils\ComaScore::record($business_id, $visit->contact_id, $coma, ['visit_id' => $visit->id], $user_id) : null;
+        if (\App\Utils\VisitChecks::ready()) {
+            // PosInnova: every save is a check of its own (App\Utils\VisitChecks); the visit shows the latest of each sign
+            $check = null;
+            \DB::transaction(function () use ($visit, $values, $note, $reading, $user_id, $request, &$check) {
+                \App\Utils\VisitChecks::keepOld($visit);
+                $check = \App\Utils\VisitChecks::record($visit, $values, $note, optional($reading)->id, $user_id);
+                \App\Utils\VisitChecks::applyToVisit($visit);
+                if ($request->has('check_every')) {
+                    $visit->check_every_min = (int) $request->input('check_every') ?: null;
+                }
+                $visit->save();
+            });
+            if ($t = \App\Utils\VisitChecks::tellNow($check, \App\Utils\VisitChecks::age(optional(optional($visit->patient)->patientDetails)->date_of_birth))) {
+                $tell[] = $t;
             }
+        } else {
+            $visit->fill($values);
+            $visit->vitals_note = $note;
+            $visit->vitals_taken_by = $user_id;
+            $visit->vitals_taken_at = now();
+            $visit->save();
+        }
+        $this->commonUtil->activityLog($visit, $first ? 'vitals_taken' : 'vitals_updated', null, ['ref_no' => $visit->ref_no]);
+        if ($reading && ($t = \App\Utils\ComaScore::tellNow($reading))) {
+            $tell[] = $t;
+        }
+        if ($tell) {
+            $msg = ['success' => false, 'msg' => $msg['msg'].' '.implode(' ', $tell)];
         }
         switch ($request->input('return')) {
+            case 'emergency':
+                return redirect()->action([\App\Http\Controllers\ClinicEmergencyController::class, 'index'])->with('status', $msg);
             case 'visits':
                 return redirect()->action([self::class, 'index'])->with('status', $msg);
             case 'home':
@@ -604,6 +631,26 @@ class VisitController extends Controller
         }
 
         return redirect()->action([self::class, 'show'], [$visit->id])->with('status', $msg);
+    }
+
+    /** POST visits/{id}/checks/{check}/strike: strike_reason. A check of the vital signs entered by mistake (App\Utils\VisitChecks). */
+    public function strikeCheck(Request $request, $id, $check_id)
+    {
+        $this->checkHospitalEnabled();
+        if (! auth()->user()->can('visit.record_vitals')) {
+            abort(403, 'Unauthorized action.');
+        }
+        $business_id = $request->session()->get('user.business_id');
+        $visit = Visit::forBusiness($business_id)->findOrFail($id);
+        $check = \App\VisitCheck::where('business_id', $business_id)->where('visit_id', $visit->id)->findOrFail($check_id);
+        $back = redirect()->to(action([self::class, 'show'], [$visit->id]).'#visit_checks');
+        if ($err = \App\Utils\VisitChecks::strikeRefusal($check, auth()->user(), $request->input('strike_reason'))) {
+            return $back->withInput()->with('status', ['success' => false, 'msg' => $err]);
+        }
+        \App\Utils\VisitChecks::strike($check, auth()->user(), $request->input('strike_reason'));
+        $this->commonUtil->activityLog($visit, 'vitals_struck', null, ['ref_no' => $visit->ref_no]);
+
+        return $back->with('status', ['success' => true, 'msg' => __('vchecks.struck_ok', ['time' => $check->observed_at->format('H:i')])]);
     }
 
     public function close($id)

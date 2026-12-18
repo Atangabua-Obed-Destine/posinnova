@@ -2846,6 +2846,7 @@ return [
     'not_deceased' => "Décès annulé",
     'vitals_taken' => "Constantes prises",
     'vitals_updated' => "Constantes modifiées",
+    'vitals_struck' => "Un contrôle des constantes barré",
     'doctor_changed' => "Médecin changé",
     'report_staff_copy' => "Copie du compte rendu pour le personnel",
     'inventory_count_pause_allowed' => "Vente autorisée pendant un inventaire",

@@ -457,6 +457,7 @@ return [
     'n_variationtemplate' => 'Variante',
     'n_variationvaluetemplate' => 'Valeur de variante',
     'n_visitcharge' => 'Frais de visite',
+    'n_visitcheck' => 'Contrôle des constantes',
     'n_ward' => 'Salle',
     'n_wardtransfer' => 'Transfert',
     'n_warranty' => 'Garantie',

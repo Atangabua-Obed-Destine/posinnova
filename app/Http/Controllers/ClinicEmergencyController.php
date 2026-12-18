@@ -100,22 +100,35 @@ class ClinicEmergencyController extends Controller
 
             return redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => __('messages.something_went_wrong')]);
         }
+        $reading = null;
         if ($coma) {
-            \App\Utils\ComaScore::record($business_id, $visit->contact_id, $coma, ['visit_id' => $visit->id], auth()->id());
+            $reading = \App\Utils\ComaScore::record($business_id, $visit->contact_id, $coma, ['visit_id' => $visit->id], auth()->id());
             if (! $visit->vitals_taken_at) {
                 $visit->forceFill(['vitals_taken_by' => auth()->id(), 'vitals_taken_at' => now()])->save();
             }
         }
+        // PosInnova: the signs taken at the door are the first check; the next is due by the triage colour (App\Utils\VisitChecks)
+        $tell = null;
+        if (\App\Utils\VisitChecks::ready()) {
+            rescue(function () use ($visit, $reading, &$tell) {
+                $values = $visit->only(Visit::VITALS);
+                if (array_filter($values) || $reading) {
+                    $check = \App\Utils\VisitChecks::record($visit, $values, $visit->vitals_note, optional($reading)->id, auth()->id(), $visit->vitals_taken_at);
+                    $tell = \App\Utils\VisitChecks::tellNow($check, \App\Utils\VisitChecks::age(optional(optional($visit->patient)->patientDetails)->date_of_birth));
+                }
+                $visit->forceFill(['check_every_min' => \App\Utils\VisitChecks::usualFor($visit->triage_level)])->save();
+            });
+        }
         // PosInnova: an accident or violence: its line in the register is there, the rest is written later
         rescue(fn () => \App\Utils\InjuryCases::fromEmergency($visit, $request->input('injury_cause'), auth()->id()));
         $file = optional(optional($visit->patient)->patientDetails)->file_number;
-        $msg = __('emergency.saved', ['colour' => ClinicEmergency::label($visit->triage_level), 'file' => $file ?: '-']);
+        $msg = __('emergency.saved', ['colour' => ClinicEmergency::label($visit->triage_level), 'file' => $file ?: '-']).($tell ? ' '.$tell : '');
         if ($json) {
             return response()->json(['success' => true, 'msg' => $msg, 'visit_id' => $visit->id,
                 'board' => action([self::class, 'index']), 'visit' => action([\App\Http\Controllers\VisitController::class, 'show'], [$visit->id])]);
         }
 
-        return redirect()->action([self::class, 'index'])->with('status', ['success' => true, 'msg' => $msg]);
+        return redirect()->action([self::class, 'index'])->with('status', ['success' => ! $tell, 'msg' => $msg]);
     }
 
     /**
@@ -173,6 +186,10 @@ class ClinicEmergencyController extends Controller
         $level = (int) $request->input('triage_level');
         if (! in_array($level, ClinicEmergency::LEVELS, true)) {
             return redirect()->back()->with('status', ['success' => false, 'msg' => __('emergency.err_triage')]);
+        }
+        // PosInnova: the time to check again follows the colour, unless the nurse chose another (App\Utils\VisitChecks)
+        if (\App\Utils\VisitChecks::ready() && (int) $visit->check_every_min === (int) \App\Utils\VisitChecks::usualFor($visit->triage_level)) {
+            $visit->check_every_min = \App\Utils\VisitChecks::usualFor($level);
         }
         $visit->triage_level = $level;
         $visit->triage_at = now();

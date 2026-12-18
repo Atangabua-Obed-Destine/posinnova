@@ -56,8 +56,17 @@
                                 <td>{{ $v->chief_complaint }}@if($v->arrival_mode)<br><small class="text-muted">{{ __('emergency.arrival_' . $v->arrival_mode) }}</small>@endif
                                     @if($vc && \App\Utils\ComaScore::short($vc))<br><span class="em-coma" style="background:{{ \App\Utils\ComaScore::colour($vc) }};color:#fff;border-radius:999px;padding:1px 8px;font-size:12px;font-weight:700" title="{{ \App\Utils\ComaScore::line($vc) }}"><i class="fas fa-brain" aria-hidden="true"></i> {{ __('coma.scale_' . $vc->scale) }} {{ \App\Utils\ComaScore::short($vc) }}</span>@endif</td>
                                 <td>{{ optional($v->doctor)->user_full_name ?: __('emergency.any_doctor') }}</td>
-                                <td>{{ __('emergency.st_' . $st) }}</td>
-                                <td><a href="{{ action([\App\Http\Controllers\VisitController::class, 'show'], [$v->id]) }}" class="tw-dw-btn tw-dw-btn-sm tw-dw-btn-outline">@lang('emergency.open')</a></td>
+                                {{-- PosInnova: the latest vital signs and when to check again (App\Utils\VisitChecks) --}}
+                                @php $due = \App\Utils\VisitChecks::due($v); @endphp
+                                <td>{{ __('emergency.st_' . $st) }}
+                                    @if ($v->status === 'open' && $v->hasVitals())<br><small class="text-muted em-vit">{{ $v->vitals_taken_at->format('H:i') }} · {{ \App\Utils\VisitChecks::shortLine($v) }}</small>@endif
+                                    @if ($due)<br><span class="em-due em-due-{{ $due['state'] }}">@if ($due['state'] === 'late')<i class="fas fa-exclamation-triangle" aria-hidden="true"></i> {{ __('vchecks.late', ['min' => $due['min']]) }}@elseif ($due['state'] === 'now')<i class="fas fa-bell" aria-hidden="true"></i> {{ __('vchecks.due_now') }}@else<i class="fas fa-clock" aria-hidden="true"></i> {{ __('vchecks.next_at', ['time' => $due['at']->format('H:i')]) }}@endif</span>@endif
+                                </td>
+                                <td class="em-acts">
+                                    @if ($v->status === 'open' && auth()->user()->can('visit.record_vitals'))
+                                        <a href="{{ action([\App\Http\Controllers\VisitController::class, 'vitals'], [$v->id]) }}?return=emergency" class="tw-dw-btn tw-dw-btn-sm {{ $due && $due['state'] !== 'later' ? 'em-check-due' : 'tw-dw-btn-outline' }}"><i class="fas fa-heartbeat" aria-hidden="true"></i> @lang('vchecks.btn_check')</a>
+                                    @endif
+                                    <a href="{{ action([\App\Http\Controllers\VisitController::class, 'show'], [$v->id]) }}" class="tw-dw-btn tw-dw-btn-sm tw-dw-btn-outline">@lang('emergency.open')</a></td>
                             </tr>
                         @endforeach
                     </tbody>
@@ -70,5 +79,29 @@
     .em-board td { vertical-align: middle !important; }
     .em-retriage { display: inline-block; margin-left: 4px; }
     .em-retriage select { height: 32px; border-radius: 8px; border: 1px solid #d0d5dd; font-weight: 700; }
+    .em-due { display: inline-block; margin-top: 3px; border-radius: 999px; padding: 1px 8px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+    .em-due-later { background: #eff8ff; color: #175cd3; }
+    .em-due-now { background: #fef0c7; color: #93370d; }
+    .em-due-late { background: #b42318; color: #fff; }
+    .em-acts { white-space: nowrap; }
+    .em-acts .tw-dw-btn { min-height: 36px; margin: 2px 0; }
+    .em-check-due { background: #b42318; color: #fff; border: 0; }
+    .em-vit { display: inline-block; max-width: 230px; white-space: normal; }
+    /* a phone: one card per patient, the Check button in reach (nothing to scroll sideways) */
+    @media (max-width: 600px) {
+        .em-board thead { display: none; }
+        .em-board, .em-board tbody { display: block; width: 100%; }
+        .em-board tr { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 10px 8px 10px 10px; border-bottom: 1px solid #eaecf0; }
+        .table-responsive > .em-board > tbody > tr > td, .em-board td { display: block; border: 0 !important; padding: 0 !important; white-space: normal !important; }
+        .em-board td:nth-child(2) { order: 1; }
+        .em-board td:nth-child(3) { order: 2; flex: 1 1 55%; }
+        .em-board td:nth-child(1) { order: 3; width: 100%; color: #475467; font-size: 13px; }
+        .em-board td:nth-child(4) { order: 4; width: 100%; }
+        .em-board td:nth-child(5) { order: 5; font-size: 13px; color: #475467; }
+        .em-board td:nth-child(6) { order: 6; width: 100%; }
+        .table-responsive > .em-board > tbody > tr > td.em-acts, .em-board td.em-acts { order: 7; width: 100%; display: flex !important; gap: 8px; }
+        .em-board td.em-acts .tw-dw-btn { flex: 1 1 0; min-height: 44px !important; height: 44px !important; }
+        .em-vit { max-width: none; }
+    }
 </style>
 @endsection

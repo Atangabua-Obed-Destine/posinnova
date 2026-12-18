@@ -84,21 +84,29 @@ class WardCare
         });
     }
 
-    /** Vital signs taken on arrival become the first line of the ward's chart. */
+    /** Vital signs taken on arrival (each check of the emergency room, App\Utils\VisitChecks) become the first lines of the ward's chart. */
     public static function carryVitals(Admission $a, $visit): void
     {
         if (! $visit || ! $visit->vitals_taken_at || $visit->vitals_taken_at->lt(Carbon::parse($a->admission_date)->subDay())
             || NursingVital::where('admission_id', $a->id)->exists()) {
             return;
         }
-        NursingVital::create([
-            'business_id' => $a->business_id, 'admission_id' => $a->id, 'contact_id' => $a->contact_id,
-            'observed_at' => $visit->vitals_taken_at,
-            'temperature' => $visit->vitals_temperature ?: null, 'pulse' => $visit->vitals_pulse ?: null,
-            'bp_systolic' => $visit->vitals_bp_systolic ?: null, 'bp_diastolic' => $visit->vitals_bp_diastolic ?: null,
-            'spo2' => $visit->vitals_spo2 ?: null, 'weight' => $visit->vitals_weight ?: null,
-            'notes' => __('wardcare.vitals_on_arrival'), 'recorded_by' => $visit->vitals_taken_by,
-        ]);
+        $checks = VisitChecks::forWard($visit);
+        if ($checks->isEmpty()) {
+            $checks = collect([(object) ['observed_at' => $visit->vitals_taken_at, 'temperature' => $visit->vitals_temperature, 'pulse' => $visit->vitals_pulse,
+                'bp_systolic' => $visit->vitals_bp_systolic, 'bp_diastolic' => $visit->vitals_bp_diastolic, 'spo2' => $visit->vitals_spo2,
+                'resp_rate' => $visit->vitals_resp_rate, 'weight' => $visit->vitals_weight, 'recorded_by' => $visit->vitals_taken_by, 'note' => null]]);
+        }
+        foreach ($checks as $c) {
+            NursingVital::create([
+                'business_id' => $a->business_id, 'admission_id' => $a->id, 'contact_id' => $a->contact_id,
+                'observed_at' => $c->observed_at,
+                'temperature' => $c->temperature ?: null, 'pulse' => $c->pulse ?: null,
+                'bp_systolic' => $c->bp_systolic ?: null, 'bp_diastolic' => $c->bp_diastolic ?: null,
+                'spo2' => $c->spo2 ?: null, 'respiratory_rate' => $c->resp_rate ?: null, 'weight' => $c->weight ?: null,
+                'notes' => trim(__('wardcare.vitals_on_arrival').($c->note ? ' · '.$c->note : '')), 'recorded_by' => $c->recorded_by,
+            ]);
+        }
     }
 
     /** Who can be picked as the doctor of a stay or an operation: the doctors first, the other staff after (an anaesthetist nurse). */
@@ -328,7 +336,7 @@ class WardCare
                 'title' => __('wardcare.al_result', ['name' => $r->name]), 'sub' => $r->study_name.' · '.Carbon::parse($r->reported_at)->format('H:i')];
         }
         // a medicine not given twice running, one given on their word to confirm (App\Utils\MedicineChart)
-        $out = array_merge($out, MedicineChart::forDoctor($business_id, $user_id, $seen), FluidBalance::forDoctor($business_id, $user_id, $seen), TheatreSafety::forDoctor($business_id, $user_id), BloodCare::forDoctor($business_id, $user_id, $seen), ComaScore::forDoctor($business_id, $user_id, $seen));
+        $out = array_merge($out, MedicineChart::forDoctor($business_id, $user_id, $seen), FluidBalance::forDoctor($business_id, $user_id, $seen), TheatreSafety::forDoctor($business_id, $user_id), BloodCare::forDoctor($business_id, $user_id, $seen), ComaScore::forDoctor($business_id, $user_id, $seen), VisitChecks::forDoctor($business_id, $user_id, $seen));
         usort($out, fn ($a, $b) => $b['urgent'] <=> $a['urgent']);
 
         return array_slice($out, 0, 12);
@@ -390,6 +398,14 @@ class WardCare
         }
         if (preg_match('/^gcs(\d+)$/', (string) $key, $m)) { // a coma score that worries (App\Utils\ComaScore)
             $url = ComaScore::openUrl($business_id, (int) $m[1]);
+            if ($url) {
+                self::markSeen($business_id, $user->id, [$key]);
+            }
+
+            return $url;
+        }
+        if (preg_match('/^vck(\d+)$/', (string) $key, $m)) { // a check of the vital signs in the emergency room (App\Utils\VisitChecks)
+            $url = VisitChecks::openUrl($business_id, (int) $m[1]);
             if ($url) {
                 self::markSeen($business_id, $user->id, [$key]);
             }

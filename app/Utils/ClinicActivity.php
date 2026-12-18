@@ -58,6 +58,9 @@ class ClinicActivity
         $src['blood_bank'] = $blood && $works && BloodBank::mayWork($user);
         $src['blood_ward'] = $blood && $works && $user->can('nursing.chart_vitals');
 
+        // PosInnova: checks of the vital signs due now or late (the emergency room, patients being watched) (App\Utils\VisitChecks)
+        $src['checks'] = $works && $user->can('visit.record_vitals') && VisitChecks::ready();
+
         // PosInnova: the registers: a certificate asked for, people who did not come (App\Utils\Registers)
         $src['registers'] = Registers::on($business_id) && Registers::mayAny($user);
 
@@ -67,7 +70,7 @@ class ClinicActivity
         // PosInnova: bodies released while the family owed, the promised date passed (App\Utils\BodyRelease)
         $src['morgue_debts'] = BodyRelease::ready() && BodyRelease::mayFollow($user);
 
-        return ($src['requests'] || $src['waiting'] || $src['resume'] || $src['notify'] || $src['urgent'] || $src['admit'] || $src['meds'] || $src['fluids'] || $src['wardstock'] || $src['theatre'] || $src['social'] || $src['morgue_debts'] || $src['blood_bank'] || $src['blood_ward'] || $src['registers']) ? $src + ['_pending' => $pending] : null;
+        return ($src['requests'] || $src['waiting'] || $src['resume'] || $src['notify'] || $src['urgent'] || $src['admit'] || $src['meds'] || $src['fluids'] || $src['wardstock'] || $src['theatre'] || $src['social'] || $src['morgue_debts'] || $src['blood_bank'] || $src['blood_ward'] || $src['registers'] || $src['checks']) ? $src + ['_pending' => $pending] : null;
     }
 
     /** The list for the widget: {items, needs, total}. */
@@ -100,6 +103,13 @@ class ClinicActivity
                     'peek' => __('wardcare.al_peek'),
                 ];
             }
+        }
+        if (! empty($src['checks']) && ($k = VisitChecks::forNurse($business_id, $user))) {
+            $items[] = [
+                'key' => $k['key'], 'kind' => 'checks', 'group' => 'now', 'id' => $k['key'], 'icon' => 'fa-heartbeat', 'color' => $k['late'] ? '#b42318' : '#b54708',
+                'title' => implode(' · ', array_filter([trans_choice('vchecks.act_due', $k['due'], ['n' => $k['due']]), $k['late'] ? trans_choice('vchecks.act_late', $k['late'], ['n' => $k['late']]) : null])),
+                'sub' => $k['names'], 'action' => 'link', 'label' => __('vchecks.act_open'), 'url' => $k['url'], 'peek' => __('vchecks.act_peek'),
+            ];
         }
         if (! empty($src['meds']) && ($m = MedicineChart::forNurse($business_id, $user))) {
             $items[] = [

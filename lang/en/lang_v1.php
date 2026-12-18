@@ -2683,6 +2683,7 @@ return [
     'not_deceased' => "Marked not deceased",
     'vitals_taken' => "Vital signs taken",
     'vitals_updated' => "Vital signs updated",
+    'vitals_struck' => "A check of vital signs crossed out",
     'doctor_changed' => "Doctor changed",
     'report_staff_copy' => "Staff copy of a consultation report",
     'inventory_count_pause_allowed' => "Sale allowed during a count",

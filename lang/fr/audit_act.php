@@ -17,6 +17,7 @@ return [
     'ConsultationController_staffCopy' => 'Rapport complet imprimé pour le personnel',
     'VisitController_store' => 'Patient enregistré à l\'accueil',
     'VisitController_saveVitals' => 'Constantes prises',
+    'VisitController_strikeCheck' => 'Un contrôle des constantes barré',
     'VisitController_close' => 'Visite clôturée',
     'VisitController_cancel' => 'Enregistrement à l\'accueil annulé',
     'VisitController_changeDoctor' => 'Patient confié à un autre médecin',

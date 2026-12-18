@@ -302,6 +302,11 @@
                 {{ __('clinic.vit_from_front_desk', ['time' => $visit->vitals_taken_at->format('H:i'), 'name' => trim(optional($visit->vitalsTakenBy)->user_full_name)]) }}
                 @if ($visit->vitals_note) · <em>{{ $visit->vitals_note }}</em>@endif</p>
         @endif
+        {{-- PosInnova: the checks since arrival, when the nurse checked more than once (App\Utils\VisitChecks) --}}
+        @php $cf_checks = \App\Utils\VisitChecks::forVisit($visit->id); @endphp
+        @if ($cf_checks->whereNull('struck_at')->count() > 1)
+            @include('visit.partials.checks', ['visit' => $visit, 'checks' => $cf_checks, 'strike' => false, 'id' => 'cf_checks', 'title' => __('vchecks.since_arrival')])
+        @endif
         @if (! empty($fluid_sum) && ! $c_edit)
                 {{-- PosInnova: what went in and came out (App\Utils\FluidBalance) --}}
                 @php $FB = \App\Utils\FluidBalance::class; $fs = $fluid_sum['t']; @endphp

@@ -17,6 +17,7 @@ return [
     'ConsultationController_staffCopy' => 'Full report printed for staff',
     'VisitController_store' => 'Patient checked in',
     'VisitController_saveVitals' => 'Vital signs taken',
+    'VisitController_strikeCheck' => 'A check of vital signs crossed out',
     'VisitController_close' => 'Visit closed',
     'VisitController_cancel' => 'Check-in cancelled',
     'VisitController_changeDoctor' => 'Patient given to another doctor',
