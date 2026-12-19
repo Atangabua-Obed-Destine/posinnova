@@ -97,7 +97,15 @@ class NursingController extends Controller
                 'recorded_by' => $request->session()->get('user.id'),
             ]);
 
-            $output = ['success' => true, 'msg' => __('lang_v1.vitals_recorded_success')];
+            $output = ['success' => true, 'msg' => rtrim(__('lang_v1.vitals_recorded_success'), '. ').'.'];
+            // PosInnova: dangerous for the patient's age, or falling since the reading before: the nurse calls the doctor
+            $age = \App\Utils\VisitChecks::ageOf($admission->contact_id);
+            $prev = NursingVital::where('admission_id', $admission->id)->where('id', '!=', $vital->id)->where('observed_at', '<=', $vital->observed_at)
+                ->orderByDesc('observed_at')->orderByDesc('id')->first();
+            $worry = array_merge(array_values(\App\Utils\VisitChecks::signs($vital, $age)), $prev ? \App\Utils\VisitChecks::falls($vital, $prev, $age) : []);
+            if ($worry) {
+                $output = ['success' => false, 'msg' => $output['msg'].' '.__('vchecks.tell_now', ['what' => implode(' · ', $worry)])];
+            }
             if ($coma) {
                 $reading = \App\Utils\ComaScore::record($admission->business_id, $admission->contact_id, $coma,
                     ['admission_id' => $admission->id, 'visit_id' => $admission->visit_id, 'nursing_vital_id' => $vital->id], $request->session()->get('user.id'), $vital->observed_at);
@@ -169,6 +177,13 @@ class NursingController extends Controller
             ->orderBy('noted_at', 'desc')
             ->get();
 
+        // PosInnova: the chart's ranges follow the patient's age (App\Utils\VisitChecks)
+        $age = \App\Utils\VisitChecks::ageOf($admission->contact_id);
+        $vitals->each(fn ($v) => $v->ageYears = $age);
+        $n = \App\Utils\VisitChecks::normal($age);
+        $child = $age !== null && $age < 12;
+        $bands = ['pulse' => $child ? $n['pulse'] : [60, 100], 'bp_systolic' => $child ? [$n['sbp'][0], $n['sbp'][0] + 40] : [90, 130]];
+
         //Latest vitals + KPI snapshot.
         $latest = $vitals->last();
 
@@ -185,6 +200,8 @@ class NursingController extends Controller
             'notes' => $notes,
             'latest_vital' => $latest,
             'vital_series' => $series,
+            'bands' => $bands,
+            'age' => $age,
             'coma' => \App\Utils\ComaScore::forStay($admission),
             'kpis' => [
                 'meds_given_today' => MedicationAdministration::valid()->where('admission_id', $admission->id)->where('status', 'given')->whereDate('administered_at', today())->count(),

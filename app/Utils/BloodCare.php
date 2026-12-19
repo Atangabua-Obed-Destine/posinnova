@@ -547,7 +547,7 @@ class BloodCare
             if ($bad) {
                 $ask[] = __('blood.q_reacted', ['date' => $bad->reaction_at->format('d/m/Y H:i'), 'n' => $bad->bag->number, 'signs' => implode(', ', array_map(fn ($s) => __('blood.s_'.$s), (array) $bad->signs))]);
             }
-            if (WardCare::danger($x = (object) ($v + array_fill_keys(array_keys(TheatreSafety::VITALS), null))) && $i->request->urgency !== 'now') {
+            if (WardCare::danger($x = (object) ($v + array_fill_keys(array_keys(TheatreSafety::VITALS), null)), VisitChecks::ageOf($i->contact_id)) && $i->request->urgency !== 'now') {
                 $ask[] = __('theatre.q_vitals', ['v' => WardCare::vitalsLine($x)]);
             }
             $why = mb_substr(trim((string) ($in['why'] ?? '')), 0, 190);
@@ -604,7 +604,7 @@ class BloodCare
         if ($first->temperature && $last->temperature && $last->temperature >= 37.8 && $last->temperature - $first->temperature >= 1) {
             return __('blood.w_temp', ['from' => $first->temperature, 'to' => $last->temperature]);
         }
-        if (WardCare::danger($last) && ! WardCare::danger($first)) {
+        if (WardCare::danger($last, $age = VisitChecks::ageOf($i->contact_id)) && ! WardCare::danger($first, $age)) {
             return __('blood.w_signs', ['v' => WardCare::vitalsLine($last)]);
         }
 

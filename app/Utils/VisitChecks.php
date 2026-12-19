@@ -153,10 +153,51 @@ class VisitChecks
         return ['pulse' => [90, 180], 'rr' => [20, 60], 'sbp' => 60];
     }
 
+    /**
+     * "Needs attention" (the yellow line of a chart; not a call): pulse and breaths outside the usual range for the age,
+     * the top number of the blood pressure low (an adult's also high). Temperature from 38 or below 35 °C, oxygen below
+     * 92 % at any age.
+     */
+    public static function normal(?int $age): array
+    {
+        if ($age === null || $age >= 12) {
+            return ['pulse' => [50, 110], 'rr' => [10, 24], 'sbp' => [90, 160]];
+        }
+        if ($age >= 5) {
+            return ['pulse' => [70, 120], 'rr' => [18, 30], 'sbp' => [85, null]];
+        }
+        if ($age >= 1) {
+            return ['pulse' => [90, 140], 'rr' => [22, 40], 'sbp' => [80, null]];
+        }
+
+        return ['pulse' => [100, 160], 'rr' => [30, 50], 'sbp' => [70, null]];
+    }
+
+    /** Breaths per minute, whatever the record calls it (a check: resp_rate; the ward, the theatre: respiratory_rate). */
+    private static function rr($c)
+    {
+        return $c->resp_rate ?? ($c->respiratory_rate ?? null);
+    }
+
+    /** Any sign out of the usual range for the age (the chart's yellow line). */
+    public static function attention($c, ?int $age): bool
+    {
+        $l = self::normal($age);
+        $t = $c->temperature !== null ? (float) $c->temperature : null;
+        $rr = self::rr($c);
+
+        return ($t !== null && $t > 0 && ($t < 35.0 || $t >= 38.0))
+            || ($c->pulse !== null && $c->pulse !== '' && ($c->pulse < $l['pulse'][0] || $c->pulse > $l['pulse'][1]))
+            || ($rr !== null && $rr !== '' && ($rr < $l['rr'][0] || $rr > $l['rr'][1]))
+            || ($c->spo2 !== null && $c->spo2 !== '' && $c->spo2 < 92)
+            || ($c->bp_systolic !== null && $c->bp_systolic !== '' && ($c->bp_systolic < $l['sbp'][0] || ($l['sbp'][1] && $c->bp_systolic > $l['sbp'][1])));
+    }
+
     /** The danger signs of a check: [sign key => words]. */
     public static function signs($c, ?int $age): array
     {
         $l = self::limits($age);
+        $rr = self::rr($c);
         $n = fn ($v) => rtrim(rtrim(number_format((float) $v, 1, '.', ''), '0'), '.');
         $out = [];
         if ($c->bp_systolic && $c->bp_systolic < $l['sbp']) {
@@ -170,10 +211,10 @@ class VisitChecks
         } elseif ($c->pulse && $c->pulse < $l['pulse'][0]) {
             $out['pulse'] = __('vchecks.s_pulse_low', ['v' => $c->pulse]);
         }
-        if ($c->resp_rate && $c->resp_rate > $l['rr'][1]) {
-            $out['rr'] = __('vchecks.s_rr_high', ['v' => $c->resp_rate]);
-        } elseif ($c->resp_rate && $c->resp_rate < $l['rr'][0]) {
-            $out['rr'] = __('vchecks.s_rr_low', ['v' => $c->resp_rate]);
+        if ($rr && $rr > $l['rr'][1]) {
+            $out['rr'] = __('vchecks.s_rr_high', ['v' => $rr]);
+        } elseif ($rr && $rr < $l['rr'][0]) {
+            $out['rr'] = __('vchecks.s_rr_low', ['v' => $rr]);
         }
         $t = $c->temperature !== null ? (float) $c->temperature : 0;
         if ($t > 0 && $t >= 40) {
@@ -196,10 +237,28 @@ class VisitChecks
         $now = self::signs($c, $age);
         $was = $before ? self::signs($before, $age) : [];
         $out = array_values(array_diff_key($now, $was));
-        if (! $before || $c->observed_at->diffInHours($before->observed_at) > 24) {
+        if (! $before) {
             return $out;
         }
+
+        return array_merge($out, self::falls($c, $before, $age, $now));
+    }
+
+    /**
+     * A fall since the reading before (within 24 h): the top number of the blood pressure down 20 or more to below the
+     * safe line + 10, the oxygen down 4 or more to below 94 %, the pulse up 25 or more to above the fast line − 20. A sign
+     * already in danger is said by signs(), not twice.
+     */
+    public static function falls($c, $before, ?int $age, ?array $now = null): array
+    {
+        $now = $now ?? self::signs($c, $age);
+        $at = $c->observed_at ?? ($c->taken_at ?? null);
+        $was_at = $before->observed_at ?? ($before->taken_at ?? null);
+        if ($at && $was_at && Carbon::parse($at)->diffInHours(Carbon::parse($was_at)) > 24) {
+            return [];
+        }
         $l = self::limits($age);
+        $out = [];
         if ($c->bp_systolic && $before->bp_systolic && $before->bp_systolic - $c->bp_systolic >= 20 && $c->bp_systolic < $l['sbp'] + 10 && ! isset($now['bp'])) {
             $out[] = __('vchecks.f_bp', ['from' => $before->bp_systolic.'/'.$before->bp_diastolic, 'to' => $c->bp_systolic.'/'.$c->bp_diastolic]);
         }
@@ -211,6 +270,20 @@ class VisitChecks
         }
 
         return $out;
+    }
+
+    /** The age of a patient (cached for the request), or null. */
+    public static function ageOf($contact_id): ?int
+    {
+        static $cache = [];
+        if (! $contact_id) {
+            return null;
+        }
+        if (! array_key_exists($contact_id, $cache)) {
+            $cache[$contact_id] = self::age(DB::table('patient_details')->where('contact_id', $contact_id)->value('date_of_birth'));
+        }
+
+        return $cache[$contact_id];
     }
 
     /** For the nurse who saved it: "Tell the doctor now: ..." or null. */

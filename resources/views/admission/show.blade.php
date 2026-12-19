@@ -200,9 +200,9 @@
                 {{-- Trend sparklines --}}
                 <div class="tw-grid tw-grid-cols-2 lg:tw-grid-cols-4 tw-gap-3 tw-mb-4">
                     @include('nursing.partials.sparkline', ['series' => $nursing['vital_series']['temperature'], 'label' => __('lang_v1.temperature_c'), 'unit' => '°C', 'color' => '#e67e22', 'lo' => 36.1, 'hi' => 37.9])
-                    @include('nursing.partials.sparkline', ['series' => $nursing['vital_series']['pulse'], 'label' => __('lang_v1.pulse_bpm'), 'unit' => 'bpm', 'color' => '#e74c3c', 'lo' => 60, 'hi' => 100])
+                    @include('nursing.partials.sparkline', ['series' => $nursing['vital_series']['pulse'], 'label' => __('lang_v1.pulse_bpm'), 'unit' => 'bpm', 'color' => '#e74c3c', 'lo' => $nursing['bands']['pulse'][0] ?? 60, 'hi' => $nursing['bands']['pulse'][1] ?? 100])
                     @include('nursing.partials.sparkline', ['series' => $nursing['vital_series']['spo2'], 'label' => __('lang_v1.spo2'), 'unit' => '%', 'color' => '#2980b9', 'lo' => 95, 'hi' => 100])
-                    @include('nursing.partials.sparkline', ['series' => $nursing['vital_series']['bp_systolic'], 'label' => __('lang_v1.bp_systolic'), 'unit' => 'mmHg', 'color' => '#8e44ad', 'lo' => 90, 'hi' => 130])
+                    @include('nursing.partials.sparkline', ['series' => $nursing['vital_series']['bp_systolic'], 'label' => __('lang_v1.bp_systolic'), 'unit' => 'mmHg', 'color' => '#8e44ad', 'lo' => $nursing['bands']['bp_systolic'][0] ?? 90, 'hi' => $nursing['bands']['bp_systolic'][1] ?? 130])
                 </div>
 
                 {{-- PosInnova: the coma score over time (App\Utils\ComaScore) --}}

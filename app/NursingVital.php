@@ -27,22 +27,16 @@ class NursingVital extends Model
         return $this->belongsTo(User::class, 'recorded_by');
     }
 
+    /** The patient's age in years, when the chart knows it (NursingController::nursingData); null = an adult's ranges. */
+    public $ageYears = null;
+
     /**
-     * MEWS-style flag: is any vital outside a normal adult range? Used to
-     * highlight rows that need attention. Conservative thresholds.
+     * MEWS-style flag: is any vital outside the usual range for the age (App\Utils\VisitChecks::attention)? Used to
+     * highlight rows that need attention. For an adult: temperature from 38 or below 35, pulse 50-110, breaths 10-24,
+     * SpO2 below 92, top blood pressure 90-160.
      */
     public function getIsAbnormalAttribute()
     {
-        $t = $this->temperature;
-        $p = $this->pulse;
-        $r = $this->respiratory_rate;
-        $s = $this->spo2;
-        $sys = $this->bp_systolic;
-
-        return (! is_null($t) && ($t < 35.0 || $t >= 38.0))
-            || (! is_null($p) && ($p < 50 || $p > 110))
-            || (! is_null($r) && ($r < 10 || $r > 24))
-            || (! is_null($s) && $s < 92)
-            || (! is_null($sys) && ($sys < 90 || $sys > 160));
+        return \App\Utils\VisitChecks::attention($this, $this->ageYears);
     }
 }

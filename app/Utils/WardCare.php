@@ -195,14 +195,13 @@ class WardCare
         return self::$table ??= Schema::hasTable('clinic_seen_alerts');
     }
 
-    /** Signs that cannot wait (a plain fever is "needs attention" on the chart, not a call to the doctor). */
-    public static function danger($v): bool
+    /**
+     * Signs that cannot wait (a plain fever is "needs attention" on the chart, not a call to the doctor). The limits
+     * follow the age (App\Utils\VisitChecks::limits): a baby's pulse of 150 is normal, 85 is not; no age = an adult's.
+     */
+    public static function danger($v, ?int $age = null): bool
     {
-        $t = $v->temperature;
-
-        return ($v->bp_systolic && $v->bp_systolic < 90) || ($v->spo2 && $v->spo2 < 90)
-            || ($v->pulse && ($v->pulse < 40 || $v->pulse > 130)) || ($v->respiratory_rate && ($v->respiratory_rate < 8 || $v->respiratory_rate > 30))
-            || ($t !== null && (float) $t > 0 && ((float) $t < 35 || (float) $t >= 40));
+        return (bool) VisitChecks::signs($v, $age);
     }
 
     /** "BP 78/45 · SpO₂ 88%": what is wrong first, short. */
@@ -252,15 +251,25 @@ class WardCare
             ->leftJoin('wards as w', 'w.id', '=', 'a.ward_id')->leftJoin('contacts as c', 'c.id', '=', 'a.contact_id')
             ->where('a.business_id', $business_id)->where('a.status', 'active')->whereNull('a.deleted_at')
             ->tap(fn ($q) => self::mineOrNobody($q, $user_id))
-            ->select('n.*', 'c.name', 'w.name as ward')->orderByDesc('n.observed_at')->limit(50)->get();
+            ->leftJoin('patient_details as pd', 'pd.contact_id', '=', 'a.contact_id')
+            ->select('n.*', 'c.name', 'w.name as ward', 'pd.date_of_birth')->orderByDesc('n.observed_at')->limit(50)->get();
         foreach ($rows as $r) {
             $key = 'vit'.$r->id;
-            if (isset($seen[$key]) || ! self::danger($r)) {
+            if (isset($seen[$key])) {
+                continue;
+            }
+            // dangerous for the age, or falling since the reading before (a bleed after an operation)
+            $age = VisitChecks::age($r->date_of_birth);
+            $sig = VisitChecks::signs($r, $age);
+            $prev = $sig ? null : DB::table('nursing_vitals')->where('admission_id', $r->admission_id)->where('id', '!=', $r->id)
+                ->where('observed_at', '<=', $r->observed_at)->orderByDesc('observed_at')->orderByDesc('id')->first();
+            $falls = $prev ? VisitChecks::falls($r, $prev, $age) : [];
+            if (! $sig && ! $falls) {
                 continue;
             }
             $out[] = ['key' => $key, 'kind' => 'vitals', 'urgent' => true, 'icon' => 'fa-heartbeat',
                 'title' => __('wardcare.al_vitals', ['name' => $r->name]),
-                'sub' => self::vitalsLine($r).' · '.$r->ward.' · '.Carbon::parse($r->observed_at)->format('H:i')];
+                'sub' => ($falls ? implode(' · ', $falls) : self::vitalsLine($r)).' · '.$r->ward.' · '.Carbon::parse($r->observed_at)->format('H:i')];
         }
 
         // laboratory: critical values for everyone; other results when the patient is still in our hands

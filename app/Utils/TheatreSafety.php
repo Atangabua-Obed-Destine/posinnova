@@ -510,7 +510,7 @@ class TheatreSafety
                 $bad[] = $hit['message'];
             }
             $vit = $step === 'recovery' ? self::readVitals($in) : null;
-            if ($vit && WardCare::danger($v = (object) ($vit + array_fill_keys(array_keys(self::VITALS), null)))) {
+            if ($vit && WardCare::danger($v = (object) ($vit + array_fill_keys(array_keys(self::VITALS), null)), VisitChecks::ageOf($b->contact_id))) {
                 $bad[] = __('theatre.q_vitals', ['v' => WardCare::vitalsLine($v)]);
             }
             if ($coma) {
