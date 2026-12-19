@@ -19,7 +19,8 @@
 @endphp
 <div class="tw-bg-white tw-shadow-sm tw-rounded-xl tw-ring-1 tw-ring-gray-200 tw-p-4 tw-mb-4 vc-box" id="{{ $id ?? 'visit_checks' }}">
     <div class="vc-head">
-        <div class="tw-text-xs tw-uppercase tw-text-gray-500 tw-font-semibold"><i class="fas fa-heartbeat" aria-hidden="true"></i> {{ $title ?? __('vchecks.checks') }}</div>
+        <div class="tw-text-xs tw-uppercase tw-text-gray-500 tw-font-semibold"><i class="fas fa-heartbeat" aria-hidden="true"></i> {{ $title ?? __('vchecks.checks') }}
+            <a href="{{ action([\App\Http\Controllers\VisitController::class, 'printChecks'], [$visit->id]) }}" target="_blank" rel="noopener" class="vc-print" style="margin-left:8px;text-transform:none;font-weight:600"><i class="fas fa-print" aria-hidden="true"></i> {{ __('vchecks.paper_btn') }}</a></div>
         @if ($due)
             <span class="vc-due vc-due-{{ $due['state'] }}">
                 @if ($due['state'] === 'late') <i class="fas fa-exclamation-triangle" aria-hidden="true"></i> {{ __('vchecks.late', ['min' => $due['min']]) }}

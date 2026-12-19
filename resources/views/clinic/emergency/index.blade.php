@@ -66,7 +66,8 @@
                                     @if ($v->status === 'open' && auth()->user()->can('visit.record_vitals'))
                                         <a href="{{ action([\App\Http\Controllers\VisitController::class, 'vitals'], [$v->id]) }}?return=emergency" class="tw-dw-btn tw-dw-btn-sm {{ $due && $due['state'] !== 'later' ? 'em-check-due' : 'tw-dw-btn-outline' }}"><i class="fas fa-heartbeat" aria-hidden="true"></i> @lang('vchecks.btn_check')</a>
                                     @endif
-                                    <a href="{{ action([\App\Http\Controllers\VisitController::class, 'show'], [$v->id]) }}" class="tw-dw-btn tw-dw-btn-sm tw-dw-btn-outline">@lang('emergency.open')</a></td>
+                                    <a href="{{ action([\App\Http\Controllers\VisitController::class, 'show'], [$v->id]) }}" class="tw-dw-btn tw-dw-btn-sm tw-dw-btn-outline">@lang('emergency.open')</a>
+                                    <a href="{{ action([\App\Http\Controllers\VisitController::class, 'printChecks'], [$v->id]) }}" target="_blank" rel="noopener" class="tw-dw-btn tw-dw-btn-sm tw-dw-btn-outline em-print" title="@lang('vchecks.paper_btn')" aria-label="@lang('vchecks.paper_btn')"><i class="fas fa-print" aria-hidden="true"></i></a></td>
                             </tr>
                         @endforeach
                     </tbody>
@@ -101,6 +102,7 @@
         .em-board td:nth-child(6) { order: 6; width: 100%; }
         .table-responsive > .em-board > tbody > tr > td.em-acts, .em-board td.em-acts { order: 7; width: 100%; display: flex !important; gap: 8px; }
         .em-board td.em-acts .tw-dw-btn { flex: 1 1 0; min-height: 44px !important; height: 44px !important; }
+        .em-board td.em-acts .tw-dw-btn.em-print { flex: 0 0 52px; }
         .em-vit { max-width: none; }
     }
 </style>

@@ -748,6 +748,7 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::get('visits/{id}/vitals', [\App\Http\Controllers\VisitController::class, 'vitals']);
     Route::post('visits/{id}/vitals', [\App\Http\Controllers\VisitController::class, 'saveVitals']);
     Route::post('visits/{id}/checks/{check}/strike', [\App\Http\Controllers\VisitController::class, 'strikeCheck']);
+    Route::get('visits/{id}/checks/print', [\App\Http\Controllers\VisitController::class, 'printChecks'])->whereNumber('id'); // PosInnova: the observation chart on paper
     Route::post('visits/{id}/close', [\App\Http\Controllers\VisitController::class, 'close']);
     Route::post('visits/{id}/cancel', [\App\Http\Controllers\VisitController::class, 'cancel']);
     Route::post('visits/{id}/doctor', [\App\Http\Controllers\VisitController::class, 'changeDoctor'])->whereNumber('id'); // PosInnova: another doctor before being seen

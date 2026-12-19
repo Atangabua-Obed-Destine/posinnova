@@ -541,6 +541,33 @@ class VisitController extends Controller
         return view('visit.vitals', compact('visit', 'last', 'return', 'checks', 'repeat', 'usual'));
     }
 
+    /**
+     * PosInnova: the observation chart on paper (every check since arrival, oldest first, crossed-out ones shown
+     * struck through), with empty rows to go on by hand: a power cut, the ambulance to another hospital.
+     */
+    public function printChecks($id)
+    {
+        $this->checkHospitalEnabled();
+        if (! auth()->user()->can('visit.view') && ! auth()->user()->can('visit.record_vitals')) {
+            abort(403, 'Unauthorized action.');
+        }
+        $business_id = request()->session()->get('user.business_id');
+        $visit = Visit::forBusiness($business_id)->with(['patient.patientDetails', 'doctor'])->findOrFail($id);
+        $checks = \App\Utils\VisitChecks::forVisit($visit->id);
+        // nothing kept one by one yet (an old visit): its one set of signs
+        if ($checks->isEmpty() && $visit->hasVitals()) {
+            $c = new \App\VisitCheck(['observed_at' => $visit->vitals_taken_at, 'weight' => $visit->vitals_weight, 'height' => $visit->vitals_height,
+                'bp_systolic' => $visit->vitals_bp_systolic, 'bp_diastolic' => $visit->vitals_bp_diastolic, 'temperature' => $visit->vitals_temperature,
+                'pulse' => $visit->vitals_pulse, 'spo2' => $visit->vitals_spo2, 'resp_rate' => $visit->vitals_resp_rate, 'note' => $visit->vitals_note,
+                'recorded_by' => $visit->vitals_taken_by]);
+            $checks = collect([$c]);
+        }
+        $blank = request()->has('blank') ? max(0, min(30, (int) request()->input('blank'))) : ($visit->status === 'open' ? 8 : 0);
+
+        return view('visit.print_checks', ['visit' => $visit, 'checks' => $checks, 'blank' => $blank, 'business' => \App\Business::find($business_id),
+            'allergy' => \App\Utils\ClinicAllergies::summary(optional($visit->patient)->patientDetails)]);
+    }
+
     public function saveVitals(Request $request, $id)
     {
         $this->checkHospitalEnabled();

@@ -237,6 +237,9 @@
                     <a href="{{ action([\App\Http\Controllers\VisitController::class, 'vitals'], [$visit->id]) }}" class="tw-dw-btn tw-dw-btn-sm {{ $visit->hasVitals() ? 'tw-dw-btn-outline' : 'tw-dw-btn-primary tw-text-white' }}">
                         <i class="fas fa-heartbeat"></i> {{ $visit->hasVitals() ? (\App\Utils\VisitChecks::ready() ? __('vchecks.btn_repeat') : __('clinic.vit_edit')) : __('clinic.vit_take') }}</a>
                 @endif
+                @if ($visit->hasVitals() || $visit->type === 'emergency')
+                    <a href="{{ action([\App\Http\Controllers\VisitController::class, 'printChecks'], [$visit->id]) }}" target="_blank" rel="noopener" class="tw-dw-btn tw-dw-btn-sm tw-dw-btn-outline" id="visit_chart_print"><i class="fas fa-print" aria-hidden="true"></i> @lang('vchecks.paper_btn')</a>
+                @endif
             </div>
         @endif
         {{-- PosInnova: the checks of the vital signs, when more than one was taken or more are planned (App\Utils\VisitChecks) --}}

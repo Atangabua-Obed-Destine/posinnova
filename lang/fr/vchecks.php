@@ -62,4 +62,18 @@ return [
     'act_late' => '{1} 1 en retard|[2,*] :n en retard',
     'act_open' => 'Ouvrir',
     'act_peek' => 'Patients dont le prochain contrôle des constantes est dû. Le tableau des urgences les montre un par un.',
+    // la feuille de surveillance sur papier
+    'paper_title' => 'Feuille de surveillance',
+    'paper_title_em' => 'Feuille de surveillance des urgences',
+    'paper_btn' => 'Imprimer la feuille',
+    'paper_arrived' => 'Arrivé(e) le :time',
+    'paper_age' => ':n ans',
+    'paper_adult' => 'un adulte',
+    'paper_sex_M' => 'Masculin',
+    'paper_sex_F' => 'Féminin',
+    'paper_none' => 'Aucun contrôle enregistré pour l\'instant.',
+    'paper_by_hand' => 'Contrôles suivants (à remplir à la main)',
+    'paper_warning' => 'Signe d\'alerte : :what',
+    'paper_danger' => 'signe de danger pour :age : pouls en dessous de :p1 ou au-dessus de :p2, respiration en dessous de :r1 ou au-dessus de :r2 par minute, TA systolique en dessous de :sbp, SpO₂ en dessous de 90 %, température en dessous de 35 ou à partir de 40 °C. Signe d\'alerte = un nouveau signe de danger, ou une aggravation depuis le contrôle précédent.',
+    'paper_printed' => 'Imprimé le :time par :name.',
 ];

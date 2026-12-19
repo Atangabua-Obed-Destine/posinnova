@@ -62,4 +62,18 @@ return [
     'act_late' => '{1} 1 late|[2,*] :n late',
     'act_open' => 'Open',
     'act_peek' => 'Patients whose next check of vital signs is due now. The emergency board shows each one.',
+    // the observation chart on paper
+    'paper_title' => 'Observation chart',
+    'paper_title_em' => 'Emergency observation chart',
+    'paper_btn' => 'Print chart',
+    'paper_arrived' => 'Arrived :time',
+    'paper_age' => ':n years',
+    'paper_adult' => 'an adult',
+    'paper_sex_M' => 'Male',
+    'paper_sex_F' => 'Female',
+    'paper_none' => 'No check recorded yet.',
+    'paper_by_hand' => 'Next checks (write by hand)',
+    'paper_warning' => 'Warning sign: :what',
+    'paper_danger' => 'danger sign for :age: pulse below :p1 or above :p2, breaths below :r1 or above :r2 a minute, BP top number below :sbp, SpO₂ below 90 %, temperature below 35 or from 40 °C. Warning sign = a new danger sign, or a worsening since the check before.',
+    'paper_printed' => 'Printed :time by :name.',
 ];
