@@ -519,12 +519,12 @@ class BloodCount
         if (isset($out['hb'], $out['hct'])) {
             $ratio = $out['hct']['value'] / max(0.1, $out['hb']['value']);
             if ($ratio < 2.3 || $ratio > 3.9) {
-                $warn[] = Unusual::warning('fbc_hct', __('bloodcount.w_hct', ['hb' => self::fmt($out['hb']['value'], 1), 'hct' => self::fmt($out['hct']['value'], 1)]));
+                $warn[] = Unusual::warning('fbc_hct', __('bloodcount.w_hct', ['hb' => self::out($out['hb']['value'], 1), 'hct' => self::out($out['hct']['value'], 1)]));
             }
         }
         // a high potassium is often a sample that waited or was shaken (burst red cells): the lab looks before the doctor runs
         if (isset($base['k']) && $base['k'] >= 6.0) {
-            $warn[] = Unusual::warning('k_haem', __('bloodcount.w_haem', ['k' => self::fmt($out['k']['value'], 1)]));
+            $warn[] = Unusual::warning('k_haem', __('bloodcount.w_haem', ['k' => self::out($out['k']['value'], 1)]));
         }
         if (isset($base['dbil'], $base['tbil']) && $base['dbil'] > $base['tbil'] + 1e-9) {
             $warn[] = Unusual::warning('bil', __('bloodcount.w_bil'));
@@ -550,7 +550,7 @@ class BloodCount
                 $normal = $r && $o >= $r[0] && $o <= $r[1];
                 $safe = $o >= self::PARAMS[$k][2] && $o <= self::PARAMS[$k][3] && ($clo === null || $o >= $clo) && ($chi === null || $o <= $chi);
                 if ($u2 !== $x['unit'] && ($normal || ($far && $safe))) {
-                    $warn[] = Unusual::warning('unit_'.$k, __('bloodcount.w_unit', ['what' => __('bloodcount.p_'.$k), 'v' => self::fmt($x['value'], self::decFor($k, $x['unit'])), 'unit' => $x['unit'], 'other' => $u2]));
+                    $warn[] = Unusual::warning('unit_'.$k, __('bloodcount.w_unit', ['what' => __('bloodcount.p_'.$k), 'v' => self::out($x['value'], self::decFor($k, $x['unit'])), 'unit' => $x['unit'], 'other' => $u2]));
                     break;
                 }
             }
@@ -576,6 +576,22 @@ class BloodCount
         return null;
     }
 
+    /**
+     * A result as the laboratory writes it: always its decimals (potassium 5.0, glucose 0.70 g/L, Hb 12.0). $extra more
+     * decimals are kept only when they say something (a range of 0.29 – 1.23 mg/dL; 3.5 stays 3.5).
+     */
+    public static function out($v, int $dec, int $extra = 0): string
+    {
+        $dec = max(0, $dec);
+        $s = number_format((float) $v, $dec + max(0, $extra), '.', '');
+        for ($i = 0; $i < $extra && str_ends_with($s, '0'); $i++) {
+            $s = substr($s, 0, -1);
+        }
+
+        return rtrim($s, '.');
+    }
+
+    /** A number as typed (an error message about what was typed): no zeros at the end. */
     public static function fmt($v, int $dec): string
     {
         $s = number_format((float) $v, max(0, $dec), '.', '');
@@ -613,7 +629,7 @@ class BloodCount
     {
         $p = [];
         foreach ($vals as $k => $x) {
-            $p[] = self::SHORT[$k].' '.self::fmt($x['value'], self::decFor($k, $x['unit'])).(in_array($x['unit'], ['%'], true) ? '%' : ' '.$x['unit']).self::arrow($x['flag']);
+            $p[] = self::SHORT[$k].' '.self::out($x['value'], self::decFor($k, $x['unit'])).(in_array($x['unit'], ['%'], true) ? '%' : ' '.$x['unit']).self::arrow($x['flag']);
         }
 
         return implode(' · ', $p);
@@ -634,6 +650,17 @@ class BloodCount
      * A correction said briefly: for two blood count texts, only the values that changed, as [from, to]
      * ("Hb 6.1 g/dL ↓↓", "Hb 6.8 g/dL ↓↓"); null when the texts are not blood counts (shown whole as before).
      */
+    /** Two result texts saying the same ("K 5 mmol/L" written before results kept their decimals = "K 5.0 mmol/L"). */
+    public static function sameText(?string $a, ?string $b): bool
+    {
+        return self::plain($a) === self::plain($b);
+    }
+
+    private static function plain(?string $t): string
+    {
+        return (string) preg_replace_callback('/\d+\.\d+/', fn ($m) => rtrim(rtrim($m[0], '0'), '.'), (string) $t);
+    }
+
     public static function changes(?string $old, ?string $new): ?array
     {
         $split = function ($t) {
@@ -652,7 +679,7 @@ class BloodCount
         }
         $from = $to = [];
         foreach (array_unique(array_merge(array_keys($a), array_keys($b))) as $k) {
-            if (($a[$k] ?? null) !== ($b[$k] ?? null)) {
+            if (! isset($a[$k], $b[$k]) || self::plain($a[$k]) !== self::plain($b[$k])) {
                 $from[] = $a[$k] ?? $k.' –';
                 $to[] = $b[$k] ?? $k.' –';
             }

@@ -293,7 +293,7 @@ class LabRequestController extends Controller
             }
             $new_value = $panel ? \App\Utils\BloodCount::text($panel) : '';
             $new_flag = \App\Utils\BloodCount::lineFlag($panel);
-            if ($new_value === $line->result_value && $reason !== '') {
+            if (\App\Utils\BloodCount::sameText($new_value, $line->result_value) && $reason !== '') {
                 return $refuse(__('bloodcount.amend_same'));
             }
             if ($new_value === '' || $reason === '') {

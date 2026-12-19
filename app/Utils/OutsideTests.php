@@ -358,7 +358,7 @@ class OutsideTests
             return $why;
         }
         [$text, $flag, $where, $date] = self::stateFrom($in, $vals);
-        if ($text === $t->result_text && $flag === $t->result_flag && $where === $t->done_at_facility && $date === optional($t->result_date)->toDateString()) {
+        if (BloodCount::sameText($text, $t->result_text) && $flag === $t->result_flag && $where === $t->done_at_facility && $date === optional($t->result_date)->toDateString()) {
             return __('outside.err_amend_same');
         }
 

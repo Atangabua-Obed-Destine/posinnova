@@ -82,7 +82,7 @@ class OutsideTestController extends Controller
         $vals = old('amend_p');
         if (! is_array($vals)) {
             // the saved numbers, only when they are in the units shown
-            $vals = $o['units'] === $was['units'] ? collect($rows)->map(fn ($r, $k) => BloodCount::fmt($r->value, BloodCount::decFor($k, $r->unit)))->all() : [];
+            $vals = $o['units'] === $was['units'] ? collect($rows)->map(fn ($r, $k) => BloodCount::out($r->value, BloodCount::decFor($k, $r->unit)))->all() : [];
         }
 
         return ['units' => $o['units'], 'diff' => $o['diff'], 'test' => $test, 'vals' => $vals,

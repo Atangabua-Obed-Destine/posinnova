@@ -53,7 +53,7 @@
                 @php
                     $fbc_vals = old('results.' . $line->id . '.p');
                     if (! is_array($fbc_vals)) {
-                        $fbc_vals = collect($fbc_saved[$line->id] ?? [])->map(fn ($r, $k) => \App\Utils\BloodCount::fmt($r->value, \App\Utils\BloodCount::decFor($k, $r->unit)))->all();
+                        $fbc_vals = collect($fbc_saved[$line->id] ?? [])->map(fn ($r, $k) => \App\Utils\BloodCount::out($r->value, \App\Utils\BloodCount::decFor($k, $r->unit)))->all();
                     }
                 @endphp
                 <div class="lab-line" data-line="{{ $line->id }}" data-fbc="1" data-test="{{ $line->test_name }}">

@@ -73,9 +73,9 @@
                                 @endphp
                                 <tr @if ($own) style="background:#fffbeb;" @endif data-u="{{ json_encode($us) }}" data-f="{{ $f }}">
                                     <td style="vertical-align:middle;">@lang('bloodcount.p_' . $k) <small class="text-muted fbcset-unit">{{ $unit }}</small></td>
-                                    <td style="width:90px;"><input type="text" inputmode="decimal" class="form-control input-sm" name="{{ $rname }}[{{ $g }}][{{ $k }}][0]" value="{{ $r ? $B::fmt($B::shown($r[0], $f, $dec), $fd) : '' }}" aria-label="{{ __('bloodcount.p_' . $k) }} {{ __('bloodcount.set_low') }}"></td>
+                                    <td style="width:90px;"><input type="text" inputmode="decimal" class="form-control input-sm" name="{{ $rname }}[{{ $g }}][{{ $k }}][0]" value="{{ $r ? $B::out($B::shown($r[0], $f, $dec), $dec, max(0, $fd - $dec)) : '' }}" aria-label="{{ __('bloodcount.p_' . $k) }} {{ __('bloodcount.set_low') }}"></td>
                                     <td style="width:20px;vertical-align:middle;">–</td>
-                                    <td style="width:90px;"><input type="text" inputmode="decimal" class="form-control input-sm" name="{{ $rname }}[{{ $g }}][{{ $k }}][1]" value="{{ $r ? $B::fmt($B::shown($r[1], $f, $dec), $fd) : '' }}" aria-label="{{ __('bloodcount.p_' . $k) }} {{ __('bloodcount.set_high') }}"></td>
+                                    <td style="width:90px;"><input type="text" inputmode="decimal" class="form-control input-sm" name="{{ $rname }}[{{ $g }}][{{ $k }}][1]" value="{{ $r ? $B::out($B::shown($r[1], $f, $dec), $dec, max(0, $fd - $dec)) : '' }}" aria-label="{{ __('bloodcount.p_' . $k) }} {{ __('bloodcount.set_high') }}"></td>
                                 </tr>
                             @endforeach
                         </table>

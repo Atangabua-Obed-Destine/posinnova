@@ -28,10 +28,10 @@
             @endif
             <tr class="fbc-t-{{ $r->flag }}">
                 <td>@lang('bloodcount.p_' . $k)</td>
-                <td><strong>{{ $B::fmt($r->value, $dec) }}</strong> <span class="fbc-t-u">{{ $r->unit }}</span></td>
-                <td>{{ $r->low !== null && $r->high !== null ? $B::fmt($r->low, $dec + 1) . ' – ' . $B::fmt($r->high, $dec + 1) : '-' }}</td>
+                <td><strong>{{ $B::out($r->value, $dec) }}</strong> <span class="fbc-t-u">{{ $r->unit }}</span></td>
+                <td>{{ $r->low !== null && $r->high !== null ? $B::out($r->low, $dec, 1) . ' – ' . $B::out($r->high, $dec, 1) : '-' }}</td>
                 <td>@if ($r->flag !== 'normal')<span class="fbc-t-f fbc-t-f-{{ $r->flag }}">{{ trim($B::arrow($r->flag)) }} {{ __('bloodcount.fs_' . $r->flag) }}</span>@endif</td>
-                @if ($before)<td class="fbc-t-b">{{ isset($before[$k]) ? $B::fmt($before[$k]->value, $B::decFor($k, $before[$k]->unit)) . ($before[$k]->unit !== $r->unit ? ' ' . $before[$k]->unit : '') . $B::arrow($before[$k]->flag) : '' }}</td>@endif
+                @if ($before)<td class="fbc-t-b">{{ isset($before[$k]) ? $B::out($before[$k]->value, $B::decFor($k, $before[$k]->unit)) . ($before[$k]->unit !== $r->unit ? ' ' . $before[$k]->unit : '') . $B::arrow($before[$k]->flag) : '' }}</td>@endif
             </tr>
         @endforeach
     </tbody>

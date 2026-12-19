@@ -45,9 +45,9 @@
         <div class="fbc-row" data-k="{{ $k }}" data-part="{{ $sp['part'] }}" data-lo="{{ $sp['low'] }}" data-hi="{{ $sp['high'] }}" data-clo="{{ $sp['clo'] }}" data-chi="{{ $sp['chi'] }}" data-min="{{ $sp['min'] }}" data-max="{{ $sp['max'] }}">
             <label class="fbc-label" for="{{ $id }}_{{ $k }}">@lang('bloodcount.p_' . $k)@if ($req) <span class="fbc-req" title="*">*</span>@endif</label>
             <span class="fbc-in"><input type="text" inputmode="decimal" autocomplete="off" class="form-control fbc-v" id="{{ $id }}_{{ $k }}" name="{{ $name }}[{{ $k }}]" value="{{ $v }}" @if ($req) data-req="1" @endif><span class="fbc-unit">{{ $sp['unit'] }}</span></span>
-            <span class="fbc-range">{{ $sp['low'] !== null ? $B::fmt($sp['low'], $dec + 1) . ' – ' . $B::fmt($sp['high'], $dec + 1) : '' }}</span>
+            <span class="fbc-range">{{ $sp['low'] !== null ? $B::out($sp['low'], $dec, 1) . ' – ' . $B::out($sp['high'], $dec, 1) : '' }}</span>
             <span class="fbc-flag" data-flag></span>
-            @if ($before)<span class="fbc-before">{{ isset($before[$k]) ? $B::fmt($before[$k]->value, $B::decFor($k, $before[$k]->unit)) . ($before[$k]->unit !== $sp['unit'] ? ' ' . $before[$k]->unit : '') . $B::arrow($before[$k]->flag) : '' }}</span>@endif
+            @if ($before)<span class="fbc-before">{{ isset($before[$k]) ? $B::out($before[$k]->value, $B::decFor($k, $before[$k]->unit)) . ($before[$k]->unit !== $sp['unit'] ? ' ' . $before[$k]->unit : '') . $B::arrow($before[$k]->flag) : '' }}</span>@endif
         </div>
         @if ($diff && $k === end($diff))
             <div class="fbc-sum" data-sum></div>
@@ -104,7 +104,7 @@
     window.PiFbc = window.PiFbc || (function () {
         function num(s) { s = String(s || '').replace(',', '.').replace(/\s+/g, ''); return s === '' ? null : (/^-?\d+(\.\d+)?$/.test(s) ? parseFloat(s) : NaN); }
         function f(x) { return x === '' || x === null || x === undefined ? null : parseFloat(x); }
-        function fmt(n, d) { return String(parseFloat(n.toFixed(d))); }
+        function fmt(n, d) { return n.toFixed(d); } // as the lab writes it: 2.50, 100.0
         function flagOf(row, v) {
             var clo = f(row.getAttribute('data-clo')), chi = f(row.getAttribute('data-chi')), lo = f(row.getAttribute('data-lo')), hi = f(row.getAttribute('data-hi'));
             if (clo !== null && v < clo) { return 'critical_low'; }

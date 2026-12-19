@@ -154,7 +154,7 @@
             @foreach ($fbc_lines as $line)
                 @php
                     $mine = (int) old('line_id') === $line->id && is_array(old('amend_p'));
-                    $fbc_vals = $mine ? old('amend_p') : collect($fbc_rows[$line->id] ?? [])->map(fn ($r, $k) => \App\Utils\BloodCount::fmt($r->value, \App\Utils\BloodCount::decFor($k, $r->unit)))->all();
+                    $fbc_vals = $mine ? old('amend_p') : collect($fbc_rows[$line->id] ?? [])->map(fn ($r, $k) => \App\Utils\BloodCount::out($r->value, \App\Utils\BloodCount::decFor($k, $r->unit)))->all();
                     $fbc_p = \App\Utils\BloodCount::panelOfLine($line);
                     $fbc_at = \App\Utils\BloodCount::amendTitle($fbc_p);
                 @endphp
