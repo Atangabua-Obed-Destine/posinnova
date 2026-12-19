@@ -107,7 +107,7 @@
             <div class="row">
                 <div class="col-xs-6"><div class="form-group"><label for="mc_add_dose">@lang('medchart.dose')</label><input type="text" name="dose" id="mc_add_dose" class="form-control" maxlength="100" placeholder="@lang('medchart.dose_ph')"></div></div>
                 <div class="col-xs-6"><div class="form-group"><label for="mc_add_route">@lang('medchart.route')</label><input type="text" name="route" id="mc_add_route" class="form-control" maxlength="60" list="mc_routes">
-                    <datalist id="mc_routes">@foreach (\App\Utils\ClinicOptions::all($mc_bid)['rx_route'] ?? [] as $o)<option value="{{ is_array($o) ? ($o['label'] ?? reset($o)) : $o }}">@endforeach</datalist></div></div>
+                    <datalist id="mc_routes">@foreach (\App\Utils\ClinicOptions::forReader($mc_bid)['rx_route'] ?? [] as $o)<option value="{{ is_array($o) ? ($o['label'] ?? reset($o)) : $o }}">@endforeach</datalist></div></div>
             </div>
             @unless ($mc_is_doctor)
                 <div class="form-group"><label for="mc_add_doctor">@lang('medchart.which_doctor')</label>

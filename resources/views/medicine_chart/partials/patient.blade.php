@@ -27,8 +27,8 @@
         @php $m = $d['m']; $late = $d['state'] === 'late'; @endphp
         <div class="mc-d" data-dose="{{ $m->id }}|{{ $d['due']->format('YmdHi') }}">
             <div class="mc-h {{ $late ? 'late' : '' }}">{{ $d['due']->format('H:i') }}<small>{{ $late ? __('medchart.late_by', ['ago' => $C::ago($d['late_min'])]) : ($m->kind === 'once' ? __('medchart.at_once') : '') }}</small></div>
-            <div class="mc-w"><strong>{{ $m->drug_name }}</strong> {{ collect([$m->dose, $m->route])->filter()->implode(' · ') }}
-                @if ($m->instructions)<small>{{ $m->instructions }}</small>@endif
+            <div class="mc-w"><strong>{{ $m->drug_name }}</strong> {{ \App\Utils\MedicineChart::doseLine($m) }}
+                @if ($m->instructions)<small>{{ \App\Utils\ClinicOptions::readAs('rx_instruction', $m->instructions) }}</small>@endif
                 @if ($s = $C::supply($m))<small class="mc-amber">{{ $s }}</small>@endif
                 @if ($m->allergy)<small class="mc-red" style="font-weight:700">{{ $m->allergy['message'] }}</small>@endif
                 @if ($C::dangerous($m->drug_name))<span class="mc-danger"><i class="fas fa-user-friends" aria-hidden="true"></i> {{ __('medchart.danger_short') }}</span>@endif</div>
@@ -42,7 +42,7 @@
 
     @foreach ($p['prn'] as $m)
         <div class="mc-d"><div class="mc-h grey"><small>@lang('medchart.when_needed')</small></div>
-            <div class="mc-w"><strong>{{ $m->drug_name }}</strong> {{ collect([$m->dose, $m->route])->filter()->implode(' · ') }}
+            <div class="mc-w"><strong>{{ $m->drug_name }}</strong> {{ \App\Utils\MedicineChart::doseLine($m) }}
                 <small>{{ $m->last_at ? __('medchart.last_given', ['time' => $m->last_at->format($m->last_at->isToday() ? 'H:i' : 'd/m H:i')]) : __('medchart.never_given') }} · {{ $C::scheduleText($m) }}</small>
                 @if ($m->allergy)<small class="mc-red" style="font-weight:700">{{ $m->allergy['message'] }}</small>@endif</div>
             @if ($may)<div class="mc-act"><button type="button" class="btn btn-default" data-mc="give" data-pre="1" data-x="{{ $x($p, [['m' => $m]]) }}">@lang('medchart.give')</button></div>@endif

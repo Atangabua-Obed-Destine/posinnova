@@ -164,6 +164,30 @@ class ClinicOptions
     }
 
     /**
+     * One stored value as the reader reads it: a ready-made entry ("Voie orale", "IV (intravenous)") in the reader's
+     * language; anything the clinic typed itself as written. For a nurse reading what a doctor of the other language wrote.
+     */
+    public static function readAs(string $key, $value, $locale = null)
+    {
+        static $maps = [];
+        if ($value === null || $value === '' || ! isset(self::DEFAULTS['en'][$key], self::DEFAULTS['fr'][$key])) {
+            return $value;
+        }
+        $want = str_starts_with((string) ($locale ?: app()->getLocale()), 'fr') ? 'fr' : 'en';
+        if (! isset($maps[$want][$key])) {
+            $map = [];
+            foreach (self::DEFAULTS['en'][$key] as $i => $en) {
+                $to = self::DEFAULTS[$want][$key][$i] ?? $en;
+                $map[mb_strtolower($en)] = $to;
+                $map[mb_strtolower(self::DEFAULTS['fr'][$key][$i] ?? $en)] = $to;
+            }
+            $maps[$want][$key] = $map;
+        }
+
+        return $maps[$want][$key][mb_strtolower(trim((string) $value))] ?? $value;
+    }
+
+    /**
      * Rows of one list (id, value) for the Clinic setup page.
      */
     public static function rows($business_id, $key)

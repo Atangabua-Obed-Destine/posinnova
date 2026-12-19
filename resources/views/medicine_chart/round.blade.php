@@ -41,7 +41,7 @@
             <div class="mc-p quiet" style="padding:2px 14px">
                 @foreach ($list->sortBy(fn ($d) => optional($d['p']['adm']->ward)->name . sprintf('%012s', optional($d['p']['adm']->bed)->bed_number)) as $d)
                     @php $a = $d['p']['adm']; @endphp
-                    <div class="mc-d" style="margin-top:0;{{ $loop->first ? 'border-top:0' : '' }}"><div class="mc-w"><strong>{{ $d['m']->drug_name }}</strong> {{ collect([$d['m']->dose, $d['m']->route])->filter()->implode(' · ') }}
+                    <div class="mc-d" style="margin-top:0;{{ $loop->first ? 'border-top:0' : '' }}"><div class="mc-w"><strong>{{ $d['m']->drug_name }}</strong> {{ \App\Utils\MedicineChart::doseLine($d['m']) }}
                         <small>{{ $a->bed ? __('medchart.bed', ['bed' => $a->bed->bed_number]) . ' · ' : '' }}{{ optional($a->patient)->name }}@if (! $ward_id) · {{ optional($a->ward)->name }}@endif
                         @if ($s = $C::supply($d['m'])) · <span class="mc-amber">{{ $s }}</span>@endif</small></div></div>
                 @endforeach

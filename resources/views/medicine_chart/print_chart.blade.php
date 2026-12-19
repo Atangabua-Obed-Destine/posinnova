@@ -37,7 +37,7 @@
                 $by = collect($doses[$m->id])->groupBy(fn ($x) => $x['due']->toDateString());
                 $lo = $loose->where('ward_medicine_id', $m->id)->groupBy(fn ($r) => $r->administered_at->toDateString());
             @endphp
-            <tr><td><b>{{ $m->drug_name }}</b> {{ collect([$m->dose, $m->route])->filter()->implode(' · ') }}
+            <tr><td><b>{{ $m->drug_name }}</b> {{ \App\Utils\MedicineChart::doseLine($m) }}
                     <div class="mute">{{ \App\Utils\MedicineChart::scheduleText($m) }}</div>
                     @if ($m->orderedBy)<div class="mute">{{ trim($m->orderedBy->user_full_name) }}</div>@endif
                     @if ($m->status === 'stopped')<div class="mute">{{ __('medchart.st_' . ($m->stop_reason ?: 'finished')) }} {{ optional($m->stopped_at)->format('d/m H:i') }}</div>@endif</td>

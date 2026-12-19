@@ -5,7 +5,7 @@
     $day = $chart['day'];
     $t = fn ($d) => $d ? $d->format($d->isToday() ? 'H:i' : 'd/m H:i') : '';
     $x = fn ($d) => json_encode($C::sheet($a, $d), JSON_UNESCAPED_UNICODE);
-    $one = fn ($m, $more = []) => json_encode(['adm' => $a->id, 'm' => $m->id, 'name' => $m->drug_name, 'place' => collect([$m->dose, $m->route])->filter()->implode(' · '), 'kind' => $m->kind === 'unset' ? '' : $m->kind,
+    $one = fn ($m, $more = []) => json_encode(['adm' => $a->id, 'm' => $m->id, 'name' => $m->drug_name, 'place' => \App\Utils\MedicineChart::doseLine($m), 'kind' => $m->kind === 'unset' ? '' : $m->kind,
         'times' => $m->times ?: [], 'every' => $m->every_days, 'gap' => $m->gap_hours, 'first' => $m->last_given ? 'round' : 'now'] + $more, JSON_UNESCAPED_UNICODE);
     $go = fn ($d) => url('admissions/' . $a->id . '?chart=' . $d->toDateString()) . '#adm_mar';
     $ready_now = collect($chart['times'])->flatMap(fn ($m) => collect($m->doses)->whereIn('state', ['late', 'due'])->map(fn ($d) => ['m' => $m] + $d))->values()->all();
@@ -39,7 +39,7 @@
         @foreach ($chart[$g] as $m)
             @php $unsigned = $m->by_word && ! $m->confirmed_at; @endphp
             <div class="mc-m {{ $g === 'unset' ? 'warn' : '' }}" data-med="{{ $m->id }}">
-                <div class="mc-mh"><strong>{{ $m->drug_name }}</strong> <span>{{ collect([$m->dose, $m->route])->filter()->implode(' · ') }}</span>
+                <div class="mc-mh"><strong>{{ $m->drug_name }}</strong> <span>{{ \App\Utils\MedicineChart::doseLine($m) }}</span>
                     @if ($hand)
                         <span class="mc-tools">
                             @if ($g === 'prn' && $chart['may_give'])<button type="button" class="btn btn-success btn-sm" data-mc="give" data-pre="1" data-x="{{ $x([['m' => $m]]) }}">@lang('medchart.give')</button>@endif
@@ -49,7 +49,7 @@
                     @endif
                 </div>
                 <small class="mc-mute">{{ $g === 'unset' ? ($m->frequency ? __('medchart.doctor_wrote', ['text' => $m->frequency]) : __('medchart.no_frequency')) : $C::scheduleText($m) }}{{ $m->ends_at && $m->kind === 'times' ? ' · ' . __('medchart.until', ['date' => $m->ends_at->format('d/m H:i')]) : '' }}{{ $m->orderedBy && ! $unsigned ? ' · ' . __('medchart.by_doctor', ['name' => trim($m->orderedBy->user_full_name)]) : '' }}</small>
-                @if ($m->instructions)<div><small><i class="fas fa-info-circle" aria-hidden="true"></i> {{ $m->instructions }}</small></div>@endif
+                @if ($m->instructions)<div><small><i class="fas fa-info-circle" aria-hidden="true"></i> {{ \App\Utils\ClinicOptions::readAs('rx_instruction', $m->instructions) }}</small></div>@endif
                 @if (\App\Utils\FluidBalance::ready() && \App\Utils\FluidBalance::isFluid($m->drug_name . ' ' . $m->dose, $m->route))<div class="fl-on-mc"><small><i class="fas fa-water" aria-hidden="true"></i> <a href="#adm_fluid" onclick="jQuery('.nav-tabs a[href=&quot;#adm_fluid&quot;]').tab('show');return false;">@lang('fluid.on_med_chart')</a></small></div>@endif
                 @if ($m->allergy)<div class="mc-red" style="font-weight:700">{{ $m->allergy['message'] }} <span class="mc-mute">{{ $m->allergy_reason ? __('medchart.reason_given', ['why' => $m->allergy_reason]) : '' }}</span></div>@endif
                 @if ($s = $C::supply($m))<div class="mc-amber"><small>{{ $s }}</small></div>@endif
@@ -73,7 +73,7 @@
     <details class="mc-more" id="mc_past" {{ $past_today && ! $chart['is_today'] ? 'open' : '' }}><summary>@lang('medchart.past') ({{ $chart['past']->count() }})</summary>
         @foreach ($chart['past'] as $m)
             <div class="mc-m" data-med="{{ $m->id }}" style="background:#f8fafc">
-                <div class="mc-mh"><strong>{{ $m->drug_name }}</strong> <span>{{ collect([$m->dose, $m->route])->filter()->implode(' · ') }}</span>
+                <div class="mc-mh"><strong>{{ $m->drug_name }}</strong> <span>{{ \App\Utils\MedicineChart::doseLine($m) }}</span>
                     @if ($hand && $m->status === 'stopped' && ! $m->replaced_by_id && $m->kind !== 'once')<span class="mc-tools"><button type="button" class="btn btn-sm btn-default" data-mc-post="{{ url('nursing/' . $a->id . '/medicines/' . $m->id . '/resume') }}">@lang('medchart.resume')</button></span>@endif</div>
                 <small class="mc-mute">{{ $C::scheduleText($m) }}@if ($m->status === 'stopped') · {{ __('medchart.st_' . ($m->stop_reason ?: 'finished')) }}, {{ optional($m->stopped_at)->format('d/m H:i') }}{{ $m->stoppedBy ? ', ' . trim($m->stoppedBy->user_full_name) : '' }}{{ $m->stop_note ? '. ' . $m->stop_note : '' }}@endif</small>
                 @if ($m->doses)@include('medicine_chart.partials.doses')@endif
@@ -90,7 +90,7 @@
             @foreach ($chart['records'] as $r)
                 <tr class="{{ $r->voided_at ? 'mc-void' : '' }}" data-rec="{{ $r->id }}">
                     <td class="x" style="white-space:nowrap">{{ $r->administered_at->format('d/m H:i') }}</td><td class="x">{{ $r->due_at ? $r->due_at->format('H:i') : '' }}</td>
-                    <td class="x">{{ $r->drug_name }} <span class="mc-mute">{{ collect([$r->dose, $r->route])->filter()->implode(' · ') }}</span></td>
+                    <td class="x">{{ $r->drug_name }} <span class="mc-mute">{{ \App\Utils\MedicineChart::doseLine($r) }}</span></td>
                     <td><span class="label {{ $r->voided_at ? 'label-default' : (['given' => 'label-success', 'refused' => 'label-danger', 'held' => 'label-warning'][$r->status] ?? 'label-default') }}">{{ __('lang_v1.mar_' . $r->status) }}</span>@if ($r->reason)<br><small>{{ __('medchart.r_' . $r->reason) }}</small>@endif</td>
                     <td>{{ trim(optional($r->administeredBy)->user_full_name) }}@if ($r->checkedBy)<br><small>{{ __('medchart.checked_by', ['name' => trim($r->checkedBy->user_full_name)]) }}</small>@endif</td>
                     <td style="white-space:pre-line">{{ $r->voided_at ? __('medchart.voided_by', ['name' => trim(optional($r->voidedBy)->user_full_name), 'why' => $r->void_reason]) : $r->notes }}</td>

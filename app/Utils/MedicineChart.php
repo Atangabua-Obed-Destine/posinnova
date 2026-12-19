@@ -43,6 +43,17 @@ class MedicineChart
     const SUPPLIES = '/\b(syringes?|seringues?|needles?|aiguilles?|gloves?|gants?|cannulas?|canules?|catheters?|gauzes?|compresses?|plasters?|sparadrap|giving set|infusion set|drip set|tubulure|perfuseurs?|bandages?|bandes?|cotton|coton|sutures?|blades?|lames?|masks?|masques?|urine bag|poche|tubing|swabs?|diapers?|couches?)\b/';
 
     /** What makes a prescription line another order when it changes. */
+    /**
+     * "500 mg · 2 tablets · Oral (by mouth)": a ward medicine's dose and route as the reader reads them (the ready-made
+     * words of the prescription lists in the reader's language, App\Utils\ClinicOptions::readAs; typed words as written).
+     */
+    public static function doseLine($m): string
+    {
+        $dose = collect(explode(' · ', (string) $m->dose))->map(fn ($p) => ClinicOptions::readAs('rx_dosage', trim($p)))->filter()->implode(' · ');
+
+        return collect([$dose, ClinicOptions::readAs('rx_route', $m->route)])->filter()->implode(' · ');
+    }
+
     const SIG = ['variation_id', 'drug_name', 'strength', 'route', 'dosage', 'frequency', 'duration'];
 
     private static $ready = null;
@@ -472,7 +483,7 @@ class MedicineChart
                 $due = $d['due'] ?? null;
                 $last = $m->last_at ?? optional($m->last_given)->administered_at;
 
-                return ['m' => $m->id, 'name' => $m->drug_name, 'dose' => (string) $m->dose, 'route' => (string) $m->route, 'ins' => (string) $m->instructions, 'danger' => self::dangerous($m->drug_name),
+                return ['m' => $m->id, 'name' => $m->drug_name, 'dose' => collect(explode(' · ', (string) $m->dose))->map(fn ($p) => ClinicOptions::readAs('rx_dosage', trim($p)))->filter()->implode(' · '), 'route' => (string) ClinicOptions::readAs('rx_route', $m->route), 'ins' => (string) ClinicOptions::readAs('rx_instruction', $m->instructions), 'danger' => self::dangerous($m->drug_name),
                     'due' => $due ? $due->format('Y-m-d H:i') : '', 'when' => $due ? ($m->kind === 'once' ? __('medchart.at_once') : __('medchart.due_at', ['time' => $due->format($due->isToday() ? 'H:i' : 'd/m H:i')])) : __('medchart.when_needed'),
                     'late' => ($d['state'] ?? '') === 'late' ? __('medchart.late_by', ['ago' => self::ago($d['late_min'])]) : '', 'allergy' => $m->allergy ? $m->allergy['message'] : '',
                     'last' => $last ? __('medchart.last_given', ['time' => $last->format($last->isToday() ? 'H:i' : 'd/m H:i')]) : ''];
