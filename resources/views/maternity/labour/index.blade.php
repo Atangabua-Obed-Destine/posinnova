@@ -10,7 +10,8 @@
 </section>
 <section class="content" id="lbr_board">
     @if (\App\Utils\Partograph::mayRecord(auth()->user()))
-        <p><a class="btn btn-primary btn-lg" href="{{ url('labour/create') }}" id="lbr_start"><i class="fa fa-plus"></i> @lang('labour.start')</a></p>
+        <p><a class="btn btn-primary btn-lg" href="{{ url('labour/create') }}" id="lbr_start"><i class="fa fa-plus"></i> @lang('labour.start')</a>
+            @if (\App\Utils\NewbornResus::on((int) session('user.business_id')))<a class="btn btn-default btn-lg" href="{{ url('newborn-resus') }}" id="lbr_resus_list"><i class="fa fa-baby"></i> @lang('resus.menu')</a>@endif</p>
     @endif
     <p class="text-muted">@lang('labour.board_hint')</p>
 
@@ -59,11 +60,32 @@
                     <a class="btn btn-primary lb-check" href="{{ url('labour/' . $b->w->id . '/check?return=board') }}"><i class="fa fa-pencil-alt"></i> @lang('labour.record_check')</a>
                 @endif
                 <a class="btn btn-default" href="{{ url('labour/' . $b->w->id) }}"><i class="fa fa-chart-line"></i> @lang('labour.open_chart')</a>
+                @if (\App\Utils\NewbornResus::on($b->w->business_id) && \App\Utils\NewbornResus::mayRecord(auth()->user()))
+                    <a class="btn btn-danger lb-resus" href="{{ url('newborn-resus/create?mother=' . $b->w->contact_id) }}"><i class="fa fa-baby"></i> @lang('labour.baby_not_breathing')</a>
+                @endif
             </div>
         </div>
     @empty
         <div class="lb-card"><p class="lb-meta" id="lbr_none">@lang('labour.none_open')</p></div>
     @endforelse
+
+    @if ($wards->isNotEmpty())
+        <details class="lb-sec" id="lbr_settings" style="margin-top:22px">
+            <summary style="cursor:pointer;font-weight:700;padding:4px 0 10px">@lang('labour.settings')</summary>
+            <form method="POST" action="{{ url('labour/settings') }}">
+                @csrf
+                <div class="form-group">
+                    <label for="lbr_ward">@lang('labour.cupboard')</label>
+                    <select name="labour_ward_id" id="lbr_ward" class="form-control" style="max-width:360px">
+                        <option value="">@lang('labour.cupboard_none')</option>
+                        @foreach ($wards as $wd)<option value="{{ $wd->id }}" @if ($cupboard === $wd->id) selected @endif>{{ $wd->name }}</option>@endforeach
+                    </select>
+                    <p class="help-block">@lang('labour.cupboard_help')</p>
+                </div>
+                <button type="submit" class="btn btn-primary" id="lbr_settings_save">@lang('messages.save')</button>
+            </form>
+        </details>
+    @endif
 
     @if ($recent->count())
         <h4 style="margin-top:22px">@lang('labour.recent')</h4>

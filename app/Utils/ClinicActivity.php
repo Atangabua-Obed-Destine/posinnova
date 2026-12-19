@@ -68,6 +68,8 @@ class ClinicActivity
         $src['postnatal'] = $works && Postnatal::mayRecord($user) && Postnatal::on($business_id);
         // PosInnova: family planning clients late, implants/IUDs to take out (App\Utils\FamilyPlanning)
         $src['fp'] = $works && FamilyPlanning::mayRemind($user) && FamilyPlanning::on($business_id);
+        // PosInnova: children in treatment for malnutrition late for their visit (App\Utils\ChildGrowth)
+        $src['growth'] = $works && ChildGrowth::mayRecord($user) && ! $user->can('consultation.create') && ChildGrowth::on($business_id);
 
         // PosInnova: the registers: a certificate asked for, people who did not come (App\Utils\Registers)
         $src['registers'] = Registers::on($business_id) && Registers::mayAny($user);
@@ -78,7 +80,7 @@ class ClinicActivity
         // PosInnova: bodies released while the family owed, the promised date passed (App\Utils\BodyRelease)
         $src['morgue_debts'] = BodyRelease::ready() && BodyRelease::mayFollow($user);
 
-        return ($src['requests'] || $src['waiting'] || $src['resume'] || $src['notify'] || $src['urgent'] || $src['admit'] || $src['meds'] || $src['fluids'] || $src['wardstock'] || $src['theatre'] || $src['social'] || $src['morgue_debts'] || $src['blood_bank'] || $src['blood_ward'] || $src['registers'] || $src['checks'] || $src['labour'] || $src['postnatal'] || $src['fp']) ? $src + ['_pending' => $pending] : null;
+        return ($src['requests'] || $src['waiting'] || $src['resume'] || $src['notify'] || $src['urgent'] || $src['admit'] || $src['meds'] || $src['fluids'] || $src['wardstock'] || $src['theatre'] || $src['social'] || $src['morgue_debts'] || $src['blood_bank'] || $src['blood_ward'] || $src['registers'] || $src['checks'] || $src['labour'] || $src['postnatal'] || $src['fp'] || $src['growth']) ? $src + ['_pending' => $pending] : null;
     }
 
     /** The list for the widget: {items, needs, total}. */
@@ -146,6 +148,15 @@ class ClinicActivity
                     'key' => $p['key'], 'kind' => 'fp', 'group' => 'progress', 'id' => $p['key'], 'icon' => $out ? 'fa-calendar-times' : 'fa-phone', 'color' => '#0e7490',
                     'title' => trans_choice($out ? 'fp.bubble_out' : 'fp.bubble_late', $p['count'], ['count' => $p['count']]), 'sub' => $p['names'],
                     'action' => 'link', 'label' => __('fp.act_open'), 'url' => $p['url'], 'peek' => __($out ? 'fp.act_peek_out' : 'fp.act_peek'), 'snooze' => true,
+                ];
+            }
+        }
+        if (! empty($src['growth'])) {
+            foreach (ChildGrowth::forNurse($business_id) as $p) {
+                $items[] = [
+                    'key' => $p['key'], 'kind' => 'growth', 'group' => 'progress', 'id' => $p['key'], 'icon' => 'fa-child', 'color' => '#b42318',
+                    'title' => trans_choice('cgrowth.bubble_late', $p['count'], ['count' => $p['count']]), 'sub' => $p['names'],
+                    'action' => 'link', 'label' => __('cgrowth.act_open'), 'url' => $p['url'], 'peek' => __('cgrowth.act_peek'), 'snooze' => true,
                 ];
             }
         }

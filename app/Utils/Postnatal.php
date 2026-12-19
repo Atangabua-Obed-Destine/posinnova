@@ -452,10 +452,15 @@ class Postnatal
         $last = collect($live)->last();
         $from = $last ? $last->observed_at : $born;
         $ageMin = max(0, ($from->getTimestamp() - $born->getTimestamp()) / 60);
+        // a baby helped to breathe at birth (App\Utils\NewbornResus): looked at after 15 minutes, then every 30 for 6 hours
+        $resus = $who === 'baby' && ! empty($d->needed_help);
         if (! $last) {
-            $every = $who === 'baby' ? 60 : 15;
+            $every = $who === 'baby' ? ($resus ? 15 : 60) : 15;
         } else {
             $every = self::every($who, $ageMin);
+            if ($resus && $ageMin < 360) {
+                $every = min($every, 30);
+            }
             // danger signs at the last check: seen again soon, whatever the hour
             $bw = $who === 'baby' && $d->baby_weight ? (float) $d->baby_weight : null;
             if (collect(self::signs($last, $born, $bw))->contains(fn ($s) => $s['level'] === 'danger')) {

@@ -38,6 +38,10 @@
             </div>
         </div>
         @include('maternity.labour.partials.fields', ['last' => $last, 've' => $due['ve'] ?? null])
+        @if ($ward && $cupboard)
+            @include('maternity.labour.partials.cupboard', ['cbWard' => $ward, 'cbRows' => $cupboard, 'cbInCare' => $inCare, 'cbBid' => $w->business_id,
+                'cbTitle' => __('labour.cb_title', ['ward' => $ward->name]), 'cbId' => 'lbr_cupboard', 'cbHelp' => __('labour.cb_help')])
+        @endif
         <div class="lb-save">
             <button type="submit" class="btn btn-primary" id="lbr_check_save"><i class="fa fa-check"></i> @lang('labour.save')</button>
             <a href="{{ $board ? url('labour') : url('labour/' . $w->id) }}" class="btn btn-default">@lang('messages.cancel')</a>

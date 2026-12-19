@@ -24,6 +24,14 @@
             @if (\App\Utils\Postnatal::on($d->business_id) && \App\Utils\Postnatal::mayView(auth()->user()))
                 <a href="{{ url('postnatal/' . $d->id) }}" id="del_pnc_btn" class="tw-dw-btn tw-dw-btn-sm tw-bg-indigo-600 tw-text-white tw-border-none"><i class="fas fa-baby"></i> @lang('postnatal.care_after')</a>
             @endif
+            {{-- PosInnova: the baby helped to breathe at birth (App\Utils\NewbornResus) --}}
+            @if (\App\Utils\NewbornResus::on($d->business_id))
+                @if (! empty($resus))
+                    <a href="{{ url('newborn-resus/' . $resus->id) }}" id="del_resus_btn" class="tw-dw-btn tw-dw-btn-sm tw-bg-rose-600 tw-text-white tw-border-none"><i class="fas fa-lungs"></i> @lang('resus.title')</a>
+                @elseif (($d->baby_outcome ?: 'alive') !== 'stillbirth_macerated' && \App\Utils\NewbornResus::mayRecord(auth()->user()) && $d->delivery_date->gt(now()->subDays(7)))
+                    <a href="{{ url('newborn-resus/create?delivery=' . $d->id) }}" id="del_resus_btn" class="tw-dw-btn tw-dw-btn-sm tw-dw-btn-outline"><i class="fas fa-lungs"></i> @lang('resus.write_one')</a>
+                @endif
+            @endif
             <a href="{{ action([\App\Http\Controllers\DeliveryController::class, 'index']) }}" class="tw-dw-btn tw-dw-btn-sm tw-dw-btn-outline">
                 <i class="fa fa-arrow-left"></i> @lang('messages.back')
             </a>
@@ -44,6 +52,11 @@
                     @if ($d->notes)
                         <tr><th>@lang('lang_v1.notes')</th><td style="white-space:pre-line;">{{ $d->notes }}</td></tr>
                     @endif
+                    {{-- PosInnova: the medicine against bleeding after the birth (the third stage) --}}
+                    @if (! empty($d->uterotonic))
+                        <tr id="del_third_stage"><th>@lang('labour.ut_title')</th><td>{{ __('labour.ut_' . $d->uterotonic) }}@if ($d->uterotonic_min !== null) · {{ trans_choice('labour.ut_after', $d->uterotonic_min, ['n' => $d->uterotonic_min]) }}@endif
+                            @if (! empty($d->stock_token)) · @lang('labour.cb_from')@endif</td></tr>
+                    @endif
                     <tr><th>@lang('lang_v1.delivery_fee')</th><td><span class="display_currency" data-currency_symbol="true">{{ $d->fee }}</span></td></tr>
                 </table>
             @endcomponent
@@ -56,6 +69,10 @@
                     <tr><th>@lang('lang_v1.baby_weight')</th><td>{{ $d->baby_weight ? $d->baby_weight + 0 . ' kg' : '-' }}</td></tr>
                     <tr><th>@lang('lang_v1.apgar_1min')</th><td>{{ $d->apgar_1min ?? '-' }}</td></tr>
                     <tr><th>@lang('lang_v1.apgar_5min')</th><td>{{ $d->apgar_5min ?? '-' }}</td></tr>
+                    {{-- PosInnova: helped to breathe at birth (App\Utils\NewbornResus) --}}
+                    @if (! empty($resus))
+                        <tr id="del_resus_row"><th>@lang('resus.title')</th><td><a href="{{ url('newborn-resus/' . $resus->id) }}">{{ __('resus.o_' . $resus->outcome) }}</a>@if ($resus->vent_s !== null) · {{ __('resus.bag_at', ['t' => \App\Utils\NewbornResus::clock($resus->vent_s)]) }}@endif</td></tr>
+                    @endif
                     <tr><th>@lang('lang_v1.baby_patient')</th>
                         <td>
                             @if($d->baby)

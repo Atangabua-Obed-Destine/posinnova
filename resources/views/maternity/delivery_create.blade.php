@@ -115,6 +115,10 @@
             </div>
         @endcomponent
 
+        {{-- PosInnova: the minutes after the birth: a baby who needed help to breathe (App\Utils\NewbornResus), the medicine
+             against bleeding (oxytocin within a minute) and what was taken for it from the labour ward's cupboard --}}
+        @include('maternity.partials.after_birth')
+
         <div class="row">
             <div class="col-md-12 text-center" style="margin-bottom:20px;">
                 <button type="submit" class="tw-dw-btn tw-bg-green-600 tw-text-white tw-border-none tw-font-bold">@lang('lang_v1.record_delivery')</button>
@@ -143,6 +147,17 @@ $(document).ready(function () {
 
     $('#register_baby').on('change', function () {
         $('.baby_name_field').toggle($(this).is(':checked'));
+    });
+    // the medicine after the birth: its item in the cupboard gets 1
+    $('input[name=uterotonic]').on('change', function () {
+        var want = { oxytocin: /oxytoc|syntocinon/i, misoprostol: /misopro|cytotec/i, ergometrine: /ergom|methergin/i, carbetocin: /carbetocin/i }[this.value];
+        $('#del_cupboard tr[data-utero]').each(function () {
+            var inp = $(this).find('input[type=number]'); if (inp.prop('disabled')) { return; }
+            var hit = want && want.test($(this).find('td').first().text());
+            if (hit && !inp.val()) { inp.val(1); } else if (!hit && inp.val() === '1' && inp.data('auto')) { inp.val(''); }
+            inp.data('auto', hit);
+        });
+        $('#del_ut_min_box').toggle(this.value !== 'none');
     });
     // a stillborn baby is not registered as a patient and has no Apgar score
     $('#baby_outcome').on('change', function () {

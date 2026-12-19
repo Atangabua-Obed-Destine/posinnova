@@ -68,7 +68,17 @@
                     @endif
                 </p>
             @endif
-            @if ($rec)<div class="lb-btns"><a class="btn btn-primary pnc-check-baby" href="{{ url('postnatal/' . $main->id . '/check?who=baby&baby=' . $b->d->id) }}"><i class="fa fa-baby"></i> {{ $twins ? __('postnatal.check_twin', ['n' => $i + 1]) : __('postnatal.check_baby') }}</a></div>@endif
+            {{-- PosInnova: helped to breathe at birth (App\Utils\NewbornResus): checked every 30 minutes for 6 hours --}}
+            @if (! empty($b->d->needed_help) && ($rs = \App\Utils\NewbornResus::forDelivery($b->d->id)))
+                <p class="lb-bad pnc-resus"><i class="fa fa-lungs"></i> <a href="{{ url('newborn-resus/' . $rs->id) }}">{{ __('resus.al_title', ['name' => optional($m)->name]) }}</a> · {{ __('resus.o_' . $rs->outcome) }}</p>
+            @endif
+            <div class="lb-btns">
+                @if ($rec)<a class="btn btn-primary pnc-check-baby" href="{{ url('postnatal/' . $main->id . '/check?who=baby&baby=' . $b->d->id) }}"><i class="fa fa-baby"></i> {{ $twins ? __('postnatal.check_twin', ['n' => $i + 1]) : __('postnatal.check_baby') }}</a>@endif
+                {{-- PosInnova: the baby's growth chart (App\Utils\ChildGrowth) --}}
+                @if ($b->d->baby_contact_id && \App\Utils\ChildGrowth::on($main->business_id) && \App\Utils\ChildGrowth::mayView(auth()->user()))
+                    <a class="btn btn-default pnc-growth" href="{{ url('child-growth/child/' . $b->d->baby_contact_id) }}"><i class="fa fa-chart-line"></i> @lang('cgrowth.ch_wfa')</a>
+                @endif
+            </div>
         </div>
     @endforeach
     @foreach ($births as $bd)

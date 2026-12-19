@@ -1029,6 +1029,28 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
         Route::post('{id}/checks/{check}/strike', 'strike')->whereNumber('id');
         Route::post('{id}/end', 'end')->whereNumber('id');
         Route::get('{id}/print', 'printChart')->whereNumber('id');
+        Route::post('settings', 'settings');
+    });
+    // PosInnova maternity: a newborn helped to breathe at birth
+    Route::controller(\App\Http\Controllers\NewbornResusController::class)->prefix('newborn-resus')->group(function () {
+        Route::get('/', 'index');
+        Route::get('create', 'create');
+        Route::post('/', 'store');
+        Route::get('{id}', 'show')->whereNumber('id');
+        Route::post('{id}/strike', 'strike')->whereNumber('id');
+    });
+    // PosInnova: the growth of children under five
+    Route::controller(\App\Http\Controllers\ChildGrowthController::class)->prefix('child-growth')->group(function () {
+        Route::get('/', 'index');
+        Route::get('find', 'find');
+        Route::get('search', 'search');
+        Route::get('child/{id}', 'show')->whereNumber('id');
+        Route::get('child/{id}/weigh', 'create')->whereNumber('id');
+        Route::post('child/{id}/weigh', 'store')->whereNumber('id');
+        Route::post('child/{id}/end', 'end')->whereNumber('id');
+        Route::get('child/{id}/card', 'card')->whereNumber('id');
+        Route::get('visits/{id}', 'showVisit')->whereNumber('id');
+        Route::post('visits/{id}/strike', 'strike')->whereNumber('id');
     });
 
     //Morgue

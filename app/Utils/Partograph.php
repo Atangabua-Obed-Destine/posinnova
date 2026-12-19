@@ -412,7 +412,72 @@ class Partograph
 
     public static function strike(LabourCheck $c, $user, $reason): void
     {
-        $c->forceFill(['struck_at' => now(), 'struck_by' => $user->id, 'struck_reason' => mb_substr(trim($reason), 0, 191)])->save();
+        DB::transaction(function () use ($c, $user, $reason) {
+            // what was taken from the cupboard with it goes back (refused once paid: WardStockException)
+            if (! empty($c->stock_token) && class_exists(\App\WardStockMove::class)) {
+                $mv = \App\WardStockMove::where('token', $c->stock_token)->whereNull('voided_at')->first();
+                if ($mv) {
+                    WardStock::void($mv, (string) $reason, $user->id);
+                }
+            }
+            $c->forceFill(['struck_at' => now(), 'struck_by' => $user->id, 'struck_reason' => mb_substr(trim($reason), 0, 191)])->save();
+        });
+    }
+
+    // ------------------------------------------------------------------ the cupboard (oxytocin, drips, the delivery medicines)
+
+    /** Who chooses the labour ward's cupboard. */
+    public static function mayManage($user): bool
+    {
+        return (bool) $user && ($user->can('ward.manage') || $user->can('business_settings.access'));
+    }
+
+    /** The cupboard of the labour ward (Clinic settings), else the ward she is admitted in; null: not from stock. */
+    public static function ward($business_id, $contact_id = null)
+    {
+        if (! WardStock::on($business_id)) {
+            return null;
+        }
+        $id = (int) ClinicSettings::get($business_id, 'labour_ward_id');
+        $w = $id ? \App\Ward::where('business_id', $business_id)->where('is_active', 1)->find($id) : null;
+        if (! $w && $contact_id && ($a = WardCare::activeAdmission($business_id, $contact_id)) && $a->ward_id) {
+            $w = \App\Ward::where('business_id', $business_id)->find($a->ward_id);
+        }
+
+        return $w;
+    }
+
+    /** Words that find the labour medicines and drips in a cupboard (shown first). */
+    const ITEM_WORDS = 'oxytoc|syntocinon|misopro|cytotec|ergom|methergin|carbetocin|magnes|mgso|ringer|lactat|chlorure de sodium|sodium chlor|nacl|s[eé]rum|glucos|dextros|perfuseur|giving set|catheter|cath[eé]ter|canul|gant|glove|hydralaz|nifed|labetalol|ampicil|gentamic|metronid|vitamin k|vitamine k|t[eé]trac|chlorhex';
+
+    /** The cupboard's usable items, the labour ones first: rows of WardStock::cupboard + 'labour' => bool. */
+    public static function cupboard($ward): array
+    {
+        if (! $ward) {
+            return [];
+        }
+        $rows = array_values(array_filter(WardStock::cupboard($ward), fn ($r) => $r['usable'] > 0));
+        foreach ($rows as &$r) {
+            $r['labour'] = (bool) preg_match('/'.self::ITEM_WORDS.'/iu', $r['name']);
+            $r['uterotonic'] = (bool) preg_match('/oxytoc|syntocinon|misopro|cytotec|ergom|methergin|carbetocin/iu', $r['name']);
+        }
+        unset($r);
+        usort($rows, fn ($a, $b) => [$b['uterotonic'], $b['labour'], $a['name']] <=> [$a['uterotonic'], $a['labour'], $b['name']]);
+
+        return $rows;
+    }
+
+    /** The lines typed in a form (item_{variation} = quantity, how_{variation} = bill|free): [[v, qty, how], ...]. */
+    public static function stockLines(array $in): array
+    {
+        $lines = [];
+        foreach ($in as $k => $q) {
+            if (preg_match('/^item_(\d+)$/', (string) $k, $m) && trim((string) $q) !== '' && (float) str_replace(',', '.', (string) $q) > 0) {
+                $lines[] = ['v' => (int) $m[1], 'qty' => str_replace(',', '.', (string) $q), 'how' => ($in['how_'.$m[1]] ?? '') === 'free' ? 'free' : 'bill'];
+            }
+        }
+
+        return $lines;
     }
 
     /** Ended without a birth here: referred, or closed (false labour, gone home). */

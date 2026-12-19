@@ -345,7 +345,7 @@ class WardCare
                 'title' => __('wardcare.al_result', ['name' => $r->name]), 'sub' => $r->study_name.' · '.Carbon::parse($r->reported_at)->format('H:i')];
         }
         // a medicine not given twice running, one given on their word to confirm (App\Utils\MedicineChart)
-        $out = array_merge($out, MedicineChart::forDoctor($business_id, $user_id, $seen), FluidBalance::forDoctor($business_id, $user_id, $seen), TheatreSafety::forDoctor($business_id, $user_id), BloodCare::forDoctor($business_id, $user_id, $seen), ComaScore::forDoctor($business_id, $user_id, $seen), VisitChecks::forDoctor($business_id, $user_id, $seen), Partograph::forDoctor($business_id, $user_id, $seen), Postnatal::forDoctor($business_id, $user_id, $seen));
+        $out = array_merge($out, MedicineChart::forDoctor($business_id, $user_id, $seen), FluidBalance::forDoctor($business_id, $user_id, $seen), TheatreSafety::forDoctor($business_id, $user_id), BloodCare::forDoctor($business_id, $user_id, $seen), ComaScore::forDoctor($business_id, $user_id, $seen), VisitChecks::forDoctor($business_id, $user_id, $seen), Partograph::forDoctor($business_id, $user_id, $seen), Postnatal::forDoctor($business_id, $user_id, $seen), NewbornResus::forDoctor($business_id, $user_id, $seen), ChildGrowth::forDoctor($business_id, $user_id, $seen));
         usort($out, fn ($a, $b) => $b['urgent'] <=> $a['urgent']);
 
         return array_slice($out, 0, 12);
@@ -423,6 +423,14 @@ class WardCare
         }
         if (preg_match('/^pnc\d+$/', (string) $key)) { // a mother or a baby after the birth (App\Utils\Postnatal)
             $url = Postnatal::openUrl($business_id, (string) $key);
+            if ($url) {
+                self::markSeen($business_id, $user->id, [$key]);
+            }
+
+            return $url;
+        }
+        if (preg_match('/^(nrs|grw)\d+$/', (string) $key, $mm)) { // a baby helped to breathe (App\Utils\NewbornResus); a child severely malnourished (App\Utils\ChildGrowth)
+            $url = $mm[1] === 'nrs' ? NewbornResus::openUrl($business_id, (string) $key) : ChildGrowth::openUrl($business_id, (string) $key);
             if ($url) {
                 self::markSeen($business_id, $user->id, [$key]);
             }

@@ -695,6 +695,8 @@ return [
     'n_comascore' => 'Coma score',
     'n_labourwatch' => 'Labour watch (partograph)',
     'n_postnatalcheck' => 'Check after birth',
+    'n_growthvisit' => 'Child weighing',
+    'n_newbornresus' => 'Newborn resuscitation',
     'n_fpvisit' => 'Family planning visit',
     'n_labourcheck' => 'Labour check',
     'f_scale' => 'Which score',

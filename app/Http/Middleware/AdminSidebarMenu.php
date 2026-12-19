@@ -608,6 +608,10 @@ class AdminSidebarMenu
                 if ($hosp_on('maternity') && \App\Utils\FamilyPlanning::ready() && \App\Utils\FamilyPlanning::mayView($u)) {
                     $item(url('family-planning'), __('fp.menu'), 'heart-handshake', $seg1 == 'family-planning', 5.287);
                 }
+                // PosInnova: the growth of children under five (App\Utils\ChildGrowth)
+                if ($hosp_on('maternity') && \App\Utils\ChildGrowth::ready() && \App\Utils\ChildGrowth::mayView($u)) {
+                    $item(url('child-growth'), __('cgrowth.menu'), 'mood-kid', $seg1 == 'child-growth', 5.288);
+                }
                 if ($hosp_on('maternity') && $u->can('delivery.record')) {
                     $item(action([\App\Http\Controllers\DeliveryController::class, 'index']), __('lang_v1.deliveries'), 'baby-carriage', $seg1 == 'deliveries', 5.28);
                 }

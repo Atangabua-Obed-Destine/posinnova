@@ -20,6 +20,9 @@ use Yajra\DataTables\Facades\DataTables;
  */
 class DeliveryController extends Controller
 {
+    /** PosInnova: the medicine given against bleeding after the birth (the third stage). */
+    const UTEROTONICS = ['oxytocin', 'misoprostol', 'ergometrine', 'carbetocin', 'none'];
+
     protected $commonUtil;
 
     protected $moduleUtil;
@@ -113,7 +116,12 @@ class DeliveryController extends Controller
         // PosInnova: her labour watched on the partograph (App\Utils\Partograph)
         $labour_watch = $mother && \App\Utils\Partograph::ready() ? \App\LabourWatch::where('business_id', $business_id)->where('contact_id', $mother->id)->where('status', 'open')->first() : null;
 
-        return view('maternity.delivery_create')->with(compact('mother', 'antenatal_record', 'default_fee', 'labour_watch'));
+        // PosInnova: the medicine given after the birth (oxytocin) from the labour ward's cupboard (App\Utils\Partograph::ward)
+        $ward = \App\Utils\Partograph::ready() ? \App\Utils\Partograph::ward($business_id, optional($mother)->id) : null;
+        $cupboard = \App\Utils\Partograph::cupboard($ward);
+        $in_care = $ward && (! $mother || \App\Utils\WardStock::careOf($business_id, $mother->id));
+
+        return view('maternity.delivery_create')->with(compact('mother', 'antenatal_record', 'default_fee', 'labour_watch', 'ward', 'cupboard', 'in_care'));
     }
 
     public function store(Request $request)
@@ -142,6 +150,13 @@ class DeliveryController extends Controller
             $refused = $this->deliveryRefusal($request, $business_id, $mother, $antenatal_record_id);
             if ($refused) {
                 return redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => $refused]);
+            }
+
+            // PosInnova: the medicine against bleeding after the birth, and what was taken from the cupboard for it
+            $ward = \App\Utils\Partograph::ready() ? \App\Utils\Partograph::ward($business_id, $mother->id) : null;
+            $stock_lines = $ward ? \App\Utils\Partograph::stockLines($request->all()) : [];
+            if ($stock_lines && ! \App\Utils\WardStock::careOf($business_id, $mother->id)) {
+                return redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => __('labour.cb_err_care')]);
             }
 
             DB::beginTransaction();
@@ -176,6 +191,17 @@ class DeliveryController extends Controller
                 'fee' => $request->filled('fee') ? $this->commonUtil->num_uf($request->input('fee')) : 0,
                 'created_by' => $request->session()->get('user.id'),
             ]);
+
+            // PosInnova: the third stage (oxytocin within a minute), and the items out of the cupboard on her bill
+            if (\Illuminate\Support\Facades\Schema::hasColumn('delivery_records', 'uterotonic')) {
+                $ut = in_array($request->input('uterotonic'), self::UTEROTONICS, true) ? $request->input('uterotonic') : null;
+                $delivery->forceFill(['uterotonic' => $ut, 'uterotonic_min' => $ut && $ut !== 'none' && $request->filled('uterotonic_min') ? (int) $request->input('uterotonic_min') : null])->save();
+                if ($stock_lines) {
+                    $token = 'del-'.\Illuminate\Support\Str::random(24);
+                    \App\Utils\WardStock::useFor($ward, $mother->id, $stock_lines, __('labour.cb_note_birth', ['ref' => $ref_no]), '', (int) $request->session()->get('user.id'), $token, \Carbon::parse($delivery->delivery_date)->min(now()));
+                    $delivery->forceFill(['stock_token' => $token])->save();
+                }
+            }
 
             // PosInnova: her labour watch ends with the birth (App\Utils\Partograph)
             if (\App\Utils\Partograph::ready()) {
@@ -212,11 +238,24 @@ class DeliveryController extends Controller
                 }
             }
 
+            // PosInnova: a resuscitation written on the labour ward before this record joins it (App\Utils\NewbornResus)
+            if (\App\Utils\NewbornResus::ready()) {
+                \App\Utils\NewbornResus::attach($delivery);
+            }
+
             DB::commit();
 
             $output = ['success' => true, 'msg' => __('lang_v1.delivery_recorded_success')];
+            // the baby needed help to breathe: the resuscitation record next (unless already written)
+            if ($request->boolean('needed_help') && $baby_outcome !== 'stillbirth_macerated' && \App\Utils\NewbornResus::ready() && ! \App\Utils\NewbornResus::forDelivery($delivery->id)) {
+                return redirect()->to(url('newborn-resus/create?delivery='.$delivery->id))->with('status', ['success' => true, 'msg' => rtrim(__('lang_v1.delivery_recorded_success'), '. ').'. '.__('resus.now_write')]);
+            }
 
             return redirect()->action([\App\Http\Controllers\DeliveryController::class, 'show'], [$delivery->id])->with('status', $output);
+        } catch (\App\Utils\WardStockException $e) {
+            DB::rollBack();
+
+            return redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => $e->ask ? implode(' ', $e->ask).' '.__('labour.cb_err_allergy') : $e->getMessage()]);
         } catch (\Exception $e) {
             DB::rollBack();
             \Log::emergency('File:'.$e->getFile().'Line:'.$e->getLine().'Message:'.$e->getMessage());
@@ -278,6 +317,11 @@ class DeliveryController extends Controller
                 }
                 \App\VisitCharge::where('business_id', $business_id)->where('reference_id', $tx->id)->where('reference_type', 'delivery')->delete();
             }
+            // PosInnova: what was taken from the cupboard for this birth goes back (refused once paid)
+            if (! empty($delivery->stock_token) && class_exists(\App\WardStockMove::class)
+                && ($mv = \App\WardStockMove::where('token', $delivery->stock_token)->whereNull('voided_at')->first())) {
+                \App\Utils\WardStock::void($mv, $reason, (int) auth()->id());
+            }
             $delivery->void_reason = mb_substr($reason, 0, 2000);
             $delivery->voided_by = auth()->id();
             $delivery->voided_at = now();
@@ -296,6 +340,12 @@ class DeliveryController extends Controller
             }
             $this->commonUtil->activityLog($delivery, 'delivery_voided', null, ['ref_no' => $delivery->ref_no, 'reason' => $reason, 'voided_invoice' => optional($tx)->invoice_no]);
             DB::commit();
+        } catch (\App\Utils\WardStockException $e) {
+            if (DB::transactionLevel() > $tx_level) {
+                DB::rollBack();
+            }
+
+            return $back->with('status', ['success' => false, 'msg' => __('labour.cb_err_strike', ['why' => $e->getMessage()])]);
         } catch (\Exception $e) {
             if (DB::transactionLevel() > $tx_level) {
                 DB::rollBack();
@@ -323,7 +373,9 @@ class DeliveryController extends Controller
             ->with(['mother.patientDetails', 'baby.patientDetails', 'attendedBy', 'antenatalRecord'])
             ->findOrFail($id);
 
-        return view('maternity.delivery_show')->with(compact('delivery'));
+        $resus = \App\Utils\NewbornResus::forDelivery($delivery->id);
+
+        return view('maternity.delivery_show')->with(compact('delivery', 'resus'));
     }
 
     /**
@@ -356,6 +408,7 @@ class DeliveryController extends Controller
             $C::rangeRefusal($request->input('baby_weight'), 0.2, 10, __('checks.baby_weight')),
             $C::rangeRefusal($request->input('apgar_1min'), 0, 10, __('checks.apgar'), true),
             $C::rangeRefusal($request->input('apgar_5min'), 0, 10, __('checks.apgar'), true),
+            $C::rangeRefusal($request->input('uterotonic') && $request->input('uterotonic') !== 'none' ? $request->input('uterotonic_min') : null, 0, 60, __('labour.ut_min'), true),
             $C::amountRefusal($request->filled('fee') ? $this->commonUtil->num_uf($request->input('fee')) : null, __('checks.fee')),
         ] as $r) {
             if ($r) {

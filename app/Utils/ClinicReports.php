@@ -4,6 +4,7 @@ namespace App\Utils;
 
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Clinic reports (/clinic/reports/...). Every report reads the real records the
@@ -1503,6 +1504,35 @@ class ClinicReports
             $line(__('phealth.act_fp_implant'), $fp['implant_in'].' / '.$fp['implant_out'], true);
             $line(__('phealth.act_fp_iud'), $fp['iud_in'].' / '.$fp['iud_out'], true);
             $line(__('phealth.act_fp_cyp'), number_format($fp['cyp'], 1), true);
+        }
+        // PosInnova: the third stage (oxytocin within a minute) and babies helped to breathe (App\Utils\NewbornResus)
+        if (Schema::hasColumn('delivery_records', 'uterotonic')) {
+            $ut = DB::table('delivery_records')->where('business_id', $b)->whereNull('deleted_at')->whereBetween('delivery_date', [$from, $to])
+                ->selectRaw("SUM(uterotonic IS NOT NULL AND uterotonic <> 'none') as given, SUM(uterotonic IS NOT NULL AND uterotonic <> 'none' AND uterotonic_min <= 1) as in1, SUM(uterotonic IS NOT NULL) as asked")->first();
+            $line(__('phealth.act_amtsl'), (int) $ut->given.' / '.array_sum($deliv->all()));
+            $line(__('phealth.act_amtsl_1'), (int) $ut->in1, true);
+        }
+        if (NewbornResus::ready()) {
+            $rs = NewbornResus::monthly($b, $from, $to);
+            $line(__('phealth.act_resus'), $rs['helped']);
+            $line(__('phealth.act_resus_bag'), $rs['bag'].' ('.__('phealth.act_resus_golden', ['n' => $rs['golden']]).')', true);
+            $line(__('phealth.act_resus_lived'), $rs['lived'], true);
+            $line(__('phealth.act_resus_died'), $rs['died'].($rs['fresh_sb'] ? ' ('.__('phealth.act_resus_fsb', ['n' => $rs['fresh_sb']]).')' : ''), true);
+        }
+        // PosInnova: children under five weighed (App\Utils\ChildGrowth)
+        if (ChildGrowth::ready()) {
+            $gr = ChildGrowth::monthly($b, $from, $to);
+            $line(__('phealth.act_growth'), $gr['weighed']);
+            $line(__('phealth.act_growth_ages'), $gr['w_0_11'].' / '.$gr['w_12_23'].' / '.$gr['w_24_59'], true);
+            $line(__('phealth.act_growth_under'), $gr['under2'].' ('.__('phealth.act_growth_severe', ['n' => $gr['under3']]).')', true);
+            $line(__('phealth.act_growth_stunted'), $gr['stunted'], true);
+            $line(__('phealth.act_growth_mam'), $gr['mam'], true);
+            $line(__('phealth.act_growth_sam'), $gr['sam'], true);
+            $line(__('phealth.act_growth_new'), $gr['otp_new'].' / '.$gr['tsfp_new'].' / '.$gr['admit'], true);
+            $line(__('phealth.act_growth_cured'), $gr['cured'], true);
+            $line(__('phealth.act_growth_vita'), $gr['vita_6'].' / '.$gr['vita_12'], true);
+            $line(__('phealth.act_growth_worm'), $gr['deworm'], true);
+            $line(__('phealth.act_growth_ebf'), $gr['ebf'].' / '.$gr['ebf_of'], true);
         }
         $line(__('phealth.act_referrals'), (int) ($docs['referral'] ?? 0));
         $line(__('phealth.act_birth_decl'), (int) ($docs['birth_declaration'] ?? 0));
