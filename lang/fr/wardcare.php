@@ -9,6 +9,7 @@ return [
     'pulse' => 'pouls',
     'rr' => 'resp.',
     'al_vitals' => 'Signes de danger : :name',
+    'al_vitals_worse' => 'S\'aggrave : :name',
     'al_critical' => 'Résultat critique : :name',
     'al_result' => 'Résultat prêt : :name',
     'al_lab' => 'Laboratoire',

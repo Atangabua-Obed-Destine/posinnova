@@ -268,7 +268,7 @@ class WardCare
                 continue;
             }
             $out[] = ['key' => $key, 'kind' => 'vitals', 'urgent' => true, 'icon' => 'fa-heartbeat',
-                'title' => __('wardcare.al_vitals', ['name' => $r->name]),
+                'title' => __($sig ? 'wardcare.al_vitals' : 'wardcare.al_vitals_worse', ['name' => $r->name]), // a fall alone: getting worse, not yet dangerous
                 'sub' => ($falls ? implode(' · ', $falls) : self::vitalsLine($r)).' · '.$r->ward.' · '.Carbon::parse($r->observed_at)->format('H:i')];
         }
 
