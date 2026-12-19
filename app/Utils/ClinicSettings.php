@@ -61,6 +61,8 @@ class ClinicSettings
         // The fluid balance chart (App\Utils\FluidBalance): the hour its day begins and ends (the balance is made then); drops in one ml of the usual giving set
         'fluid_day_starts' => 7,
         'fluid_drops_ml' => 20,
+        // The family planning clinic (App\Utils\FamilyPlanning): the ward cupboard its methods are given from (none: not from stock)
+        'fp_ward_id' => null,
         // Emergency (App\Utils\ClinicEmergency): the fee of an emergency visit; 0 = the consultation price
         'emergency_fee' => 0,
         // Tests and scans done in another facility (App\Utils\OutsideTests): a fee for the request slip; 0 = free
@@ -191,6 +193,7 @@ class ClinicSettings
         }
         $s['fluid_day_starts'] = array_key_exists('fluid_day_starts', $input) ? max(0, min(23, (int) $input['fluid_day_starts'])) : (int) self::get($business_id, 'fluid_day_starts');
         $s['fluid_drops_ml'] = array_key_exists('fluid_drops_ml', $input) && in_array((int) $input['fluid_drops_ml'], [15, 20], true) ? (int) $input['fluid_drops_ml'] : (int) self::get($business_id, 'fluid_drops_ml');
+        $s['fp_ward_id'] = array_key_exists('fp_ward_id', $input) ? ((int) $input['fp_ward_id'] ?: null) : self::get($business_id, 'fp_ward_id');
         foreach (['discharge_needs_payment', 'morgue_release_needs_payment', 'icd_required'] as $k) {
             $s[$k] = array_key_exists($k, $input) ? ! empty($input[$k]) : (bool) self::get($business_id, $k);
         }
@@ -199,6 +202,17 @@ class ClinicSettings
         unset(self::$cache[$business_id]);
 
         return $s;
+    }
+
+    /** The family planning cupboard (a ward id, or null), without disturbing any other setting. */
+    public static function setFpWard($business_id, $ward_id)
+    {
+        $all = self::all($business_id);
+        $all['fp_ward_id'] = (int) $ward_id ?: null;
+        Business::where('id', $business_id)->update(['hospital_settings' => json_encode($all)]);
+        unset(self::$cache[$business_id]);
+
+        return $all['fp_ward_id'];
     }
 
     /** Normalise a [user_id => max-per-day] map: positive ints only, 0/blank dropped. */

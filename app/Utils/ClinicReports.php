@@ -1491,6 +1491,19 @@ class ClinicReports
         $line(__('phealth.act_pnc_b2'), $pnc['b2'], true);
         $line(__('phealth.act_pnc_m6'), $pnc['m6'], true);
         $line(__('phealth.act_pp_fp'), $pnc['fp'], true);
+        // PosInnova: the family planning clinic (App\Utils\FamilyPlanning)
+        if (FamilyPlanning::ready()) {
+            $fp = FamilyPlanning::monthly($b, $from, $to);
+            $line(__('phealth.act_fp'), $fp['visits']);
+            $line(__('phealth.act_fp_first'), $fp['first'], true);
+            $line(__('phealth.act_fp_new_here'), $fp['new_here'], true);
+            $line(__('phealth.act_fp_cont'), $fp['continuing'], true);
+            $line(__('phealth.act_fp_pp48'), $fp['pp48'], true);
+            $line(__('phealth.act_fp_inj'), $fp['injections'], true);
+            $line(__('phealth.act_fp_implant'), $fp['implant_in'].' / '.$fp['implant_out'], true);
+            $line(__('phealth.act_fp_iud'), $fp['iud_in'].' / '.$fp['iud_out'], true);
+            $line(__('phealth.act_fp_cyp'), number_format($fp['cyp'], 1), true);
+        }
         $line(__('phealth.act_referrals'), (int) ($docs['referral'] ?? 0));
         $line(__('phealth.act_birth_decl'), (int) ($docs['birth_declaration'] ?? 0));
         $line(__('phealth.act_death_cert'), (int) ($docs['death_certificate'] ?? 0));

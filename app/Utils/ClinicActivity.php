@@ -66,6 +66,8 @@ class ClinicActivity
 
         // PosInnova: mothers and babies after the birth: checks due in the first day, visits missed (App\Utils\Postnatal)
         $src['postnatal'] = $works && Postnatal::mayRecord($user) && Postnatal::on($business_id);
+        // PosInnova: family planning clients late, implants/IUDs to take out (App\Utils\FamilyPlanning)
+        $src['fp'] = $works && FamilyPlanning::mayRemind($user) && FamilyPlanning::on($business_id);
 
         // PosInnova: the registers: a certificate asked for, people who did not come (App\Utils\Registers)
         $src['registers'] = Registers::on($business_id) && Registers::mayAny($user);
@@ -76,7 +78,7 @@ class ClinicActivity
         // PosInnova: bodies released while the family owed, the promised date passed (App\Utils\BodyRelease)
         $src['morgue_debts'] = BodyRelease::ready() && BodyRelease::mayFollow($user);
 
-        return ($src['requests'] || $src['waiting'] || $src['resume'] || $src['notify'] || $src['urgent'] || $src['admit'] || $src['meds'] || $src['fluids'] || $src['wardstock'] || $src['theatre'] || $src['social'] || $src['morgue_debts'] || $src['blood_bank'] || $src['blood_ward'] || $src['registers'] || $src['checks'] || $src['labour'] || $src['postnatal']) ? $src + ['_pending' => $pending] : null;
+        return ($src['requests'] || $src['waiting'] || $src['resume'] || $src['notify'] || $src['urgent'] || $src['admit'] || $src['meds'] || $src['fluids'] || $src['wardstock'] || $src['theatre'] || $src['social'] || $src['morgue_debts'] || $src['blood_bank'] || $src['blood_ward'] || $src['registers'] || $src['checks'] || $src['labour'] || $src['postnatal'] || $src['fp']) ? $src + ['_pending' => $pending] : null;
     }
 
     /** The list for the widget: {items, needs, total}. */
@@ -134,6 +136,16 @@ class ClinicActivity
                     'key' => 'pncmiss', 'kind' => 'postnatal', 'group' => 'progress', 'id' => 'pncmiss', 'icon' => 'fa-phone', 'color' => '#0e7490',
                     'title' => trans_choice('postnatal.bubble_missed', $p['missed'], ['count' => $p['missed']]), 'sub' => $p['names'],
                     'action' => 'link', 'label' => __('postnatal.act_open'), 'url' => $p['url'], 'peek' => __('postnatal.act_peek_missed'), 'snooze' => true,
+                ];
+            }
+        }
+        if (! empty($src['fp'])) {
+            foreach (FamilyPlanning::forProvider($business_id) as $p) {
+                $out = $p['key'] === 'fpout';
+                $items[] = [
+                    'key' => $p['key'], 'kind' => 'fp', 'group' => 'progress', 'id' => $p['key'], 'icon' => $out ? 'fa-calendar-times' : 'fa-phone', 'color' => '#0e7490',
+                    'title' => trans_choice($out ? 'fp.bubble_out' : 'fp.bubble_late', $p['count'], ['count' => $p['count']]), 'sub' => $p['names'],
+                    'action' => 'link', 'label' => __('fp.act_open'), 'url' => $p['url'], 'peek' => __($out ? 'fp.act_peek_out' : 'fp.act_peek'), 'snooze' => true,
                 ];
             }
         }

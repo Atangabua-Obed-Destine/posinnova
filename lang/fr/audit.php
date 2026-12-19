@@ -705,6 +705,7 @@ return [
     'n_comascore' => 'Score de coma',
     'n_labourwatch' => 'Suivi du travail (partogramme)',
     'n_postnatalcheck' => 'Examen après la naissance',
+    'n_fpvisit' => 'Visite de planification familiale',
     'n_labourcheck' => 'Contrôle du travail',
     'f_scale' => 'Quel score',
     'f_eyes' => 'Yeux',

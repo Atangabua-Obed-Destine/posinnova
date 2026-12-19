@@ -30,7 +30,7 @@ class AuditSweep
         'App\ClinicOutsideTest' => ['clinic', 65, 1], 'App\ClinicDocument' => ['clinic', 60, 1], 'App\ClinicAttachment' => ['clinic', 50, 1], 'App\ClinicAppointment' => ['clinic', 45, 1],
         'App\ClinicClaim' => ['clinic', 60, 0], 'App\SocialCase' => ['clinic', 70, 1], 'App\ClinicSubscription' => ['clinic', 60, 0], 'App\Visit' => ['clinic', 15, 1],
         'App\BloodRequest' => ['clinic', 72, 1], 'App\BloodBag' => ['clinic', 62, 1], 'App\BloodDonor' => ['clinic', 64, 1],
-        'App\WardStockRequest' => ['clinic', 58, 0], 'App\ComaScore' => ['clinic', 52, 1], 'App\LabourWatch' => ['clinic', 78, 1],
+        'App\WardStockRequest' => ['clinic', 58, 0], 'App\ComaScore' => ['clinic', 52, 1], 'App\LabourWatch' => ['clinic', 78, 1], 'App\FpVisit' => ['clinic', 60, 1],
         'App\InjuryCase' => ['clinic', 66, 1], 'App\CareCase' => ['clinic', 67, 1], 'App\VaccineFile' => ['clinic', 14, 1], 'App\Vaccination' => ['clinic', 55, 1], 'App\VaccineBatch' => ['clinic', 48, 0],
         'App\ClinicInsurer' => ['setup', 40, 0], 'App\ClinicPackage' => ['setup', 40, 0], 'App\ClinicPartnerFacility' => ['setup', 40, 0], 'App\ClinicExamTemplate' => ['setup', 40, 0],
         'App\ClinicWhatsappAccount' => ['setup', 40, 0], 'App\HospitalService' => ['setup', 40, 0], 'App\LabTest' => ['setup', 40, 0], 'App\ImagingCatalogue' => ['setup', 40, 0],

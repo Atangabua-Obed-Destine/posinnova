@@ -996,6 +996,19 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::resource('antenatal', \App\Http\Controllers\AntenatalController::class)->only(['index', 'create', 'store', 'show']);
     Route::post('deliveries/{id}/void', [\App\Http\Controllers\DeliveryController::class, 'void']); // PosInnova safety step 4
     Route::resource('deliveries', \App\Http\Controllers\DeliveryController::class)->only(['index', 'create', 'store', 'show']);
+    // PosInnova maternity: the family planning clinic
+    Route::controller(\App\Http\Controllers\FamilyPlanningController::class)->prefix('family-planning')->group(function () {
+        Route::get('/', 'index');
+        Route::get('find', 'find');
+        Route::post('settings', 'settings');
+        Route::get('client/{id}', 'client')->whereNumber('id');
+        Route::get('client/{id}/visit', 'visit')->whereNumber('id');
+        Route::post('client/{id}/visit', 'saveVisit')->whereNumber('id');
+        Route::post('client/{id}/end', 'end')->whereNumber('id');
+        Route::get('client/{id}/card', 'card')->whereNumber('id');
+        Route::get('visits/{id}', 'showVisit')->whereNumber('id');
+        Route::post('visits/{id}/strike', 'strike')->whereNumber('id');
+    });
     // PosInnova maternity: care after the birth, the mother and the baby
     Route::controller(\App\Http\Controllers\PostnatalController::class)->prefix('postnatal')->group(function () {
         Route::get('/', 'index');

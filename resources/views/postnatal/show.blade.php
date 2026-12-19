@@ -38,7 +38,11 @@
         @endif
         <h4 style="margin:10px 0 4px">@lang('postnatal.mother') {!! $dueChip($mDue) !!}</h4>
         @if ($mSigns)<ul class="lb-signs">@foreach ($mSigns as $s)<li class="{{ $s['level'] }}"><i class="fa fa-exclamation-triangle"></i> {{ $s['text'] }}</li>@endforeach</ul>@endif
-        @if ($rec)<div class="lb-btns"><a class="btn btn-primary" id="pnc_check_mother" href="{{ url('postnatal/' . $main->id . '/check?who=mother') }}"><i class="fa fa-female"></i> @lang('postnatal.check_mother')</a></div>@endif
+        @php $fpOn = \App\Utils\FamilyPlanning::on($main->business_id) && \App\Utils\FamilyPlanning::mayView(auth()->user()) && $main->mother; @endphp
+        @if ($rec || $fpOn)<div class="lb-btns">
+            @if ($rec)<a class="btn btn-primary" id="pnc_check_mother" href="{{ url('postnatal/' . $main->id . '/check?who=mother') }}"><i class="fa fa-female"></i> @lang('postnatal.check_mother')</a>@endif
+            @if ($fpOn)<a class="btn btn-default" id="pnc_fp" href="{{ url('family-planning/client/' . $main->mother->id) }}"><i class="fa fa-hand-holding-heart"></i> @lang('fp.menu')</a>@endif
+        </div>@endif
     </div>
 
     @foreach ($babies as $i => $b)
