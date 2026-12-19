@@ -22,6 +22,14 @@
                 </p>
             </div>
             <div class="tw-flex tw-items-center tw-gap-2">
+                {{-- PosInnova: her labour on the partograph (App\Utils\Partograph) --}}
+                @if($r->status == 'active' && \App\Utils\Partograph::on($r->business_id) && \App\Utils\Partograph::mayRecord(auth()->user()))
+                    @php $lw = \App\LabourWatch::where('business_id', $r->business_id)->where('contact_id', $r->contact_id)->where('status', 'open')->first(); @endphp
+                    <a href="{{ $lw ? url('labour/' . $lw->id) : url('labour/create') . '?antenatal_record_id=' . $r->id }}" id="anc_labour_btn"
+                        class="tw-dw-btn tw-dw-btn-sm tw-bg-indigo-600 tw-text-white tw-border-none">
+                        <i class="fas fa-heartbeat"></i> {{ $lw ? __('labour.open_chart') : __('labour.start') }}
+                    </a>
+                @endif
                 @if($r->status == 'active' && auth()->user()->can('delivery.record'))
                     <a href="{{ action([\App\Http\Controllers\DeliveryController::class, 'create']) }}?antenatal_record_id={{ $r->id }}"
                         class="tw-dw-btn tw-dw-btn-sm tw-bg-green-600 tw-text-white tw-border-none">

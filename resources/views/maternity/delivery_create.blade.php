@@ -9,6 +9,11 @@
     <section class="content">
         {!! Form::open(['url' => action([\App\Http\Controllers\DeliveryController::class, 'store']), 'method' => 'post', 'id' => 'delivery_form']) !!}
         @if($antenatal_record) {!! Form::hidden('antenatal_record_id', $antenatal_record->id) !!} @endif
+        {{-- PosInnova: from the labour ward, the birth closes the labour watch (App\Utils\Partograph) --}}
+        @if(! empty($labour_watch))
+            {!! Form::hidden('labour_watch_id', $labour_watch->id) !!}
+            <p class="alert alert-info" id="delivery_from_labour"><i class="fa fa-baby"></i> {{ __('labour.from_watch', ['ref' => $labour_watch->ref_no]) }}</p>
+        @endif
 
         @component('components.widget', ['class' => 'box-solid', 'title' => __('lang_v1.delivery_details')])
             <div class="row">

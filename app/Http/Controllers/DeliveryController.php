@@ -110,7 +110,10 @@ class DeliveryController extends Controller
 
         $default_fee = \App\Business::where('id', $business_id)->value('consultation_fee') ?: 0;
 
-        return view('maternity.delivery_create')->with(compact('mother', 'antenatal_record', 'default_fee'));
+        // PosInnova: her labour watched on the partograph (App\Utils\Partograph)
+        $labour_watch = $mother && \App\Utils\Partograph::ready() ? \App\LabourWatch::where('business_id', $business_id)->where('contact_id', $mother->id)->where('status', 'open')->first() : null;
+
+        return view('maternity.delivery_create')->with(compact('mother', 'antenatal_record', 'default_fee', 'labour_watch'));
     }
 
     public function store(Request $request)
@@ -157,7 +160,7 @@ class DeliveryController extends Controller
                 'business_id' => $business_id,
                 'antenatal_record_id' => $antenatal_record_id,
                 'mother_contact_id' => $mother->id,
-                'admission_id' => $request->input('admission_id') ?: null,
+                'admission_id' => $request->input('admission_id') ?: (\App\Utils\Partograph::ready() ? \App\LabourWatch::where('business_id', $business_id)->where('contact_id', $mother->id)->where('status', 'open')->value('admission_id') : null),
                 'ref_no' => $ref_no,
                 'delivery_date' => $request->input('delivery_date'),
                 'delivery_type' => $request->input('delivery_type'),
@@ -173,6 +176,12 @@ class DeliveryController extends Controller
                 'fee' => $request->filled('fee') ? $this->commonUtil->num_uf($request->input('fee')) : 0,
                 'created_by' => $request->session()->get('user.id'),
             ]);
+
+            // PosInnova: her labour watch ends with the birth (App\Utils\Partograph)
+            if (\App\Utils\Partograph::ready()) {
+                $wid = \App\LabourWatch::where('business_id', $business_id)->where('contact_id', $mother->id)->where('status', 'open')->value('id');
+                \App\Utils\Partograph::delivered($business_id, $wid, $delivery->id, (int) $request->session()->get('user.id'));
+            }
 
             //Mark the pregnancy as delivered.
             if ($delivery->antenatal_record_id) {
@@ -277,6 +286,13 @@ class DeliveryController extends Controller
             // the pregnancy it closed is open again, unless another delivery still closes it
             if ($delivery->antenatal_record_id && ! DeliveryRecord::where('antenatal_record_id', $delivery->antenatal_record_id)->exists()) {
                 AntenatalRecord::forBusiness($business_id)->where('id', $delivery->antenatal_record_id)->where('status', 'delivered')->update(['status' => 'active']);
+            }
+            // the labour watch it ended is open again (the birth was written by mistake), unless she has another open
+            if (\App\Utils\Partograph::ready()) {
+                $lw = \App\LabourWatch::where('business_id', $business_id)->where('delivery_record_id', $delivery->id)->where('status', 'delivered')->first();
+                if ($lw && ! \App\LabourWatch::where('business_id', $business_id)->where('contact_id', $lw->contact_id)->where('status', 'open')->exists()) {
+                    $lw->forceFill(['status' => 'open', 'delivery_record_id' => null, 'ended_by' => null, 'ended_at' => null])->save();
+                }
             }
             $this->commonUtil->activityLog($delivery, 'delivery_voided', null, ['ref_no' => $delivery->ref_no, 'reason' => $reason, 'voided_invoice' => optional($tx)->invoice_no]);
             DB::commit();

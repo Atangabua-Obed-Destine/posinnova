@@ -596,6 +596,10 @@ class AdminSidebarMenu
                 if ($hosp_on('maternity') && $u->can('antenatal.view')) {
                     $item(action([\App\Http\Controllers\AntenatalController::class, 'index']), __('lang_v1.antenatal'), 'clipboard-heart', $seg1 == 'antenatal', 5.27);
                 }
+                // PosInnova: the labour ward, women in labour watched on the partograph (App\Utils\Partograph)
+                if ($hosp_on('maternity') && \App\Utils\Partograph::ready() && \App\Utils\Partograph::mayView($u)) {
+                    $item(url('labour'), __('labour.menu'), 'heart-rate-monitor', $seg1 == 'labour', 5.275);
+                }
                 if ($hosp_on('maternity') && $u->can('delivery.record')) {
                     $item(action([\App\Http\Controllers\DeliveryController::class, 'index']), __('lang_v1.deliveries'), 'baby-carriage', $seg1 == 'deliveries', 5.28);
                 }
