@@ -48,7 +48,9 @@
             <p><span class="lb-place">@lang('labour.status_' . $w->status)</span>
                 {{ collect([optional($w->ended_at)->format('d/m/Y H:i'), trim(optional($w->endedBy)->user_full_name)])->filter()->implode(' · ') }}
                 @if ($w->end_reason) — {{ $w->end_reason }}@endif
-                @if ($w->delivery) · <a href="{{ url('deliveries/' . $w->delivery->id) }}">@lang('labour.see_birth')</a>@endif
+                @if ($w->delivery) · <a href="{{ url('deliveries/' . $w->delivery->id) }}">@lang('labour.see_birth')</a>
+                    @if (\App\Utils\Postnatal::on($w->business_id)) · <a href="{{ url('postnatal/' . $w->delivery->id) }}" id="lbr_pnc_link">@lang('postnatal.care_after')</a>@endif
+                @endif
             </p>
         @endif
         @if ($cx)

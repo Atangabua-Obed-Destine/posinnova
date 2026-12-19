@@ -600,6 +600,10 @@ class AdminSidebarMenu
                 if ($hosp_on('maternity') && \App\Utils\Partograph::ready() && \App\Utils\Partograph::mayView($u)) {
                     $item(url('labour'), __('labour.menu'), 'heart-rate-monitor', $seg1 == 'labour', 5.275);
                 }
+                // PosInnova: mothers and newborns after the birth (App\Utils\Postnatal)
+                if ($hosp_on('maternity') && \App\Utils\Postnatal::ready() && \App\Utils\Postnatal::mayView($u)) {
+                    $item(url('postnatal'), __('postnatal.menu'), 'mood-kid', $seg1 == 'postnatal', 5.285);
+                }
                 if ($hosp_on('maternity') && $u->can('delivery.record')) {
                     $item(action([\App\Http\Controllers\DeliveryController::class, 'index']), __('lang_v1.deliveries'), 'baby-carriage', $seg1 == 'deliveries', 5.28);
                 }

@@ -704,6 +704,7 @@ return [
     'f_cancel_note' => 'Précisions',
     'n_comascore' => 'Score de coma',
     'n_labourwatch' => 'Suivi du travail (partogramme)',
+    'n_postnatalcheck' => 'Examen après la naissance',
     'n_labourcheck' => 'Contrôle du travail',
     'f_scale' => 'Quel score',
     'f_eyes' => 'Yeux',

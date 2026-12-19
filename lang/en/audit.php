@@ -694,6 +694,7 @@ return [
     'f_cancel_note' => 'Details',
     'n_comascore' => 'Coma score',
     'n_labourwatch' => 'Labour watch (partograph)',
+    'n_postnatalcheck' => 'Check after birth',
     'n_labourcheck' => 'Labour check',
     'f_scale' => 'Which score',
     'f_eyes' => 'Eyes',

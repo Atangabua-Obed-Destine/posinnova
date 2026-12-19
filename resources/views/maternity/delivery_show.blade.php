@@ -19,9 +19,15 @@
                     {{ __('lang_v1.delivery_type_' . $d->delivery_type) }} · {{ @format_datetime($d->delivery_date) }}
                 </p>
             </div>
+            <div class="tw-flex tw-items-center tw-gap-2">
+            {{-- PosInnova: care after the birth (App\Utils\Postnatal) --}}
+            @if (\App\Utils\Postnatal::on($d->business_id) && \App\Utils\Postnatal::mayView(auth()->user()))
+                <a href="{{ url('postnatal/' . $d->id) }}" id="del_pnc_btn" class="tw-dw-btn tw-dw-btn-sm tw-bg-indigo-600 tw-text-white tw-border-none"><i class="fas fa-baby"></i> @lang('postnatal.care_after')</a>
+            @endif
             <a href="{{ action([\App\Http\Controllers\DeliveryController::class, 'index']) }}" class="tw-dw-btn tw-dw-btn-sm tw-dw-btn-outline">
                 <i class="fa fa-arrow-left"></i> @lang('messages.back')
             </a>
+            </div>
         </div>
         @include('registers.partials.of_patient', ['who' => $d->baby, 'card' => 1])
     </div>

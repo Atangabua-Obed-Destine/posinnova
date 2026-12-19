@@ -16,6 +16,7 @@ class DeliveryRecord extends Model
 
     protected $casts = [
         'delivery_date' => 'datetime',
+        'pnc_ended_at' => 'datetime', // PosInnova: care after birth ended (App\Utils\Postnatal)
         'baby_weight' => 'decimal:2',
         'fee' => 'decimal:4',
     ];

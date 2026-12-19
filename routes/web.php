@@ -996,6 +996,15 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::resource('antenatal', \App\Http\Controllers\AntenatalController::class)->only(['index', 'create', 'store', 'show']);
     Route::post('deliveries/{id}/void', [\App\Http\Controllers\DeliveryController::class, 'void']); // PosInnova safety step 4
     Route::resource('deliveries', \App\Http\Controllers\DeliveryController::class)->only(['index', 'create', 'store', 'show']);
+    // PosInnova maternity: care after the birth, the mother and the baby
+    Route::controller(\App\Http\Controllers\PostnatalController::class)->prefix('postnatal')->group(function () {
+        Route::get('/', 'index');
+        Route::get('{id}', 'show')->whereNumber('id');
+        Route::get('{id}/check', 'check')->whereNumber('id');
+        Route::post('{id}/check', 'saveCheck')->whereNumber('id');
+        Route::post('{id}/checks/{check}/strike', 'strike')->whereNumber('id');
+        Route::post('{id}/end', 'end')->whereNumber('id');
+    });
     // PosInnova maternity: the labour ward (partograph)
     Route::controller(\App\Http\Controllers\LabourController::class)->prefix('labour')->group(function () {
         Route::get('/', 'index');

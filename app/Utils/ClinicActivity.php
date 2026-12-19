@@ -64,6 +64,9 @@ class ClinicActivity
         // PosInnova: labour checks due now or late on the labour ward (App\Utils\Partograph)
         $src['labour'] = $works && Partograph::mayRecord($user) && Partograph::on($business_id);
 
+        // PosInnova: mothers and babies after the birth: checks due in the first day, visits missed (App\Utils\Postnatal)
+        $src['postnatal'] = $works && Postnatal::mayRecord($user) && Postnatal::on($business_id);
+
         // PosInnova: the registers: a certificate asked for, people who did not come (App\Utils\Registers)
         $src['registers'] = Registers::on($business_id) && Registers::mayAny($user);
 
@@ -73,7 +76,7 @@ class ClinicActivity
         // PosInnova: bodies released while the family owed, the promised date passed (App\Utils\BodyRelease)
         $src['morgue_debts'] = BodyRelease::ready() && BodyRelease::mayFollow($user);
 
-        return ($src['requests'] || $src['waiting'] || $src['resume'] || $src['notify'] || $src['urgent'] || $src['admit'] || $src['meds'] || $src['fluids'] || $src['wardstock'] || $src['theatre'] || $src['social'] || $src['morgue_debts'] || $src['blood_bank'] || $src['blood_ward'] || $src['registers'] || $src['checks'] || $src['labour']) ? $src + ['_pending' => $pending] : null;
+        return ($src['requests'] || $src['waiting'] || $src['resume'] || $src['notify'] || $src['urgent'] || $src['admit'] || $src['meds'] || $src['fluids'] || $src['wardstock'] || $src['theatre'] || $src['social'] || $src['morgue_debts'] || $src['blood_bank'] || $src['blood_ward'] || $src['registers'] || $src['checks'] || $src['labour'] || $src['postnatal']) ? $src + ['_pending' => $pending] : null;
     }
 
     /** The list for the widget: {items, needs, total}. */
@@ -120,6 +123,19 @@ class ClinicActivity
                 'title' => implode(' · ', array_filter([trans_choice('labour.bubble', $l['due'], ['count' => $l['due']]), $l['late'] ? __('labour.bubble_late', ['n' => $l['late']]) : null])),
                 'sub' => $l['names'], 'action' => 'link', 'label' => __('labour.act_open'), 'url' => $l['url'], 'peek' => __('labour.act_peek'),
             ];
+        }
+        if (! empty($src['postnatal'])) {
+            foreach (Postnatal::forMidwife($business_id) as $p) {
+                $items[] = $p['key'] === 'pncdue' ? [
+                    'key' => 'pncdue', 'kind' => 'postnatal', 'group' => 'now', 'id' => 'pncdue', 'icon' => 'fa-baby', 'color' => $p['late'] ? '#b42318' : '#b54708',
+                    'title' => implode(' · ', array_filter([trans_choice('postnatal.bubble_due', $p['due'], ['count' => $p['due']]), $p['late'] ? __('postnatal.bubble_late', ['n' => $p['late']]) : null])),
+                    'sub' => $p['names'], 'action' => 'link', 'label' => __('postnatal.act_open'), 'url' => $p['url'], 'peek' => __('postnatal.act_peek'),
+                ] : [
+                    'key' => 'pncmiss', 'kind' => 'postnatal', 'group' => 'progress', 'id' => 'pncmiss', 'icon' => 'fa-phone', 'color' => '#0e7490',
+                    'title' => trans_choice('postnatal.bubble_missed', $p['missed'], ['count' => $p['missed']]), 'sub' => $p['names'],
+                    'action' => 'link', 'label' => __('postnatal.act_open'), 'url' => $p['url'], 'peek' => __('postnatal.act_peek_missed'), 'snooze' => true,
+                ];
+            }
         }
         if (! empty($src['meds']) && ($m = MedicineChart::forNurse($business_id, $user))) {
             $items[] = [

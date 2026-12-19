@@ -1484,6 +1484,13 @@ class ClinicReports
         $line(__('phealth.act_anc'), $anc->count());
         $line(__('phealth.act_anc1'), $anc->where('visit_number', 1)->count(), true);
         $line(__('phealth.act_anc4'), $anc->where('visit_number', '>=', 4)->count(), true);
+        // PosInnova: care after the birth (App\Utils\Postnatal)
+        $pnc = Postnatal::monthly($b, $from, $to);
+        $line(__('phealth.act_pnc'), $pnc['contacts']);
+        $line(__('phealth.act_pnc_m2'), $pnc['m2'], true);
+        $line(__('phealth.act_pnc_b2'), $pnc['b2'], true);
+        $line(__('phealth.act_pnc_m6'), $pnc['m6'], true);
+        $line(__('phealth.act_pp_fp'), $pnc['fp'], true);
         $line(__('phealth.act_referrals'), (int) ($docs['referral'] ?? 0));
         $line(__('phealth.act_birth_decl'), (int) ($docs['birth_declaration'] ?? 0));
         $line(__('phealth.act_death_cert'), (int) ($docs['death_certificate'] ?? 0));

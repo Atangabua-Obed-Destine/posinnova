@@ -35,5 +35,7 @@
         .lb-card h3 { font-size: 17px; }
         .lb-btns .btn { flex: 1 1 auto; }
         .lb-tbl td, .lb-tbl th { font-size: 13px; }
+        /* what was found wraps on a phone instead of running off the screen */
+        .table-responsive > .lb-tbl > tbody > tr > td:not(:first-child) { white-space: normal; min-width: 150px; }
     }
 </style>
