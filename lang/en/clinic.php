@@ -2380,4 +2380,13 @@ return [
     "chdoc_done" => "The patient now waits for :doctor.",
     "chdoc_fee_new" => "The fee follows this doctor's price: :amount.",
     "chdoc_fee_kept" => "The fee already paid stays as it is.",
+    // correcting a finished consultation: tests are asked on their own page
+    'corr_tests_title' => 'Tests and scans',
+    'corr_tests_text' => 'A correction does not ask for new tests. To ask for one now (for example a malaria test), use the button below: it opens in a new tab, so this correction is not lost.',
+    'corr_tests_asked' => 'Already asked in this consultation:',
+    'corr_tests_none' => 'No test or scan was asked in this consultation.',
+    // the lab request page: finding a test in the list
+    'lr_find' => 'Find a test',
+    'lr_find_ph' => 'Type part of the name, e.g. malaria',
+    'lr_find_none' => 'No test with that name here. Check the spelling, or ask the lab to add it to the test list.',
 ];

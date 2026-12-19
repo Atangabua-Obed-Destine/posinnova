@@ -105,6 +105,28 @@ class SharedTests
         return $n;
     }
 
+    /**
+     * What a hospital's own test or scan can be found by when typed in a list: its name, code and group, and - when it
+     * is linked to the shared list - the shared names in both languages and their search words (a French doctor's
+     * "paludisme" finds the clinic's "Malaria RDT").
+     */
+    public static function findText($row, string $kind): string
+    {
+        static $shared = [];
+        $t = $row->name.' '.$row->code.' '.($kind === 'imaging' ? $row->modality : $row->category);
+        if (! empty($row->shared_id)) {
+            if (! isset($shared[$kind])) {
+                $shared[$kind] = Schema::hasTable(self::sharedTable($kind))
+                    ? DB::table(self::sharedTable($kind))->get(['id', 'name_en', 'name_fr', 'kw'])->keyBy('id')->all() : [];
+            }
+            if ($s = $shared[$kind][$row->shared_id] ?? null) {
+                $t .= ' '.$s->name_en.' '.$s->name_fr.' '.$s->kw;
+            }
+        }
+
+        return self::norm($t);
+    }
+
     /** For comparing names: lower case, no accents, letters and digits only. */
     public static function norm($s): string
     {

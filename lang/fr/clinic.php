@@ -2381,4 +2381,13 @@ return [
     "chdoc_done" => "Le patient attend maintenant :doctor.",
     "chdoc_fee_new" => "Les frais suivent le prix de ce médecin : :amount.",
     "chdoc_fee_kept" => "Les frais déjà payés restent tels quels.",
+    // correcting a finished consultation: tests are asked on their own page
+    'corr_tests_title' => 'Examens et imagerie',
+    'corr_tests_text' => 'Une correction ne demande pas de nouvel examen. Pour en demander un maintenant (par exemple un test du paludisme), utilisez le bouton ci-dessous : il s\'ouvre dans un nouvel onglet, la correction n\'est donc pas perdue.',
+    'corr_tests_asked' => 'Déjà demandé dans cette consultation :',
+    'corr_tests_none' => 'Aucun examen n\'a été demandé dans cette consultation.',
+    // the lab request page: finding a test in the list
+    'lr_find' => 'Trouver un examen',
+    'lr_find_ph' => 'Tapez une partie du nom, ex. paludisme',
+    'lr_find_none' => 'Aucun examen de ce nom ici. Vérifiez l\'orthographe, ou demandez au laboratoire de l\'ajouter à la liste.',
 ];

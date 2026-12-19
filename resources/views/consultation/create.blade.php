@@ -555,7 +555,8 @@
         $lab_groups = $lab_tests->count() > 12 ? $lab_tests->sortBy(fn ($t) => mb_strtolower(($t->category ?: 'zzz').' '.$t->name))->groupBy(fn ($t) => $t->category ?: '') : collect(['' => $lab_tests]);
         $img_groups = $imaging_catalogue->count() > 12 ? $imaging_catalogue->sortBy(fn ($t) => mb_strtolower(($t->modality ?: 'zzz').' '.$t->name))->groupBy(fn ($t) => $t->modality ?: '') : collect(['' => $imaging_catalogue]);
     @endphp
-    @if(auth()->user()->can('lab_request.create') && ($lab_tests->isNotEmpty() || $stp_on))
+    {{-- (a correction asks for no new test: the box would be ignored - see the notice below) --}}
+    @if(! $correcting && auth()->user()->can('lab_request.create') && ($lab_tests->isNotEmpty() || $stp_on))
     <div class="cf-sec" id="cf_sec_lab" data-step="{{ __('clinic.cf_step_lab') }}">
     @component('components.widget', ['class' => 'box-solid', 'title' => __('lang_v1.request_lab_tests')])
         <p class="cf-hint">@lang('clinic.cf_hint_lab')</p>
@@ -567,7 +568,7 @@
         <div class="row">
             @foreach($tests_in as $test)
                 <div class="col-sm-4">
-                    <div class="checkbox" data-find="{{ \App\Utils\SharedTests::norm($test->name.' '.$test->code.' '.$test->category) }}">
+                    <div class="checkbox" data-find="{{ \App\Utils\SharedTests::findText($test, 'lab') }}">
                         <label>
                             <input type="checkbox" name="lab_test_ids[]" value="{{ $test->id }}" @checked(in_array($test->id, $lab_old, true))>
                             {{ $test->name }}
@@ -599,7 +600,7 @@
     @endif
 
     {{-- Imaging requests --}}
-    @if(\App\Utils\ClinicSettings::sectionOn(session('user.business_id'), 'imaging') && auth()->user()->can('imaging_request.create') && ($imaging_catalogue->isNotEmpty() || $stp_on))
+    @if(! $correcting && \App\Utils\ClinicSettings::sectionOn(session('user.business_id'), 'imaging') && auth()->user()->can('imaging_request.create') && ($imaging_catalogue->isNotEmpty() || $stp_on))
     <div class="cf-sec" id="cf_sec_img" data-step="{{ __('clinic.cf_step_img') }}">
     @component('components.widget', ['class' => 'box-solid', 'title' => __('lang_v1.request_imaging')])
         <p class="cf-hint">@lang('clinic.cf_hint_img')</p>
@@ -611,7 +612,7 @@
         <div class="row">
             @foreach($studies_in as $study)
                 <div class="col-sm-4">
-                    <div class="checkbox" data-find="{{ \App\Utils\SharedTests::norm($study->name.' '.$study->code.' '.$study->modality) }}">
+                    <div class="checkbox" data-find="{{ \App\Utils\SharedTests::findText($study, 'imaging') }}">
                         <label>
                             <input type="checkbox" name="imaging_catalogue_ids[]" value="{{ $study->id }}" @checked(in_array($study->id, $img_old, true))>
                             {{ $study->name }}
@@ -635,8 +636,40 @@
     @endif
 
     {{-- PosInnova: tests and scans done in another facility --}}
-    @if($out_on)
+    @if($out_on && ! $correcting)
         @include('clinic.outside.partials.consult_box', ['out_contact_id' => $visit->contact_id, 'out_consultation' => $consultation ?? null])
+    @endif
+
+    {{-- PosInnova: correcting a finished consultation: no test is asked from here (the correction keeps the tests as
+         they were); what was asked is listed, and new tests are asked on their own page, opened in a new tab --}}
+    @if ($correcting && (auth()->user()->can('lab_request.create') || auth()->user()->can('imaging_request.create')))
+    @php
+        $corr_asked = $lab_requests->flatMap->lines->pluck('test_name')
+            ->merge($imaging_requests->pluck('study_name'))->filter()->unique()->values();
+        $corr_q = '?visit_id='.$visit->id.'&consultation_id='.$consultation->id;
+    @endphp
+    <div class="cf-sec" id="cf_sec_corr_tests" data-step="{{ __('clinic.cf_step_lab') }}">
+    @component('components.widget', ['class' => 'box-solid', 'title' => __('clinic.corr_tests_title')])
+        <p id="corr_tests_text" style="margin-bottom:8px">@lang('clinic.corr_tests_text')</p>
+        @if ($corr_asked->isNotEmpty())
+            <p style="margin-bottom:8px"><strong>@lang('clinic.corr_tests_asked')</strong> {{ $corr_asked->implode(', ') }}</p>
+        @else
+            <p class="text-muted" style="margin-bottom:8px">@lang('clinic.corr_tests_none')</p>
+        @endif
+        <div style="display:flex;flex-wrap:wrap;gap:8px">
+            @can('lab_request.create')
+                <a href="{{ action([\App\Http\Controllers\LabRequestController::class, 'create']).$corr_q }}" target="_blank" rel="noopener"
+                   class="btn btn-primary" id="corr_lab_btn"><i class="fas fa-vial"></i> @lang('lang_v1.request_lab_tests')</a>
+            @endcan
+            @if (\App\Utils\ClinicSettings::sectionOn(session('user.business_id'), 'imaging'))
+            @can('imaging_request.create')
+                <a href="{{ action([\App\Http\Controllers\ImagingController::class, 'create']).$corr_q }}" target="_blank" rel="noopener"
+                   class="btn btn-default" id="corr_img_btn"><i class="fas fa-x-ray"></i> @lang('lang_v1.request_imaging')</a>
+            @endcan
+            @endif
+        </div>
+    @endcomponent
+    </div>
     @endif
 
     {{-- PosInnova: management plan and the review (when to come back) --}}

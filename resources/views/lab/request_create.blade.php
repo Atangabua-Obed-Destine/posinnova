@@ -57,9 +57,17 @@
                     @endcan
                 </p>
             @else
+                {{-- PosInnova: a long list: type part of a name to find the test (ticked ones stay shown) --}}
+                @if($lab_tests->count() > 8)
+                    <div class="form-group" style="max-width:420px">
+                        <label for="lr_find"><i class="fas fa-search"></i> @lang('clinic.lr_find')</label>
+                        <input type="search" id="lr_find" class="form-control" autocomplete="off" maxlength="60" placeholder="{{ __('clinic.lr_find_ph') }}">
+                    </div>
+                    <p class="text-muted" id="lr_find_none" hidden>@lang('clinic.lr_find_none')</p>
+                @endif
                 <div class="row">
                     @foreach($lab_tests as $test)
-                        <div class="col-sm-4">
+                        <div class="col-sm-4 lr-test" data-find="{{ \App\Utils\SharedTests::findText($test, 'lab') }}">
                             <div class="checkbox">
                                 <label>
                                     <input type="checkbox" name="lab_test_ids[]" value="{{ $test->id }}">
@@ -106,6 +114,21 @@ $(document).ready(function () {
         width: '100%',
     });
     @endif
+
+    // PosInnova: find a test: every word typed must be in its name, code or group (accents and case ignored)
+    var lrNorm = function (v) {
+        return (v || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\u0153/g, 'oe').replace(/[^a-z0-9]+/g, ' ').trim();
+    };
+    $('#lr_find').on('input', function () {
+        var words = lrNorm(this.value).split(' ').filter(Boolean), shown = 0;
+        $('.lr-test').each(function () {
+            var hay = $(this).attr('data-find'), on = $(this).find('input').is(':checked')
+                || words.every(function (w) { return hay.indexOf(w) !== -1; });
+            $(this).toggle(on);
+            if (on) { shown++; }
+        });
+        $('#lr_find_none').prop('hidden', shown > 0);
+    }).on('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); } });
 
     $('#lab_request_form').on('submit', function (e) {
         if ($('input[name="lab_test_ids[]"]:checked').length === 0) {
