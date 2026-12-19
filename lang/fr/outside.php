@@ -171,4 +171,14 @@ return [
     'h_undone' => 'Retiré',
     'h_reason' => 'Motif : :r',
     'h_change' => ':what : :from → :to',
+    // le papier d'un résultat retiré
+    'paper_test' => ':name · demandé le :date',
+    'undo_paper' => '{1} Le papier de ce résultat (1 fichier) :|[2,*] Le papier de ce résultat (:n fichiers) :',
+    'undo_paper_keep' => 'Le garder seulement dans l\'historique (ce n\'est plus le papier de cet examen)',
+    'undo_paper_move' => 'C\'est le papier d\'un autre examen de ce patient : le mettre sur :test',
+    'undo_paper_other' => 'Le papier d\'un autre patient ? Ensuite, ouvrez-le depuis l\'historique, téléchargez-le et ajoutez-le sur l\'examen de ce patient.',
+    'err_paper_to' => 'Cet examen ne peut pas recevoir le papier : choisissez un examen de ce patient qui attend encore son résultat.',
+    'undone_moved' => 'Résultat retiré : l\'examen est de nouveau en attente. Son papier est maintenant sur :test - enregistrez le résultat là-bas.',
+    'h_paper_kept' => '{1} Son papier (1 fichier) est gardé ici :|[2,*] Son papier (:n fichiers) est gardé ici :',
+    'h_paper_moved' => '{1} Son papier (1 fichier) est allé sur|[2,*] Son papier (:n fichiers) est allé sur',
 ];

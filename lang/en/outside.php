@@ -178,4 +178,14 @@ return [
     'h_undone' => 'Taken back',
     'h_reason' => 'Reason: :r',
     'h_change' => ':what: :from → :to',
+    // the paper of a result taken back
+    'paper_test' => ':name · asked :date',
+    'undo_paper' => '{1} The paper of this result (1 file):|[2,*] The paper of this result (:n files):',
+    'undo_paper_keep' => 'Keep it in the history only (it is no longer this test\'s paper)',
+    'undo_paper_move' => 'It is the paper of another test of this patient: move it to :test',
+    'undo_paper_other' => 'Another patient\'s paper? Afterwards, open it from the history, download it and add it on that patient\'s test.',
+    'err_paper_to' => 'That test cannot take the paper: choose a test of this patient still awaiting its result.',
+    'undone_moved' => 'Result taken back: the test is awaited again. Its paper is now on :test - record the result there.',
+    'h_paper_kept' => '{1} Its paper (1 file) is kept here:|[2,*] Its paper (:n files) is kept here:',
+    'h_paper_moved' => '{1} Its paper (1 file) went to|[2,*] Its paper (:n files) went to',
 ];

@@ -35,6 +35,9 @@ class ClinicAttachmentController extends Controller
         if ($type == 'outside_test') {
             return \App\Utils\OutsideTests::canRecord(); // the paper of a result done elsewhere
         }
+        if ($type == 'outside_undo') {
+            return false; // the paper of a result taken back: kept with the history, never added to or deleted
+        }
         if ($type == 'social_case') {
             return \App\Utils\SocialHelp::canAsk(); // the signed agreement, an identity card
         }
@@ -51,7 +54,7 @@ class ClinicAttachmentController extends Controller
         if ($type == 'consultation') {
             return $u->can('consultation.view_own') || $u->can('consultation.view_all') || $u->can('consultation.create');
         }
-        if ($type == 'outside_test') {
+        if ($type == 'outside_test' || $type == 'outside_undo') {
             return \App\Utils\OutsideTests::canView();
         }
         if ($type == 'social_case') {

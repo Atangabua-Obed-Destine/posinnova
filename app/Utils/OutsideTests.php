@@ -2,6 +2,7 @@
 
 namespace App\Utils;
 
+use App\ClinicAttachment;
 use App\ClinicOutsideTest;
 use App\ClinicPartnerFacility;
 use App\Consultation;
@@ -395,8 +396,33 @@ class OutsideTests
         return null;
     }
 
-    /** A result recorded on the wrong test (or the wrong patient): taken back, the test awaited again; kept in the history. */
-    public static function undo(ClinicOutsideTest $t, $reason, int $user_id): ?string
+    /** Where the paper of a taken-back result can go: kept with the history, or moved (the columns are there). */
+    public static function paperReady(): bool
+    {
+        static $on = null;
+
+        return $on ??= self::amendmentsReady() && Schema::hasColumn('clinic_outside_amendments', 'paper_n');
+    }
+
+    /** The other tests of the same patient still awaiting their result: where a paper recorded on the wrong test can go. */
+    public static function paperTargets(ClinicOutsideTest $t)
+    {
+        return ClinicOutsideTest::where('business_id', $t->business_id)->where('contact_id', $t->contact_id)->where('id', '!=', $t->id)
+            ->where('status', 'awaited')->orderByDesc('requested_at')->orderByDesc('id')->get();
+    }
+
+    /** "Widal · asked 12/12/2026" */
+    public static function testLabel(?ClinicOutsideTest $t): string
+    {
+        return $t ? __('outside.paper_test', ['name' => $t->name, 'date' => optional($t->requested_at)->format('d/m/Y') ?: '—']) : '—';
+    }
+
+    /**
+     * A result recorded on the wrong test (or the wrong patient): taken back, the test awaited again; kept in the history.
+     * Its paper (photos, PDF) leaves the test: kept with the history (staff can still open it, no one can delete it, the
+     * portal never shows it), or - $paper_to, the paper of this patient's other test - moved to that awaited test.
+     */
+    public static function undo(ClinicOutsideTest $t, $reason, int $user_id, $paper_to = null): ?string
     {
         if ($t->status !== 'received') {
             return __('outside.err_amend_status');
@@ -405,10 +431,26 @@ class OutsideTests
         if (mb_strlen($reason) < self::REASON_MIN || mb_strlen($reason) > 255) {
             return __('outside.err_amend_reason', ['min' => self::REASON_MIN]);
         }
-        DB::transaction(function () use ($t, $reason, $user_id) {
-            DB::table('clinic_outside_amendments')->insert(['business_id' => $t->business_id, 'outside_test_id' => $t->id, 'kind' => 'undo',
+        $files = ClinicAttachment::where('business_id', $t->business_id)->where('attachable_type', 'outside_test')->where('attachable_id', $t->id)->whereNull('draft_token')->pluck('id');
+        $to = null;
+        if ($files->isNotEmpty() && $paper_to !== null && $paper_to !== '' && $paper_to !== 'keep') {
+            $to = self::paperTargets($t)->firstWhere('id', (int) $paper_to);
+            if (! $to) {
+                return __('outside.err_paper_to');
+            }
+        }
+        DB::transaction(function () use ($t, $reason, $user_id, $files, $to) {
+            $row = ['business_id' => $t->business_id, 'outside_test_id' => $t->id, 'kind' => 'undo',
                 'old_text' => $t->result_text, 'old_flag' => $t->result_flag, 'old_where' => $t->done_at_facility,
-                'old_date' => optional($t->result_date)->toDateString(), 'reason' => $reason, 'amended_by' => $user_id, 'created_at' => now()]);
+                'old_date' => optional($t->result_date)->toDateString(), 'reason' => $reason, 'amended_by' => $user_id, 'created_at' => now()];
+            if (self::paperReady()) {
+                $row += ['paper_n' => $files->count() ?: null, 'paper_to' => $to ? $to->id : null];
+            }
+            $aid = DB::table('clinic_outside_amendments')->insertGetId($row);
+            if ($files->isNotEmpty()) {
+                ClinicAttachment::whereIn('id', $files)->update($to ? ['attachable_id' => $to->id, 'updated_at' => now()]
+                    : ['attachable_type' => 'outside_undo', 'attachable_id' => $aid, 'updated_at' => now()]);
+            }
             $t->status = 'awaited';
             $t->result_text = $t->result_flag = $t->done_at_facility = $t->result_date = null;
             $t->received_by = $t->received_at = null;
@@ -449,6 +491,9 @@ class OutsideTests
             ->orderByDesc('a.id')->get(['a.*', DB::raw("TRIM(CONCAT(COALESCE(u.surname, ''), ' ', COALESCE(u.first_name, ''), ' ', COALESCE(u.last_name, ''))) as who")])
             ->map(function ($a) {
                 $a->lines = self::changeLines($a);
+                // the paper of a result taken back: kept here, or where it went
+                $a->files = $a->kind === 'undo' ? ClinicAttachment::where('business_id', $a->business_id)->where('attachable_type', 'outside_undo')->where('attachable_id', $a->id)->orderBy('id')->get() : collect();
+                $a->paper_test = ! empty($a->paper_to) ? ClinicOutsideTest::where('business_id', $a->business_id)->find($a->paper_to) : null;
 
                 return $a;
             });

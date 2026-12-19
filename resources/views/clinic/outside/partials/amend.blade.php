@@ -77,6 +77,17 @@
         <form method="POST" action="{{ url('clinic/outside-tests/'.$t->id.'/undo') }}" id="out_undo_form" onsubmit="return confirm(@json(__('outside.undo_confirm')));">
             @csrf
             <input type="text" class="form-control" name="undo_reason" required minlength="5" maxlength="255" value="{{ old('undo_reason') }}" placeholder="{{ __('outside.undo_ph') }}">
+            @php $undo_files = $t->attachments()->whereNull('draft_token')->count(); $undo_to = $undo_files ? \App\Utils\OutsideTests::paperTargets($t) : collect(); @endphp
+            @if ($undo_files)
+                <div class="out-undo-paper" id="out_undo_paper" role="radiogroup" aria-labelledby="out_undo_paper_t">
+                    <div class="out-undo-paper-t" id="out_undo_paper_t"><i class="fas fa-paperclip" aria-hidden="true"></i> {{ trans_choice('outside.undo_paper', $undo_files, ['n' => $undo_files]) }}</div>
+                    <label class="out-undo-opt"><input type="radio" name="paper" value="keep" @if(old('paper', 'keep') === 'keep') checked @endif> @lang('outside.undo_paper_keep')</label>
+                    @foreach ($undo_to as $o)
+                        <label class="out-undo-opt"><input type="radio" name="paper" value="{{ $o->id }}" @if((string) old('paper') === (string) $o->id) checked @endif> {{ __('outside.undo_paper_move', ['test' => \App\Utils\OutsideTests::testLabel($o)]) }}</label>
+                    @endforeach
+                    <p class="help-block" style="margin:4px 0 0">@lang('outside.undo_paper_other')</p>
+                </div>
+            @endif
             <button type="submit" class="btn btn-default btn-sm" style="margin-top:6px">@lang('outside.undo_btn')</button>
         </form>
     </details>
@@ -90,6 +101,17 @@
                     <span class="label {{ $a->kind === 'undo' ? 'label-default' : 'label-warning' }}">@lang($a->kind === 'undo' ? 'outside.h_undone' : 'outside.h_corrected')</span>
                     <span class="text-muted">{{ \Carbon\Carbon::parse($a->created_at)->format('d/m/Y H:i') }} · {{ $a->who }}</span>
                     @foreach($a->lines as $l)<div class="out-hist-l">{{ $l }}</div>@endforeach
+                    @if ($a->kind === 'undo' && ! empty($a->paper_n))
+                        <div class="out-hist-p">
+                            @if ($a->paper_test)
+                                <i class="fas fa-share" aria-hidden="true"></i> {{ trans_choice('outside.h_paper_moved', $a->paper_n, ['n' => $a->paper_n]) }}
+                                <a href="{{ url('clinic/outside-tests/' . $a->paper_test->id) }}">{{ \App\Utils\OutsideTests::testLabel($a->paper_test) }}</a>
+                            @else
+                                <i class="fas fa-paperclip" aria-hidden="true"></i> {{ trans_choice('outside.h_paper_kept', $a->paper_n, ['n' => $a->paper_n]) }}
+                                @foreach ($a->files as $f)<a href="{{ $f->url() }}" target="_blank" rel="noopener" class="out-hist-f"><i class="fas {{ $f->isPdf() ? 'fa-file-pdf' : 'fa-image' }}" aria-hidden="true"></i> {{ $f->original_name }}</a>@endforeach
+                            @endif
+                        </div>
+                    @endif
                     <div class="out-hist-r">{{ __('outside.h_reason', ['r' => $a->reason]) }}</div>
                 </li>
             @endforeach
@@ -107,6 +129,12 @@
     .out-hist { list-style: none; padding: 0; margin: 0; }
     .out-hist li { padding: 8px 0; border-bottom: 1px solid #f1f5f9; }
     .out-hist li:last-child { border-bottom: 0; }
+    .out-undo-paper { margin: 8px 0 0; padding: 8px 10px; border: 1px solid #e5e7eb; border-radius: 8px; background: #f8fafc; }
+    .out-undo-paper-t { font-weight: 700; color: #1f2937; margin: 0 0 2px; }
+    .out-undo-opt { display: flex; gap: 8px; align-items: flex-start; font-weight: normal; margin: 0; padding: 6px 0; min-height: 36px; cursor: pointer; }
+    .out-undo-opt input { margin-top: 3px; flex: 0 0 auto; width: 18px; height: 18px; }
+    .out-hist-p { margin-top: 4px; color: #475467; }
+    .out-hist-f { display: inline-block; margin: 2px 10px 2px 0; padding: 4px 0; word-break: break-all; }
     .out-hist-l { font-weight: 600; margin-top: 3px; word-break: break-word; }
     .out-hist-r { color: #475569; font-size: 13px; margin-top: 2px; }
 </style>

@@ -174,11 +174,14 @@ class OutsideTestController extends Controller
         $this->on();
         abort_unless(OutsideTests::canRecord(), 403, 'Unauthorized action.');
         $t = $this->test($id);
-        if ($why = OutsideTests::undo($t, $request->input('undo_reason'), (int) auth()->id())) {
+        $to = $request->input('paper');
+        if ($why = OutsideTests::undo($t, $request->input('undo_reason'), (int) auth()->id(), $to)) {
             return redirect()->to(url('clinic/outside-tests/'.$t->id).'#out_undo')->withInput()->with('status', ['success' => false, 'msg' => $why]);
         }
+        $moved = $to && $to !== 'keep' ? \App\ClinicOutsideTest::where('business_id', $t->business_id)->find((int) $to) : null;
 
-        return redirect()->action([self::class, 'show'], [$t->id])->with('status', ['success' => true, 'msg' => __('outside.undone')]);
+        return redirect()->action([self::class, 'show'], [$t->id])->with('status', ['success' => true,
+            'msg' => $moved && $moved->attachments()->exists() ? __('outside.undone_moved', ['test' => OutsideTests::testLabel($moved)]) : __('outside.undone')]);
     }
 
     public function cancel(Request $request, $id)
