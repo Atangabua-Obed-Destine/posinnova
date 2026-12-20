@@ -172,9 +172,9 @@
         .pi-act-x { width: 36px; height: 36px; border: 0; border-radius: 10px; background: #f1f5f9; color: #334155; font-size: 20px; line-height: 1; cursor: pointer; }
         .pi-act-list { overflow-y: auto; padding: 4px 12px 10px; -webkit-overflow-scrolling: touch; }
         .pi-act-g { margin: 10px 6px 6px; font-size: 10.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: #64748b; }
-        .pi-act-g.now { color: #b42318; }
+        .pi-act-g.pi-g-now { color: #b42318; }
         .pi-act-row { display: flex; align-items: center; gap: 10px; padding: 10px; margin-bottom: 8px; border-radius: 14px; background: #f8fafc; }
-        .pi-act-row.now { background: #fef3f2; }
+        .pi-act-row.pi-g-now { background: #fef3f2; }
         .pi-act-ic { width: 38px; height: 38px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex: none; font-size: 16px; }
         .pi-act-tx { flex: 1; min-width: 0; }
         .pi-act-tx b { display: block; font-size: 14px; font-weight: 700; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
@@ -182,9 +182,9 @@
         .pi-act-tag { display: inline-block; padding: 0 7px; border-radius: 999px; background: #e0f2fe; color: #075985; font-size: 11px; font-weight: 700; margin-left: 4px; vertical-align: 1px; }
         .pi-act-go { flex: none; display: inline-flex; align-items: center; justify-content: center; min-height: 36px; padding: 6px 12px; border-radius: 999px; border: 1px solid #cbd5e1;
             background: #fff; color: #0f172a !important; font-size: 13px; font-weight: 700; cursor: pointer; text-decoration: none !important; white-space: nowrap; }
-        .pi-act-row.now .pi-act-go:not(.alt) { background: #d92d20; border-color: #d92d20; color: #fff !important; }
-        .pi-act-row.remind { background: #f8fafc; align-items: flex-start; }
-        .pi-act-row.remind .pi-act-tx small { white-space: normal; overflow: visible; }
+        .pi-act-row.pi-g-now .pi-act-go:not(.alt) { background: #d92d20; border-color: #d92d20; color: #fff !important; }
+        .pi-act-row.pi-g-remind { background: #f8fafc; align-items: flex-start; }
+        .pi-act-row.pi-g-remind .pi-act-tx small { white-space: normal; overflow: visible; }
         .pi-act-acts { display: flex; flex-direction: column; gap: 4px; align-items: stretch; flex: none; }
         .pi-act-later { border: 0; background: transparent; color: #64748b; font-size: 11.5px; font-weight: 600; cursor: pointer; padding: 2px 4px; text-decoration: underline; }
         .pi-act-empty { text-align: center; color: #64748b; padding: 22px 10px 26px; }
@@ -534,6 +534,7 @@
         }, true);
 
         /* ------------------------------------------------ the list */
+        // (as classes they are prefixed pi-g-: a bare "progress" is Bootstrap's 20px progress bar and cut the rows)
         var GROUPS = ['now', 'unfinished', 'progress', 'remind'];
         var here = location.pathname + location.search;
         var samePage = function (u) { try { var x = new URL(u, location.href); return x.pathname + x.search === here; } catch (e) { return false; } };
@@ -551,7 +552,7 @@
             if (it.snooze) {
                 act = '<span class="pi-act-acts">' + act + '<button type="button" class="pi-act-later" data-later="' + esc(it.key) + '" title="' + esc(L.later_title) + '">' + esc(L.later) + '</button></span>';
             }
-            return '<div class="pi-act-row ' + esc(it.group) + '" data-key="' + esc(it.key) + '" data-kind="' + esc(it.kind) + '">'
+            return '<div class="pi-act-row pi-g-' + esc(it.group) + '" data-key="' + esc(it.key) + '" data-kind="' + esc(it.kind) + '">'
                 + '<span class="pi-act-ic" style="background:' + esc(it.color) + '22;color:' + esc(it.color) + '"><i class="fas ' + esc(it.icon) + '" aria-hidden="true"></i></span>'
                 + '<span class="pi-act-tx"><b>' + esc(it.title) + (it.tag ? '<span class="pi-act-tag">' + esc(it.tag) + '</span>' : '') + '</b><small>' + esc(it.sub) + '</small></span>'
                 + act + '</div>';
@@ -653,7 +654,7 @@
                 GROUPS.forEach(function (g) {
                     var rows = '';
                     items.forEach(function (it, i) { if (it.group === g) { rows += rowHtml(it, i); } });
-                    if (rows) { html += '<div class="pi-act-g ' + g + '">' + esc(L['g_' + g]) + '</div>' + rows; }
+                    if (rows) { html += '<div class="pi-act-g pi-g-' + g + '">' + esc(L['g_' + g]) + '</div>' + rows; }
                 });
                 list.innerHTML = html;
             }
