@@ -11,6 +11,7 @@
     <form method="POST" action="{{ url('consultations/'.$consultation->id.'/procedures') }}" id="pb_add_form">
         @csrf
         @include('clinic.procedures.partials.box', ['pb_consultation' => $consultation, 'pb_mode' => 'add'])
+        @include('clinic.partials.patient_price')
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:20px">
             <button type="submit" class="btn btn-primary" id="pb_save"><i class="fas fa-check"></i> @lang('procedures.save_bill')</button>
             <a href="{{ action([\App\Http\Controllers\ConsultationController::class, 'show'], [$consultation->id]) }}" class="btn btn-default">@lang('messages.cancel')</a>

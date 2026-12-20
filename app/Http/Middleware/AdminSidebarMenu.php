@@ -700,6 +700,11 @@ class AdminSidebarMenu
                                 $sub->url(url('clinic/procedures'), __('procedures.menu'),
                                     ['icon' => '', 'active' => request()->segment(1) == 'clinic' && request()->segment(2) == 'procedures']);
                             }
+                            // PosInnova: procedures, tests and scans billed to one patient at another price (PatientPrice)
+                            if (\App\Utils\PatientPrice::canReview($u)) {
+                                $sub->url(url('clinic/patient-prices'), __('pprice.menu'),
+                                    ['icon' => '', 'active' => request()->segment(1) == 'clinic' && request()->segment(2) == 'patient-prices']);
+                            }
                             if ($hosp_on('wards') && $u->can('ward.manage')) {
                                 $sub->url(action([\App\Http\Controllers\WardController::class, 'index']), __('lang_v1.wards'),
                                     ['icon' => '', 'active' => request()->segment(1) == 'wards']);

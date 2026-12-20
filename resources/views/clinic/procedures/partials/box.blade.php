@@ -62,7 +62,7 @@
                 <div class="col-sm-6 col-md-4">
                     <div class="checkbox pb-item" data-find="{{ \App\Utils\ClinicProcedures::findText($p) }}">
                         <label>
-                            <input type="checkbox" name="proc_ids[]" value="{{ $p->id }}" class="pb-tick" @checked(in_array($p->id, $pb_old, true))>
+                            <input type="checkbox" name="proc_ids[]" value="{{ $p->id }}" class="pb-tick" data-pp-fee="{{ (float) $p->fee }}" @checked(in_array($p->id, $pb_old, true))>
                             {{ \App\Utils\ClinicProcedures::displayName($p) }} <small class="text-muted">· @if ((float) $p->fee > 0) @format_currency($p->fee) @else @lang('procedures.free') @endif</small>
                             @if (isset($pb_done_ids[$p->id])) <span class="label label-info">@lang('procedures.done_badge')</span> @endif
                         </label>

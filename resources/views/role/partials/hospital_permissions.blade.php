@@ -26,7 +26,7 @@
         'lab' => [null, ['lab_test.manage_catalogue', 'lab_request.view', 'lab_request.create', 'lab_result.enter', 'lab_result.view', 'lab_result.validate', 'lab_result.amend']],
         'imaging' => ['imaging', ['imaging.manage_catalogue', 'imaging_request.view', 'imaging_request.create', 'imaging_result.enter', 'imaging_result.view']],
         'appointments' => [null, ['appointment.view', 'appointment.manage', 'clinic_schedule.manage']],
-        'billing' => [null, ['patient.view_bill', 'visit.override_pay_first', 'hospital_charge.void', 'clinic_plan.manage', 'clinic_insurance.manage', 'social_help.ask', 'social_help.approve']],
+        'billing' => [null, ['patient.view_bill', 'visit.override_pay_first', 'hospital_charge.void', 'clinic_plan.manage', 'clinic_insurance.manage', 'social_help.ask', 'social_help.approve', 'clinic.patient_price']],
         'dispensary' => [null, ['prescription.dispense']],
         'admin' => [null, ['clinic_settings.manage', 'clinic_package.manage', 'clinic_document.void']],
         'wards' => ['wards', ['admission.view', 'admission.create', 'admission.update', 'admission.discharge', 'admission.discharge_unpaid', 'ward.manage', 'hospital_service.manage', 'ward_transfer.create', 'ward_dispense.create', 'nursing.chart_vitals', 'nursing.record_medication', 'nursing.add_notes']],

@@ -785,6 +785,8 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::post('clinic/tests-offered/{kind}/{id}/not-here', [\App\Http\Controllers\SharedTestController::class, 'notHere'])->where('kind', 'lab|imaging')->whereNumber('id');
     Route::get('clinic/shared-tests/search', [\App\Http\Controllers\SharedTestController::class, 'search']);
     // PosInnova: procedures done in the room (an endoscopy, a hearing test, stitches): not lab tests
+    Route::get('clinic/patient-prices', [\App\Http\Controllers\PatientPriceController::class, 'index']);
+    Route::post('clinic/patient-prices/seen', [\App\Http\Controllers\PatientPriceController::class, 'seen']);
     Route::get('clinic/procedures', [\App\Http\Controllers\ClinicProcedureController::class, 'index']);
     Route::post('clinic/procedures', [\App\Http\Controllers\ClinicProcedureController::class, 'save']);
     Route::post('clinic/procedures/own', [\App\Http\Controllers\ClinicProcedureController::class, 'addOwn']);

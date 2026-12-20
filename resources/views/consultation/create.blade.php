@@ -573,7 +573,7 @@
                 <div class="col-sm-4">
                     <div class="checkbox" data-find="{{ \App\Utils\SharedTests::findText($test, 'lab') }}">
                         <label>
-                            <input type="checkbox" name="lab_test_ids[]" value="{{ $test->id }}" @checked(in_array($test->id, $lab_old, true))>
+                            <input type="checkbox" name="lab_test_ids[]" value="{{ $test->id }}" @checked(in_array($test->id, $lab_old, true)) @if(empty($test->price_pending)) data-pp-fee="{{ (float) $test->fee }}" @endif>
                             {{ $test->name }}
                             @if($test->code) <small class="text-muted">({{ $test->code }})</small> @endif
                             @if(! empty($test->price_pending)) <span class="label label-warning" title="{{ __('shared_tests.badge_pending_help') }}">@lang('shared_tests.badge_pending')</span> @endif
@@ -617,7 +617,7 @@
                 <div class="col-sm-4">
                     <div class="checkbox" data-find="{{ \App\Utils\SharedTests::findText($study, 'imaging') }}">
                         <label>
-                            <input type="checkbox" name="imaging_catalogue_ids[]" value="{{ $study->id }}" @checked(in_array($study->id, $img_old, true))>
+                            <input type="checkbox" name="imaging_catalogue_ids[]" value="{{ $study->id }}" @checked(in_array($study->id, $img_old, true)) @if(empty($study->price_pending)) data-pp-fee="{{ (float) $study->fee }}" @endif>
                             {{ $study->name }}
                             @if($study->modality) <small class="text-muted">({{ $study->modality }})</small> @endif
                             @if(! empty($study->price_pending)) <span class="label label-warning" title="{{ __('shared_tests.badge_pending_help') }}">@lang('shared_tests.badge_pending')</span> @endif
@@ -641,6 +641,8 @@
     {{-- PosInnova: procedures done in the room (an endoscopy, a hearing test, stitches): billed, never sent to the lab --}}
     @if (! $correcting)
         @include('clinic.procedures.partials.box', ['pb_consultation' => $consultation ?? null])
+        {{-- PosInnova: another price for this patient on a ticked procedure, lab test or scan (PatientPrice) --}}
+        @include('clinic.partials.patient_price')
     @endif
 
     {{-- PosInnova: tests and scans done in another facility --}}

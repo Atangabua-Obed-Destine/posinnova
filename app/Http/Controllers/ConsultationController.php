@@ -710,12 +710,48 @@ class ConsultationController extends Controller
      */
     private function readProcedures(Request $request, $business_id, $consultation_id = null)
     {
+        // PosInnova: a price typed for one patient (App\Utils\PatientPrice), checked before anything is saved
+        if ($why = \App\Utils\PatientPrice::check($request, $this->pricedItems($request, (int) $business_id))) {
+            return [redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => $why]), null];
+        }
         if (! \App\Utils\ClinicProcedures::available() || ! \App\Utils\ClinicProcedures::canRecord()) {
             return [null, null];
         }
         [$why, $plan] = \App\Utils\ClinicProcedures::readForm($request, (int) $business_id, $consultation_id);
 
         return [$why ? redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => $why]) : null, $plan];
+    }
+
+    /** What was ticked and is billed at a price: kind => [id => [name, the clinic's price]] (PatientPrice). */
+    private function pricedItems(Request $request, int $business_id): array
+    {
+        $ids = fn ($k) => array_values(array_filter(array_map('intval', (array) $request->input($k, []))));
+        $out = ['proc' => [], 'lab' => [], 'imaging' => []];
+        if ($p = $ids('proc_ids')) {
+            foreach (\App\ClinicProcedure::forBusiness($business_id)->where('is_active', 1)->whereIn('id', $p)->get() as $r) {
+                $out['proc'][$r->id] = [\App\Utils\ClinicProcedures::displayName($r), (float) $r->fee];
+            }
+        }
+        $lab = array_diff($ids('lab_test_ids'), $ids('lab_outside_ids'));
+        if ($lab) {
+            $pending = \App\Utils\SharedTests::available() ? \App\Utils\SharedTests::pendingIds($business_id, 'lab') : [];
+            foreach (\App\LabTest::forBusiness($business_id)->active()->whereIn('id', $lab)->get() as $t) {
+                if (! in_array((int) $t->id, $pending, true)) {
+                    $out['lab'][$t->id] = [$t->name, (float) $t->fee];
+                }
+            }
+        }
+        $img = array_diff($ids('imaging_catalogue_ids'), $ids('imaging_outside_ids'));
+        if ($img) {
+            $pending = \App\Utils\SharedTests::available() ? \App\Utils\SharedTests::pendingIds($business_id, 'imaging') : [];
+            foreach (\App\ImagingCatalogue::forBusiness($business_id)->active()->whereIn('id', $img)->get() as $t) {
+                if (! in_array((int) $t->id, $pending, true)) {
+                    $out['imaging'][$t->id] = [$t->name, (float) $t->fee];
+                }
+            }
+        }
+
+        return $out;
     }
 
     /** Records and bills the procedures ticked (one invoice each), and the findings of those recorded before. */
@@ -1241,19 +1277,29 @@ class ConsultationController extends Controller
                 'requested_at' => now(),
             ]);
 
+            $priced = [];
             foreach ($group as $test) {
-                \App\LabRequestLine::create([
+                // PosInnova: another price for this patient (App\Utils\PatientPrice); never on a test still waiting for its price
+                $pp = in_array((int) $test->id, $pending ?: [], true) ? null : \App\Utils\PatientPrice::pick($request, 'lab', (int) $test->id, (float) $test->fee);
+                $line = \App\LabRequestLine::create([
                     'lab_request_id' => $lab_request->id,
                     'lab_test_id' => $test->id,
                     'test_name' => $test->name,
                     'normal_range' => $test->normal_range,
                     'unit' => $test->unit,
-                    'fee' => $test->fee,
+                    'fee' => $pp ? $pp['fee'] : $test->fee,
                 ]);
+                if ($pp) {
+                    $priced[] = [$line, $pp];
+                }
             }
 
             //Bill the lab fee to the patient (Phase 8); one waiting for a price is only marked so.
             (new \App\Utils\HospitalBillingUtil())->chargeLabRequest($lab_request->load('lines'), $request->session()->get('user.id'));
+            foreach ($priced as [$line, $pp]) {
+                \App\Utils\PatientPrice::log((int) $business_id, 'lab', (int) $line->id, $pp, (string) $line->test_name, (int) $consultation->contact_id,
+                    (int) $consultation->id, $lab_request->fresh()->transaction_id, (int) auth()->id());
+            }
         }
     }
 
@@ -1275,6 +1321,7 @@ class ConsultationController extends Controller
         $business_id = $consultation->business_id;
 
         $studies = \App\ImagingCatalogue::forBusiness($business_id)->active()->whereIn('id', $study_ids)->get();
+        $img_pending = \App\Utils\SharedTests::available() ? \App\Utils\SharedTests::pendingIds((int) $business_id, 'imaging') : [];
 
         foreach ($studies as $study) {
             $ref_count = $this->commonUtil->setAndGetReferenceCount('imaging_request', $business_id);
@@ -1292,12 +1339,16 @@ class ConsultationController extends Controller
                 'ref_no' => $ref_no,
                 'status' => 'pending',
                 'clinical_notes' => $request->input('lab_clinical_notes') ?: null,
-                'fee' => $study->fee,
+                'fee' => ($pp = in_array((int) $study->id, $img_pending, true) ? null : \App\Utils\PatientPrice::pick($request, 'imaging', (int) $study->id, (float) $study->fee)) ? $pp['fee'] : $study->fee,
                 'requested_at' => now(),
             ]);
 
             //Bill the imaging fee to the patient (Phase 8).
             (new \App\Utils\HospitalBillingUtil())->chargeImagingRequest($imaging_request, $request->session()->get('user.id'));
+            if ($pp) {
+                \App\Utils\PatientPrice::log((int) $business_id, 'imaging', (int) $imaging_request->id, $pp, (string) $study->name, (int) $consultation->contact_id,
+                    (int) $consultation->id, $imaging_request->fresh()->transaction_id, (int) auth()->id());
+            }
         }
     }
 

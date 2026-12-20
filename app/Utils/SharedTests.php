@@ -633,7 +633,8 @@ class SharedTests
             return null;
         }
         $src = ['lab' => self::canManage('lab', $user), 'imaging' => self::canManage('imaging', $user) && self::imagingOn((int) $business_id),
-            'asked' => self::canAsk('lab', $user) || self::canAsk('imaging', $user)];
+            'asked' => self::canAsk('lab', $user) || self::canAsk('imaging', $user),
+            'prices' => PatientPrice::canReview($user)];   // prices changed for a patient, for the manager
 
         return in_array(true, $src, true) ? $src : null;
     }
@@ -658,6 +659,9 @@ class SharedTests
                     'peek' => __('shared_tests.act_price_peek'),
                 ];
             }
+        }
+        if (! empty($src['prices'])) {
+            $items = array_merge($items, PatientPrice::activityItems($user, (int) $business_id));
         }
         // the doctor who asked: the hospital does not do it after all, the patient needs the slip (two days)
         if (! empty($src['asked']) && OutsideTests::available() && Schema::hasColumn('clinic_outside_tests', 'from_request')) {

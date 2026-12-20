@@ -806,6 +806,12 @@ class MonthEndControl
             $add('discounts', 'warn', trans_choice('control.chk_discounts', $d['discounts']['n'], ['n' => $d['discounts']['n'], 'pct' => rtrim(rtrim(number_format($d['discount_pct'], 1), '0'), '.'),
                 'amount' => $f($d['discounts']['flag_total'])]), 'me_discounts');
         }
+        // PosInnova: procedures, tests and scans billed to one patient at another price than the clinic's
+        $pp = PatientPrice::periodSummary((int) $this->bid, (string) $this->S, (string) $this->E);
+        if ($pp['n']) {
+            $add('patient_prices', 'warn', trans_choice('pprice.me_check', $pp['n'], ['n' => $pp['n'], 'less' => $f($pp['less']), 'more' => $f($pp['more'])]),
+                null, url('clinic/patient-prices?from='.$this->S.'&to='.$this->E));
+        }
         if ($d['below_cost']['n']) {
             $add('below_cost', 'warn', trans_choice('control.chk_below', $d['below_cost']['n'], ['n' => $d['below_cost']['n'], 'amount' => $f($d['below_cost']['total'])]), 'me_below');
         }

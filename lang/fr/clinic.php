@@ -98,6 +98,7 @@ return [
         'hospital_charge.void' => 'Annuler une facturation erronée',
         'social_help.ask' => 'Patients sans moyens : demander une aide, valider un échelonnement, voir la situation de la famille',
         'social_help.approve' => 'Patients sans moyens : accorder ou refuser une réduction, la retirer',
+        'clinic.patient_price' => 'Donner un autre prix à un patient (actes, analyses, imagerie : plus, moins ou gratuit), avec une raison',
         'clinic_package.manage' => 'Gérer les forfaits de consultation',
         'clinic_plan.manage' => 'Gérer les forfaits mensuels',
         'clinic_insurance.manage' => 'Gérer les assureurs et les bordereaux',

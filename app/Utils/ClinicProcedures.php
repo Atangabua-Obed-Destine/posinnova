@@ -279,8 +279,13 @@ class ClinicProcedures
             if ($rows->count() !== count($ids)) {
                 return [__('procedures.err_pick'), $plan];
             }
+            // a price typed for this patient: a number, a reason, and the right to do it (PatientPrice)
+            if ($why = PatientPrice::check($r, ['proc' => $rows->map(fn ($x) => [self::displayName($x), (float) $x->fee])->all()])) {
+                return [$why, $plan];
+            }
             foreach ($ids as $id) {
-                $plan['ticked'][] = ['row' => $rows[$id], 'findings' => $clip($r->input('proc_new_findings.'.$id))];
+                $plan['ticked'][] = ['row' => $rows[$id], 'findings' => $clip($r->input('proc_new_findings.'.$id)),
+                    'price' => PatientPrice::pick($r, 'proc', (int) $id, (float) $rows[$id]->fee)];   // another price for this patient
             }
         }
         foreach ((array) $r->input('proc_add', []) as $v) {
@@ -324,7 +329,7 @@ class ClinicProcedures
             if (in_array($t['row']->id, $already)) {
                 continue;   // sent twice (a second save of the same form)
             }
-            $done[] = self::record($bid, $t['row'], $c, $visit, $contact_id, $t['findings'], $user_id, $location_id);
+            $done[] = self::record($bid, $t['row'], $c, $visit, $contact_id, $t['findings'], $user_id, $location_id, $t['price'] ?? null);
             $already[] = $t['row']->id;
         }
         if ($c && $plan['findings']) {
@@ -339,14 +344,16 @@ class ClinicProcedures
     }
 
     /** One procedure done: the record, and its invoice (one line) on the visit. */
-    public static function record(int $bid, ClinicProcedure $row, ?\App\Consultation $c, $visit, int $contact_id, ?string $findings, int $user_id, ?int $location_id): PatientProcedure
+    public static function record(int $bid, ClinicProcedure $row, ?\App\Consultation $c, $visit, int $contact_id, ?string $findings, int $user_id, ?int $location_id, ?array $price = null): PatientProcedure
     {
+        // $price: another price for this patient (PatientPrice::pick), else the clinic's
+        $fee = $price ? (float) $price['fee'] : (float) $row->fee;
         $p = PatientProcedure::create([
             'business_id' => $bid, 'consultation_id' => optional($c)->id, 'visit_id' => optional($visit)->id, 'contact_id' => $contact_id,
-            'clinic_procedure_id' => $row->id, 'name' => $row->name, 'fee' => (float) $row->fee, 'findings' => $findings,
+            'clinic_procedure_id' => $row->id, 'name' => $row->name, 'fee' => $fee, 'findings' => $findings,
             'done_by' => $user_id, 'done_at' => now(),
         ]);
-        if ((float) $row->fee > 0) {
+        if ($fee > 0) {
             $location_id = $location_id ?: \App\BusinessLocation::where('business_id', $bid)->value('id');
             $service = ClinicServices::generic($bid, 'procedure', $user_id);
             $note = $row->name.($c ? ' · '.$c->ref_no : '');
@@ -354,9 +361,12 @@ class ClinicProcedures
                 'business_id' => $bid, 'contact_id' => $contact_id, 'location_id' => $location_id, 'created_by' => $user_id,
                 'visit_id' => optional($visit)->id, 'charge_type' => 'procedure', 'reference_type' => 'patient_procedure',
                 'description' => __('procedures.bill_note', ['name' => $row->name]),
-                'lines' => [['variation_id' => $service->id, 'product_id' => $service->product_id, 'quantity' => 1, 'unit_price' => (float) $row->fee, 'note' => $note]],
+                'lines' => [['variation_id' => $service->id, 'product_id' => $service->product_id, 'quantity' => 1, 'unit_price' => $fee, 'note' => $note]],
             ]);
             $p->update(['transaction_id' => optional($tx)->id]);
+        }
+        if ($price) {
+            PatientPrice::log($bid, 'proc', (int) $p->id, $price, (string) $row->name, $contact_id, optional($c)->id, $p->transaction_id, $user_id);
         }
 
         return $p;
