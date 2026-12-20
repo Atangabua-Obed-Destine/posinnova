@@ -27,13 +27,13 @@ class SharedTests
 {
     public const KINDS = ['lab', 'imaging'];
 
-    public const LAB_CATEGORIES = ['haematology', 'parasitology', 'serology', 'biochemistry', 'hormones', 'urine', 'bacteriology'];
+    public const LAB_CATEGORIES = ['haematology', 'parasitology', 'serology', 'biochemistry', 'hormones', 'urine', 'bacteriology', 'pathology'];
 
     public const MODALITIES = ['xray', 'fluoroscopy', 'ultrasound', 'ct', 'mri', 'cardio', 'mammography'];
 
     /** The statistics' lab discipline of each category (health_indicator_mappings kind lab_discipline). */
     public const DISCIPLINE = ['haematology' => 'haematology', 'parasitology' => 'parasitology', 'serology' => 'serology',
-        'biochemistry' => 'biochemistry', 'hormones' => 'biochemistry', 'urine' => 'other_lab', 'bacteriology' => 'bacteriology'];
+        'biochemistry' => 'biochemistry', 'hormones' => 'biochemistry', 'urine' => 'other_lab', 'bacteriology' => 'bacteriology', 'pathology' => 'other_lab'];
 
     public const FEE_MAX = 100000000;
 

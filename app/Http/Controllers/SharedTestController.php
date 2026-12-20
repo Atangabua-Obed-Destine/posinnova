@@ -211,8 +211,16 @@ class SharedTestController extends Controller
             return response()->json(['items' => []]);
         }
         $q = mb_substr(trim((string) $request->input('q')), 0, 80);
+        $items = SharedTests::search($bid, $kind, $q);
+        // PosInnova: a procedure typed in the lab / imaging search (an endoscopy, a hearing test) is shown as one, to be
+        // ticked under "Procedures done" - never asked of the lab (App\Utils\ClinicProcedures)
+        if (\App\Utils\ClinicProcedures::available() && \App\Utils\ClinicProcedures::canRecord()) {
+            foreach (\App\Utils\ClinicProcedures::notOffered($bid, $q, 5) as $p) {
+                $items[] = ['key' => 'proc'.$p['sid'], 'proc' => 1, 'sid' => $p['sid'], 'name' => $p['name'], 'other' => $p['other'], 'group' => __('procedures.finder_is_proc'), 'note' => null];
+            }
+        }
 
-        return response()->json(['items' => SharedTests::search($bid, $kind, $q)]);
+        return response()->json(['items' => $items]);
     }
 
     private function back(string $kind, bool $ok, string $msg)

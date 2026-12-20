@@ -2383,6 +2383,7 @@ return [
     // correcting a finished consultation: tests are asked on their own page
     'corr_tests_title' => 'Tests and scans',
     'corr_tests_text' => 'A correction does not ask for new tests. To ask for one now (for example a malaria test), use the button below: it opens in a new tab, so this correction is not lost.',
+    'corr_tests_proc' => 'A procedure you did in the room (an endoscopy, a hearing test…) is added with "Add a procedure".',
     'corr_tests_asked' => 'Already asked in this consultation:',
     'corr_tests_none' => 'No test or scan was asked in this consultation.',
     // the lab request page: finding a test in the list

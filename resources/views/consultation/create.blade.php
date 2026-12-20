@@ -635,6 +635,11 @@
     </div>
     @endif
 
+    {{-- PosInnova: procedures done in the room (an endoscopy, a hearing test, stitches): billed, never sent to the lab --}}
+    @if (! $correcting)
+        @include('clinic.procedures.partials.box', ['pb_consultation' => $consultation ?? null])
+    @endif
+
     {{-- PosInnova: tests and scans done in another facility --}}
     @if($out_on && ! $correcting)
         @include('clinic.outside.partials.consult_box', ['out_contact_id' => $visit->contact_id, 'out_consultation' => $consultation ?? null])
@@ -650,7 +655,7 @@
     @endphp
     <div class="cf-sec" id="cf_sec_corr_tests" data-step="{{ __('clinic.cf_step_lab') }}">
     @component('components.widget', ['class' => 'box-solid', 'title' => __('clinic.corr_tests_title')])
-        <p id="corr_tests_text" style="margin-bottom:8px">@lang('clinic.corr_tests_text')</p>
+        <p id="corr_tests_text" style="margin-bottom:8px">@lang('clinic.corr_tests_text') @if (\App\Utils\ClinicProcedures::available()) @lang('clinic.corr_tests_proc') @endif</p>
         @if ($corr_asked->isNotEmpty())
             <p style="margin-bottom:8px"><strong>@lang('clinic.corr_tests_asked')</strong> {{ $corr_asked->implode(', ') }}</p>
         @else
@@ -666,6 +671,10 @@
                 <a href="{{ action([\App\Http\Controllers\ImagingController::class, 'create']).$corr_q }}" target="_blank" rel="noopener"
                    class="btn btn-default" id="corr_img_btn"><i class="fas fa-x-ray"></i> @lang('lang_v1.request_imaging')</a>
             @endcan
+            @endif
+            @if (\App\Utils\ClinicProcedures::available() && \App\Utils\ClinicProcedures::canRecord())
+                <a href="{{ url('consultations/'.$consultation->id.'/procedures') }}" target="_blank" rel="noopener"
+                   class="btn btn-default" id="corr_proc_btn"><i class="fas fa-user-md"></i> @lang('procedures.corr_add')</a>
             @endif
         </div>
     @endcomponent

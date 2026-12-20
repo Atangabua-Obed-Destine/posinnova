@@ -64,12 +64,17 @@
 </section>
 
 <section class="content" id="stp_page" data-kind="{{ $kind }}">
-    @if(count($tabs) > 1)
+    @php($pr_tab = \App\Utils\ClinicProcedures::available() && \App\Utils\ClinicProcedures::canManage())
+    @if(count($tabs) > 1 || $pr_tab)
         <ul class="nav nav-tabs stp-tabs">
             @foreach($tabs as $t)
                 <li class="{{ $t === $kind ? 'active' : '' }}"><a href="{{ url('clinic/tests-offered?kind='.$t) }}" id="stp_tab_{{ $t }}">
                     <i class="fas {{ $t === 'lab' ? 'fa-flask' : 'fa-x-ray' }}"></i> @lang('shared_tests.tab_'.$t)</a></li>
             @endforeach
+            {{-- PosInnova: procedures done in the room are set up beside the tests (App\Utils\ClinicProcedures) --}}
+            @if($pr_tab)
+                <li><a href="{{ url('clinic/procedures') }}" id="stp_tab_procedures"><i class="fas fa-user-md"></i> @lang('procedures.tab')</a></li>
+            @endif
         </ul>
     @endif
 

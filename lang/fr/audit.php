@@ -707,6 +707,8 @@ return [
     'n_postnatalcheck' => 'Examen après la naissance',
     'n_growthvisit' => 'Pesée d\'enfant',
     'n_newbornresus' => 'Réanimation du nouveau-né',
+    'n_patientprocedure' => 'Acte réalisé',
+    'n_clinicprocedure' => 'Acte (notre liste)',
     'n_fpvisit' => 'Visite de planification familiale',
     'n_labourcheck' => 'Contrôle du travail',
     'f_scale' => 'Quel score',

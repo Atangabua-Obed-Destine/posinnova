@@ -224,6 +224,9 @@
         @endcomponent
     @endif
 
+    {{-- PosInnova: procedures done in the room (App\Utils\ClinicProcedures) --}}
+    @include('clinic.procedures.partials.panel', ['pp_consultation' => $c])
+
     {{-- PosInnova: tests and scans asked to be done in another facility --}}
     @php($out_rows = \App\Utils\OutsideTests::available() ? \App\ClinicOutsideTest::forBusiness($c->business_id)->where('consultation_id', $c->id)->with('partner')->orderBy('id')->get() : collect())
     @if($out_rows->isNotEmpty())

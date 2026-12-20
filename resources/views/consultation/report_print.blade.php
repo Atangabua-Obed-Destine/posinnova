@@ -146,6 +146,15 @@
         @endforeach
     @endif
 
+    {{-- PosInnova: procedures done in the room, with what was found (App\Utils\ClinicProcedures) --}}
+    @php $rp_procs = \App\Utils\ClinicProcedures::available() ? \App\PatientProcedure::where('consultation_id', $c->id)->whereNull('struck_at')->orderBy('done_at')->get() : collect(); @endphp
+    @if ($rp_procs->isNotEmpty())
+        <h3 class="rp-h">@lang('procedures.panel_title')</h3>
+        @foreach ($rp_procs as $rp)
+            <div>• {{ \App\Utils\ClinicProcedures::displayName($rp) }}@if ($rp->findings): <span style="white-space:pre-line;">{{ $rp->findings }}</span>@endif</div>
+        @endforeach
+    @endif
+
     <h3 class="rp-h">@lang('clinic.rp_management')</h3>
     @if ($c->prescriptions->isNotEmpty())
         <table class="rp-t">

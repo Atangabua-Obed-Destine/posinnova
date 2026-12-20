@@ -107,6 +107,10 @@ class ImagingController extends Controller
                 'fee' => 'nullable|numeric|min:0',
                 'report_template' => 'nullable|string|max:20000',
             ]);
+            // PosInnova: an endoscopy, a hearing test, stitches are procedures, not scans: said where they go
+            if (\App\Utils\ClinicProcedures::available() && \App\Utils\ClinicProcedures::looksLikeProcedure((string) $validated['name'])) {
+                return response()->json(['success' => false, 'msg' => __('procedures.not_a_lab_test', ['name' => $validated['name']])]);
+            }
 
             $validated['business_id'] = $business_id;
             $validated['created_by'] = $request->session()->get('user.id');
@@ -167,6 +171,10 @@ class ImagingController extends Controller
                 'fee' => 'nullable|numeric|min:0',
                 'report_template' => 'nullable|string|max:20000',
             ]);
+            // PosInnova: an endoscopy, a hearing test, stitches are procedures, not scans: said where they go
+            if (\App\Utils\ClinicProcedures::available() && \App\Utils\ClinicProcedures::looksLikeProcedure((string) $validated['name'])) {
+                return response()->json(['success' => false, 'msg' => __('procedures.not_a_lab_test', ['name' => $validated['name']])]);
+            }
 
             $was_pending = ! empty($imaging->price_pending);
             $imaging->fill([

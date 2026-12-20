@@ -784,6 +784,17 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::post('clinic/tests-offered/{kind}/{id}/price', [\App\Http\Controllers\SharedTestController::class, 'price'])->where('kind', 'lab|imaging')->whereNumber('id');
     Route::post('clinic/tests-offered/{kind}/{id}/not-here', [\App\Http\Controllers\SharedTestController::class, 'notHere'])->where('kind', 'lab|imaging')->whereNumber('id');
     Route::get('clinic/shared-tests/search', [\App\Http\Controllers\SharedTestController::class, 'search']);
+    // PosInnova: procedures done in the room (an endoscopy, a hearing test, stitches): not lab tests
+    Route::get('clinic/procedures', [\App\Http\Controllers\ClinicProcedureController::class, 'index']);
+    Route::post('clinic/procedures', [\App\Http\Controllers\ClinicProcedureController::class, 'save']);
+    Route::post('clinic/procedures/own', [\App\Http\Controllers\ClinicProcedureController::class, 'addOwn']);
+    Route::post('clinic/procedures/move-lab/{id}', [\App\Http\Controllers\ClinicProcedureController::class, 'moveLab'])->whereNumber('id');
+    Route::get('clinic/procedures/search', [\App\Http\Controllers\ClinicProcedureController::class, 'search']);
+    Route::get('clinic/procedures/done', [\App\Http\Controllers\ClinicProcedureController::class, 'done']);
+    Route::get('clinic/procedures/done/{id}', [\App\Http\Controllers\ClinicProcedureController::class, 'showDone'])->whereNumber('id');
+    Route::post('clinic/procedures/done/{id}/strike', [\App\Http\Controllers\ClinicProcedureController::class, 'strike'])->whereNumber('id');
+    Route::get('consultations/{id}/procedures', [\App\Http\Controllers\ClinicProcedureController::class, 'create'])->whereNumber('id');
+    Route::post('consultations/{id}/procedures', [\App\Http\Controllers\ClinicProcedureController::class, 'store'])->whereNumber('id');
     Route::get('lab-requests/{id}/result', [\App\Http\Controllers\LabRequestController::class, 'enterResult']);
     Route::post('lab-requests/{id}/result', [\App\Http\Controllers\LabRequestController::class, 'saveResult']);
     Route::post('lab-requests/{id}/validate', [\App\Http\Controllers\LabRequestController::class, 'validateResult']);

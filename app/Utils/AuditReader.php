@@ -761,7 +761,7 @@ class AuditReader
             return ['url' => '/products/view/' . $id, 'modal' => true];
         }
         $own = ['App\Consultation' => 'consultations/', 'App\Admission' => 'admissions/', 'App\LabRequest' => 'lab-requests/', 'App\ImagingRequest' => 'imaging-requests/', 'App\Visit' => 'visits/', 'App\TheatreBooking' => 'theatre/', 'App\BloodRequest' => 'blood-bank/requests/', 'App\BloodBag' => 'blood-bank/bags/', 'App\BloodDonor' => 'blood-bank/donors/', 'App\InjuryCase' => 'registers/accidents/', 'App\CareCase' => 'registers/tb/',
-            'App\AntenatalRecord' => 'antenatal/', 'App\DeliveryRecord' => 'deliveries/', 'App\LabourWatch' => 'labour/', 'App\FpVisit' => 'family-planning/visits/', 'App\GrowthVisit' => 'child-growth/visits/', 'App\NewbornResus' => 'newborn-resus/', 'App\MorgueRecord' => 'morgue/', 'App\ClinicDocument' => 'clinic/documents/', 'App\ClinicOutsideTest' => 'clinic/outside-tests/',
+            'App\AntenatalRecord' => 'antenatal/', 'App\DeliveryRecord' => 'deliveries/', 'App\LabourWatch' => 'labour/', 'App\FpVisit' => 'family-planning/visits/', 'App\GrowthVisit' => 'child-growth/visits/', 'App\NewbornResus' => 'newborn-resus/', 'App\PatientProcedure' => 'clinic/procedures/done/', 'App\MorgueRecord' => 'morgue/', 'App\ClinicDocument' => 'clinic/documents/', 'App\ClinicOutsideTest' => 'clinic/outside-tests/',
             'App\ClinicClaim' => 'clinic/claims/', 'App\ClinicSubscription' => 'clinic/plans/', 'App\HotelReservation' => 'hotel/reservations/', 'App\PressingOrder' => 'pressing/orders/', 'App\GymMember' => 'gym/members/',
             'App\InventoryCountSession' => 'inventory-count/', ][(string) $r->subject_type] ?? null;
         if ($own && $id) {

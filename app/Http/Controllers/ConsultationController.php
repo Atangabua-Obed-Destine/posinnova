@@ -508,6 +508,10 @@ class ConsultationController extends Controller
             if ($outside_refused) {
                 return $outside_refused;
             }
+            [$proc_refused, $proc_plan] = $this->readProcedures($request, $business_id);
+            if ($proc_refused) {
+                return $proc_refused;
+            }
 
             DB::beginTransaction();
 
@@ -531,6 +535,7 @@ class ConsultationController extends Controller
             \App\Utils\SharedTests::markAsked((int) $business_id, $this->picksHere, auth()->id());
             $this->saveLabRequest($request, $consultation, $visit);
             $this->saveImagingRequests($request, $consultation, $visit);
+            $this->saveProcedures($proc_plan, $consultation, $visit);
             $this->saveOutside($request, $consultation, $visit, $outside);
             // PosInnova: the examination form (ENT, eye...) and the photos / videos taken meanwhile
             ConsultationExamController::save($consultation, $request->input('exam'), auth()->id());
@@ -602,6 +607,10 @@ class ConsultationController extends Controller
             if ($outside_refused) {
                 return $outside_refused;
             }
+            [$proc_refused, $proc_plan] = $this->readProcedures($request, $business_id, $consultation->id);
+            if ($proc_refused) {
+                return $proc_refused;
+            }
 
             DB::beginTransaction();
             // re-read under lock: two saves at once must not both finish it
@@ -628,6 +637,7 @@ class ConsultationController extends Controller
             \App\Utils\SharedTests::markAsked((int) $business_id, $this->picksHere, auth()->id());
             $this->saveLabRequest($request, $consultation, $visit);
             $this->saveImagingRequests($request, $consultation, $visit);
+            $this->saveProcedures($proc_plan, $consultation, $visit);
             $this->saveOutside($request, $consultation, $visit, $outside);
             ConsultationExamController::save($consultation, $request->input('exam'), auth()->id());
             $this->saveComa($request, $consultation);
@@ -692,6 +702,29 @@ class ConsultationController extends Controller
         [$why, $items] = \App\Utils\OutsideTests::read((int) $business_id, $request, $contact_id, $consultation_id);
 
         return [$why ? redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => $why]) : null, $items];
+    }
+
+    /**
+     * PosInnova: the procedures done in the room (App\Utils\ClinicProcedures), checked before anything is saved:
+     * [a redirect back with the reason, or null; the plan, or null].
+     */
+    private function readProcedures(Request $request, $business_id, $consultation_id = null)
+    {
+        if (! \App\Utils\ClinicProcedures::available() || ! \App\Utils\ClinicProcedures::canRecord()) {
+            return [null, null];
+        }
+        [$why, $plan] = \App\Utils\ClinicProcedures::readForm($request, (int) $business_id, $consultation_id);
+
+        return [$why ? redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => $why]) : null, $plan];
+    }
+
+    /** Records and bills the procedures ticked (one invoice each), and the findings of those recorded before. */
+    private function saveProcedures($plan, Consultation $consultation, $visit)
+    {
+        if ($plan) {
+            \App\Utils\ClinicProcedures::saveForm($plan, (int) $consultation->business_id, $consultation, $visit, (int) $consultation->contact_id,
+                (int) auth()->id(), $visit->location_id ?? null);
+        }
     }
 
     private function saveOutside(Request $request, Consultation $consultation, $visit, array $items)

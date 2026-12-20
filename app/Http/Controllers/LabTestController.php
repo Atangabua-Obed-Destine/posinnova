@@ -130,6 +130,10 @@ class LabTestController extends Controller
                 'turnaround_hours' => 'nullable|integer|min:0',
                 'result_options' => 'nullable|string|max:500',
             ]);
+            // PosInnova: an endoscopy, a hearing test, stitches are procedures, not lab tests: said where they go
+            if (\App\Utils\ClinicProcedures::available() && \App\Utils\ClinicProcedures::looksLikeProcedure((string) $validated['name'])) {
+                return response()->json(['success' => false, 'msg' => __('procedures.not_a_lab_test', ['name' => $validated['name']])]);
+            }
 
             $validated['business_id'] = $business_id;
             $validated['created_by'] = $request->session()->get('user.id');
@@ -196,6 +200,10 @@ class LabTestController extends Controller
                 'turnaround_hours' => 'nullable|integer|min:0',
                 'result_options' => 'nullable|string|max:500',
             ]);
+            // PosInnova: an endoscopy, a hearing test, stitches are procedures, not lab tests: said where they go
+            if (\App\Utils\ClinicProcedures::available() && \App\Utils\ClinicProcedures::looksLikeProcedure((string) $validated['name'])) {
+                return response()->json(['success' => false, 'msg' => __('procedures.not_a_lab_test', ['name' => $validated['name']])]);
+            }
 
             $was_pending = ! empty($lab_test->price_pending);
             $lab_test->fill([

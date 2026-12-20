@@ -12,7 +12,7 @@
  * Codes never change once published (hospitals are linked to them). Add new entries at the end of a group.
  *
  * lab:     [code, name_en, name_fr, category, unit, normal_range, result_options, indicator tags, search words]
- *          category: haematology, parasitology, serology, biochemistry, hormones, urine, bacteriology
+ *          category: haematology, parasitology, serology, biochemistry, hormones, urine, bacteriology, pathology
  *          tags: the health-statistics tags (malaria, malaria_test, malaria_rdt, malaria_microscopy, hiv, hb, fbc)
  * imaging: [code, name_en, name_fr, modality, search words]
  *          modality: xray, ultrasound, ct, mri, cardio, mammography, fluoroscopy
@@ -157,6 +157,14 @@ return [
         ['FLUID', 'Pleural / ascitic fluid analysis', 'Analyse de liquide de ponction (pleural, ascite)', 'bacteriology', '', '', '', '', 'pleural ascitic fluid ascite ponction'],
         ['MYCO', 'Fungal examination (skin, nail)', 'Prélèvement mycologique (peau, ongle)', 'bacteriology', '', '', '', '', 'fungal mycology mycose skin scraping'],
         ['SEMEN', 'Semen analysis', 'Spermogramme', 'bacteriology', '', '', '', '', 'semen sperm spermogramme fertility'],
+        ['EARSWAB', 'Ear swab (culture and sensitivity)', 'Prélèvement d\'oreille (culture et antibiogramme)', 'bacteriology', '', '', '', '', 'ear swab otitis discharge pus oreille otite otorrhee prelevement'],
+        ['NASALSWAB', 'Nasal swab (culture)', 'Prélèvement nasal (culture)', 'bacteriology', '', '', '', '', 'nasal swab nose sinus nez prelevement'],
+        ['EYESWAB', 'Eye swab (culture)', 'Prélèvement conjonctival (culture)', 'bacteriology', '', '', '', '', 'eye swab conjunctivitis conjunctival oeil conjonctivite prelevement'],
+        // ---- pathology (tissue and cells)
+        ['HISTO', 'Histopathology (biopsy analysis)', 'Examen anatomopathologique (biopsie)', 'pathology', '', '', '', '', 'histology histopathology biopsy tissue anapath anatomopathologie biopsie'],
+        ['FNAC', 'Fine-needle aspiration cytology (FNAC)', 'Cytoponction (cytologie à l\'aiguille fine)', 'pathology', '', '', '', '', 'fnac fna cytology needle lump cytoponction cytologie nodule'],
+        ['PAP', 'Pap smear (cervical cytology)', 'Frottis cervico-vaginal (FCV)', 'pathology', '', '', '', '', 'pap smear cervical cytology frottis cervico vaginal fcv col'],
+        ['FLUIDCYT', 'Fluid cytology (pleural, ascitic)', 'Cytologie d\'un liquide (pleural, ascite)', 'pathology', '', '', '', '', 'fluid cytology pleural ascitic cytologie liquide'],
     ],
 
     'imaging' => [
@@ -184,7 +192,7 @@ return [
         ['XR-CLAV', 'Clavicle X-ray', 'Radiographie de la clavicule', 'xray', 'clavicle clavicule'],
         ['XR-RIBS', 'Ribs X-ray', 'Radiographie du gril costal', 'xray', 'ribs côtes gril costal'],
         ['XR-OPG', 'Dental panoramic X-ray', 'Panoramique dentaire', 'xray', 'dental panoramic opg teeth dents'],
-
+        ['XR-CAVUM', 'X-ray of the cavum (adenoids)', 'Radiographie du cavum (végétations)', 'xray', 'cavum adenoids nasopharynx radiographie vegetations enfant'],
         // ---- contrast studies
         ['FL-HSG', 'Hysterosalpingography (HSG)', 'Hystérosalpingographie (HSG)', 'fluoroscopy', 'hsg hysterosalpingography fertility trompes'],
         ['FL-IVU', 'Intravenous urography (IVU)', 'Urographie intraveineuse (UIV)', 'fluoroscopy', 'ivu uiv urography'],
@@ -223,6 +231,9 @@ return [
         ['CT-LSP', 'CT lumbar spine', 'Scanner du rachis lombaire', 'ct', 'ct lumbar spine rachis'],
         ['CT-ANGIO', 'CT pulmonary angiography', 'Angioscanner thoracique (embolie)', 'ct', 'ct angiography pulmonary embolism embolie'],
         ['CT-URO', 'CT urography', 'Uro-scanner', 'ct', 'ct urography uroscanner'],
+        ['CT-TEMP', 'CT temporal bones (ears)', 'Scanner des rochers (oreilles)', 'ct', 'ct temporal bone ear mastoid scanner rochers oreille mastoide'],
+        ['CT-NECK', 'CT neck', 'Scanner cervical (cou)', 'ct', 'ct neck larynx scanner cervical cou'],
+        ['CT-FACE', 'CT facial bones', 'Scanner du massif facial', 'ct', 'ct face facial bones maxillofacial scanner massif facial'],
 
         // ---- MRI
         ['MR-BRAIN', 'MRI brain', 'IRM cérébrale', 'mri', 'mri irm brain cerveau'],

@@ -2384,6 +2384,7 @@ return [
     // correcting a finished consultation: tests are asked on their own page
     'corr_tests_title' => 'Examens et imagerie',
     'corr_tests_text' => 'Une correction ne demande pas de nouvel examen. Pour en demander un maintenant (par exemple un test du paludisme), utilisez le bouton ci-dessous : il s\'ouvre dans un nouvel onglet, la correction n\'est donc pas perdue.',
+    'corr_tests_proc' => 'Un acte fait en salle (une endoscopie, un examen de l\'audition…) s\'ajoute avec « Ajouter un acte ».',
     'corr_tests_asked' => 'Déjà demandé dans cette consultation :',
     'corr_tests_none' => 'Aucun examen n\'a été demandé dans cette consultation.',
     // the lab request page: finding a test in the list

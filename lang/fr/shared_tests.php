@@ -62,6 +62,7 @@ return [
     'cat_hormones' => 'Hormones et marqueurs',
     'cat_urine' => 'Urines',
     'cat_bacteriology' => 'Bactériologie',
+    'cat_pathology' => 'Anatomie pathologique (tissus et cellules)',
     'cat_other' => 'Autres',
     'mod_xray' => 'Radiographie',
     'mod_fluoroscopy' => 'Examens avec produit de contraste',

@@ -695,6 +695,11 @@ class AdminSidebarMenu
                                 $sub->url(action([\App\Http\Controllers\LabTestController::class, 'index']), __('lang_v1.lab_test_catalogue'),
                                     ['icon' => '', 'active' => request()->segment(1) == 'lab-tests']);
                             }
+                            // PosInnova: procedures done in the room (an endoscopy, a hearing test...) and their prices
+                            if (\App\Utils\ClinicProcedures::available() && \App\Utils\ClinicProcedures::canManage($u)) {
+                                $sub->url(url('clinic/procedures'), __('procedures.menu'),
+                                    ['icon' => '', 'active' => request()->segment(1) == 'clinic' && request()->segment(2) == 'procedures']);
+                            }
                             if ($hosp_on('wards') && $u->can('ward.manage')) {
                                 $sub->url(action([\App\Http\Controllers\WardController::class, 'index']), __('lang_v1.wards'),
                                     ['icon' => '', 'active' => request()->segment(1) == 'wards']);

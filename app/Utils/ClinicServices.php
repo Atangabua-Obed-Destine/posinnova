@@ -145,7 +145,7 @@ class ClinicServices
         }
     }
 
-    private static function findBySku($business_id, $sku)
+    public static function findBySku($business_id, $sku)
     {
         $product = Product::where('business_id', $business_id)->where('sku', $sku)->first();
         if (! $product) {

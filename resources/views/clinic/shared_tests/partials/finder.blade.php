@@ -40,7 +40,7 @@
 @php($stpF = ['none' => __('shared_tests.find_none'), 'out' => __('shared_tests.how_out'), 'here' => __('shared_tests.how_here'),
     'remove' => __('shared_tests.remove'), 'here_note' => __('shared_tests.how_here_note'), 'off' => __('shared_tests.search_switched_off'),
     'out_short' => __('shared_tests.out_short'), 'here_short' => __('shared_tests.here_short'), 'already' => __('shared_tests.already_picked'),
-    'done_here' => __('shared_tests.done_here_tick')])
+    'done_here' => __('shared_tests.done_here_tick'), 'proc' => __('procedures.finder_is_proc')])
 <style>
     .stp-find { border-top:1px dashed #cbd5e1; margin-top:10px; padding-top:8px; }
     .stp-find-wrap { position:relative; max-width:560px; }
@@ -98,12 +98,15 @@ window.StpPicks = (function () {
     var local = function (box, v) {
         var words = norm(v).split(' ').filter(Boolean), sec = box.closest('.cf-sec') || document;
         if (! words.length) { return []; }
-        return [].filter.call(sec.querySelectorAll('.checkbox[data-find]'), function (c) {
+        // the procedures the clinic does are found too: they are ticked in their own box, never asked of the lab
+        var cands = [].slice.call(sec.querySelectorAll('.checkbox[data-find]')), ps = document.getElementById('cf_sec_proc');
+        if (ps && ps !== sec) { cands = cands.concat([].slice.call(ps.querySelectorAll('.checkbox[data-find]'))); }
+        return cands.filter(function (c) {
             var hay = ' ' + c.getAttribute('data-find') + ' ';
             return words.every(function (w) { return hay.indexOf(' ' + w) !== -1; });
         }).slice(0, 8).map(function (c) {
             var l = c.querySelector('label');
-            return { local: c, name: l ? l.textContent.replace(/\s+/g, ' ').trim() : '' };
+            return { local: c, proc: !! c.closest('#cf_sec_proc'), name: l ? l.textContent.replace(/\s+/g, ' ').trim() : '' };
         });
     };
     var run = function (box) {
@@ -115,7 +118,7 @@ window.StpPicks = (function () {
             var items = here.concat((r && r.items) || []);
             res.innerHTML = items.length ? items.map(function (it, i) {
                 return '<button type="button" data-i="' + i + '"' + (it.local ? ' class="stp-local"' : '') + '><strong>' + esc(it.name) + '</strong>'
-                    + '<small>' + esc(it.local ? L.done_here : [it.group, it.other, it.note].filter(Boolean).join(' · ')) + '</small></button>';
+                    + '<small>' + esc(it.proc ? L.proc : (it.local ? L.done_here : [it.group, it.other, it.note].filter(Boolean).join(' · '))) + '</small></button>';
             }).join('') : '<div class="stp-none">' + esc(L.none) + '</div>';
             res._items = items;
             res.hidden = false;
@@ -138,7 +141,7 @@ window.StpPicks = (function () {
         var b = e.target.closest && e.target.closest('.stp-find-res button');
         if (b) {
             var box = b.closest('.stp-find'), res = box.querySelector('.stp-find-res'), it = res._items[parseInt(b.getAttribute('data-i'), 10)];
-            if (it.local) { tickLocal(it.local); } else { add(box, it); }
+            if (it.proc && ! it.local) { if (window.PbProcedures) { PbProcedures.open(it.name); } } else if (it.local) { tickLocal(it.local); } else { add(box, it); }
             res.hidden = true;
             box.querySelector('.stp-find-q').value = '';
             return;
