@@ -24,6 +24,7 @@
 @if ($pb_on && ($pb_list->isNotEmpty() || $pb_manage || $pb_done->isNotEmpty()))
 <div class="cf-sec" id="cf_sec_proc" data-step="{{ __('procedures.step') }}">
 @component('components.widget', ['class' => 'box-solid', 'title' => __('procedures.box_title')])
+    @if ($pb_mode === 'form') @include('clinic.procedures.partials.whats_new') @endif
     <p class="cf-hint" id="pb_hint">@lang('procedures.box_hint')</p>
 
     @if ($pb_done->isNotEmpty())

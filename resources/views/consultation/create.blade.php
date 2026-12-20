@@ -560,6 +560,9 @@
     <div class="cf-sec" id="cf_sec_lab" data-step="{{ __('clinic.cf_step_lab') }}">
     @component('components.widget', ['class' => 'box-solid', 'title' => __('lang_v1.request_lab_tests')])
         <p class="cf-hint">@lang('clinic.cf_hint_lab')</p>
+        @if(\App\Utils\ClinicProcedures::available() && \App\Utils\ClinicProcedures::canRecord() && \App\Utils\ClinicProcedures::offered((int) session('user.business_id'))->isNotEmpty())
+            <p class="cf-hint" id="lab_proc_hint"><i class="fas fa-user-md text-primary" aria-hidden="true"></i> @lang('procedures.lab_hint') <a href="#cf_sec_proc" onclick="var s=document.getElementById('cf_sec_proc'); if (s) { s.scrollIntoView({behavior:'smooth', block:'start'}); return false; }">@lang('procedures.box_title') ↓</a></p>
+        @endif
         @if($lab_tests->isEmpty())
             <p class="alert alert-warning small" id="stp_none_lab" style="padding:6px 10px">@lang('shared_tests.none_set_up_lab')</p>
         @endif

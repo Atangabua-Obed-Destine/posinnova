@@ -166,6 +166,8 @@
         </div>
     @endif
 
+    @include('clinic.procedures.partials.whats_new')
+
     <div class="mp-grid">
         <div>
             {{-- What is new --}}
