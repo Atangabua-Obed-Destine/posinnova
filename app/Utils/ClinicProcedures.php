@@ -523,7 +523,8 @@ class ClinicProcedures
                 }
                 if ($r->transaction_id) {
                     Transaction::where('id', $r->transaction_id)->where('additional_notes', 'like', '%'.$r->ref_no.'%')
-                        ->update(['additional_notes' => __('procedures.bill_note', ['name' => $l->test_name]).' · '.$r->ref_no]);
+                        // every procedure the request held, on its invoice (one request could hold two)
+                        ->update(['additional_notes' => __('procedures.bill_note', ['name' => PatientProcedure::where('from_lab_request_id', $r->id)->orderBy('id')->pluck('name')->unique()->implode(', ')]).' · '.$r->ref_no]);
                 }
             } elseif ($vc) {
                 // the request keeps real tests: the bill index is split
