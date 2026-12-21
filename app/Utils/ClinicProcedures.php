@@ -356,7 +356,7 @@ class ClinicProcedures
         if ($fee > 0) {
             $location_id = $location_id ?: \App\BusinessLocation::where('business_id', $bid)->value('id');
             $service = ClinicServices::generic($bid, 'procedure', $user_id);
-            $note = $row->name.($c ? ' · '.$c->ref_no : '');
+            $note = self::lineNote($row->name, $c ? $c->ref_no : null);
             $tx = (new HospitalBillingUtil())->chargePatientFee([
                 'business_id' => $bid, 'contact_id' => $contact_id, 'location_id' => $location_id, 'created_by' => $user_id,
                 'visit_id' => optional($visit)->id, 'charge_type' => 'procedure', 'reference_type' => 'patient_procedure',
@@ -468,6 +468,53 @@ class ClinicProcedures
         })->values();
     }
 
+    /** A procedure's bill line: its name and the consultation it was done in. */
+    public static function lineNote(string $name, ?string $consultation_ref): string
+    {
+        return $name.($consultation_ref ? ' · '.$consultation_ref : '');
+    }
+
+    /**
+     * Procedures moved from the lab before 2026-12-21 kept the lab request's number on their bill ("Nasal Endoscopy ·
+     * LAB-2026/0001"), a request that no longer exists. Their line now reads as any procedure's ("Nasal Endoscopy ·
+     * CONS-2026/0005") and the invoice note loses the lab number. Only words change: no amount, no payment. With $dry
+     * nothing is written. Returns [['invoice', 'what' => line|note, 'from', 'to']].
+     */
+    public static function tidyMovedNotes(int $bid, bool $dry = false): array
+    {
+        $out = [];
+        $notes_done = [];
+        $moved = PatientProcedure::where('business_id', $bid)->whereNotNull('from_lab_ref')->whereNotNull('transaction_id')->orderBy('id')->get();
+        foreach ($moved as $p) {
+            $tx = Transaction::where('business_id', $bid)->where('id', $p->transaction_id)->first();
+            if (! $tx) {
+                continue;
+            }
+            $cref = $p->consultation_id ? \App\Consultation::where('id', $p->consultation_id)->value('ref_no') : null;
+            $old = $p->name.' · '.$p->from_lab_ref;
+            $new = self::lineNote($p->name, $cref);
+            $sl = \App\TransactionSellLine::where('transaction_id', $tx->id)->where('sell_line_note', $old)->orderBy('id')->first();
+            if ($sl) {
+                $out[] = ['invoice' => $tx->invoice_no, 'what' => 'line', 'from' => $old, 'to' => $new];
+                if (! $dry) {
+                    $sl->update(['sell_line_note' => $new]);
+                }
+            }
+            $suffix = ' · '.$p->from_lab_ref;
+            $note = (string) $tx->additional_notes;
+            if (! isset($notes_done[$tx->id]) && str_ends_with($note, $suffix) && str_contains($note, $p->name)) {
+                $notes_done[$tx->id] = true;
+                $to = substr($note, 0, -strlen($suffix));
+                $out[] = ['invoice' => $tx->invoice_no, 'what' => 'note', 'from' => $note, 'to' => $to];
+                if (! $dry) {
+                    $tx->update(['additional_notes' => $to]);
+                }
+            }
+        }
+
+        return $out;
+    }
+
     /**
      * Moves a lab test that is a procedure over to the procedures (call inside a transaction). With $dry nothing is
      * written. Returns what was (or would be) done: ['procedure' => name, 'moved' => [...], 'deleted_requests' => n].
@@ -515,7 +562,9 @@ class ClinicProcedures
                 $sl = \App\TransactionSellLine::where('transaction_id', $r->transaction_id)->where('variation_id', $lab_sv->id)
                     ->where('sell_line_note', 'like', $l->test_name.' · %')->where('unit_price', (float) $l->fee)->orderBy('id')->first();
                 if ($sl) {
-                    $sl->update(['product_id' => $proc_sv->product_id, 'variation_id' => $proc_sv->id]);
+                    // and reads as a procedure's line does: its name and the consultation (not the lab request, gone)
+                    $cref = $r->consultation_id ? \App\Consultation::where('id', $r->consultation_id)->value('ref_no') : null;
+                    $sl->update(['product_id' => $proc_sv->product_id, 'variation_id' => $proc_sv->id, 'sell_line_note' => self::lineNote($l->test_name, $cref)]);
                 }
             }
             $l->delete();
@@ -534,7 +583,7 @@ class ClinicProcedures
                 if ($r->transaction_id) {
                     Transaction::where('id', $r->transaction_id)->where('additional_notes', 'like', '%'.$r->ref_no.'%')
                         // every procedure the request held, on its invoice (one request could hold two)
-                        ->update(['additional_notes' => __('procedures.bill_note', ['name' => PatientProcedure::where('from_lab_request_id', $r->id)->orderBy('id')->pluck('name')->unique()->implode(', ')]).' · '.$r->ref_no]);
+                        ->update(['additional_notes' => __('procedures.bill_note', ['name' => PatientProcedure::where('from_lab_request_id', $r->id)->orderBy('id')->pluck('name')->unique()->implode(', ')])]);
                 }
             } elseif ($vc) {
                 // the request keeps real tests: the bill index is split
