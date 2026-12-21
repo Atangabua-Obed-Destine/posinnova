@@ -700,6 +700,15 @@
                   </label>
                 </div>
               </div>
+              {{-- PosInnova: price requests (App\Utils\PriceRequests) --}}
+              <div class="col-md-12">
+                <div class="checkbox">
+                  <label>
+                    {!! Form::checkbox('permissions[]', 'price_request.approve', in_array('price_request.approve', $role_permissions),
+                    [ 'class' => 'input-icheck']); !!} {{ __( 'rfq.perm_approve' ) }}
+                  </label>
+                </div>
+              </div>
 
             </div>
           </div>

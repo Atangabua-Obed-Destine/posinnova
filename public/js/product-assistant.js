@@ -136,6 +136,13 @@
             // straight to step 1 with the name (one load of what the flow needs, then the step)
             var start = function () {
                 st = { step: 0, d: { kind: 'stock', name: hook.name || '' }, image: null, imageUrl: null, answers: {}, said: '', check: null, busy: false, done: null };
+                // a caller may also know the unit (by its name) and what it costs (price requests: the supplier's price)
+                if (hook.unit && S && S.units) {
+                    for (var i = 0; i < S.units.length; i++) {
+                        if (String(S.units[i].name).toLowerCase() === String(hook.unit).toLowerCase()) { st.d.unit_id = S.units[i].id; break; }
+                    }
+                }
+                if (hook.cost) { st.d.cost = String(hook.cost); }
                 goto(1);
             };
             show(start);

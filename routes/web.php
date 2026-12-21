@@ -1430,6 +1430,29 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::get('get-purchase-order-lines/{purchase_order_id}', [PurchaseController::class, 'getPurchaseOrderLines']);
     Route::get('edit-purchase-orders/{id}/status', [PurchaseOrderController::class, 'getEditPurchaseOrderStatus']);
     Route::put('update-purchase-orders/{id}/status', [PurchaseOrderController::class, 'postEditPurchaseOrderStatus']);
+    // PosInnova: price requests (requests for quotation) to suppliers — App\Utils\PriceRequests
+    Route::prefix('price-requests')->group(function () {
+        $P = \App\Http\Controllers\PriceRequestController::class;
+        Route::get('/', [$P, 'index']);
+        Route::get('create', [$P, 'create']);
+        Route::post('/', [$P, 'store']);
+        Route::get('find/products', [$P, 'products']);
+        Route::get('find/suppliers', [$P, 'suppliers']);
+        Route::get('find/low-stock', [$P, 'lowStock']);
+        Route::get('find/requisition/{rid}', [$P, 'requisition'])->whereNumber('rid');
+        Route::get('{id}', [$P, 'show'])->whereNumber('id');
+        Route::get('{id}/edit', [$P, 'edit'])->whereNumber('id');
+        Route::put('{id}', [$P, 'update'])->whereNumber('id');
+        Route::get('{id}/print', [$P, 'printView'])->whereNumber('id');
+        foreach (['send', 'approve', 'refuse', 'close', 'reopen', 'cancel', 'choose', 'link', 'order'] as $act) {
+            Route::post('{id}/'.$act, [$P, $act])->whereNumber('id');
+        }
+        Route::post('{id}/suppliers', [$P, 'addSuppliers'])->whereNumber('id');
+        Route::delete('{id}/suppliers/{sid}', [$P, 'removeSupplier'])->whereNumber('id')->whereNumber('sid');
+        Route::get('{id}/suppliers/{sid}/send/{via}', [$P, 'sendTo'])->whereNumber('id')->whereNumber('sid')->whereIn('via', ['wa', 'mail']);
+        Route::post('{id}/suppliers/{sid}/copied', [$P, 'copied'])->whereNumber('id')->whereNumber('sid');
+        Route::get('{id}/suppliers/{sid}/file', [$P, 'file'])->whereNumber('id')->whereNumber('sid');
+    });
     Route::resource('sales-order', SalesOrderController::class)->only(['index']);
     Route::get('get-sales-orders/{customer_id}', [SalesOrderController::class, 'getSalesOrders']);
     Route::get('get-sales-order-lines', [SellPosController::class, 'getSalesOrderLines']);
@@ -1461,6 +1484,12 @@ Route::middleware(['setData', 'language'])->prefix('c')->name('clinic-public.')-
     Route::post('{slug}/book', [\App\Http\Controllers\ClinicPublicController::class, 'book'])->middleware('throttle:12,1')->name('book');
     // the clinic's own patient portal: its logo and name on the sign-in page, remembered on the phone
     Route::get('{slug}/portal', fn ($slug) => redirect()->route('portal.login', ['c' => $slug]))->name('portal');
+});
+
+// PosInnova: the page a supplier opens from a price request link — no login, the token is theirs
+Route::middleware(['setData'])->prefix('q')->group(function () {
+    Route::get('{token}', [\App\Http\Controllers\PriceRequestPublicController::class, 'show'])->where('token', '[A-Za-z0-9]{30,64}');
+    Route::post('{token}', [\App\Http\Controllers\PriceRequestPublicController::class, 'answer'])->where('token', '[A-Za-z0-9]{30,64}')->middleware('throttle:20,1');
 });
 
 Route::middleware(['setData', 'language'])->prefix('portal')->name('portal.')->group(function () {

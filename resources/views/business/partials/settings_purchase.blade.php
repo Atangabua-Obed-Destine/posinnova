@@ -96,5 +96,27 @@
         </div>
     </div>
 
+    {{-- PosInnova: price requests to suppliers (App\Utils\PriceRequests) --}}
+    <div class="clearfix"></div>
+    <div class="col-sm-6">
+        <div class="form-group">
+            <div class="checkbox">
+                <label>
+                {!! Form::checkbox('common_settings[enable_rfq]', 1, !empty($common_settings['enable_rfq']), ['class' => 'input-icheck', 'id' => 'enable_rfq']); !!} {{ __('rfq.set_enable') }}
+                </label>
+              @show_tooltip(__('rfq.set_enable_help'))
+            </div>
+        </div>
+    </div>
+    <div class="col-sm-6">
+        <div class="form-group">
+            <div class="checkbox">
+                <label>
+                {!! Form::checkbox('common_settings[rfq_approval]', 1, !empty($common_settings['rfq_approval']), ['class' => 'input-icheck', 'id' => 'rfq_approval']); !!} {{ __('rfq.set_approval') }}
+                </label>
+            </div>
+        </div>
+    </div>
+
     </div>
 </div>

@@ -282,6 +282,10 @@ class AdminSidebarMenu
                                 ['icon' => '', 'active' => request()->segment(1) == 'purchase-order']
                             );
                         }
+                        // PosInnova: price requests to suppliers (App\Utils\PriceRequests)
+                        if (\App\Utils\PriceRequests::enabled(session('user.business_id')) && \App\Utils\PriceRequests::canSee(auth()->user())) {
+                            $sub->url(url('price-requests'), __('rfq.menu'), ['icon' => '', 'active' => request()->segment(1) == 'price-requests']);
+                        }
                         if (auth()->user()->can('purchase.view') || auth()->user()->can('view_own_purchase')) {
                             $sub->url(
                                 action([\App\Http\Controllers\PurchaseController::class, 'index']),

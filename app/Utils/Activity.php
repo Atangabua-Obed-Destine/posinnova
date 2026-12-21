@@ -46,7 +46,10 @@ class Activity
         // hotel guests on WhatsApp: bookings to confirm, what guests ask for, low ratings (HotelWhatsApp)
         $hotel = HotelWhatsApp::bubbleOn($user, $business_id);
 
-        return ($clinic || $channel || $remind || $hi || $count || $tests || $hotel) ? ['clinic' => $clinic, 'channel' => $channel, 'remind' => $remind, 'hi' => $hi, 'count' => $count, 'tests' => $tests, 'hotel' => $hotel] : null;
+        // price requests: suppliers' answers, requests to approve, answers closed to choose from (PriceRequests)
+        $rfq = PriceRequests::bubbleOn($user, $business_id);
+
+        return ($clinic || $channel || $remind || $hi || $count || $tests || $hotel || $rfq) ? ['clinic' => $clinic, 'channel' => $channel, 'remind' => $remind, 'hi' => $hi, 'count' => $count, 'tests' => $tests, 'hotel' => $hotel, 'rfq' => $rfq] : null;
     }
 
     /** Reminders are on unless the business switched them off (Business settings). */
@@ -104,6 +107,13 @@ class Activity
                 $items = array_merge($items, HotelWhatsApp::bubble($user, $business_id));
             } catch (\Throwable $e) {
                 \Illuminate\Support\Facades\Log::warning('Activity: hotel WhatsApp items failed', ['error' => $e->getMessage()]);
+            }
+        }
+        if (! empty($src['rfq'])) {
+            try {
+                $items = array_merge($items, PriceRequests::bubble($user, $business_id));
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Activity: price request items failed', ['error' => $e->getMessage()]);
             }
         }
         if (! empty($src['hi'])) {
