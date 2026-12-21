@@ -112,6 +112,21 @@ label.l { display: block; font-size: 13px; font-weight: 600; color: #344054; mar
     @elseif ($s->answered_at && $open)
         <div class="note green small" id="rq_already">{{ __('rfq.p_already', ['at' => $s->answered_at->format('d/m/Y H:i')]) }}</div>
     @endif
+    @if ($s->source === 'link' && $open)
+        {{-- joined through the open link: this page is theirs; the link brings them back to change their prices --}}
+        @php $selfWa = \App\Utils\ClinicWhatsApp::waNumber($pr->business_id, $s->phone); @endphp
+        <div class="note blue small" id="rq_keep_link">
+            @if (request()->boolean('welcome'))<b>{{ __('rfq.j_welcome', ['name' => $s->name]) }}</b><br>@endif
+            {{ __('rfq.j_keep') }}
+            <div style="margin-top:6px;word-break:break-all;"><b id="rq_my_link">{{ $s->link() }}</b></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+                <button type="button" class="btn" style="font-size:14px;min-height:44px;padding:8px 12px;" id="rq_copy_mine"
+                    onclick="navigator.clipboard && navigator.clipboard.writeText({{ \Illuminate\Support\Js::from($s->link()) }}).then(function(){document.getElementById('rq_copy_mine').textContent={{ \Illuminate\Support\Js::from(__('rfq.j_copied')) }};})">{{ __('rfq.j_copy') }}</button>
+                @if ($selfWa)<a class="btn" style="font-size:14px;min-height:44px;padding:8px 12px;" id="rq_wa_mine" target="_blank" rel="noopener"
+                    href="https://wa.me/{{ $selfWa }}?text={{ rawurlencode(__('rfq.j_self_msg', ['business' => $business->name, 'ref' => $pr->ref_no, 'link' => $s->link()])) }}">{{ __('rfq.j_to_my_wa') }}</a>@endif
+            </div>
+        </div>
+    @endif
     @if (! $open)
         <div class="note amber" id="rq_closed">{{ $pr->status === 'cancelled' ? __('rfq.p_cancelled') : __('rfq.p_closed') }}</div>
     @endif

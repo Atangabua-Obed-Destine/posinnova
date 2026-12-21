@@ -293,6 +293,7 @@ class PriceRequests
                 'location_id' => $loc, 'title' => Str::limit(trim((string) ($d['title'] ?? '')), 180, ''),
                 'notes' => trim((string) ($d['notes'] ?? '')) ?: null, 'deadline' => $deadline,
                 'allow_offers' => ! empty($d['allow_offers']), 'lang' => in_array($d['lang'] ?? '', ['en', 'fr'], true) ? $d['lang'] : 'fr',
+                'open_link' => ! array_key_exists('open_link', $d) || ! empty($d['open_link']),
                 'requisition_id' => $req_id,
             ];
             if (! $pr) {
@@ -310,6 +311,7 @@ class PriceRequests
                 ]);
             }
             self::syncSuppliers($pr, $sups);
+            self::openToken($pr);
 
             return $pr;
         });
@@ -450,7 +452,7 @@ class PriceRequests
         if (! $pr->lines()->exists()) {
             $errors[] = __('rfq.e_no_lines');
         }
-        if (! $pr->suppliers()->exists()) {
+        if (! $pr->suppliers()->exists() && ! $pr->open_link) {
             $errors[] = __('rfq.e_no_suppliers');
         }
         if (! $pr->deadline || $pr->deadline->lte(now())) {
@@ -583,6 +585,114 @@ class PriceRequests
     }
 
     // ------------------------------------------------------------------ the supplier's page
+
+    // ------------------------------------------------------------------ the open link (any supplier, in Contacts or not)
+
+    /** The request's open link token (made once). */
+    public static function openToken(PriceRequest $pr)
+    {
+        if (! $pr->open_token) {
+            do {
+                $t = Str::random(40);
+            } while (PriceRequest::where('open_token', $t)->exists() || PriceRequestSupplier::where('token', $t)->exists());
+            $pr->forceFill(['open_token' => $t])->save();
+        }
+
+        return $pr->open_token;
+    }
+
+    public static function openUrl(PriceRequest $pr)
+    {
+        return url('q/o/'.self::openToken($pr));
+    }
+
+    /** The text to post in a group or send to anyone (WhatsApp share). */
+    public static function openMessage(PriceRequest $pr)
+    {
+        $lang = $pr->lang ?: 'fr';
+
+        return __('rfq.msg_open', [
+            'business' => Business::where('id', $pr->business_id)->value('name'), 'ref' => $pr->ref_no, 'title' => $pr->title ?: $pr->ref_no,
+            'n' => $pr->lines()->count(), 'deadline' => $pr->deadline ? $pr->deadline->format('d/m/Y H:i') : '', 'link' => self::openUrl($pr),
+        ], $lang);
+    }
+
+    /** The request behind an open link: switched on, sent (not a draft / waiting for approval). */
+    public static function byOpenToken($token)
+    {
+        $token = (string) $token;
+        if (! preg_match('/^[A-Za-z0-9]{30,64}$/', $token)) {
+            return null;
+        }
+        $pr = PriceRequest::where('open_token', $token)->first();
+        if (! $pr || ! $pr->open_link || in_array($pr->status, ['draft', 'waiting'], true)) {
+            return null;
+        }
+
+        return $pr;
+    }
+
+    /** Phone numbers compared on their last 9 digits (Cameroon numbers with or without 237, spaces, dashes). */
+    public static function phoneKey($phone)
+    {
+        $d = preg_replace('/\D+/', '', (string) $phone);
+
+        return strlen($d) >= 8 ? substr($d, -9) : null;
+    }
+
+    /** A supplier in Contacts with this phone number (or null). */
+    public static function contactByPhone($business_id, $phone)
+    {
+        $k = self::phoneKey($phone);
+        if (! $k) {
+            return null;
+        }
+
+        return \App\Contact::where('business_id', $business_id)->whereIn('type', ['supplier', 'both'])->whereNull('deleted_at')
+            ->whereRaw("RIGHT(REPLACE(REPLACE(REPLACE(REPLACE(mobile, ' ', ''), '-', ''), '+', ''), '.', ''), 9) = ?", [$k])->orderBy('id')->first();
+    }
+
+    /**
+     * A supplier answers through the open link: their name and phone make them a supplier of this request with
+     * their own page (like an invited one). A number already on the request does not get in again: they use the
+     * link they had (so nobody takes over someone else's answer by typing their number).
+     */
+    public static function join(PriceRequest $pr, array $in)
+    {
+        if (! $pr->takesAnswers()) {
+            return ['ok' => false, 'errors' => [__('rfq.j_closed')]];
+        }
+        $name = trim(preg_replace('/\s+/u', ' ', (string) ($in['name'] ?? '')));
+        $phone = trim((string) ($in['phone'] ?? ''));
+        $email = trim((string) ($in['email'] ?? ''));
+        $errors = [];
+        if (mb_strlen($name) < 2) {
+            $errors[] = __('rfq.j_e_name');
+        }
+        $key = self::phoneKey($phone);
+        if (! $key) {
+            $errors[] = __('rfq.j_e_phone');
+        }
+        if ($email !== '' && ! filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            $errors[] = __('rfq.j_e_email');
+        }
+        if ($errors) {
+            return ['ok' => false, 'errors' => $errors];
+        }
+        foreach ($pr->suppliers()->get(['id', 'phone']) as $x) {
+            if (self::phoneKey($x->phone) === $key) {
+                return ['ok' => false, 'known' => true, 'errors' => [__('rfq.j_e_known', ['business' => Business::where('id', $pr->business_id)->value('name')])]];
+            }
+        }
+        if ($pr->suppliers()->where('source', 'link')->count() >= 150) {
+            return ['ok' => false, 'errors' => [__('rfq.j_e_full')]];
+        }
+        $s = PriceRequestSupplier::create(['price_request_id' => $pr->id, 'contact_id' => null, 'name' => Str::limit($name, 185, ''),
+            'phone' => Str::limit($phone, 38, ''), 'email' => Str::limit($email, 185, '') ?: null, 'token' => self::token(),
+            'status' => 'opened', 'source' => 'link', 'opened_at' => now()]);
+
+        return ['ok' => true, 'supplier' => $s];
+    }
 
     public static function byToken($token)
     {
@@ -1026,7 +1136,10 @@ class PriceRequests
                 $reqLineIds = [];
                 foreach ($plan['groups'] as $sid => $g) {
                     $s = $g['supplier'];
-                    $contact_id = $s->contact_id;
+                    $contact_id = $s->contact_id ?: optional(self::contactByPhone($pr->business_id, $s->phone))->id;
+                    if ($contact_id && ! $s->contact_id) {
+                        $s->update(['contact_id' => $contact_id]);   // already in Contacts (same phone): no second contact
+                    }
                     if (! $contact_id) {
                         $res = (new ContactUtil())->createNewContact([
                             'business_id' => $pr->business_id, 'type' => 'supplier', 'name' => $s->name, 'first_name' => $s->name,

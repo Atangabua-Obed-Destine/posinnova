@@ -49,7 +49,7 @@
             @endif
         </div>
     @elseif ($open)
-        <div class="rq-note green" id="rq_note_open">{{ __('rfq.note_open', ['date' => $pr->deadline->format('d/m/Y H:i')]) }}</div>
+        <div class="rq-note green" id="rq_note_open">{{ __($pr->open_link && $pr->suppliers->isEmpty() ? 'rfq.note_open_link' : 'rfq.note_open', ['date' => $pr->deadline->format('d/m/Y H:i')]) }}</div>
     @elseif ($st === 'closed')
         <div class="rq-note amber" id="rq_note_closed">{{ $can_make ? __('rfq.note_closed') : __('rfq.note_closed_view') }}</div>
     @elseif ($st === 'ordered')
@@ -66,7 +66,23 @@
     <div class="rq-card" id="suppliers">
         <h3><i class="fas fa-truck" style="color:#475467;"></i> {{ __('rfq.suppliers') }}
             <span class="rq-pill">{{ __('rfq.answered_of', ['n' => $cmp['answered'], 'of' => $cmp['suppliers']->count()]) }}</span></h3>
-        @if ($open)<div class="rq-hint" style="margin:-6px 0 8px;">{{ __('rfq.send_hint') }}</div>@endif
+        @if ($pr->open_link && in_array($st, ['draft', 'waiting', 'open'], true))
+            {{-- the open link: any supplier, in Contacts or not, types their name and phone and answers --}}
+            @php $openUrl = \App\Utils\PriceRequests::openUrl($pr); @endphp
+            <div id="rq_open_box" style="border:1px solid #b2ddff;background:#f5faff;border-radius:12px;padding:12px;margin:0 0 12px;">
+                <div style="font-weight:700;"><i class="fas fa-share-alt" style="color:#1570ef;"></i> {{ __('rfq.open_title') }}</div>
+                <div class="rq-small rq-muted">{{ $open ? __('rfq.open_sub') : __('rfq.open_not_yet') }}</div>
+                @if ($open)
+                    <div style="margin:8px 0;word-break:break-all;font-weight:600;" id="rq_open_url">{{ $openUrl }}</div>
+                    <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                        <a class="rq-btn sm wa" id="rq_open_wa" target="_blank" rel="noopener" href="https://wa.me/?text={{ rawurlencode(\App\Utils\PriceRequests::openMessage($pr)) }}"><i class="fab fa-whatsapp"></i> {{ __('rfq.open_share_wa') }}</a>
+                        <button type="button" class="rq-btn sm" id="rq_open_copy" data-text="{{ \App\Utils\PriceRequests::openMessage($pr) }}"
+                            onclick="var b=this; navigator.clipboard.writeText(b.dataset.text).then(function(){ b.innerHTML='<i class=&quot;fas fa-check&quot;></i> '+{{ $J(__('rfq.open_copied')) }}; });"><i class="fas fa-copy"></i> {{ __('rfq.open_copy') }}</button>
+                    </div>
+                @endif
+            </div>
+        @endif
+        @if ($open && $pr->suppliers->where('source', '!=', 'link')->isNotEmpty())<div class="rq-hint" style="margin:-6px 0 8px;">{{ __('rfq.send_hint') }}</div>@endif
         @foreach ($cmp['suppliers'] as $s)
             @php
                 $sst = $s->status === 'invited' && $s->sent_at ? 'sent' : $s->status;
@@ -75,7 +91,12 @@
             <div class="rq-row rq-supplier" id="sup{{ $s->id }}" data-status="{{ $s->status }}" style="align-items:flex-start;">
                 <div style="flex:2;min-width:220px;">
                     <b>{{ $s->name }}</b> <span class="rq-pill {{ $s->status }}">{{ $sstLbl }}</span>
-                    @if (! $s->contact_id)<span class="rq-pill new">{{ __('rfq.f_s_new') }}</span>@endif
+                    @if ($s->source === 'link')<span class="rq-pill" style="background:#eff8ff;color:#175cd3;">{{ __('rfq.s_via_link') }}</span>@endif
+                    @if (! $s->contact_id)
+                        @php $twin = \App\Utils\PriceRequests::contactByPhone($pr->business_id, $s->phone); @endphp
+                        @if ($twin)<span class="rq-pill" style="background:#ecfdf3;color:#067647;">{{ __('rfq.s_in_contacts', ['name' => $twin->supplier_business_name ?: $twin->name]) }}</span>
+                        @else<span class="rq-pill new">{{ __('rfq.f_s_new') }}</span>@endif
+                    @endif
                     <div class="rq-small rq-muted">{{ $s->phone }}@if ($s->phone && $s->email) · @endif{{ $s->email }}</div>
                     <div class="rq-small rq-muted">
                         {!! implode(' · ', array_filter([
@@ -305,7 +326,7 @@
                 @endforeach
                 @foreach ($plan['groups'] as $g)
                     <div class="rq-row rq-group" style="display:block;" data-sid="{{ $g['supplier']->id }}">
-                        <b>{{ $g['supplier']->name }}</b> @if (! $g['supplier']->contact_id)<span class="rq-pill new">{{ __('rfq.becomes_contact') }}</span>@endif
+                        <b>{{ $g['supplier']->name }}</b> @if (! $g['supplier']->contact_id && ! \App\Utils\PriceRequests::contactByPhone($pr->business_id, $g['supplier']->phone))<span class="rq-pill new">{{ __('rfq.becomes_contact') }}</span>@endif
                         <span style="float:right;font-weight:700;">{{ $m($g['total']) }} {{ $cur }}</span>
                         <div class="rq-small rq-muted" style="clear:both;">
                             @foreach ($g['items'] as $it){{ $it['name'] }} — {{ $q($it['qty']) }} × {{ $m($it['price']) }}@if (! $loop->last) · @endif @endforeach

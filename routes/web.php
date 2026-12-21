@@ -1516,6 +1516,9 @@ Route::middleware(['setData', 'language'])->prefix('c')->name('clinic-public.')-
 
 // PosInnova: the page a supplier opens from a price request link — no login, the token is theirs
 Route::middleware(['setData'])->prefix('q')->group(function () {
+    // the open link: any supplier types their name and phone, then answers on their own page
+    Route::get('o/{open}', [\App\Http\Controllers\PriceRequestPublicController::class, 'join'])->where('open', '[A-Za-z0-9]{30,64}');
+    Route::post('o/{open}', [\App\Http\Controllers\PriceRequestPublicController::class, 'joinPost'])->where('open', '[A-Za-z0-9]{30,64}')->middleware('throttle:10,1');
     Route::get('{token}', [\App\Http\Controllers\PriceRequestPublicController::class, 'show'])->where('token', '[A-Za-z0-9]{30,64}');
     Route::post('{token}', [\App\Http\Controllers\PriceRequestPublicController::class, 'answer'])->where('token', '[A-Za-z0-9]{30,64}')->middleware('throttle:20,1');
 });

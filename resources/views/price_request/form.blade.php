@@ -82,6 +82,11 @@
                 <input type="checkbox" name="allow_offers" value="1" id="rq_allow_offers" style="width:20px;height:20px;margin-top:1px;" @checked(old('allow_offers', $pr ? (int) $pr->allow_offers : 1))>
                 <span><b>{{ __('rfq.f_offers') }}</b><br><span class="rq-muted rq-small">{{ __('rfq.f_offers_hint') }}</span></span>
             </label>
+            <label style="display:flex;gap:8px;align-items:flex-start;margin-top:12px;font-weight:400;cursor:pointer;">
+                <input type="hidden" name="open_link" value="0">
+                <input type="checkbox" name="open_link" value="1" id="rq_open_link" style="width:20px;height:20px;margin-top:1px;" @checked(old('open_link', $pr ? (int) $pr->open_link : 1))>
+                <span><b>{{ __('rfq.f_open_link') }}</b><br><span class="rq-muted rq-small">{{ __('rfq.f_open_link_hint') }}</span></span>
+            </label>
         </div>
 
         <div class="rq-card" id="rq_items_card">
@@ -106,7 +111,8 @@
         </div>
 
         <div class="rq-card" id="rq_sup_card">
-            <h3><span class="rq-n">3</span> {{ __('rfq.f_suppliers') }} <span class="rq-pill" id="rq_scount">0</span></h3>
+            <h3><span class="rq-n">3</span> {{ __('rfq.f_suppliers') }} <span class="rq-pill" id="rq_scount">0</span>
+                <span class="rq-muted rq-small" id="rq_sup_optional" style="font-weight:400;">{{ __('rfq.f_sup_optional') }}</span></h3>
             <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start;">
                 <div class="rq-search" style="flex:1;min-width:240px;">
                     <input class="rq-in" id="rq_sfind" placeholder="{{ __('rfq.f_sfind_ph') }}">
@@ -115,6 +121,7 @@
                 <button type="button" class="rq-btn" id="rq_sadd_new"><i class="fas fa-user-plus"></i> {{ __('rfq.f_sadd_new') }}</button>
             </div>
             <div class="rq-hint">{{ __('rfq.f_sup_hint') }}</div>
+            <div class="rq-hint" id="rq_sup_open_hint">{{ __('rfq.f_sup_open_hint') }}</div>
             <div id="rq_sups"></div>
         </div>
 
@@ -279,6 +286,16 @@
                 });
         };
     }
+    // the suppliers are optional while the open link is on
+    (function () {
+        var box = document.getElementById('rq_open_link');
+        var sync = function () {
+            document.getElementById('rq_sup_optional').style.display = box.checked ? '' : 'none';
+            document.getElementById('rq_sup_open_hint').style.display = box.checked ? '' : 'none';
+        };
+        box.addEventListener('change', sync);
+        sync();
+    })();
     document.getElementById('rq_form').addEventListener('submit', function (e) {
         if (!box.querySelector('.rq-line')) { e.preventDefault(); msg(T.need_item); document.getElementById('rq_find').focus(); }
     });

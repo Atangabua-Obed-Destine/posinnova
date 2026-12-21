@@ -107,7 +107,7 @@ class PriceRequestController extends Controller
                 return $this->back($pr, $s, '');
             }
 
-            return $this->back($pr, $s, $s['waiting'] ? __('rfq.sent_for_approval') : __('rfq.opened_now'), '#suppliers');
+            return $this->back($pr, $s, $s['waiting'] ? __('rfq.sent_for_approval') : __($pr->open_link && ! $pr->suppliers()->exists() ? 'rfq.opened_now_link' : 'rfq.opened_now'), '#suppliers');
         }
 
         return $this->back($pr, $res, __('rfq.saved'));
@@ -137,7 +137,7 @@ class PriceRequestController extends Controller
         if ($request->input('then') === 'send') {
             $s = PR::send($user, $pr->fresh());
 
-            return $this->back($pr, $s, ! empty($s['waiting']) ? __('rfq.sent_for_approval') : __('rfq.opened_now'), '#suppliers');
+            return $this->back($pr, $s, ! empty($s['waiting']) ? __('rfq.sent_for_approval') : __($pr->fresh()->open_link && ! $pr->suppliers()->exists() ? 'rfq.opened_now_link' : 'rfq.opened_now'), '#suppliers');
         }
 
         return $this->back($pr, $res, __('rfq.saved'));
@@ -165,7 +165,7 @@ class PriceRequestController extends Controller
         $pr = $this->load($id);
         $res = PR::send($user, $pr);
 
-        return $this->back($pr, $res, ! empty($res['waiting']) ? __('rfq.sent_for_approval') : __('rfq.opened_now'), '#suppliers');
+        return $this->back($pr, $res, ! empty($res['waiting']) ? __('rfq.sent_for_approval') : __($pr->open_link && ! $pr->suppliers()->exists() ? 'rfq.opened_now_link' : 'rfq.opened_now'), '#suppliers');
     }
 
     public function approve($id)
