@@ -85,6 +85,10 @@ class ListActions
             // PosInnova: the receipt on the customer's WhatsApp, ready to send (App\Utils\CustomerWhatsApp)
             if ($row->status == 'final' && empty($row->is_suspend)) {
                 $html .= '<li><a href="'.action([\App\Http\Controllers\CustomerWhatsAppController::class, 'sale'], [$row->id]).'" target="_blank" rel="noopener" class="cw-sale-wa"><i class="fab fa-whatsapp" aria-hidden="true" style="color:#16a34a;"></i> '.__('custwa.action_receipt').'</a></li>';
+                // PosInnova: a sale being delivered: the customer told when it comes (App\Utils\Deliveries)
+                if (! empty($row->shipping_status) && in_array($row->shipping_status, \App\Utils\Deliveries::TOLD, true)) {
+                    $html .= '<li><a href="'.action([\App\Http\Controllers\CustomerWhatsAppController::class, 'delivery'], [$row->id]).'" target="_blank" rel="noopener" class="cw-delivery-wa"><i class="fab fa-whatsapp" aria-hidden="true" style="color:#16a34a;"></i> '.__('custwa.action_delivery').'</a></li>';
+                }
             }
             $html .= '<li class="divider"></li>';
             if (! $only_shipments) {

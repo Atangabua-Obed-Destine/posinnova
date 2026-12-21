@@ -146,3 +146,5 @@ LANG = {
     'error': 'Erreur',
     'ok': 'OK',
 };
+// PosInnova (BranchTransfers)
+LANG.pi_other_branches = 'Autres agences';

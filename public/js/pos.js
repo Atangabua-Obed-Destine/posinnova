@@ -1,3 +1,12 @@
+// PosInnova (BranchTransfers): what the other branches hold of an item, under its name in the search list
+function pi_elsewhere(item) {
+    if (!item || !item.elsewhere || !item.elsewhere.length) { return ''; }
+    var parts = item.elsewhere.slice(0, 4).map(function (e) {
+        return $('<b>').text(e.name).prop('outerHTML') + ': ' + __currency_trans_from_en(e.qty, false, false, __currency_precision, true) + (item.unit || '');
+    });
+    return '<br><small class="pi-elsewhere" style="color:#0e7490;"><i class="fa fa-store-alt"></i> ' + (LANG.pi_other_branches || 'Other branches') + ': ' + parts.join(' &nbsp;|&nbsp; ') + '</small>';
+}
+
 //PosInnova "never hang": time limits (ms) for the till's requests, and state used by the
 //functions at the end of this file (pi_net_*, pos_send_sale, pi_sale_check).
 var PI_T = { search: 15000, row: 20000, list: 20000, sale: 45000, status: 10000 };
@@ -474,7 +483,7 @@ $(document).ready(function() {
                     ')' +
                     '<br> Price: ' +
                     __currency_trans_from_en(selling_price, false, false, __currency_precision, true) +
-                    ' (Out of stock) </li>';
+                    ' (Out of stock)' + pi_elsewhere(item) + ' </li>';
                 return $(string).appendTo(ul);
             } else {
                 var string = '<div>' + item.name;
@@ -503,6 +512,7 @@ $(document).ready(function() {
                     string += parts.join(' &nbsp;|&nbsp; ');
                     string += '</small>';
                 }
+                string += pi_elsewhere(item);
                 string += '</div>';
 
                 return $('<li>')

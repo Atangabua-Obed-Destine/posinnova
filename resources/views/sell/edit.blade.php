@@ -537,6 +537,13 @@
 		        </div>
 			</div>
 			<div class="col-md-4">
+				<div class="form-group">
+					{{-- PosInnova: the day it is delivered (the customer is told on WhatsApp) --}}
+					<label for="delivery_date">@lang('custwa.f_delivery_date'):</label>
+					<input type="datetime-local" name="delivery_date" id="delivery_date" class="form-control" value="{{ \App\Utils\Deliveries::inputValue($transaction->delivery_date) }}">
+				</div>
+			</div>
+			<div class="col-md-4">
 		        <div class="form-group">
 		            {!! Form::label('delivered_to', __('lang_v1.delivered_to') . ':' ) !!}
 		            {!! Form::text('delivered_to', $transaction->delivered_to, ['class' => 'form-control','placeholder' => __('lang_v1.delivered_to')]); !!}

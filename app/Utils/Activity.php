@@ -52,7 +52,10 @@ class Activity
         // online shop: new orders to answer, paid ones to ring up, money to send back (Shop)
         $shop = Shop::bubbleOn($user, $business_id);
 
-        return ($clinic || $channel || $remind || $hi || $count || $tests || $hotel || $rfq || $shop) ? ['clinic' => $clinic, 'channel' => $channel, 'remind' => $remind, 'hi' => $hi, 'count' => $count, 'tests' => $tests, 'hotel' => $hotel, 'rfq' => $rfq, 'shop' => $shop] : null;
+        // branches: goods on the road to receive, items another branch asks for (BranchTransfers)
+        $branch = BranchTransfers::bubbleOn($user, $business_id);
+
+        return ($clinic || $channel || $remind || $hi || $count || $tests || $hotel || $rfq || $shop || $branch) ? ['clinic' => $clinic, 'channel' => $channel, 'remind' => $remind, 'hi' => $hi, 'count' => $count, 'tests' => $tests, 'hotel' => $hotel, 'rfq' => $rfq, 'shop' => $shop, 'branch' => $branch] : null;
     }
 
     /** Reminders are on unless the business switched them off (Business settings). */
@@ -124,6 +127,13 @@ class Activity
                 $items = array_merge($items, Shop::bubble($user, $business_id, $src['shop']));
             } catch (\Throwable $e) {
                 \Illuminate\Support\Facades\Log::warning('Activity: online shop items failed', ['error' => $e->getMessage()]);
+            }
+        }
+        if (! empty($src['branch'])) {
+            try {
+                $items = array_merge($items, BranchTransfers::bubble($user, $business_id));
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Activity: branch transfer items failed', ['error' => $e->getMessage()]);
             }
         }
         if (! empty($src['hi'])) {

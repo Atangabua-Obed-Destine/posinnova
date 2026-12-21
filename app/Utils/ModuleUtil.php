@@ -423,6 +423,22 @@ class ModuleUtil extends Util
     }
 
     /**
+     * PosInnova: the words for a refused addition. A business that has no active plan at all (it signed up by itself
+     * and was not given one yet) was told "Maximum products limit reached", which sent owners looking for a limit.
+     */
+    public function quotaMessage($type, $business_id)
+    {
+        try {
+            if ($this->isSuperadminInstalled() && empty(\Modules\Superadmin\Entities\Subscription::active_subscription($business_id))) {
+                return __('lang_v1.pi_no_plan');
+            }
+        } catch (\Throwable $e) {
+        }
+
+        return __('superadmin::lang.max_'.$type);
+    }
+
+    /**
      * This function returns the response for expired quota
      *
      * @param  string  $type
@@ -436,7 +452,7 @@ class ModuleUtil extends Util
             if (request()->ajax()) {
                 if (request()->wantsJson()) {
                     $response_array = ['success' => 0,
-                        'msg' => __('superadmin::lang.max_locations'),
+                        'msg' => $this->quotaMessage('locations', $business_id),
                     ];
 
                     return $response_array;
@@ -446,21 +462,21 @@ class ModuleUtil extends Util
             }
         } elseif ($type == 'users') {
             $response_array = ['success' => 0,
-                'msg' => __('superadmin::lang.max_users'),
+                'msg' => $this->quotaMessage('users', $business_id),
             ];
 
             return redirect($redirect_url)
                     ->with('status', $response_array);
         } elseif ($type == 'products') {
             $response_array = ['success' => 0,
-                'msg' => __('superadmin::lang.max_products'),
+                'msg' => $this->quotaMessage('products', $business_id),
             ];
 
             return redirect($redirect_url)
                     ->with('status', $response_array);
         } elseif ($type == 'invoices') {
             $response_array = ['success' => 0,
-                'msg' => __('superadmin::lang.max_invoices'),
+                'msg' => $this->quotaMessage('invoices', $business_id),
             ];
 
             if (request()->wantsJson()) {

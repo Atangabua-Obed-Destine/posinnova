@@ -169,3 +169,5 @@ LANG = {
     'error': 'Error',
     'ok': 'OK'
 };
+// PosInnova (BranchTransfers)
+LANG.pi_other_branches = 'Other branches';

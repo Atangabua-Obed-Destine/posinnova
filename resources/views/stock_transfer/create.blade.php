@@ -5,7 +5,12 @@
 
     <!-- Content Header (Page header) -->
     <section class="content-header">
-        <h1 class="tw-text-xl md:tw-text-3xl tw-font-bold tw-text-black">@lang('lang_v1.add_stock_transfer')</h1>
+        <h1 class="tw-text-xl md:tw-text-3xl tw-font-bold tw-text-black">{{ $ask ? __('branchx.ask_title') : __('lang_v1.add_stock_transfer') }}</h1>
+        @if ($ask)
+            <p class="text-muted" id="bt_ask_lead">@lang('branchx.ask_lead')</p>
+        @elseif (count($to_locations) > 1)
+            <p class="text-muted" id="bt_send_lead">@lang('branchx.send_lead') <a href="{{ url('stock-transfers/create?ask=1') }}">@lang('branchx.ask_link')</a></p>
+        @endif
     </section>
 
     <!-- Main content -->
@@ -15,6 +20,9 @@
             'method' => 'post',
             'id' => 'stock_transfer_form',
         ]) !!}
+        @if ($ask)
+            {!! Form::hidden('ask', 1) !!}
+        @endif
 
         @component('components.widget', ['class' => 'box-solid'])
             <div class="row">
@@ -36,8 +44,11 @@
                     </div>
                 </div>
                 <div class="col-sm-4">
+                    @if ($ask)
+                        {!! Form::hidden('status', 'pending', ['id' => 'status']) !!}
+                    @else
                     <div class="form-group">
-                        {!! Form::label('status', __('sale.status') . ':*') !!} @show_tooltip(__('lang_v1.completed_status_help'))
+                        {!! Form::label('status', __('sale.status') . ':*') !!} @show_tooltip(__('branchx.status_help'))
                         {!! Form::select('status', $statuses, null, [
                             'class' => 'form-control select2',
                             'placeholder' => __('messages.please_select'),
@@ -45,12 +56,13 @@
                             'id' => 'status',
                         ]) !!}
                     </div>
+                    @endif
                 </div>
                 <div class="clearfix"></div>
                 <div class="col-sm-6">
                     <div class="form-group">
-                        {!! Form::label('location_id', __('lang_v1.location_from') . ':*') !!}
-                        {!! Form::select('location_id', $business_locations, null, [
+                        {!! Form::label('location_id', ($ask ? __('branchx.ask_from') : __('lang_v1.location_from')) . ':*') !!}
+                        {!! Form::select('location_id', $from_locations, count($from_locations) === 1 ? collect($from_locations)->keys()->first() : null, [
                             'class' => 'form-control select2',
                             'placeholder' => __('messages.please_select'),
                             'required',
@@ -60,8 +72,8 @@
                 </div>
                 <div class="col-sm-6">
                     <div class="form-group">
-                        {!! Form::label('transfer_location_id', __('lang_v1.location_to') . ':*') !!}
-                        {!! Form::select('transfer_location_id', $business_locations, null, [
+                        {!! Form::label('transfer_location_id', ($ask ? __('branchx.ask_to') : __('lang_v1.location_to')) . ':*') !!}
+                        {!! Form::select('transfer_location_id', $to_locations, $ask && count($to_locations) === 1 ? collect($to_locations)->keys()->first() : null, [
                             'class' => 'form-control select2',
                             'placeholder' => __('messages.please_select'),
                             'required',
@@ -171,6 +183,10 @@
     <script type="text/javascript">
         __page_leave_confirmation('#stock_transfer_form');
     </script>
+<script>
+    // PosInnova (BranchTransfers): one branch to send from (or to ask) is chosen already: search at once
+    $(function () { if ($('select#location_id').val()) { $('#search_product_for_srock_adjustment').removeAttr('disabled'); } });
+</script>
 @endsection
 
 

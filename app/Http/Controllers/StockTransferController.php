@@ -80,8 +80,14 @@ class StockTransferController extends Controller
                     if (! auth()->user()->can('stock_transfer.view') && auth()->user()->can('stock_transfer.view_own')) {
                         $stock_transfers->where('t2.created_by', request()->session()->get('user.id'));
                     }
+                    // PosInnova (BranchTransfers): a person kept to some branches sees the transfers from or to them
+                    $pi_perm = auth()->user()->permitted_locations();
+                    if ($pi_perm !== 'all') {
+                        $stock_transfers->where(fn ($w) => $w->whereIn('transactions.location_id', (array) $pi_perm)->orWhereIn('t2.location_id', (array) $pi_perm));
+                    }
 
-                    $stock_transfers->select(
+                    $stock_transfers->addSelect('t2.status as r_status', 'transactions.sub_status', 't2.location_id as to_id', 'transactions.location_id as from_id');
+                    $stock_transfers->addSelect(
                         'transactions.id',
                         'transactions.transaction_date',
                         'transactions.ref_no',
@@ -114,7 +120,7 @@ class StockTransferController extends Controller
                         <button type="button" data-href="'.action([\App\Http\Controllers\StockTransferController::class, 'destroy'], [$row->id]).'" class="tw-dw-btn tw-dw-btn-xs tw-dw-btn-outline  tw-dw-btn-error delete_stock_transfer"><i class="fa fa-trash" aria-hidden="true"></i> '.__('messages.delete').'</button>';
                     }
 
-                    if ($row->status != 'final' && auth()->user()->can('stock_transfer.update')) {
+                    if ($row->status != 'final' && auth()->user()->can('stock_transfer.update') && \App\Utils\BranchTransfers::mine(auth()->user(), $row->from_id)) {
                         $html .= '&nbsp;
                         <a href="'.action([\App\Http\Controllers\StockTransferController::class, 'edit'], [$row->id]).'" class="tw-dw-btn tw-dw-btn-xs tw-dw-btn-outline  tw-dw-btn-primary"><i class="fa fa-edit" aria-hidden="true"></i> '.__('messages.edit').'</a>';
                     }
@@ -136,6 +142,36 @@ class StockTransferController extends Controller
                     '<span class="display_currency" data-currency_symbol="true">{{$shipping_charges}}</span>'
                 )
                 ->editColumn('status', function ($row) use ($statuses) {
+                    // PosInnova (BranchTransfers): asked by a branch / on the road / received, with the next step for this person
+                    $bt = \App\Utils\BranchTransfers::class;
+                    $me = auth()->user();
+                    $on_road = $row->status == 'final' && $row->r_status == 'in_transit';
+                    $asked = $row->status == 'pending' && $row->sub_status == $bt::REQUEST;
+                    if ($on_road || $asked || $row->status == 'final') {
+                        $to_name = e((string) \App\BusinessLocation::where('id', $row->to_id)->value('name'));
+                        if ($on_road) {
+                            $html = '<span class="label bg-yellow">'.__('branchx.st_on_road').'</span>';
+                            if ($me->can('stock_transfer.update') && $bt::mine($me, $row->to_id)) {
+                                $html .= ' <button type="button" class="tw-dw-btn tw-dw-btn-xs tw-dw-btn-success tw-text-white bt-receive" data-id="'.$row->id.'" data-ref="'.e($row->ref_no).'" data-href="'.action([\App\Http\Controllers\StockTransferController::class, 'updateStatus'], [$row->id]).'"><i class="fa fa-check"></i> '.__('branchx.receive').'</button>';
+                            }
+
+                            return $html;
+                        }
+                        if ($asked) {
+                            $html = '<span class="label bg-orange">'.__('branchx.st_asked', ['to' => $to_name]).'</span>';
+                            if ($me->can('stock_transfer.update') && $bt::mine($me, $row->from_id)) {
+                                $html .= ' <a class="tw-dw-btn tw-dw-btn-xs tw-dw-btn-primary tw-text-white" href="'.action([\App\Http\Controllers\StockTransferController::class, 'edit'], [$row->id]).'"><i class="fa fa-truck"></i> '.__('branchx.send_it').'</a>';
+                            }
+                            if (! $me->can('stock_transfer.delete') && $me->can('stock_transfer.update') && ($bt::mine($me, $row->from_id) || $bt::mine($me, $row->to_id))) {
+                                $html .= ' <button type="button" class="tw-dw-btn tw-dw-btn-xs tw-dw-btn-outline tw-dw-btn-error delete_stock_transfer" data-href="'.action([\App\Http\Controllers\StockTransferController::class, 'destroy'], [$row->id]).'">'
+                                    .__($bt::mine($me, $row->from_id) ? 'branchx.say_no' : 'branchx.cancel_ask').'</button>';
+                            }
+
+                            return $html;
+                        }
+
+                        return '<span class="label bg-green">'.__('branchx.st_received').'</span>';
+                    }
                     $row->status = $row->status == 'final' ? 'completed' : $row->status;
                     $status = $statuses[$row->status];
                     $status_color = ! empty($this->status_colors[$row->status]) ? $this->status_colors[$row->status] : 'bg-gray';
@@ -177,8 +213,20 @@ class StockTransferController extends Controller
 
         $statuses = $this->stockTransferStatuses();
 
+        // PosInnova (BranchTransfers): send from my branch to ANY branch of the business; or ask another branch
+        // ("?ask=1": from one of the other branches, to mine, waiting for them to send it).
+        $all = \App\Utils\BranchTransfers::allBranches($business_id);
+        $ask = (bool) request()->input('ask');
+        $to_locations = $all;
+        $from_locations = $business_locations;
+        if ($ask) {
+            $mine = $business_locations->toArray();
+            $from_locations = array_diff_key($all, auth()->user()->permitted_locations() === 'all' ? [] : $mine);
+            $to_locations = $mine;
+        }
+
         return view('stock_transfer.create')
-                ->with(compact('business_locations', 'statuses'));
+                ->with(compact('business_locations', 'statuses', 'from_locations', 'to_locations', 'ask'));
     }
 
     private function stockTransferStatuses()
@@ -242,12 +290,27 @@ class StockTransferController extends Controller
             // "Same location" was checked by the browser only; the rest not at all.
             $to_location = (int) $request->input('transfer_location_id');
             $refused = null;
-            if (! $to_location || ! \App\BusinessLocation::where('business_id', $business_id)->where('id', $to_location)->exists()) {
+            // PosInnova (BranchTransfers): asking another branch = a pending transfer from it to my branch
+            $asking = (bool) $request->input('ask');
+            if ($asking) {
+                $status = 'pending';
+                $input_data['status'] = 'pending';
+                $input_data['sub_status'] = \App\Utils\BranchTransfers::REQUEST;
+            }
+            $from_location = (int) ($input_data['location_id'] ?? 0);
+            if (! $to_location || ! \App\BusinessLocation::where('business_id', $business_id)->where('id', $to_location)->exists()
+                || ! $from_location || ! \App\BusinessLocation::where('business_id', $business_id)->where('id', $from_location)->exists()) {
                 $refused = __('lang_v1.purchase_location_invalid');
-            } elseif ($to_location === (int) $input_data['location_id']) {
+            } elseif ($to_location === $from_location) {
                 $refused = __('lang_v1.transfer_same_location');
-            } else {
-                $refused = \App\Utils\EntryChecks::stockOutRefusal($products, $business_id, $input_data['location_id'] ?? null, $this->productUtil, 'unit_price', $status == 'completed');
+            } elseif ($asking ? ! \App\Utils\BranchTransfers::mine(auth()->user(), $to_location) : ! \App\Utils\BranchTransfers::mine(auth()->user(), $from_location)) {
+                // a branch sends only from itself, and asks only for itself
+                $refused = __($asking ? 'branchx.not_your_to' : 'branchx.not_your_from');
+            } elseif ($status == 'completed' && ! \App\Utils\BranchTransfers::mine(auth()->user(), $to_location)) {
+                // the receiving branch says what arrived: the sender marks it "In transit"
+                $refused = __('branchx.receiver_confirms', ['to' => (string) \App\BusinessLocation::where('id', $to_location)->value('name')]);
+            } elseif (! $asking) {
+                $refused = \App\Utils\EntryChecks::stockOutRefusal($products, $business_id, $input_data['location_id'] ?? null, $this->productUtil, 'unit_price', in_array($status, ['completed', 'in_transit'], true));
             }
             if ($refused) {
                 DB::rollBack();
@@ -368,6 +431,7 @@ class StockTransferController extends Controller
 
                 //Adjust stock over selling if found
                 $this->productUtil->adjustStockOverSelling($purchase_transfer);
+                \App\Utils\BranchTransfers::sellHere($purchase_transfer); // PosInnova: sold where it arrived
 
                 //Map sell lines with purchase lines
                 $business = ['id' => $business_id,
@@ -375,6 +439,10 @@ class StockTransferController extends Controller
                     'location_id' => $sell_transfer->location_id,
                 ];
                 $this->transactionUtil->mapPurchaseSell($business, $sell_transfer->sell_lines, 'purchase');
+            } elseif ($status == 'in_transit') {
+                // PosInnova (BranchTransfers): on the truck = out of the sender's stock now, into the receiver's when it confirms
+                \App\Utils\BranchTransfers::dispatch($sell_transfer->fresh(), $purchase_transfer, $this->productUtil, $this->transactionUtil,
+                    ['id' => $business_id, 'accounting_method' => $request->session()->get('business.accounting_method')]);
             }
 
             $this->transactionUtil->activityLog($sell_transfer, 'added');
@@ -451,6 +519,13 @@ class StockTransferController extends Controller
         $statuses = $this->stockTransferStatuses();
 
         $statuses['final'] = __('restaurant.completed');
+        // PosInnova (BranchTransfers): say where it is (asked / on the road / received) and keep the receiver's note
+        $pi_state = \App\Utils\BranchTransfers::state($sell_transfer, $purchase_transfer);
+        $statuses[$sell_transfer->status] = ['requested' => __('branchx.st_asked', ['to' => optional($purchase_transfer->location)->name]),
+            'on_road' => __('branchx.st_on_road'), 'received' => __('branchx.st_received')][$pi_state] ?? ($statuses[$sell_transfer->status] ?? '');
+        if ($pi_state === 'received' && $purchase_transfer->additional_notes !== $sell_transfer->additional_notes) {
+            $sell_transfer->additional_notes = $purchase_transfer->additional_notes;
+        }
 
         $activities = Activity::forSubject($sell_transfer)
            ->with(['causer', 'subject'])
@@ -469,7 +544,12 @@ class StockTransferController extends Controller
      */
     public function destroy($id)
     {
-        if (! auth()->user()->can('stock_transfer.delete')) {
+        // PosInnova (BranchTransfers): a request between branches can be said no to (or cancelled) by the people
+        // who handle transfers, without the right to delete transfers in general
+        $pi_request = ! auth()->user()->can('stock_transfer.delete') && auth()->user()->can('stock_transfer.update')
+            && Transaction::where('id', $id)->where('business_id', request()->session()->get('user.business_id'))->where('type', 'sell_transfer')
+                ->where('status', 'pending')->where('sub_status', \App\Utils\BranchTransfers::REQUEST)->exists();
+        if (! auth()->user()->can('stock_transfer.delete') && ! $pi_request) {
             abort(403, 'Unauthorized action.');
         }
         try {
@@ -493,6 +573,13 @@ class StockTransferController extends Controller
                                     ->where('type', 'purchase_transfer')
                                     ->with(['purchase_lines'])
                                     ->first();
+
+                // PosInnova (BranchTransfers): one of the two branches only (the asking branch cancels, the asked one says no)
+                if (! \App\Utils\BranchTransfers::mine(auth()->user(), $sell_transfer->location_id) && ! \App\Utils\BranchTransfers::mine(auth()->user(), $purchase_transfer->location_id)) {
+                    return ['success' => 0, 'msg' => __('branchx.not_your_transfer')];
+                }
+                // on the road: the goods left the sender but never reached the receiver; deleting puts them back at the sender only
+                $on_road = \App\Utils\BranchTransfers::onTheRoad($sell_transfer, $purchase_transfer);
 
                 //Check if any transfer stock is deleted and delete purchase lines
                 $purchase_lines = $purchase_transfer->purchase_lines;
@@ -536,13 +623,15 @@ class StockTransferController extends Controller
                 //Update quantity available in both location
                 if (! empty($products)) {
                     foreach ($products as $key => $value) {
-                        //Decrease from location 2
-                        $this->productUtil->decreaseProductQuantity(
-                            $products[$key]['product_id'],
-                            $key,
-                            $purchase_transfer->location_id,
-                            $products[$key]['quantity']
-                        );
+                        //Decrease from location 2 (PosInnova: not when it never arrived there)
+                        if (! $on_road) {
+                            $this->productUtil->decreaseProductQuantity(
+                                $products[$key]['product_id'],
+                                $key,
+                                $purchase_transfer->location_id,
+                                $products[$key]['quantity']
+                            );
+                        }
 
                         //Increase in location 1
                         $this->productUtil->updateProductQuantity(
@@ -664,6 +753,14 @@ class StockTransferController extends Controller
                 ->where('type', 'purchase_transfer')
                 ->first();
 
+        // PosInnova (BranchTransfers): the sending branch prepares and sends it (also what another branch asked for);
+        // both branches are shown by name even when this person works at only one of them
+        if (! \App\Utils\BranchTransfers::mine(auth()->user(), $sell_transfer->location_id)) {
+            return redirect('stock-transfers')->with('status', ['success' => 0, 'msg' => __('branchx.sender_sends', ['from' => (string) \App\BusinessLocation::where('id', $sell_transfer->location_id)->value('name')])]);
+        }
+        $business_locations = \App\Utils\BranchTransfers::allBranches($business_id);
+        $asked = \App\Utils\BranchTransfers::isRequest($sell_transfer);
+
         $products = [];
         foreach ($sell_transfer->sell_lines as $sell_line) {
             $product = $this->productUtil->getDetailsFromVariation(
@@ -698,7 +795,7 @@ class StockTransferController extends Controller
         }
 
         return view('stock_transfer.edit')
-                ->with(compact('sell_transfer', 'purchase_transfer', 'business_locations', 'statuses', 'products'));
+                ->with(compact('sell_transfer', 'purchase_transfer', 'business_locations', 'statuses', 'products', 'asked'));
     }
 
     /**
@@ -745,6 +842,15 @@ class StockTransferController extends Controller
 
             $status = $request->input('status');
 
+            // PosInnova (BranchTransfers): the sender edits and sends; only the receiver marks it arrived
+            if (! \App\Utils\BranchTransfers::mine(auth()->user(), $sell_transfer->location_id)) {
+                throw new \App\Exceptions\RefusedEntry(__('branchx.sender_sends', ['from' => (string) \App\BusinessLocation::where('id', $sell_transfer->location_id)->value('name')]));
+            }
+            if ($status == 'completed' && ! \App\Utils\BranchTransfers::mine(auth()->user(), $purchase_transfer->location_id)) {
+                throw new \App\Exceptions\RefusedEntry(__('branchx.receiver_confirms', ['to' => (string) \App\BusinessLocation::where('id', $purchase_transfer->location_id)->value('name')]));
+            }
+            $dispatch_now = $status == 'in_transit' && $sell_transfer->status == 'pending';
+
             $input_data = $request->only(['transaction_date', 'additional_notes', 'shipping_charges', 'final_total']);
             $status = $request->input('status');
 
@@ -761,7 +867,7 @@ class StockTransferController extends Controller
 
             // PosInnova (safety step 1): its products, quantities above 0, and when completed now, no more than the
             // sending location holds (nothing moved before: only a transfer not completed can be edited).
-            if ($refused = \App\Utils\EntryChecks::stockOutRefusal($products, $business_id, $sell_transfer->location_id, $this->productUtil, 'unit_price', $status == 'completed')) {
+            if ($refused = \App\Utils\EntryChecks::stockOutRefusal($products, $business_id, $sell_transfer->location_id, $this->productUtil, 'unit_price', $status == 'completed' || $dispatch_now)) {
                 throw new \App\Exceptions\RefusedEntry($refused);
             }
 
@@ -898,6 +1004,7 @@ class StockTransferController extends Controller
 
                 //Adjust stock over selling if found
                 $this->productUtil->adjustStockOverSelling($purchase_transfer);
+                \App\Utils\BranchTransfers::sellHere($purchase_transfer); // PosInnova: sold where it arrived
 
                 //Map sell lines with purchase lines
                 $business = ['id' => $business_id,
@@ -905,6 +1012,10 @@ class StockTransferController extends Controller
                     'location_id' => $sell_transfer->location_id,
                 ];
                 $this->transactionUtil->mapPurchaseSell($business, $sell_transfer->sell_lines, 'purchase');
+            } elseif ($dispatch_now) {
+                // PosInnova (BranchTransfers): sent now: out of the sender's stock, waiting for the receiver
+                \App\Utils\BranchTransfers::dispatch($sell_transfer->fresh(), $purchase_transfer->fresh(), $this->productUtil, $this->transactionUtil,
+                    ['id' => $business_id, 'accounting_method' => $request->session()->get('business.accounting_method')]);
             }
 
             $this->transactionUtil->activityLog($sell_transfer, 'edited', $sell_transfer_before);
@@ -955,11 +1066,63 @@ class StockTransferController extends Controller
                     ->first();
 
             $status = $request->input('status');
+            $bt = \App\Utils\BranchTransfers::class;
+            $me = auth()->user();
+
+            // PosInnova (BranchTransfers): goods on the road: only the receiving branch confirms they arrived
+            if ($bt::onTheRoad($sell_transfer, $purchase_transfer)) {
+                if ($status !== 'completed') {
+                    return ['success' => 0, 'msg' => __('branchx.on_road_no_change')];
+                }
+                if (! $bt::mine($me, $purchase_transfer->location_id)) {
+                    return ['success' => 0, 'msg' => __('branchx.receiver_confirms', ['to' => (string) optional($purchase_transfer->location)->name])];
+                }
+                DB::beginTransaction();
+                $bt::receive($sell_transfer, $purchase_transfer, $this->productUtil, mb_substr((string) $request->input('note'), 0, 500), $me);
+                $this->transactionUtil->activityLog($sell_transfer, 'stock_transfer_received', null, ['ref_no' => $sell_transfer->ref_no, 'note' => (string) $request->input('note')], false);
+                DB::commit();
+
+                return ['success' => 1, 'msg' => __('branchx.received_ok')];
+            }
 
             // PosInnova (safety step 1): a completed transfer stays completed. The stored status is 'final', so the
             // old test (!= 'completed') let a second "completed" move the stock again.
             if ($sell_transfer->status == 'final' || ! in_array($status, ['pending', 'in_transit', 'completed'], true)) {
                 return ['success' => 0, 'msg' => __('lang_v1.transfer_already_completed')];
+            }
+            $from_mine = $bt::mine($me, $sell_transfer->location_id);
+            $to_mine = $bt::mine($me, $purchase_transfer->location_id);
+            $to_name = (string) \App\BusinessLocation::where('id', $purchase_transfer->location_id)->value('name');
+            $from_name = (string) \App\BusinessLocation::where('id', $sell_transfer->location_id)->value('name');
+            if ($sell_transfer->status === 'in_transit') {
+                // an older transfer marked in transit before stock left at dispatch: nothing moved yet; the receiver completes it
+                if ($status === 'completed' && ! $to_mine) {
+                    return ['success' => 0, 'msg' => __('branchx.receiver_confirms', ['to' => $to_name])];
+                }
+                if ($status !== 'completed' && ! $from_mine) {
+                    return ['success' => 0, 'msg' => __('branchx.sender_sends', ['from' => $from_name])];
+                }
+            } elseif ($status === 'completed' && ! ($from_mine && $to_mine)) {
+                // pending / asked: the sender sends it first ("In transit"), then the receiver confirms
+                return ['success' => 0, 'msg' => $from_mine ? __('branchx.receiver_confirms', ['to' => $to_name]) : __('branchx.sender_sends', ['from' => $from_name])];
+            } elseif (! $from_mine) {
+                return ['success' => 0, 'msg' => __('branchx.sender_sends', ['from' => $from_name])];
+            }
+            if ($status === 'in_transit' && $sell_transfer->status === 'pending') {
+                $wanted = [];
+                foreach ($sell_transfer->sell_lines as $sell_line) {
+                    $wanted[$sell_line->variation_id] = ($wanted[$sell_line->variation_id] ?? 0) + (float) $sell_line->quantity;
+                }
+                if ($refused = \App\Utils\EntryChecks::stockShortfall($wanted, $business_id, $sell_transfer->location_id, $this->productUtil)) {
+                    return ['success' => 0, 'msg' => $refused];
+                }
+                DB::beginTransaction();
+                $bt::dispatch($sell_transfer, $purchase_transfer, $this->productUtil, $this->transactionUtil,
+                    ['id' => $business_id, 'accounting_method' => $request->session()->get('business.accounting_method')]);
+                $this->transactionUtil->activityLog($sell_transfer, 'stock_transfer_sent', null, ['ref_no' => $sell_transfer->ref_no], false);
+                DB::commit();
+
+                return ['success' => 1, 'msg' => __('branchx.sent_ok', ['to' => $to_name])];
             }
             if ($status == 'completed') {
                 $wanted = [];
@@ -996,6 +1159,7 @@ class StockTransferController extends Controller
 
                 //Adjust stock over selling if found
                 $this->productUtil->adjustStockOverSelling($purchase_transfer);
+                \App\Utils\BranchTransfers::sellHere($purchase_transfer); // PosInnova: sold where it arrived
 
                 //Map sell lines with purchase lines
                 $business = ['id' => $business_id,

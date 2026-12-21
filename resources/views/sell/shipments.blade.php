@@ -86,6 +86,7 @@
                             <th>@lang('sale.location')</th>
                             <th>@lang('lang_v1.delivery_person')</th>
                             <th>@lang('lang_v1.shipping_status')</th>
+                            <th>@lang('custwa.f_delivery_date')</th>
                             @if(!empty($custom_labels['shipping']['custom_field_1']))
                                 <th>
                                     {{$custom_labels['shipping']['custom_field_1']}}
@@ -196,6 +197,7 @@ $(document).ready( function(){
             { data: 'business_location', name: 'bl.name'},
             { data: 'delivery_person', name: 'delivery_person'},
             { data: 'shipping_status', name: 'shipping_status'},
+            { data: 'delivery_date', name: 'transactions.delivery_date', searchable: false},
             @if(!empty($custom_labels['shipping']['custom_field_1']))
                 { data: 'shipping_custom_field_1', name: 'shipping_custom_field_1'},
             @endif

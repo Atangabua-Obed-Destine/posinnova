@@ -2801,4 +2801,5 @@ return [
     'charge_type_vaccine' => 'Vaccine',
     'charge_type_certificate' => 'Certificate',
     'imaging_in_use_cannot_delete' => 'This study is used in a request and cannot be deleted',
+    'pi_no_plan' => 'This business has no active plan yet, so nothing more can be added. Ask I-NNOVA to switch your plan on (contact@i-nnovacmr.com).',
 ];

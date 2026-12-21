@@ -133,13 +133,23 @@ class BusinessLocationController extends Controller
             $accounts = Account::forDropdown($business_id, true, false);
         }
 
+        // PosInnova: the business's default invoice numbering and layout are chosen already (four "Please Select" to
+        // fill on every new branch, though most businesses have only the default ones); and how many products it has
+        // (a new branch sells them too unless the owner unticks it)
+        $default_scheme = InvoiceScheme::where('business_id', $business_id)->where('is_default', 1)->value('id') ?: ($invoice_schemes->count() === 1 ? $invoice_schemes->keys()->first() : null);
+        $default_layout = InvoiceLayout::where('business_id', $business_id)->where('is_default', 1)->value('id') ?: ($invoice_layouts->count() === 1 ? $invoice_layouts->keys()->first() : null);
+        $product_count = \App\Product::where('business_id', $business_id)->count();
+
         return view('business_location.create')
                     ->with(compact(
                         'invoice_layouts',
                         'invoice_schemes',
                         'price_groups',
                         'payment_types',
-                        'accounts'
+                        'accounts',
+                        'default_scheme',
+                        'default_layout',
+                        'product_count'
                     ));
     }
 
@@ -183,6 +193,14 @@ class BusinessLocationController extends Controller
 
             //Create a new permission related to the created location
             Permission::create(['name' => 'location.'.$location->id]);
+
+            // PosInnova: the new branch sells the products the business already has (else its till finds nothing
+            // until each product is edited and the branch ticked). The owner can untick it on the form.
+            if ($request->input('sell_all_products', '1') === '1') {
+                \Illuminate\Support\Facades\DB::statement('INSERT INTO product_locations (product_id, location_id)
+                    SELECT p.id, ? FROM products p WHERE p.business_id = ?
+                      AND NOT EXISTS (SELECT 1 FROM product_locations x WHERE x.product_id = p.id AND x.location_id = ?)', [$location->id, $business_id, $location->id]);
+            }
 
             $output = ['success' => true,
                 'msg' => __('business.business_location_added_success'),

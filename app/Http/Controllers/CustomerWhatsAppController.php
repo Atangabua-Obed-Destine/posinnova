@@ -65,6 +65,7 @@ class CustomerWhatsAppController extends Controller
         CustomerWhatsApp::save($business_id, [
             'receipt' => $request->boolean('receipt'),
             'payment' => $request->boolean('payment'),
+            'delivery' => $request->boolean('delivery'),
             'items' => $request->boolean('items'),
             'scope' => $request->input('scope'),
             'lang' => $request->input('lang'),
@@ -108,6 +109,19 @@ class CustomerWhatsAppController extends Controller
         $t = Transaction::where('business_id', $this->bid())->where('type', 'sell')->findOrFail($id);
         abort_unless($this->canSee($t), 403, 'Unauthorized action.');
         $link = CustomerWhatsApp::saleFits($t) ? CustomerWhatsApp::link('receipt', $t->id) : null;
+        if (! $link) {
+            return redirect()->back()->with('status', ['success' => 0, 'msg' => __('custwa.no_message')]);
+        }
+
+        return redirect()->away($link);
+    }
+
+    /** "Delivery message on WhatsApp": the customer told when it comes, what is left to pay (App\Utils\Deliveries). */
+    public function delivery($id)
+    {
+        $t = Transaction::where('business_id', $this->bid())->where('type', 'sell')->findOrFail($id);
+        abort_unless($this->canSee($t), 403, 'Unauthorized action.');
+        $link = CustomerWhatsApp::saleFits($t) ? CustomerWhatsApp::link('delivery', $t->id) : null;
         if (! $link) {
             return redirect()->back()->with('status', ['success' => 0, 'msg' => __('custwa.no_message')]);
         }

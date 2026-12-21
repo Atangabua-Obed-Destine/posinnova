@@ -72,7 +72,7 @@
                 <div class="col-sm-6">
                     <div class="form-group">
                         {!! Form::label('invoice_scheme_id', __('invoice.invoice_scheme_for_pos') . ':*') !!} @show_tooltip(__('tooltip.invoice_scheme'))
-                        {!! Form::select('invoice_scheme_id', $invoice_schemes, null, ['class' => 'form-control', 'required',
+                        {!! Form::select('invoice_scheme_id', $invoice_schemes, $default_scheme ?? null, ['class' => 'form-control', 'required',
                         'placeholder' => __('messages.please_select')]); !!}
                     </div>
                 </div>
@@ -80,7 +80,7 @@
                 <div class="col-sm-6">
                     <div class="form-group">
                         {!! Form::label('sale_invoice_scheme_id', __('invoice.invoice_scheme_for_sale') . ':*') !!}
-                        {!! Form::select('sale_invoice_scheme_id', $invoice_schemes, null, ['class' => 'form-control', 'required',
+                        {!! Form::select('sale_invoice_scheme_id', $invoice_schemes, $default_scheme ?? null, ['class' => 'form-control', 'required',
                         'placeholder' => __('messages.please_select')]); !!}
                     </div>
                 </div>
@@ -89,14 +89,14 @@
                 <div class="col-sm-6">
                     <div class="form-group">
                         {!! Form::label('invoice_layout_id', __('lang_v1.invoice_layout_for_pos') . ':*') !!} @show_tooltip(__('tooltip.invoice_layout'))
-                        {!! Form::select('invoice_layout_id', $invoice_layouts, null, ['class' => 'form-control', 'required',
+                        {!! Form::select('invoice_layout_id', $invoice_layouts, $default_layout ?? null, ['class' => 'form-control', 'required',
                         'placeholder' => __('messages.please_select')]); !!}
                     </div>
                 </div>
                 <div class="col-sm-6">
                     <div class="form-group">
                         {!! Form::label('sale_invoice_layout_id', __('lang_v1.invoice_layout_for_sale') . ':*') !!} @show_tooltip(__('lang_v1.invoice_layout_for_sale_tooltip'))
-                        {!! Form::select('sale_invoice_layout_id', $invoice_layouts, null, ['class' => 'form-control', 'required',
+                        {!! Form::select('sale_invoice_layout_id', $invoice_layouts, $default_layout ?? null, ['class' => 'form-control', 'required',
                         'placeholder' => __('messages.please_select')]); !!}
                     </div>
                 </div>
@@ -143,6 +143,16 @@
                         'placeholder' => $location_custom_field4]); !!}
                     </div>
                 </div>
+                @if (($product_count ?? 0) > 0)
+                <div class="clearfix"></div>
+                <div class="col-sm-12">
+                    {{-- PosInnova: a new branch sells what the business already sells --}}
+                    <input type="hidden" name="sell_all_products" value="0">
+                    <label style="font-weight:normal"><input type="checkbox" name="sell_all_products" value="1" id="sell_all_products" checked>
+                        <b>@lang('branchx.loc_sell_all', ['n' => $product_count])</b></label>
+                    <p class="help-block" style="margin-top:0">@lang('branchx.loc_sell_all_help')</p>
+                </div>
+                @endif
                 <div class="clearfix"></div>
                 <hr>
                 <div class="col-sm-12">

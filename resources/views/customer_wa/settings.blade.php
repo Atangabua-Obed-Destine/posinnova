@@ -40,6 +40,8 @@
             <span><b>{{ __('custwa.s_receipt') }}</b><br><span class="cw-small">{{ __('custwa.s_receipt_help') }}</span></span></label>
         <label class="cw-check"><input type="checkbox" name="payment" value="1" id="cw_payment" {{ $s['payment'] ? 'checked' : '' }}>
             <span><b>{{ __('custwa.s_payment') }}</b><br><span class="cw-small">{{ __('custwa.s_payment_help') }}</span></span></label>
+        <label class="cw-check"><input type="checkbox" name="delivery" value="1" id="cw_delivery" {{ ($s['delivery'] ?? 0) ? 'checked' : '' }}>
+            <span><b>{{ __('custwa.s_delivery') }}</b><br><span class="cw-small">{{ __('custwa.s_delivery_help') }}</span></span></label>
         <label class="cw-check" style="border-bottom:0;"><input type="checkbox" name="items" value="1" id="cw_items" {{ $s['items'] ? 'checked' : '' }}>
             <span>{{ __('custwa.s_items') }}</span></label>
         <div class="cw-row">

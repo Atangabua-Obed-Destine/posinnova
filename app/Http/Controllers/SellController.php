@@ -421,6 +421,17 @@ class SellController extends Controller
 
                     return $invoice_no;
                 })
+                // PosInnova: the planned delivery day (App\Utils\Deliveries); today in bold, past and not delivered in red
+                ->editColumn('delivery_date', function ($row) {
+                    if (empty($row->delivery_date)) {
+                        return '';
+                    }
+                    $d = \Carbon::parse($row->delivery_date);
+                    $late = $d->lt(today()) && ! in_array($row->shipping_status, ['delivered', 'cancelled'], true);
+                    $txt = e($d->format($d->format('H:i') === '00:00' ? 'd/m/Y' : 'd/m/Y H:i'));
+
+                    return $late ? '<span class="text-danger"><b>'.$txt.'</b></span>' : ($d->isToday() ? '<b>'.$txt.'</b>' : $txt);
+                })
                 ->editColumn('shipping_status', function ($row) use ($shipping_statuses) {
                     $status_color = ! empty($this->shipping_status_colors[$row->shipping_status]) ? $this->shipping_status_colors[$row->shipping_status] : 'bg-gray';
                     $status = ! empty($row->shipping_status) ? '<a href="#" class="btn-modal" data-href="'.action([\App\Http\Controllers\SellController::class, 'editShipping'], [$row->id]).'" data-container=".view_modal"><span class="label '.$status_color.'">'.$shipping_statuses[$row->shipping_status].'</span></a>' : '';
@@ -515,7 +526,7 @@ class SellController extends Controller
                         }
                     }, ]);
 
-            $rawColumns = ['final_total', 'action', 'total_paid', 'total_remaining', 'payment_status', 'invoice_no', 'discount_amount', 'tax_amount', 'total_before_tax', 'shipping_status', 'types_of_service_name', 'payment_methods', 'return_due', 'conatct_name', 'status', 'zatca_status', 'total_cogs', 'invoice_profit', 'total_qty'];
+            $rawColumns = ['final_total', 'action', 'total_paid', 'total_remaining', 'payment_status', 'invoice_no', 'discount_amount', 'tax_amount', 'total_before_tax', 'shipping_status', 'delivery_date', 'types_of_service_name', 'payment_methods', 'return_due', 'conatct_name', 'status', 'zatca_status', 'total_cogs', 'invoice_profit', 'total_qty'];
             if ($total_qty !== null) {
                 $datatable->with('footer_total_qty', $total_qty);
             }
@@ -1702,7 +1713,14 @@ class SellController extends Controller
 
             $transaction_before = $transaction->replicate();
 
+            // PosInnova: the planned delivery day (App\Utils\Deliveries)
+            if ($request->has('delivery_date')) {
+                $input['delivery_date'] = \App\Utils\Deliveries::parseDate($request->input('delivery_date'));
+            }
+
             $transaction->update($input);
+            // PosInnova: the customer told on WhatsApp (planned / on its way / delivered)
+            \App\Utils\CustomerWhatsApp::deliveryChanged($transaction->fresh(), $transaction_before->shipping_status, $transaction_before->delivery_date);
 
             $activity_property = ['update_note' => $request->input('shipping_note', '')];
             $this->transactionUtil->activityLog($transaction, 'shipping_edited', $transaction_before, $activity_property);

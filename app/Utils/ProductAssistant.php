@@ -374,7 +374,7 @@ class ProductAssistant
             $warnings[] = ['step' => 1, 'msg' => __('padd.w_same_name', ['name' => $name])];
         }
         if (! $this->quotaOk($business_id)) {
-            $errors[] = ['step' => 5, 'msg' => __('superadmin::lang.max_products')];
+            $errors[] = ['step' => 5, 'msg' => (new ModuleUtil())->quotaMessage('products', $business_id)];
         }
 
         $plan = compact('name', 'kind', 'category', 'brand', 'unit', 'packs', 'single', 'price', 'cost_unit', 'tax', 'sku', 'stock', 'alert');

@@ -5,7 +5,10 @@
 
 <!-- Content Header (Page header) -->
 <section class="content-header">
-    <h1 class="tw-text-xl md:tw-text-3xl tw-font-bold tw-text-black">@lang('lang_v1.edit_stock_transfer')</h1>
+    <h1 class="tw-text-xl md:tw-text-3xl tw-font-bold tw-text-black">{{ ($asked ?? false) ? __('branchx.asked_title', ['to' => $business_locations[$purchase_transfer->location_id] ?? '']) : __('lang_v1.edit_stock_transfer') }}</h1>
+    @if ($asked ?? false)
+        <div class="alert alert-warning" id="bt_asked_note" style="margin-top:8px">@lang('branchx.asked_lead', ['to' => $business_locations[$purchase_transfer->location_id] ?? ''])</div>
+    @endif
 </section>
 
 <!-- Main content -->
@@ -33,8 +36,8 @@
 				</div>
 				<div class="col-sm-4">
 					<div class="form-group">
-						{!! Form::label('status', __('sale.status').':*') !!} @show_tooltip(__('lang_v1.completed_status_help'))
-						{!! Form::select('status', $statuses, $sell_transfer->status, ['class' => 'form-control select2', 'placeholder' => __('messages.please_select'), 'required', 'id' => 'status']); !!}
+						{!! Form::label('status', __('sale.status').':*') !!} @show_tooltip(__('branchx.status_help'))
+						{!! Form::select('status', $statuses, ($asked ?? false) ? 'in_transit' : $sell_transfer->status, ['class' => 'form-control select2', 'placeholder' => __('messages.please_select'), 'required', 'id' => 'status']); !!}
 					</div>
 				</div>
 				<div class="clearfix"></div>

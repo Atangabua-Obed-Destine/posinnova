@@ -542,6 +542,7 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::post('whatsapp-receipts', [\App\Http\Controllers\CustomerWhatsAppController::class, 'save']);
     Route::post('whatsapp-receipts/check', [\App\Http\Controllers\CustomerWhatsAppController::class, 'checkTemplates']);
     Route::get('whatsapp-receipts/sale/{id}', [\App\Http\Controllers\CustomerWhatsAppController::class, 'sale'])->whereNumber('id');
+    Route::get('whatsapp-receipts/delivery/{id}', [\App\Http\Controllers\CustomerWhatsAppController::class, 'delivery'])->whereNumber('id');
     Route::get('whatsapp-receipts/payment/{id}', [\App\Http\Controllers\CustomerWhatsAppController::class, 'payment'])->whereNumber('id');
 
     // PosInnova accounting (Settings › Modules › Accounting): the paxhitestbed ledger

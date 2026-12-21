@@ -34,6 +34,7 @@ class CustomerWhatsApp
     const DEFAULTS = [
         'receipt' => 0,        // the receipt after each sale
         'payment' => 0,        // a message for each payment received
+        'delivery' => 0,       // the customer told when the delivery is planned, on its way, delivered (Deliveries)
         'scope' => 'till',     // till: sales of the till only | all: patients, hotel, pressing, gym bills too
         'lang' => 'fr',
         'items' => 1,          // list the items in the message sent from the counter
@@ -80,7 +81,7 @@ class CustomerWhatsApp
     public static function save($business_id, array $values)
     {
         $s = array_merge(self::settings($business_id), array_intersect_key($values, self::DEFAULTS));
-        foreach (['receipt', 'payment', 'items'] as $k) {
+        foreach (['receipt', 'payment', 'delivery', 'items'] as $k) {
             $s[$k] = empty($s[$k]) ? 0 : 1;
         }
         DB::table('customer_wa_settings')->updateOrInsert(['business_id' => $business_id], ['settings' => json_encode($s), 'updated_at' => now()]);
@@ -102,7 +103,7 @@ class CustomerWhatsApp
     {
         $s = self::settings($business_id);
 
-        return ! empty($s['receipt']) || ! empty($s['payment']);
+        return ! empty($s['receipt']) || ! empty($s['payment']) || ! empty($s['delivery']);
     }
 
     public static function templateName($business_id, $kind)
@@ -425,6 +426,22 @@ class CustomerWhatsApp
         }
     }
 
+    /**
+     * A sale's delivery changed (status or day): the customer is told (App\Utils\Deliveries). Free text only:
+     * it goes by itself when the customer wrote to the business within 24 hours, else from the counter.
+     */
+    public static function deliveryChanged(Transaction $t, $before_status, $before_date)
+    {
+        try {
+            if (! self::settings($t->business_id)['delivery'] || ! self::saleFits($t) || ! Deliveries::worthTelling($t, $before_status, $before_date)) {
+                return;
+            }
+            self::collect('delivery', $t->id);
+        } catch (\Throwable $e) {
+            Log::warning('Customer WhatsApp delivery: '.$e->getMessage());
+        }
+    }
+
     /** A payment was added (TransactionPaymentAdded, maybe still inside its database transaction). */
     public static function paymentAdded(TransactionPayment $p)
     {
@@ -474,7 +491,7 @@ class CustomerWhatsApp
                 continue;
             }
             try {
-                $item = $kind === 'receipt' ? self::decideSale($id) : self::decidePayment($id, $receipts);
+                $item = $kind === 'receipt' ? self::decideSale($id) : ($kind === 'delivery' ? self::decideDelivery($id) : self::decidePayment($id, $receipts));
             } catch (\Throwable $e) {
                 Log::warning('Customer WhatsApp: '.$e->getMessage());
                 $item = null;
@@ -505,6 +522,23 @@ class CustomerWhatsApp
 
         return ['kind' => 'receipt', 'id' => $t->id, 'business_id' => $bid, 'to' => $to, 'name' => self::name($t->contact),
             'mode' => self::automatic($bid, 'receipt', $to) ? 'auto' : 'link'];
+    }
+
+    private static function decideDelivery($id)
+    {
+        $t = Transaction::with('contact')->find($id);
+        if (! $t || ! $t->contact) {
+            return null;
+        }
+        $bid = $t->business_id;
+        $to = self::number($t->contact);
+        if (! $to || self::stopped($bid, $to)) {
+            return null;
+        }
+        // no Meta template for it: by itself only inside the 24 hours after the customer's last message
+        $auto = self::account($bid) && ClinicWhatsApp::canReply($bid, $to);
+
+        return ['kind' => 'delivery', 'id' => $t->id, 'business_id' => $bid, 'to' => $to, 'name' => self::name($t->contact), 'mode' => $auto ? 'auto' : 'link'];
     }
 
     private static function decidePayment($id, array $receipts)
@@ -570,12 +604,13 @@ class CustomerWhatsApp
     /** The wa.me link with the message ready (no number: WhatsApp asks whom to send it to). */
     public static function link($kind, $id)
     {
-        if ($kind === 'receipt') {
+        if ($kind === 'receipt' || $kind === 'delivery') {
             $t = Transaction::with('contact')->find($id);
             if (! $t || ! $t->contact) {
                 return null;
             }
-            $text = self::saleText($t, self::settings($t->business_id)['lang']);
+            $lang = self::settings($t->business_id)['lang'];
+            $text = $kind === 'delivery' ? Deliveries::text($t, $lang) : self::saleText($t, $lang);
             $to = self::number($t->contact);
         } else {
             $p = TransactionPayment::find($id);
@@ -597,7 +632,7 @@ class CustomerWhatsApp
     public static function sendNow($kind, $id, $user_id = null)
     {
         try {
-            if ($kind === 'receipt') {
+            if ($kind === 'receipt' || $kind === 'delivery') {
                 $t = Transaction::with('contact')->find($id);
                 $c = $t ? $t->contact : null;
                 $p = null;
@@ -616,12 +651,17 @@ class CustomerWhatsApp
                 return null;
             }
             $lang = self::settings($bid)['lang'];
-            $params = $kind === 'receipt' ? self::saleParams($t, $lang) : self::paymentParams($p, $lang);
             $meta = ['kind' => 'cust_'.$kind, 'contact_id' => $c->id, 'created_by' => $user_id ?: auth()->id()];
-            if (ClinicWhatsApp::canReply($bid, $to)) {
+            if ($kind === 'delivery') {
+                if (! ClinicWhatsApp::canReply($bid, $to)) {
+                    return null;
+                }
+                $msg = ClinicWhatsApp::sendText($acc, $to, Deliveries::text($t, $lang), $meta);
+            } elseif (ClinicWhatsApp::canReply($bid, $to)) {
                 $text = $kind === 'receipt' ? self::saleText($t, $lang) : self::paymentText($p, $lang);
                 $msg = ClinicWhatsApp::sendText($acc, $to, $text, $meta);
             } else {
+                $params = $kind === 'receipt' ? self::saleParams($t, $lang) : self::paymentParams($p, $lang);
                 $tpl = self::templateName($bid, $kind);
                 if (strtoupper((string) $acc->templateStatus($tpl, $lang)) !== 'APPROVED') {
                     return null;
@@ -647,7 +687,7 @@ class CustomerWhatsApp
 
         return ClinicWhatsappMessage::where('business_id', $t->business_id)
             ->where(fn ($q) => $q->where('transaction_id', $t->id)->orWhereIn('transaction_payment_id', $pids->all() ?: [0]))
-            ->whereIn('kind', ['cust_receipt', 'cust_payment'])->orderByDesc('id')->get();
+            ->whereIn('kind', ['cust_receipt', 'cust_payment', 'cust_delivery'])->orderByDesc('id')->get();
     }
 
     /** Example values of a message, for Meta's template form. */

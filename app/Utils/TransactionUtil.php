@@ -156,6 +156,8 @@ class TransactionUtil extends Util
             'additional_expense_key_3' => ! empty($input['additional_expense_key_3']) ? $input['additional_expense_key_3'] : null,
             'additional_expense_key_4' => ! empty($input['additional_expense_key_4']) ? $input['additional_expense_key_4'] : null,
             'is_kitchen_order' => ! empty($input['is_kitchen_order']) ? 1 : 0,
+            // PosInnova: the day the customer's goods are delivered (furniture, appliances: planned at the order)
+            'delivery_date' => \App\Utils\Deliveries::parseDate($input['delivery_date'] ?? null),
 
         ]);
 
@@ -294,6 +296,10 @@ class TransactionUtil extends Util
 
         if (! empty($input['transaction_date'])) {
             $update_date['transaction_date'] = $input['transaction_date'];
+        }
+        // PosInnova: the delivery day, when the form has it (the till's own edit does not send it: kept)
+        if (array_key_exists('delivery_date', (array) $input)) {
+            $update_date['delivery_date'] = \App\Utils\Deliveries::parseDate($input['delivery_date']);
         }
 
         $transaction->fill($update_date);
@@ -5543,6 +5549,7 @@ class TransactionUtil extends Util
                     'transactions.rp_earned',
                     'transactions.types_of_service_id',
                     'transactions.shipping_status',
+                    'transactions.delivery_date',
                     'transactions.pay_term_number',
                     'transactions.pay_term_type',
                     'transactions.additional_notes',

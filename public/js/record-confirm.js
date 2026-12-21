@@ -267,7 +267,9 @@
     function check(form, url, then, onCancel) {
         setHidden(form, 'unusual_ack', '');
         setHidden(form, 'unusual_reason', '');
-        $.ajax({ method: 'POST', url: url, data: $(form).serialize(), dataType: 'json', timeout: 30000 })
+        // an edit form carries _method=PUT: sent as is, the check was refused (405) and its warnings never shown
+        var data = $.param($(form).serializeArray().filter(function (f) { return f.name !== '_method'; }));
+        $.ajax({ method: 'POST', url: url, data: data, dataType: 'json', timeout: 30000 })
             .done(function (u) {
                 unusual(u, function (f) {
                     $.each(f, function (k, v) { setHidden(form, k, v); });

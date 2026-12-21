@@ -1469,6 +1469,23 @@ class ProductController extends Controller
                 }
             }
 
+            // PosInnova (BranchTransfers): what the OTHER branches hold, quantities only, so a seller kept to one branch
+            // can say "Douala has it, we can bring it" (the till shows it under the item, also when it is out of stock here)
+            if (! $is_multi_location_search && ! empty($location_id) && count($result) > 0) {
+                try {
+                    $pi_else = \App\Utils\BranchTransfers::elsewhere((int) $business_id, (int) $location_id, collect($result)->pluck('variation_id')->filter()->unique()->values()->all());
+                    if ($pi_else) {
+                        foreach ($result as $item) {
+                            if (! empty($pi_else[$item->variation_id])) {
+                                $item->elsewhere = $pi_else[$item->variation_id];
+                            }
+                        }
+                    }
+                } catch (\Throwable $e) {
+                    // the search never fails because of this note
+                }
+            }
+
             // PosInnova: a code that was SCANNED or entered (the till's Enter path sends exact_code_wins)
             // adds the product whose code is exactly that, even when the code also appears inside other
             // codes or names ("OXY" is inside "DOXY"): it used to find two and only open a list. Typing
@@ -1791,7 +1808,7 @@ class ProductController extends Controller
         // check for products quota
         if(! $this->moduleUtil->isQuotaAvailable('products', $business_id)) {
             return $output = ['success' => 0,
-                'msg' => __('superadmin::lang.max_products'),
+                'msg' => $this->moduleUtil->quotaMessage('products', $business_id),
             ];
         }
 

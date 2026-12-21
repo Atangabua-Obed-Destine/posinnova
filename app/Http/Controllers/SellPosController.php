@@ -2110,6 +2110,8 @@ class SellPosController extends Controller
                 DB::beginTransaction();
 
                 $transaction = $this->transactionUtil->updateSellTransaction($id, $business_id, $input, $invoice_total, $user_id);
+                // PosInnova: the delivery planned or moved on the sale: the customer told (App\Utils\Deliveries)
+                \App\Utils\CustomerWhatsApp::deliveryChanged($transaction, $transaction_before->shipping_status, $transaction_before->delivery_date);
 
                 //update service staff timer
                 if (!$is_direct_sale && $transaction->status == 'final') {
