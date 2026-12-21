@@ -18,7 +18,7 @@
     } elseif ($prefill) {
         $src = $prefill['lines'];
     }
-    $loc0 = old('location_id', $pr ? $pr->location_id : ($prefill['location_id'] ?? (count($locations) === 1 ? array_key_first($locations) : null)));
+    $loc0 = old('location_id', $pr ? $pr->location_id : ($prefill['location_id'] ?? (count($locations) === 1 ? collect($locations)->keys()->first() : null)));
     $known = collect((new \App\Utils\PurchaseAssistant())->items($bid, array_filter(array_column($src, 'variation_id')), (int) $loc0))->keyBy('vid');
     $lines = [];
     foreach ($src as $l) {
