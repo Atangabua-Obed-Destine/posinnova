@@ -5338,6 +5338,8 @@ class TransactionUtil extends Util
 
         //PosInnova online channels: a sale that rang an E-Ride order up is gone, so the order is waiting again.
         \App\Utils\ChannelOrders::afterDelete($business_id, $transaction_id);
+        //PosInnova online shop: the same for an order from the shop link.
+        \App\Utils\Shop::afterDelete($business_id, $transaction_id);
 
         $output = [
             'success' => true,

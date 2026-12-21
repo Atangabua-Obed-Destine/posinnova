@@ -516,6 +516,27 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
         Route::post('/pos/unbill', [$C, 'posUnbill']);
     });
 
+    // PosInnova online shop (Settings › Modules › Online shop): orders from the shop link / QR code
+    Route::prefix('online-shop')->group(function () {
+        $S = \App\Http\Controllers\ShopController::class;
+        Route::get('/', fn () => redirect()->to(url('online-shop/orders')));
+        Route::get('/orders', [$S, 'index']);
+        Route::get('/orders/{id}', [$S, 'show'])->whereNumber('id');
+        Route::get('/orders/{id}/cart', [$S, 'cart'])->whereNumber('id');
+        Route::post('/orders/{id}/accept', [$S, 'accept'])->whereNumber('id');
+        Route::post('/orders/{id}/decline', [$S, 'decline'])->whereNumber('id');
+        Route::post('/orders/{id}/ready', [$S, 'ready'])->whereNumber('id');
+        Route::post('/orders/{id}/cancel', [$S, 'cancel'])->whereNumber('id');
+        Route::post('/orders/{id}/refunded', [$S, 'refunded'])->whereNumber('id');
+        Route::get('/settings', [$S, 'settings']);
+        Route::post('/settings/{location_id}', [$S, 'save'])->whereNumber('location_id');
+        Route::post('/settings/{location_id}/test', [$S, 'testKeys'])->whereNumber('location_id');
+        Route::get('/poster/{location_id}', [$S, 'poster'])->whereNumber('location_id');
+        Route::post('/hidden/categories', [$S, 'hideCategories']);
+        Route::post('/hidden/product', [$S, 'hideProduct']);
+        Route::get('/find-products', [$S, 'findProducts']);
+    });
+
     // PosInnova accounting (Settings › Modules › Accounting): the paxhitestbed ledger
     require __DIR__.'/ledger.php';
 
@@ -1490,6 +1511,21 @@ Route::middleware(['setData', 'language'])->prefix('c')->name('clinic-public.')-
 Route::middleware(['setData'])->prefix('q')->group(function () {
     Route::get('{token}', [\App\Http\Controllers\PriceRequestPublicController::class, 'show'])->where('token', '[A-Za-z0-9]{30,64}');
     Route::post('{token}', [\App\Http\Controllers\PriceRequestPublicController::class, 'answer'])->where('token', '[A-Za-z0-9]{30,64}')->middleware('throttle:20,1');
+});
+
+// PosInnova online shop: the customer's side (link and QR code) — no login; Fapshi's webhook under /webhook
+Route::middleware(['setData'])->group(function () {
+    $P = \App\Http\Controllers\ShopPublicController::class;
+    Route::get('shop', [$P, 'home']);
+    Route::get('shop/{slug}', [$P, 'show'])->where('slug', '[a-z0-9-]{3,60}');
+    Route::get('shop/{slug}/items', [$P, 'items'])->where('slug', '[a-z0-9-]{3,60}')->middleware('throttle:300,1');
+    Route::get('shop/{slug}/img/{variation}', [$P, 'img'])->where('slug', '[a-z0-9-]{3,60}')->whereNumber('variation');
+    Route::post('shop/{slug}/order', [$P, 'order'])->where('slug', '[a-z0-9-]{3,60}')->middleware('throttle:30,1');
+    Route::get('shop/{slug}/o/{token}', [$P, 'track'])->where(['slug' => '[a-z0-9-]{3,60}', 'token' => '[A-Za-z0-9]{40}']);
+    Route::get('shop/{slug}/o/{token}/status', [$P, 'status'])->where(['slug' => '[a-z0-9-]{3,60}', 'token' => '[A-Za-z0-9]{40}'])->middleware('throttle:300,1');
+    Route::post('shop/{slug}/o/{token}/cancel', [$P, 'cancel'])->where(['slug' => '[a-z0-9-]{3,60}', 'token' => '[A-Za-z0-9]{40}'])->middleware('throttle:60,1');
+    Route::post('shop/{slug}/o/{token}/pay', [$P, 'pay'])->where(['slug' => '[a-z0-9-]{3,60}', 'token' => '[A-Za-z0-9]{40}'])->middleware('throttle:60,1');
+    Route::post('webhook/fapshi-shop/{code}', [$P, 'webhook'])->where('code', '[a-z0-9]{20}')->middleware('throttle:60,1');
 });
 
 Route::middleware(['setData', 'language'])->prefix('portal')->name('portal.')->group(function () {

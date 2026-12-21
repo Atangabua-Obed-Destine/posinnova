@@ -600,6 +600,10 @@ class ModuleUtil extends Util
             'eride' => ['name' => __('channel.module'),
                 'tooltip' => __('channel.module_tooltip'),
             ],
+            // PosInnova: the business's own online shop (a link and a QR code; pickup orders rung up on the POS)
+            'shop' => ['name' => __('shop.module'),
+                'tooltip' => __('shop.module_tooltip'),
+            ],
         ];
     }
 

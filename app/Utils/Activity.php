@@ -49,7 +49,10 @@ class Activity
         // price requests: suppliers' answers, requests to approve, answers closed to choose from (PriceRequests)
         $rfq = PriceRequests::bubbleOn($user, $business_id);
 
-        return ($clinic || $channel || $remind || $hi || $count || $tests || $hotel || $rfq) ? ['clinic' => $clinic, 'channel' => $channel, 'remind' => $remind, 'hi' => $hi, 'count' => $count, 'tests' => $tests, 'hotel' => $hotel, 'rfq' => $rfq] : null;
+        // online shop: new orders to answer, paid ones to ring up, money to send back (Shop)
+        $shop = Shop::bubbleOn($user, $business_id);
+
+        return ($clinic || $channel || $remind || $hi || $count || $tests || $hotel || $rfq || $shop) ? ['clinic' => $clinic, 'channel' => $channel, 'remind' => $remind, 'hi' => $hi, 'count' => $count, 'tests' => $tests, 'hotel' => $hotel, 'rfq' => $rfq, 'shop' => $shop] : null;
     }
 
     /** Reminders are on unless the business switched them off (Business settings). */
@@ -116,6 +119,13 @@ class Activity
                 \Illuminate\Support\Facades\Log::warning('Activity: price request items failed', ['error' => $e->getMessage()]);
             }
         }
+        if (! empty($src['shop'])) {
+            try {
+                $items = array_merge($items, Shop::bubble($user, $business_id, $src['shop']));
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Activity: online shop items failed', ['error' => $e->getMessage()]);
+            }
+        }
         if (! empty($src['hi'])) {
             try {
                 $items = array_merge($items, \App\EdutrustPay\Indicators\Workflow::reminders($user, (int) $business_id, $quick));
@@ -127,7 +137,7 @@ class Activity
 
         // PosInnova: how soon the widget asks again. Every 5 s only for live work (E-Ride orders and
         // hotel requests, the clinic's queues and bookings); reminders alone change slowly: 30 s.
-        $poll = ($src['channel'] || $src['clinic'] || ! empty($src['hotel'])) ? 5 : 30;
+        $poll = ($src['channel'] || $src['clinic'] || ! empty($src['hotel']) || ! empty($src['shop'])) ? 5 : 30;
 
         return ['items' => $items, 'needs' => $needs, 'total' => count($items), 'poll' => $poll];
     }

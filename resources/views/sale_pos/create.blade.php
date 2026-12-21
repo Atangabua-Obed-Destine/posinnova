@@ -199,6 +199,10 @@
     @if (! empty($channel_locations) && auth()->user()->can('sell.create'))
         @include('channel.pos_panel')
     @endif
+    {{-- PosInnova online shop: "Ring up" an order from the shop link --}}
+    @if (\App\Utils\Shop::on() && auth()->user()->can('sell.create'))
+        @include('shop.pos_panel')
+    @endif
 
     <!-- Call restaurant module if defined -->
     @if (in_array('tables', $enabled_modules) ||

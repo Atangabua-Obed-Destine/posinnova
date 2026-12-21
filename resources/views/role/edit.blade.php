@@ -709,6 +709,15 @@
                   </label>
                 </div>
               </div>
+              {{-- PosInnova: online shop orders (App\Utils\Shop) --}}
+              <div class="col-md-12">
+                <div class="checkbox">
+                  <label>
+                    {!! Form::checkbox('permissions[]', 'shop.orders', in_array('shop.orders', $role_permissions),
+                    [ 'class' => 'input-icheck']); !!} {{ __( 'shop.perm_orders' ) }}
+                  </label>
+                </div>
+              </div>
 
             </div>
           </div>

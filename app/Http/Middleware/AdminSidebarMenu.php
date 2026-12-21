@@ -903,6 +903,23 @@ class AdminSidebarMenu
                 )->order(84);
             }
 
+            // PosInnova online shop: the orders from the shop link / QR code, and the owner's settings
+            if (in_array('shop', $enabled_modules) && (\App\Utils\Shop::canHandle() || \App\Utils\Shop::canSetUp())) {
+                $menu->dropdown(
+                    __('shop.menu'),
+                    function ($sub) {
+                        $on = request()->segment(1) == 'online-shop';
+                        if (\App\Utils\Shop::canHandle()) {
+                            $sub->url(url('online-shop/orders'), __('shop.menu_orders'), ['icon' => '', 'active' => $on && request()->segment(2) == 'orders']);
+                        }
+                        if (\App\Utils\Shop::canSetUp()) {
+                            $sub->url(url('online-shop/settings'), __('shop.menu_settings'), ['icon' => '', 'active' => $on && request()->segment(2) == 'settings']);
+                        }
+                    },
+                    ['icon' => '<svg aria-hidden="true" class="tw-size-5 tw-shrink-0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round"><path stroke="none" d="M0 0h24v24H0z" fill="none"></path><path d="M3 21l18 0"></path><path d="M3 7v1a3 3 0 0 0 6 0v-1m0 1a3 3 0 0 0 6 0v-1m0 1a3 3 0 0 0 6 0v-1h-18l2 -4h14l2 4"></path><path d="M5 21l0 -10.15"></path><path d="M19 21l0 -10.15"></path><path d="M9 21v-4a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v4"></path></svg>']
+                )->order(84.5);
+            }
+
             //Expense dropdown
             if (in_array('expenses', $enabled_modules) && (auth()->user()->can('all_expense.access') || auth()->user()->can('view_own_expense'))) {
                 $menu->dropdown(

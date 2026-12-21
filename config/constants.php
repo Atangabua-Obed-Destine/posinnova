@@ -59,6 +59,10 @@ return [
     // Each business at its own sub-address, {web name}.{this domain} (e.g. gents-clinic.pos.innovakickstarter.com):
     // its sign-in page, and installed as its own app. Empty (local installations): off, nothing changes.
     'business_subdomains' => env('BUSINESS_SUBDOMAINS', ''),
+
+    // PosInnova online shop: Fapshi (Mobile Money) addresses; a test bed points the sandbox at a fake
+    'fapshi_sandbox_url' => env('FAPSHI_SANDBOX_URL', 'https://sandbox.fapshi.com'),
+    'fapshi_live_url' => env('FAPSHI_LIVE_URL', 'https://live.fapshi.com'),
     // The server's public IP address, shown to a business that brings its own domain name (its DNS points
     // there). Empty: looked up from BUSINESS_SUBDOMAINS.
     'server_ip' => env('SERVER_IP', ''),

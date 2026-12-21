@@ -714,6 +714,15 @@
                   </label>
                 </div>
               </div>
+              {{-- PosInnova: online shop orders (App\Utils\Shop) --}}
+              <div class="col-md-12">
+                <div class="checkbox">
+                  <label>
+                    {!! Form::checkbox('permissions[]', 'shop.orders', false,
+                    [ 'class' => 'input-icheck']); !!} {{ __( 'shop.perm_orders' ) }}
+                  </label>
+                </div>
+              </div>
 
             </div>
           </div>

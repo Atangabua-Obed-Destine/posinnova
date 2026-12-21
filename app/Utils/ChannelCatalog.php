@@ -23,10 +23,11 @@ use Illuminate\Support\Facades\DB;
 class ChannelCatalog
 {
     /** Published variation ids of the link's location, optionally limited to $only. */
-    public static function publishedQuery(ChannelLink $link, array $only = null)
+    public static function publishedQuery(ChannelLink $link, array $only = null, $all = false)
     {
+        // $all (the online shop's "everything this branch sells"): every product but those marked never online
         $q = DB::table('products as p')
-            ->join('channel_products as cp', function ($j) {
+            ->{$all ? 'leftJoin' : 'join'}('channel_products as cp', function ($j) {
                 $j->on('cp.product_id', '=', 'p.id')->on('cp.business_id', '=', 'p.business_id');
             })
             ->join('variations as v', 'v.product_id', '=', 'p.id')
@@ -34,11 +35,17 @@ class ChannelCatalog
                 $j->on('pl.product_id', '=', 'p.id')->where('pl.location_id', '=', $link->location_id);
             })
             ->where('p.business_id', $link->business_id)
-            ->where('cp.publish', 1)->where('cp.never', 0)
             ->whereNull('v.deleted_at')
             ->where('p.is_inactive', 0)
             ->where('p.not_for_selling', 0)
             ->whereIn('p.type', ['single', 'variable']);
+        if ($all) {
+            $q->where(function ($w) {
+                $w->whereNull('cp.never')->orWhere('cp.never', 0);
+            });
+        } else {
+            $q->where('cp.publish', 1)->where('cp.never', 0);
+        }
         Product::hideSystemServices($q, 'p');
 
         $blocked = self::blockedCategories($link->business_id);
@@ -71,9 +78,9 @@ class ChannelCatalog
      *
      * @return array<int, array>
      */
-    public static function items(ChannelLink $link, array $only = null)
+    public static function items(ChannelLink $link, array $only = null, $all = false)
     {
-        $rows = self::publishedQuery($link, $only)
+        $rows = self::publishedQuery($link, $only, $all)
             ->leftJoin('product_variations as pv', 'pv.id', '=', 'v.product_variation_id')
             ->leftJoin('variation_location_details as vld', function ($j) use ($link) {
                 $j->on('vld.variation_id', '=', 'v.id')->where('vld.location_id', '=', $link->location_id);

@@ -697,6 +697,14 @@ class SellPosController extends Controller
                 }
             }
 
+            //PosInnova online shop: the order must be accepted, not rung up yet, and of this location.
+            if ($request->filled('shop_order_id')) {
+                $why = \App\Utils\Shop::ringRefusal((int) $request->session()->get('user.business_id'), (int) $request->input('shop_order_id'), (int) ($input['location_id'] ?? 0));
+                if ($why !== null) {
+                    return ['success' => 0, 'msg' => $why];
+                }
+            }
+
             //Check Customer credit limit
             $is_credit_limit_exeeded = $this->transactionUtil->isCustomerCreditLimitExeeded($input);
 
@@ -1021,6 +1029,11 @@ class SellPosController extends Controller
                 $channel_ring = null;
                 if ($request->filled('channel_order_id')) {
                     $channel_ring = \App\Utils\ChannelOrders::afterSale($transaction, $request->input('channel_order_id'));
+                }
+
+                //PosInnova online shop: the sale closes the order it rang up (collected).
+                if ($request->filled('shop_order_id')) {
+                    \App\Utils\Shop::afterSale($transaction, (int) $request->input('shop_order_id'));
                 }
 
                 $this->moduleUtil->getModuleData('after_sale_saved', ['transaction' => $transaction, 'input' => $input]);
