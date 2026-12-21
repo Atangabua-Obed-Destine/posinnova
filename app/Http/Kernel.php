@@ -39,6 +39,7 @@ class Kernel extends HttpKernel
             \Illuminate\Routing\Middleware\SubstituteBindings::class,
             \App\Http\Middleware\RecordActivity::class,   // what the request saved, for the activity log (App\Utils\AuditSweep)
             \App\Http\Middleware\LogPatientAccess::class,   // who opened which patient's file (App\Utils\PatientAccessLog)
+            \App\Http\Middleware\AttachCustomerWhatsApp::class,   // the customer's WhatsApp receipt / payment message (App\Utils\CustomerWhatsApp)
         ],
 
         'api' => [

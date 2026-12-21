@@ -18,6 +18,7 @@ class EventServiceProvider extends ServiceProvider
         // ],
         \App\Events\TransactionPaymentAdded::class => [
             \App\Listeners\AddAccountTransaction::class,
+            \App\Listeners\NotifyCustomerPayment::class,   // PosInnova: the customer is told on WhatsApp
         ],
 
         \App\Events\TransactionPaymentUpdated::class => [

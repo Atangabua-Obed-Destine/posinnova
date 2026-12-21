@@ -1053,6 +1053,8 @@ class SellPosController extends Controller
                     } catch (\Throwable $e) {
                         \Log::warning('new_sale notification failed: '.$e->getMessage());
                     }
+                    //PosInnova: the receipt on the customer's WhatsApp (sent after the answer, or a button on the till)
+                    \App\Utils\CustomerWhatsApp::afterSale($transaction);
                 }
 
                 SellCreatedOrModified::dispatch($transaction);

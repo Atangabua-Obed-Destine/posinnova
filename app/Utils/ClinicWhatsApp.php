@@ -682,6 +682,7 @@ class ClinicWhatsApp
             }
             // PosInnova hotel: no more automatic messages to this guest either
             HotelWhatsApp::stop($acc->business_id, $from);
+            CustomerWhatsApp::stop($acc->business_id, $from);
             $in->update(['status' => 'handled', 'handled_at' => now()]);
             self::sendText($acc, $from, __('clinic.wa_stop_ack', [], $lang ?? $acc->language), ['kind' => 'optout', 'contact_id' => $in->contact_id]);
 
@@ -804,6 +805,8 @@ class ClinicWhatsApp
         $mine = [$acc->tpl_confirmation, $acc->tpl_reminder, $acc->tpl_moved, $acc->tpl_doctor_request, $acc->tpl_doctor_update, $acc->tpl_portal_access, $acc->tpl_portal_code];
         // PosInnova hotel: the hotel's own messages
         $mine = array_merge($mine, HotelWhatsApp::templateNames($acc->business_id));
+        // PosInnova: the receipt and payment messages to customers
+        $mine = array_merge($mine, CustomerWhatsApp::templateNames($acc->business_id));
         $status = [];
         foreach ((array) ($json['data'] ?? []) as $t) {
             if (in_array($t['name'] ?? null, $mine, true)) {

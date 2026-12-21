@@ -216,6 +216,11 @@
                                 <button type="button" class="tw-dw-btn tw-dw-btn-xs tw-dw-btn-outline  tw-dw-btn-primary view_payment" data-href="{{ action([\App\Http\Controllers\TransactionPaymentController::class, 'viewPayment'], [$payment->id]) }}">
                                   <i class="fa fa-eye" aria-hidden="true"></i>
                                 </button>
+                              @if(in_array($transaction->type, ['sell', 'hms_booking', 'gym_subscription', 'opening_balance']) && empty($payment->is_return))
+                                {{-- PosInnova: tell the customer of this payment on WhatsApp (App\Utils\CustomerWhatsApp) --}}
+                                &nbsp;
+                                <a href="{{ action([\App\Http\Controllers\CustomerWhatsAppController::class, 'payment'], [$payment->id]) }}" target="_blank" rel="noopener" class="tw-dw-btn tw-dw-btn-xs tw-dw-btn-outline tw-dw-btn-success cw-pay-wa" title="{{ __('custwa.action_payment') }}"><i class="fab fa-whatsapp" aria-hidden="true"></i></a>
+                              @endif
                               @if(!empty($payment->document_path))
                                 &nbsp;
                                 <a href="{{$payment->document_path}}" class="tw-dw-btn tw-dw-btn-xs tw-dw-btn-outline  tw-dw-btn-accent" download="{{$payment->document_name}}"><i class="fa fa-download" data-toggle="tooltip" title="{{__('purchase.download_document')}}"></i></a>

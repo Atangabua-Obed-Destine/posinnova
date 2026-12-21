@@ -60,7 +60,7 @@
 @section('content')
 <section class="content-header">
     <h1 class="tw-text-xl md:tw-text-3xl tw-font-bold tw-text-black"><i class="fab fa-whatsapp" style="color:#16a34a;"></i> @lang('clinic.wa_title')
-        <small class="tw-text-gray-600">{{ $clinic ? __('clinic.wa_sub') : __('hotelwa.wa_page_sub') }}</small>
+        <small class="tw-text-gray-600">{{ $clinic ? __('clinic.wa_sub') : ($hotel ? __('hotelwa.wa_page_sub') : __('custwa.wa_page_sub')) }}</small>
     </h1>
 </section>
 
@@ -69,8 +69,8 @@
     <div class="wa-banner {{ $live ? 'is-live' : 'is-setup' }}" id="wa_banner">
         <div class="wa-big"><i class="fab fa-whatsapp"></i></div>
         <div style="flex:1; min-width:220px;">
-            <h3>{{ $live ? ($clinic ? __('clinic.wa_state_live') : __('hotelwa.wa_state_live')) : ($done == 0 ? __('clinic.wa_state_none') : __('clinic.wa_state_setup', ['n' => $done, 'total' => $total])) }}</h3>
-            <div class="text-muted">{{ $live ? ($clinic ? __('clinic.wa_state_live_sub', ['n' => $consenting, 'total' => $patients]) : __('hotelwa.wa_live_sub')) : __('clinic.wa_state_setup_sub') }}</div>
+            <h3>{{ $live ? ($clinic ? __('clinic.wa_state_live') : ($hotel ? __('hotelwa.wa_state_live') : __('custwa.wa_state_live'))) : ($done == 0 ? __('clinic.wa_state_none') : __('clinic.wa_state_setup', ['n' => $done, 'total' => $total])) }}</h3>
+            <div class="text-muted">{{ $live ? ($clinic ? __('clinic.wa_state_live_sub', ['n' => $consenting, 'total' => $patients]) : ($hotel ? __('hotelwa.wa_live_sub') : __('custwa.wa_live_sub'))) : __('clinic.wa_state_setup_sub') }}</div>
             <div class="wa-progress"><span style="width:{{ round(100 * $done / $total) }}%;"></span></div>
         </div>
         @if (! $live)
@@ -191,6 +191,25 @@
                                         </table>
                                         <div class="wa-step-note"><a href="{{ url('hotel/setup?tab=whatsapp') }}#ht_wa_tpls">{{ __('hotelwa.wa_hotel_texts') }}</a></div>
                                     @endif
+                                    @if (\App\Utils\CustomerWhatsApp::on($acc->business_id))
+                                        {{-- PosInnova: the receipt and payment messages to customers (texts in Settings › Receipts on WhatsApp) --}}
+                                        <table class="table table-condensed" style="margin:4px 0 6px; font-size:13px;" id="wa_cust_tpls">
+                                            <thead><tr><th>{{ __('custwa.title') }}</th><th>Français</th><th>English</th></tr></thead>
+                                            <tbody>
+                                                @foreach (\App\Utils\CustomerWhatsApp::KINDS as $kind)
+                                                    @php $tn = \App\Utils\CustomerWhatsApp::templateName($acc->business_id, $kind); @endphp
+                                                    <tr>
+                                                        <td><code>{{ $tn }}</code></td>
+                                                        @foreach (['fr', 'en'] as $lg)
+                                                            @php $ts = $acc->templateStatus($tn, $lg); @endphp
+                                                            <td>@if ($ts)<span class="label {{ $st_cls[$ts] ?? 'label-default' }}">{{ \Illuminate\Support\Facades\Lang::has('clinic.wa_tpl_state_' . strtolower($ts)) ? __('clinic.wa_tpl_state_' . strtolower($ts)) : $ts }}</span>@else<span class="text-muted">@lang('clinic.wa_tpl_missing')</span>@endif</td>
+                                                        @endforeach
+                                                    </tr>
+                                                @endforeach
+                                            </tbody>
+                                        </table>
+                                        <div class="wa-step-note"><a href="{{ url('whatsapp-receipts') }}#cw_tpls">{{ __('custwa.wa_texts') }}</a></div>
+                                    @endif
                                     <div class="wa-step-note">{{ $acc->templates_checked_at ? __('clinic.wa_templates_checked', ['date' => @format_datetime($acc->templates_checked_at)]) : __('clinic.wa_ck_templates_todo') }}
                                         {{ __('clinic.wa_templates_lang_note', ['lang' => $acc->language == 'fr' ? 'Français' : 'English']) }}</div>
                                     <form method="POST" action="{{ action([$W, 'checkTemplates']) }}">@csrf
@@ -298,6 +317,8 @@
         <div class="wa-guide">
             @if ($hotel)
                 <div class="wa-tip" id="wa_hotel_guide_note">{{ __('hotelwa.wa_guide_note') }} <a href="{{ url('hotel/setup?tab=whatsapp') }}#ht_wa_tpls">{{ __('hotelwa.wa_hotel_texts') }}</a></div>
+            @elseif (! $clinic)
+                <div class="wa-tip" id="wa_cust_guide_note">{{ __('custwa.wa_guide_note') }} <a href="{{ url('whatsapp-receipts') }}#cw_tpls">{{ __('custwa.wa_texts') }}</a></div>
             @endif
             @include(app()->getLocale() == 'fr' ? 'clinic.whatsapp.partials.guide_fr' : 'clinic.whatsapp.partials.guide_en')
         </div>
@@ -305,7 +326,7 @@
         <p class="text-muted" style="margin-top:0;">@lang('clinic.wa_log_help')</p>
         <div class="table-responsive">
             <table class="table table-condensed table-striped" style="font-size:13px;">
-                <thead><tr><th>@lang('lang_v1.date')</th><th></th><th>{{ $clinic ? __('lang_v1.patient') : __('hotelwa.guest') }}</th><th>@lang('clinic.wa_log_what')</th><th>@lang('lang_v1.status')</th></tr></thead>
+                <thead><tr><th>@lang('lang_v1.date')</th><th></th><th>{{ $clinic ? __('lang_v1.patient') : ($hotel ? __('hotelwa.guest') : __('contact.customer')) }}</th><th>@lang('clinic.wa_log_what')</th><th>@lang('lang_v1.status')</th></tr></thead>
                 <tbody>
                     @forelse ($log as $m)
                         <tr>

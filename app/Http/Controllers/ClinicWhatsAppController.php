@@ -21,7 +21,10 @@ class ClinicWhatsAppController extends Controller
     private function hospitalOn()
     {
         $enabled_modules = request()->session()->get('business.enabled_modules', []);
-        if (! is_array($enabled_modules) || (! in_array('hospital', $enabled_modules) && ! in_array('hotel', $enabled_modules))) {
+        // PosInnova: any business may connect its number (receipts and payments to customers); the
+        // replies inbox stays with the clinic and the hotel
+        if (! is_array($enabled_modules) || (! in_array('hospital', $enabled_modules) && ! in_array('hotel', $enabled_modules)
+            && ! (auth()->user()->can('business_settings.access') && \App\Utils\CustomerWhatsApp::on(request()->session()->get('user.business_id'))))) {
             abort(404);
         }
     }
@@ -36,7 +39,7 @@ class ClinicWhatsAppController extends Controller
     private function authorizeSetup()
     {
         $this->hospitalOn();
-        if (! auth()->user()->can('clinic_settings.manage') && ! (! self::isClinic() && auth()->user()->can('hotel.setup'))) {
+        if (! auth()->user()->can('clinic_settings.manage') && ! (! self::isClinic() && (auth()->user()->can('hotel.setup') || auth()->user()->can('business_settings.access')))) {
             abort(403, 'Unauthorized action.');
         }
 

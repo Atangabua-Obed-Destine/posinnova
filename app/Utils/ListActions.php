@@ -82,6 +82,10 @@ class ListActions
             if (! empty($row->visit_id) && \App\Utils\PatientReceipt::canPrint()) {
                 $html .= '<li><a href="'.action([\App\Http\Controllers\ClinicReceiptController::class, 'visit'], [$row->visit_id]).'?print=1" target="_blank" rel="noopener" class="pr-visit-receipt"><i class="fas fa-receipt" aria-hidden="true"></i> '.__('preceipt.btn_visit').'</a></li>';
             }
+            // PosInnova: the receipt on the customer's WhatsApp, ready to send (App\Utils\CustomerWhatsApp)
+            if ($row->status == 'final' && empty($row->is_suspend)) {
+                $html .= '<li><a href="'.action([\App\Http\Controllers\CustomerWhatsAppController::class, 'sale'], [$row->id]).'" target="_blank" rel="noopener" class="cw-sale-wa"><i class="fab fa-whatsapp" aria-hidden="true" style="color:#16a34a;"></i> '.__('custwa.action_receipt').'</a></li>';
+            }
             $html .= '<li class="divider"></li>';
             if (! $only_shipments) {
                 if ($row->is_direct_sale == 0 && ! auth()->user()->can('sell.update') &&

@@ -261,11 +261,17 @@
         </div>
     </div>
 @endforeach
-@else
+@elseif ($hotel ?? false)
 <h3>{{ __('hotelwa.wa_g_p4', [], 'fr') }}</h3>
 <h4 id="g14">{{ __('hotelwa.wa_g_s14', [], 'fr') }}</h4>
 <p>{{ __('hotelwa.wa_g_s14_text', [], 'fr') }}</p>
 <p><a class="btn btn-success btn-sm" href="{{ url('hotel/setup?tab=whatsapp') }}#ht_wa_tpls" id="wa_hotel_guide_texts"><i class="fas fa-bed"></i> {{ __('hotelwa.wa_hotel_texts', [], 'fr') }}</a></p>
+@else
+{{-- a shop: its receipt and payment messages (Settings › Receipts on WhatsApp, CustomerWhatsApp) --}}
+<h3>{{ __('custwa.g_p4', [], 'fr') }}</h3>
+<h4 id="g14">{{ __('custwa.g_s14', [], 'fr') }}</h4>
+<p>{{ __('custwa.g_s14_text', [], 'fr') }}</p>
+<p><a class="btn btn-success btn-sm" href="{{ url('whatsapp-receipts') }}#cw_tpls" id="wa_cust_guide_texts"><i class="fab fa-whatsapp"></i> {{ __('custwa.wa_texts', [], 'fr') }}</a></p>
 @endif
 
 <h3>Partie 5 : Mettre en marche (5 minutes)</h3>

@@ -1431,6 +1431,12 @@ class AdminSidebarMenu
                                 __('business.business_locations'),
                                 ['icon' => '', 'active' => request()->segment(1) == 'business-location']
                             );
+                            //PosInnova: receipts and payments to customers on WhatsApp
+                            $sub->url(
+                                action([\App\Http\Controllers\CustomerWhatsAppController::class, 'index']),
+                                __('custwa.menu'),
+                                ['icon' => '', 'active' => request()->segment(1) == 'whatsapp-receipts']
+                            );
                         }
                         //PosInnova: Repair payments, business Admins only
                         if (auth()->user()->can('superadmin') || auth()->user()->hasRole('Admin#'.request()->session()->get('user.business_id'))) {

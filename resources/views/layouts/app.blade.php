@@ -163,6 +163,8 @@
         @include('layouts.partials.javascripts')
         {{-- PosInnova: "check this before it is recorded" dialog for money operations --}}
         @include('layouts.partials.record_confirm')
+        {{-- PosInnova: the customer's receipt / payment on WhatsApp ("Send on WhatsApp" card) --}}
+        @include('layouts.partials.customer_wa')
 
         {{-- PosInnova hospital shifts: header shift badge countdown (non-POS pages) --}}
         @if (!$pos_layout && !empty(session('business.enable_shift')))
