@@ -43,7 +43,10 @@ class Activity
             $tests = null;
         }
 
-        return ($clinic || $channel || $remind || $hi || $count || $tests) ? ['clinic' => $clinic, 'channel' => $channel, 'remind' => $remind, 'hi' => $hi, 'count' => $count, 'tests' => $tests] : null;
+        // hotel guests on WhatsApp: bookings to confirm, what guests ask for, low ratings (HotelWhatsApp)
+        $hotel = HotelWhatsApp::bubbleOn($user, $business_id);
+
+        return ($clinic || $channel || $remind || $hi || $count || $tests || $hotel) ? ['clinic' => $clinic, 'channel' => $channel, 'remind' => $remind, 'hi' => $hi, 'count' => $count, 'tests' => $tests, 'hotel' => $hotel] : null;
     }
 
     /** Reminders are on unless the business switched them off (Business settings). */
@@ -96,6 +99,13 @@ class Activity
                 \Illuminate\Support\Facades\Log::warning('Activity: shared tests items failed', ['error' => $e->getMessage()]);
             }
         }
+        if (! empty($src['hotel'])) {
+            try {
+                $items = array_merge($items, HotelWhatsApp::bubble($user, $business_id));
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Activity: hotel WhatsApp items failed', ['error' => $e->getMessage()]);
+            }
+        }
         if (! empty($src['hi'])) {
             try {
                 $items = array_merge($items, \App\EdutrustPay\Indicators\Workflow::reminders($user, (int) $business_id, $quick));
@@ -107,7 +117,7 @@ class Activity
 
         // PosInnova: how soon the widget asks again. Every 5 s only for live work (E-Ride orders and
         // hotel requests, the clinic's queues and bookings); reminders alone change slowly: 30 s.
-        $poll = ($src['channel'] || $src['clinic']) ? 5 : 30;
+        $poll = ($src['channel'] || $src['clinic'] || ! empty($src['hotel'])) ? 5 : 30;
 
         return ['items' => $items, 'needs' => $needs, 'total' => count($items), 'poll' => $poll];
     }

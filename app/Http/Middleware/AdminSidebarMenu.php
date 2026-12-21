@@ -774,6 +774,10 @@ class AdminSidebarMenu
                             if ($hcan('hotel.housekeeping', 'hotel.front_desk')) {
                                 $sub->url(action([$H, 'housekeeping']), __('hotel.menu_housekeeping'), ['icon' => '', 'active' => $s1 && $s2 == 'housekeeping']);
                             }
+                            // PosInnova: what guests ask for on WhatsApp (towels, laundry, food, one more night...)
+                            if ($hcan('hotel.housekeeping', 'hotel.front_desk', 'hotel.reservations', 'hotel.manager')) {
+                                $sub->url(action([\App\Http\Controllers\HotelGuestRequestController::class, 'index']), __('hotelwa.menu_requests'), ['icon' => '', 'active' => $s1 && $s2 == 'requests']);
+                            }
                             if ($hcan('hotel.night_audit', 'hotel.reports')) {
                                 $sub->url(action([\App\Http\Controllers\HotelAuditController::class, 'index']), __('hotel.menu_audit'), ['icon' => '', 'active' => $s1 && $s2 == 'night-audit']);
                             }

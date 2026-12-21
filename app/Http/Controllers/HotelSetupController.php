@@ -9,6 +9,7 @@ use App\HotelRoomType;
 use App\Utils\Hotel;
 use App\Utils\HotelException;
 use App\Utils\HotelServices;
+use App\Utils\HotelWhatsApp;
 use Illuminate\Http\Request;
 
 /** PosInnova hotel: room types and rates, rooms, settings. */
@@ -18,7 +19,7 @@ class HotelSetupController extends HotelBaseController
     {
         $this->guard('hotel.setup');
         $biz = $this->biz();
-        $tab = in_array($request->input('tab'), ['types', 'rooms', 'settings'], true) ? $request->input('tab') : 'types';
+        $tab = in_array($request->input('tab'), ['types', 'rooms', 'settings', 'whatsapp'], true) ? $request->input('tab') : 'types';
         $types = HotelRoomType::where('business_id', $biz)->withCount(['rooms' => fn ($q) => $q->where('is_active', 1)])->orderBy('sort_order')->orderBy('id')->get();
         if ($types->isEmpty() && ! $request->has('tab')) {
             $tab = 'types';
@@ -31,7 +32,63 @@ class HotelSetupController extends HotelBaseController
             'num' => fn ($v) => $v === null ? '' : $this->money($v, false), 'today' => Hotel::today(),
             'eride_link' => \App\ChannelLink::where('business_id', $biz)->where('channel', \App\Utils\ChannelHotel::CHANNEL)->first(),
             'eride_on' => \App\ChannelLink::where('business_id', $biz)->where('channel', \App\Utils\ChannelHotel::CHANNEL)->exists(),
+            // PosInnova: the hotel on WhatsApp (App\Utils\HotelWhatsApp)
+            'wa' => [
+                'acc' => \App\Utils\ClinicWhatsApp::account($biz), 'cfg' => HotelWhatsApp::cfg($biz), 'ready' => HotelWhatsApp::ready($biz),
+                'can_connect' => self::can('hotel.setup') || self::can('clinic_settings.manage'),
+            ],
         ]);
+    }
+
+    /** PosInnova: the hotel on WhatsApp: booking chat, requests during the stay, automatic messages, texts for Meta. */
+    public function saveWhatsapp(Request $request)
+    {
+        $this->guard('hotel.setup');
+        $biz = $this->biz();
+        $time = fn ($k, $d) => preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', (string) $request->input($k)) ? $request->input($k) : $d;
+        $send = [];
+        foreach (HotelWhatsApp::KINDS as $k) {
+            $send[$k] = $request->boolean('send_'.$k) ? 1 : 0;
+        }
+        $tpl = [];
+        foreach (HotelWhatsApp::KINDS as $k) {
+            $v = strtolower(trim((string) $request->input('tpl_'.$k)));
+            if ($v !== '' && preg_match('/^[a-z0-9_]{1,100}$/', $v) && $v !== HotelWhatsApp::TPL_DEFAULTS[$k]) {
+                $tpl[$k] = $v;
+            }
+        }
+        $map = trim((string) $request->input('wa_map'));
+        if ($map !== '' && ! preg_match('#^https?://#i', $map)) {
+            $map = 'https://'.$map;
+        }
+
+        return $this->attempt(fn () => Hotel::saveSettings($biz, [
+            'wa_bot' => $request->boolean('wa_bot') ? 1 : 0,
+            'wa_requests' => $request->boolean('wa_requests') ? 1 : 0,
+            'wa_hold_hours' => max(0, min(168, (int) $request->input('wa_hold_hours', 24))),
+            'wa_pay_info' => mb_substr(trim((string) $request->input('wa_pay_info')), 0, 400),
+            'wa_wifi' => mb_substr(trim((string) $request->input('wa_wifi')), 0, 120),
+            'wa_map' => mb_substr($map, 0, 300),
+            'wa_reminder_time' => $time('wa_reminder_time', '18:00'),
+            'wa_checkout_msg_time' => $time('wa_checkout_msg_time', '08:00'),
+            'wa_send' => $send, 'wa_tpl' => $tpl,
+        ]), __('hotelwa.set_saved'), redirect()->action([self::class, 'index'], ['tab' => 'whatsapp']));
+    }
+
+    /** Asks Meta which of the hotel's messages are approved. */
+    public function checkWhatsappTemplates()
+    {
+        $this->guard('hotel.setup');
+        $acc = \App\Utils\ClinicWhatsApp::account($this->biz());
+        $back = redirect()->action([self::class, 'index'], ['tab' => 'whatsapp'])->withFragment('ht_wa_tpls');
+        if (! $acc || ! $acc->hasCredentials() || empty($acc->waba_id)) {
+            return $back->with('status', ['success' => 0, 'msg' => __('hotelwa.set_not_connected')]);
+        }
+        [$ok, $res] = \App\Utils\ClinicWhatsApp::checkTemplates($acc);
+
+        return $back->with('status', $ok
+            ? ['success' => 1, 'msg' => HotelWhatsApp::templatesReady($acc->fresh()) ? __('hotelwa.set_tpl_all_ok') : __('hotelwa.set_tpl_not_yet')]
+            : ['success' => 0, 'msg' => __('clinic.wa_action_failed', ['error' => $res])]);
     }
 
     private function typeData(Request $request)

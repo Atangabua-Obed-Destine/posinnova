@@ -574,6 +574,17 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
         Route::get('/night-audit/{id}', [$A, 'show'])->whereNumber('id');
         Route::get('/reports', [\App\Http\Controllers\HotelReportController::class, 'index']);
         Route::get('/setup', [$S, 'index']);
+        // PosInnova: the hotel on WhatsApp (settings, guest requests, ratings, deposit proofs)
+        Route::post('/setup/whatsapp', [$S, 'saveWhatsapp']);
+        Route::post('/setup/whatsapp/templates', [$S, 'checkWhatsappTemplates']);
+        $Q = \App\Http\Controllers\HotelGuestRequestController::class;
+        Route::get('/requests', [$Q, 'index']);
+        Route::post('/requests/{id}/finish', [$Q, 'finish'])->whereNumber('id');
+        Route::post('/requests/{id}/reply', [$Q, 'reply'])->whereNumber('id');
+        Route::get('/requests/{id}/media', [$Q, 'media'])->whereNumber('id');
+        Route::post('/ratings/{id}/seen', [$Q, 'ratingSeen'])->whereNumber('id');
+        Route::get('/reservations/{id}/proof', [$Q, 'proof'])->whereNumber('id');
+        Route::post('/reservations/{id}/whatsapp', [$Q, 'optIn'])->whereNumber('id');
         Route::post('/setup/types', [$S, 'storeType']);
         Route::post('/setup/types/{id}', [$S, 'updateType'])->whereNumber('id');
         Route::post('/setup/rooms', [$S, 'storeRooms']);

@@ -17,18 +17,26 @@ use Illuminate\Support\Str;
  */
 class ClinicWhatsAppController extends Controller
 {
+    /** The business is a clinic (hospital module) or, PosInnova, a hotel: both use this one WhatsApp number. */
     private function hospitalOn()
     {
         $enabled_modules = request()->session()->get('business.enabled_modules', []);
-        if (! is_array($enabled_modules) || ! in_array('hospital', $enabled_modules)) {
+        if (! is_array($enabled_modules) || (! in_array('hospital', $enabled_modules) && ! in_array('hotel', $enabled_modules))) {
             abort(404);
         }
+    }
+
+    private static function isClinic()
+    {
+        $m = request()->session()->get('business.enabled_modules', []);
+
+        return is_array($m) && in_array('hospital', $m);
     }
 
     private function authorizeSetup()
     {
         $this->hospitalOn();
-        if (! auth()->user()->can('clinic_settings.manage')) {
+        if (! auth()->user()->can('clinic_settings.manage') && ! (! self::isClinic() && auth()->user()->can('hotel.setup'))) {
             abort(403, 'Unauthorized action.');
         }
 
@@ -38,7 +46,8 @@ class ClinicWhatsAppController extends Controller
     private function authorizeInbox()
     {
         $this->hospitalOn();
-        if (! auth()->user()->can('appointment.manage') && ! auth()->user()->can('clinic_settings.manage')) {
+        if (! auth()->user()->can('appointment.manage') && ! auth()->user()->can('clinic_settings.manage')
+            && ! auth()->user()->can('hotel.front_desk') && ! auth()->user()->can('hotel.setup')) {
             abort(403, 'Unauthorized action.');
         }
 
@@ -62,9 +71,16 @@ class ClinicWhatsAppController extends Controller
             'registered' => (bool) $acc->registered_at,
             'secret' => ! empty($acc->app_secret),
             'webhook' => (bool) $acc->webhook_verified_at && ((bool) $acc->webhook_subscribed_at || (bool) $acc->last_webhook_at),
-            'templates' => ClinicWhatsApp::templatesReady($acc),
+            // the messages of each part of the business that uses WhatsApp (clinic, PosInnova hotel)
+            'templates' => (self::modules($acc->business_id, 'hospital') ? ClinicWhatsApp::templatesReady($acc) : true)
+                && (self::modules($acc->business_id, 'hotel') ? \App\Utils\HotelWhatsApp::templatesReady($acc) : true),
             'enabled' => $acc->ready(),
         ];
+    }
+
+    private static function modules($business_id, $module)
+    {
+        return in_array($module, (array) optional(\App\Business::find($business_id))->enabled_modules, true);
     }
 
     public function index(Request $request)
@@ -80,7 +96,11 @@ class ClinicWhatsAppController extends Controller
         $webhook_url = url('webhook/whatsapp');
         $privacy_url = url('privacy');
 
-        return view('clinic.whatsapp.index', compact('acc', 'checks', 'log', 'last_test', 'consenting', 'patients', 'tab', 'webhook_url', 'privacy_url'));
+        // PosInnova: a hotel (no hospital module) sees its own words and messages here
+        $clinic = self::isClinic();
+        $hotel = \App\Utils\Hotel::enabled($business_id);
+
+        return view('clinic.whatsapp.index', compact('acc', 'checks', 'log', 'last_test', 'consenting', 'patients', 'tab', 'webhook_url', 'privacy_url', 'clinic', 'hotel'));
     }
 
     public function save(Request $request)

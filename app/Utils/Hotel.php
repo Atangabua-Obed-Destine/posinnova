@@ -379,6 +379,8 @@ class Hotel
         $res->hold_until = null;
         $res->save();
         ChannelHotel::event($res, 'confirmed');
+        // PosInnova: the guest hears it on WhatsApp (when they agreed)
+        HotelWhatsApp::event($res, 'confirmed');
     }
 
     /**
@@ -400,6 +402,7 @@ class Hotel
                 ChannelHotel::event($res, $status === 'no_show' ? 'no_show' : ($why === 'lapsed' ? 'released' : 'cancelled'));
             }
         });
+        HotelWhatsApp::event($res, 'cancelled', $why, $user_id);
     }
 
     /**
@@ -488,7 +491,7 @@ class Hotel
 
         $day = self::hotelDay($res->business_id);
 
-        return DB::transaction(function () use ($res, $room_id, $guests, $keys, $user_id, $day, $s) {
+        $done = DB::transaction(function () use ($res, $room_id, $guests, $keys, $user_id, $day, $s) {
             // a late guest: the nights already gone are not theirs (after midnight, "today" is still the hotel day not yet closed)
             if ($res->arrival->lt($day)) {
                 $res->arrival = $day->toDateString();
@@ -541,6 +544,10 @@ class Hotel
 
             return $res->fresh(['room', 'roomType', 'contact']);
         });
+        // PosInnova: the welcome on WhatsApp (room, check-out day, Wi-Fi), when the guest agreed
+        HotelWhatsApp::event($done, 'checked_in', null, $user_id);
+
+        return $done;
     }
 
     /** Accepts dd/mm/yyyy (business format) or Y-m-d. */
@@ -647,7 +654,7 @@ class Hotel
         $folio = new HotelFolio();
         $today = self::today()->toDateString();
 
-        return DB::transaction(function () use ($res, $user_id, $allow_balance, $folio, $today) {
+        $done = DB::transaction(function () use ($res, $user_id, $allow_balance, $folio, $today) {
             // every night slept is on the bill, even if a night audit was missed (the arrival night always)
             $folio->catchUp($res, $user_id);
             // nights charged in advance but not slept: their unpaid invoices are cancelled
@@ -679,6 +686,10 @@ class Hotel
 
             return $res->fresh();
         });
+        // PosInnova: thanks and "how was your stay?" on WhatsApp, when the guest agreed
+        HotelWhatsApp::event($done, 'checked_out', null, $user_id);
+
+        return $done;
     }
 
     /** The late checkout fee due if the guest leaves now (0 when none). */

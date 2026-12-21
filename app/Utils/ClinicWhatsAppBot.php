@@ -55,6 +55,9 @@ class ClinicWhatsAppBot
         try {
             $bid = $acc->business_id;
             $session = ClinicWaSession::current($bid, $from);
+            if ($session && str_starts_with((string) $session->state, 'h:')) {
+                return false; // a hotel chat (App\Utils\HotelWhatsAppBot)
+            }
 
             // nothing in progress: only a clear booking intent starts the bot
             if (! $session) {

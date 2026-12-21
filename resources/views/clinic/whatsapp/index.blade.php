@@ -60,7 +60,7 @@
 @section('content')
 <section class="content-header">
     <h1 class="tw-text-xl md:tw-text-3xl tw-font-bold tw-text-black"><i class="fab fa-whatsapp" style="color:#16a34a;"></i> @lang('clinic.wa_title')
-        <small class="tw-text-gray-600">@lang('clinic.wa_sub')</small>
+        <small class="tw-text-gray-600">{{ $clinic ? __('clinic.wa_sub') : __('hotelwa.wa_page_sub') }}</small>
     </h1>
 </section>
 
@@ -69,8 +69,8 @@
     <div class="wa-banner {{ $live ? 'is-live' : 'is-setup' }}" id="wa_banner">
         <div class="wa-big"><i class="fab fa-whatsapp"></i></div>
         <div style="flex:1; min-width:220px;">
-            <h3>{{ $live ? __('clinic.wa_state_live') : ($done == 0 ? __('clinic.wa_state_none') : __('clinic.wa_state_setup', ['n' => $done, 'total' => $total])) }}</h3>
-            <div class="text-muted">{{ $live ? __('clinic.wa_state_live_sub', ['n' => $consenting, 'total' => $patients]) : __('clinic.wa_state_setup_sub') }}</div>
+            <h3>{{ $live ? ($clinic ? __('clinic.wa_state_live') : __('hotelwa.wa_state_live')) : ($done == 0 ? __('clinic.wa_state_none') : __('clinic.wa_state_setup', ['n' => $done, 'total' => $total])) }}</h3>
+            <div class="text-muted">{{ $live ? ($clinic ? __('clinic.wa_state_live_sub', ['n' => $consenting, 'total' => $patients]) : __('hotelwa.wa_live_sub')) : __('clinic.wa_state_setup_sub') }}</div>
             <div class="wa-progress"><span style="width:{{ round(100 * $done / $total) }}%;"></span></div>
         </div>
         @if (! $live)
@@ -121,9 +121,11 @@
                                         <input type="text" name="to" class="form-control input-sm" placeholder="{{ __('clinic.wa_test_to') }}" value="{{ old('to') }}" style="width:160px;" required aria-label="{{ __('clinic.wa_test_to') }}">
                                         <select name="which" class="form-control input-sm" aria-label="{{ __('clinic.wa_test_which') }}">
                                             <option value="hello_world">hello_world (Meta)</option>
+                                            @if ($clinic)
                                             <option value="confirmation">@lang('clinic.wa_kind_confirmation')</option>
                                             <option value="reminder">@lang('clinic.wa_kind_reminder')</option>
                                             <option value="moved">@lang('clinic.wa_kind_moved')</option>
+                                            @endif
                                         </select>
                                         <button class="btn btn-sm btn-success" {{ $acc->hasCredentials() ? '' : 'disabled' }}><i class="fab fa-whatsapp"></i> @lang('clinic.wa_send_test')</button>
                                     </form>
@@ -152,6 +154,7 @@
                                     @if ($acc->webhook_subscribed_at)<small class="text-success"><i class="fas fa-check"></i> {{ __('clinic.wa_subscribed_on', ['date' => @format_date($acc->webhook_subscribed_at)]) }}</small>@endif
                                     @break
                                 @case('templates')
+                                    @if ($clinic)
                                     <table class="table table-condensed" style="margin:4px 0 6px; font-size:13px;">
                                         <thead><tr><th>@lang('clinic.wa_template')</th><th>Français</th><th>English</th></tr></thead>
                                         <tbody>
@@ -167,6 +170,27 @@
                                             @endforeach
                                         </tbody>
                                     </table>
+                                    @endif
+                                    @if ($hotel)
+                                        {{-- PosInnova: the hotel's messages (texts and names in Hotel setup › WhatsApp) --}}
+                                        <table class="table table-condensed" style="margin:4px 0 6px; font-size:13px;" id="wa_hotel_tpls">
+                                            <thead><tr><th>{{ __('hotelwa.wa_hotel_msgs') }}</th><th>Français</th><th>English</th></tr></thead>
+                                            <tbody>
+                                                @php $hcfg = \App\Utils\HotelWhatsApp::cfg($acc->business_id); @endphp
+                                                @foreach (\App\Utils\HotelWhatsApp::KINDS as $kind)
+                                                    @php $tn = \App\Utils\HotelWhatsApp::templateName($acc->business_id, $kind); @endphp
+                                                    <tr class="{{ empty($hcfg['wa_send'][$kind]) ? 'text-muted' : '' }}">
+                                                        <td><code>{{ $tn }}</code>@if (empty($hcfg['wa_send'][$kind])) <small>(@lang('clinic.wa_off'))</small>@endif</td>
+                                                        @foreach (['fr', 'en'] as $lg)
+                                                            @php $ts = $acc->templateStatus($tn, $lg); @endphp
+                                                            <td>@if ($ts)<span class="label {{ $st_cls[$ts] ?? 'label-default' }}">{{ \Illuminate\Support\Facades\Lang::has('clinic.wa_tpl_state_' . strtolower($ts)) ? __('clinic.wa_tpl_state_' . strtolower($ts)) : $ts }}</span>@else<span class="text-muted">@lang('clinic.wa_tpl_missing')</span>@endif</td>
+                                                        @endforeach
+                                                    </tr>
+                                                @endforeach
+                                            </tbody>
+                                        </table>
+                                        <div class="wa-step-note"><a href="{{ url('hotel/setup?tab=whatsapp') }}#ht_wa_tpls">{{ __('hotelwa.wa_hotel_texts') }}</a></div>
+                                    @endif
                                     <div class="wa-step-note">{{ $acc->templates_checked_at ? __('clinic.wa_templates_checked', ['date' => @format_datetime($acc->templates_checked_at)]) : __('clinic.wa_ck_templates_todo') }}
                                         {{ __('clinic.wa_templates_lang_note', ['lang' => $acc->language == 'fr' ? 'Français' : 'English']) }}</div>
                                     <form method="POST" action="{{ action([$W, 'checkTemplates']) }}">@csrf
@@ -174,7 +198,7 @@
                                     @break
                                 @case('enabled')
                                     <div class="wa-step-note">{{ $live ? __('clinic.wa_ck_enabled_ok') : __('clinic.wa_ck_enabled_todo') }}
-                                        {{ __('clinic.wa_consent_count', ['n' => $consenting, 'total' => $patients]) }}</div>
+                                        @if ($clinic){{ __('clinic.wa_consent_count', ['n' => $consenting, 'total' => $patients]) }}@endif</div>
                                     @break
                             @endswitch
                             <a href="{{ action([$W, 'index'], ['tab' => 'guide']) }}#{{ $anchor }}" class="small"><i class="fas fa-book-open"></i> @lang('clinic.wa_how_to')</a>
@@ -194,6 +218,7 @@
                         <p class="help-block" style="margin-bottom:0;">@lang('clinic.wa_enabled_help')</p>
                     </div>
 
+                    @if ($clinic)
                     <div class="form-group">
                         <label>@lang('clinic.wa_what_to_send')</label>
                         <div class="checkbox" style="margin-top:0;"><label><input type="checkbox" name="send_confirmation" value="1" {{ $acc->send_confirmation ? 'checked' : '' }}> @lang('clinic.wa_send_confirmation')</label></div>
@@ -207,6 +232,17 @@
                         <div class="checkbox"><label><input type="checkbox" name="send_doctor_request" value="1" {{ $acc->send_doctor_request ? 'checked' : '' }}> @lang('clinic.wa_send_doctor_request')</label></div>
                         <p class="help-block" style="margin-bottom:0">@lang('clinic.wa_to_doctors_help')</p>
                     </div>
+                    @else
+                        {{-- PosInnova: a hotel: the clinic's messages stay as they are (the hotel's are in Hotel setup › WhatsApp) --}}
+                        @foreach (['send_confirmation', 'send_reminder', 'send_moved', 'reminder_buttons', 'send_portal_access', 'send_doctor_update', 'send_doctor_request'] as $f)
+                            <input type="hidden" name="{{ $f }}" value="{{ $acc->{$f} ? 1 : 0 }}">
+                        @endforeach
+                        <input type="hidden" name="reminder_time" value="{{ $acc->reminder_time ?: '18:00' }}">
+                        @foreach (\App\Utils\ClinicWhatsApp::KINDS as $kind)
+                            <input type="hidden" name="tpl_{{ $kind }}" value="{{ $acc->templateFor($kind) }}">
+                        @endforeach
+                        <div class="form-group"><a href="{{ url('hotel/setup?tab=whatsapp') }}" id="wa_hotel_settings"><i class="fas fa-bed"></i> {{ __('hotelwa.wa_hotel_settings') }}</a></div>
+                    @endif
                     <div class="form-group">
                         <label for="wa_language">@lang('clinic.wa_language')</label>
                         <select name="language" id="wa_language" class="form-control" style="max-width:260px;">
@@ -244,6 +280,7 @@
                             <label for="api_version">@lang('clinic.wa_api_version')</label>
                             <input type="text" name="api_version" id="api_version" class="form-control" style="max-width:140px;" value="{{ old('api_version', $acc->api_version) }}">
                         </div>
+                        @if ($clinic)
                         @foreach (\App\Utils\ClinicWhatsApp::KINDS as $kind)
                             <div class="form-group">
                                 <label for="tpl_{{ $kind }}">{{ __('clinic.wa_template_name_for', ['kind' => __('clinic.wa_kind_' . $kind)]) }}</label>
@@ -251,6 +288,7 @@
                             </div>
                         @endforeach
                         <p class="help-block">@lang('clinic.wa_template_names_help')</p>
+                        @endif
                     </details>
                     <button type="submit" class="tw-dw-btn tw-bg-gradient-to-r tw-from-indigo-600 tw-to-blue-500 tw-text-white tw-border-none tw-font-bold"><i class="fas fa-save"></i> @lang('messages.save')</button>
                 </form>
@@ -258,13 +296,16 @@
         </div>
     @elseif ($tab == 'guide')
         <div class="wa-guide">
+            @if ($hotel)
+                <div class="wa-tip" id="wa_hotel_guide_note">{{ __('hotelwa.wa_guide_note') }} <a href="{{ url('hotel/setup?tab=whatsapp') }}#ht_wa_tpls">{{ __('hotelwa.wa_hotel_texts') }}</a></div>
+            @endif
             @include(app()->getLocale() == 'fr' ? 'clinic.whatsapp.partials.guide_fr' : 'clinic.whatsapp.partials.guide_en')
         </div>
     @else
         <p class="text-muted" style="margin-top:0;">@lang('clinic.wa_log_help')</p>
         <div class="table-responsive">
             <table class="table table-condensed table-striped" style="font-size:13px;">
-                <thead><tr><th>@lang('lang_v1.date')</th><th></th><th>@lang('lang_v1.patient')</th><th>@lang('clinic.wa_log_what')</th><th>@lang('lang_v1.status')</th></tr></thead>
+                <thead><tr><th>@lang('lang_v1.date')</th><th></th><th>{{ $clinic ? __('lang_v1.patient') : __('hotelwa.guest') }}</th><th>@lang('clinic.wa_log_what')</th><th>@lang('lang_v1.status')</th></tr></thead>
                 <tbody>
                     @forelse ($log as $m)
                         <tr>

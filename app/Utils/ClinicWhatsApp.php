@@ -249,7 +249,7 @@ class ClinicWhatsApp
             'body' => $meta['body'] ?? null,
             'status' => 'queued',
             'created_by' => $meta['created_by'] ?? null,
-        ]);
+        ] + (isset($meta['reservation_id']) ? ['reservation_id' => $meta['reservation_id']] : []));
         [$ok, $json, $code, $error] = self::call($acc, 'POST', $acc->phone_number_id.'/messages',
             ['messaging_product' => 'whatsapp', 'recipient_type' => 'individual', 'to' => $to] + $message);
         if ($ok && ! empty($json['messages'][0]['id'])) {
@@ -504,6 +504,38 @@ class ClinicWhatsApp
         return $done;
     }
 
+    /**
+     * Downloads a picture or document a person sent (Meta keeps it about 30 days, behind the token) into
+     * storage/app/{dir}. Returns the stored path, or null. Only images and PDFs, at most 8 MB.
+     */
+    public static function downloadMedia(ClinicWhatsappAccount $acc, $media_id, $dir)
+    {
+        try {
+            if (! preg_match('/^\d{5,40}$/', (string) $media_id)) {
+                return null;
+            }
+            [$ok, $json] = self::call($acc, 'GET', $media_id);
+            $url = $ok ? ($json['url'] ?? null) : null;
+            $mime = strtolower((string) ($json['mime_type'] ?? ''));
+            $ext = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp', 'application/pdf' => 'pdf'][$mime] ?? null;
+            if (! $url || ! $ext || (int) ($json['file_size'] ?? 0) > 8 * 1024 * 1024 || ! str_starts_with($url, 'https://')) {
+                return null;
+            }
+            $res = Http::withToken((string) $acc->access_token)->timeout(20)->get($url);
+            if (! $res->successful() || strlen($res->body()) > 8 * 1024 * 1024) {
+                return null;
+            }
+            $path = trim($dir, '/').'/'.date('Ymd_His').'_'.\Illuminate\Support\Str::random(8).'.'.$ext;
+            \Illuminate\Support\Facades\Storage::disk('local')->put($path, $res->body());
+
+            return $path;
+        } catch (\Throwable $e) {
+            Log::warning('WhatsApp media download failed', ['business_id' => $acc->business_id, 'error' => $e->getMessage()]);
+
+            return null;
+        }
+    }
+
     /* ------------------------------------------------------------------ webhook */
 
     /** The account a webhook event is for (by Meta's phone number id). */
@@ -648,8 +680,18 @@ class ClinicWhatsApp
                     $lang = in_array($pd->whatsapp_language, ['en', 'fr']) ? $pd->whatsapp_language : $acc->language;
                 }
             }
+            // PosInnova hotel: no more automatic messages to this guest either
+            HotelWhatsApp::stop($acc->business_id, $from);
             $in->update(['status' => 'handled', 'handled_at' => now()]);
             self::sendText($acc, $from, __('clinic.wa_stop_ack', [], $lang ?? $acc->language), ['kind' => 'optout', 'contact_id' => $in->contact_id]);
+
+            return;
+        }
+
+        // PosInnova hotel: a guest's chat (book a room, ask for towels, the bill, a rating, the deposit
+        // proof); what the hotel chat does not take goes on to the clinic's bot and inbox as before
+        if (HotelWhatsAppBot::enabled($acc) && HotelWhatsAppBot::handle($acc, $from, $text, $payload, $type, $in, $m)) {
+            $in->update(['status' => 'handled', 'handled_at' => now()]);
 
             return;
         }
@@ -760,6 +802,8 @@ class ClinicWhatsApp
             return [false, $error];
         }
         $mine = [$acc->tpl_confirmation, $acc->tpl_reminder, $acc->tpl_moved, $acc->tpl_doctor_request, $acc->tpl_doctor_update, $acc->tpl_portal_access, $acc->tpl_portal_code];
+        // PosInnova hotel: the hotel's own messages
+        $mine = array_merge($mine, HotelWhatsApp::templateNames($acc->business_id));
         $status = [];
         foreach ((array) ($json['data'] ?? []) as $t) {
             if (in_array($t['name'] ?? null, $mine, true)) {

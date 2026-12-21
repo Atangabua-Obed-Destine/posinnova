@@ -34,6 +34,11 @@ class HotelNightAuditCommand extends Command
                 if ($done) {
                     $this->info($business->name.': closed '.implode(', ', $done));
                 }
+                // WhatsApp: the day-before reminders, the departure-morning messages
+                $wa = \App\Utils\HotelWhatsApp::runScheduled($business->id);
+                if (array_sum($wa)) {
+                    $this->info($business->name.': WhatsApp '.json_encode($wa));
+                }
             } catch (\Throwable $e) {
                 \Log::error('hotel:night-audit business '.$business->id.': '.$e->getMessage());
                 $this->error($business->name.': '.$e->getMessage());

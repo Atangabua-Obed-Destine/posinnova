@@ -153,6 +153,8 @@
         (En mode développement, Meta ne transmet pas les réponses des vrais patients.)</li>
 </ol>
 
+{{-- a hotel only: its own messages, made in Hotel setup › WhatsApp (HotelWhatsApp) --}}
+@if ($clinic ?? true)
 <h3>Partie 4 : Les trois textes de message (10 minutes, puis validation par Meta)</h3>
 <h4 id="g14">Étape 14 : Créer les modèles de message</h4>
 <p>WhatsApp n'autorise une entreprise à démarrer une conversation qu'avec un texte validé par Meta, appelé <em>modèle</em> (« template »). La clinique en a besoin de trois.
@@ -259,6 +261,12 @@
         </div>
     </div>
 @endforeach
+@else
+<h3>{{ __('hotelwa.wa_g_p4', [], 'fr') }}</h3>
+<h4 id="g14">{{ __('hotelwa.wa_g_s14', [], 'fr') }}</h4>
+<p>{{ __('hotelwa.wa_g_s14_text', [], 'fr') }}</p>
+<p><a class="btn btn-success btn-sm" href="{{ url('hotel/setup?tab=whatsapp') }}#ht_wa_tpls" id="wa_hotel_guide_texts"><i class="fas fa-bed"></i> {{ __('hotelwa.wa_hotel_texts', [], 'fr') }}</a></p>
+@endif
 
 <h3>Partie 5 : Mettre en marche (5 minutes)</h3>
 <h4 id="g15">Étape 15 : Choisir quoi envoyer, et activer</h4>

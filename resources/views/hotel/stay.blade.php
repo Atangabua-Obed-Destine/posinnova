@@ -47,6 +47,7 @@ details.ht-panel-d > summary { font-weight: 700; }
         ]) !!}</div>
     @endif
     @if ($res->notes)<div class="ht-note blue">{{ $res->notes }}</div>@endif
+    @include('hotel.partials.stay_whatsapp')
     @if ($cover)
         @if ($cover['to_collect'] > 0.004)
             <div class="ht-note amber" id="ht_cover" data-collect="{{ $cover['to_collect'] }}" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;">

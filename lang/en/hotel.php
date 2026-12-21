@@ -818,4 +818,6 @@ return [
     'act_answer' => 'Answer',
     'act_new_request' => 'New E-Ride room request',
     'act_new_message' => 'New message from an E-Ride guest',
+    // PosInnova: Hotel setup › WhatsApp
+    'tab_whatsapp' => 'WhatsApp',
 ];

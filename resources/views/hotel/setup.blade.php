@@ -12,10 +12,12 @@
         'types' => ['done' => $has_types, 'd' => $has_types ? trans_choice('hotel.n_types', $types->count(), ['n' => $types->count()]) : __('hotel.step_types_d')],
         'rooms' => ['done' => $n_rooms > 0, 'd' => $n_rooms > 0 ? trans_choice('hotel.n_rooms', $n_rooms, ['n' => $n_rooms]) : __('hotel.step_rooms_d')],
         'settings' => ['done' => false, 'd' => __('hotel.step_settings_d')],
+        // PosInnova: the hotel on WhatsApp
+        'whatsapp' => ['done' => $wa['ready'] && ($wa['cfg']['wa_bot'] || $wa['cfg']['wa_requests']), 'd' => $wa['ready'] ? __('hotelwa.step_d_ready') : __('hotelwa.step_d')],
     ];
 @endphp
 <style>
-.ht-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
+.ht-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
 .ht-step { display: flex; gap: 10px; align-items: center; padding: 12px 14px; border: 1px solid #eaecf0; border-radius: 12px; background: #fff; text-decoration: none !important; color: #344054 !important; min-height: 60px; }
 .ht-step .n { width: 30px; height: 30px; border-radius: 50%; background: #f2f4f7; color: #475467; font-weight: 700; display: flex; align-items: center; justify-content: center; flex: none; }
 .ht-step .t { font-weight: 700; display: block; line-height: 1.25; }
@@ -39,6 +41,7 @@
 .ht-next { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; padding: 12px 14px; border-radius: 12px; background: #e5f4e4; color: #05603a; font-weight: 600; margin-bottom: 16px; }
 .ht-t .ht-in { min-height: 36px; padding: 6px 8px; }
 .ht-t .w-s { width: 90px; } .ht-t .w-m { width: 130px; }
+@media (max-width: 1100px) { .ht-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 760px) { .ht-steps { grid-template-columns: 1fr; } }
 </style>
 <section class="content ht" id="ht_setup">
@@ -168,6 +171,8 @@
         </div>
         @endif
 
+    @elseif ($tab === 'whatsapp')
+        @include('hotel.partials.whatsapp_setup')
     @else
         @if ($has_types && $n_rooms > 0)
             <div class="ht-next" id="ht_next">

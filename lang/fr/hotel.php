@@ -803,4 +803,6 @@ return [
     'act_answer' => 'Répondre',
     'act_new_request' => 'Nouvelle demande de chambre E-Ride',
     'act_new_message' => 'Nouveau message d’un client E-Ride',
+    // PosInnova : Configuration de l’hôtel › WhatsApp
+    'tab_whatsapp' => 'WhatsApp',
 ];

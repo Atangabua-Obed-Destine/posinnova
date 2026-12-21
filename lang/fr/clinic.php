@@ -2392,4 +2392,14 @@ return [
     'lr_find' => 'Trouver un examen',
     'lr_find_ph' => 'Tapez une partie du nom, ex. paludisme',
     'lr_find_none' => 'Aucun examen de ce nom ici. Vérifiez l\'orthographe, ou demandez au laboratoire de l\'ajouter à la liste.',
+    // PosInnova hôtel sur WhatsApp : le journal des messages
+    'wa_kind_hotel_confirmed' => 'Hôtel : réservation confirmée',
+    'wa_kind_hotel_reminder' => 'Hôtel : rappel d’arrivée',
+    'wa_kind_hotel_welcome' => 'Hôtel : bienvenue',
+    'wa_kind_hotel_checkout' => 'Hôtel : matin du départ',
+    'wa_kind_hotel_thanks' => 'Hôtel : merci après le séjour',
+    'wa_kind_hotel_cancelled' => 'Hôtel : réservation annulée',
+    'wa_kind_hotel_bot' => 'Discussion hôtel',
+    'wa_kind_hotel_reply' => 'Hôtel : réponse à un client',
+    'wa_kind_bot' => 'Discussion de prise de rendez-vous',
 ];

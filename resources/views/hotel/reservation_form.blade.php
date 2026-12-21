@@ -101,6 +101,12 @@
                         @endif
                     </div>
                     <div class="ht-f"><label for="ht_notes">{{ __('hotel.notes') }}</label><input class="ht-in" type="text" name="notes" id="ht_notes" value="{{ old('notes') }}" maxlength="500"></div>
+                    @if (\App\Utils\HotelWhatsApp::ready(session('user.business_id')))
+                        {{-- PosInnova: WhatsApp messages to this guest (App\Utils\HotelWhatsApp) --}}
+                        <input type="hidden" name="wa_opt_in" value="0">
+                        <label style="display:flex;gap:10px;align-items:flex-start;font-weight:500;margin-top:8px;" id="ht_wa_optin_wrap"><input type="checkbox" name="wa_opt_in" value="1" id="ht_wa_optin" @checked(old('wa_opt_in', '1') === '1') style="margin-top:4px;">
+                            <span><i class="fab fa-whatsapp" style="color:#16a34a;"></i> {{ __('hotelwa.form_optin') }}<span class="ht-hint" style="display:block;font-weight:400;">{{ __('hotelwa.form_optin_hint') }}</span></span></label>
+                    @endif
                 </div>
             </div>
 

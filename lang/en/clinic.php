@@ -2391,4 +2391,14 @@ return [
     'lr_find' => 'Find a test',
     'lr_find_ph' => 'Type part of the name, e.g. malaria',
     'lr_find_none' => 'No test with that name here. Check the spelling, or ask the lab to add it to the test list.',
+    // PosInnova hotel on WhatsApp: the message log
+    'wa_kind_hotel_confirmed' => 'Hotel: booking confirmed',
+    'wa_kind_hotel_reminder' => 'Hotel: arrival reminder',
+    'wa_kind_hotel_welcome' => 'Hotel: welcome',
+    'wa_kind_hotel_checkout' => 'Hotel: departure morning',
+    'wa_kind_hotel_thanks' => 'Hotel: thanks after the stay',
+    'wa_kind_hotel_cancelled' => 'Hotel: booking cancelled',
+    'wa_kind_hotel_bot' => 'Hotel chat',
+    'wa_kind_hotel_reply' => 'Hotel: answer to a guest',
+    'wa_kind_bot' => 'Booking chat',
 ];

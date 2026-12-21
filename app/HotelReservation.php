@@ -15,6 +15,9 @@ class HotelReservation extends Model
     protected $casts = [
         'arrival' => 'date', 'departure' => 'date', 'hold_until' => 'datetime',
         'checked_in_at' => 'datetime', 'checked_out_at' => 'datetime', 'cancelled_at' => 'datetime',
+        // WhatsApp (HotelWhatsApp): when each message went, the deposit proof, the rating
+        'wa_confirmed_msg_at' => 'datetime', 'wa_reminded_at' => 'datetime', 'wa_welcomed_at' => 'datetime', 'wa_checkout_msg_at' => 'datetime',
+        'wa_thanked_at' => 'datetime', 'wa_cancel_msg_at' => 'datetime', 'wa_pay_at' => 'datetime', 'wa_rated_at' => 'datetime', 'wa_rating_seen_at' => 'datetime',
     ];
 
     /** Statuses that hold a room for their nights */

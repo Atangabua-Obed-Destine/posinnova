@@ -98,6 +98,12 @@ class HotelReservationController extends HotelBaseController
                 $r = (new HotelFolio())->receive($res, $deposit, $request->input('method', 'cash'), __('hotel.deposit'), auth()->id());
                 $msg .= ' '.__('hotel.deposit_taken', ['amount' => $this->money($deposit), 'ref' => $r['ref']]);
             }
+            // PosInnova: WhatsApp messages to this guest, when the front desk ticked it (they asked the guest)
+            if ($request->boolean('wa_opt_in') && \App\Utils\HotelWhatsApp::ready($biz)) {
+                $res->wa_opt_in = 1;
+                $res->save();
+                \App\Utils\HotelWhatsApp::event($res->fresh(), 'created', null, auth()->id());
+            }
         } catch (HotelException $e) {
             return back()->withInput()->with('status', ['success' => 0, 'msg' => $e->getMessage()]);
         } catch (\Exception $e) {
