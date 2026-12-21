@@ -69,6 +69,10 @@
                         <i class="fas fa-x-ray"></i> @lang('lang_v1.request_imaging')
                     </a>
                 @endcan
+                {{-- PosInnova: every bill of this visit on one receipt (no more printing them one by one from Sales) --}}
+                @if ($c->visit_id)
+                    @include('clinic.receipts.partials.visit_button', ['rcpt_visit_id' => $c->visit_id])
+                @endif
                 {{-- PosInnova: the prescription is what the patient takes home (free); the full report can be a paid extra --}}
                 @if($c->prescriptions->count() > 0)
                     <a href="{{ action([\App\Http\Controllers\ConsultationController::class, 'prescription'], [$c->id]) }}" target="_blank"

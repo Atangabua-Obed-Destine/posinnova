@@ -168,6 +168,7 @@
                             <i class="fas fa-print"></i> @lang('clinic.print_receipt')
                         </a>
                     @endif
+                    @include('clinic.receipts.partials.visit_button', ['rcpt_visit_id' => $visit->id])
                     @can('patient.view_bill')
                         <a href="{{ action([\App\Http\Controllers\ClinicAccountController::class, 'show'], [$visit->contact_id]) }}" class="tw-dw-btn tw-dw-btn-sm tw-dw-btn-outline">
                             <i class="fas fa-wallet"></i> @lang('clinic.patient_account')

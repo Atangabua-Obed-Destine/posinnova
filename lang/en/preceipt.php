@@ -1,0 +1,50 @@
+<?php
+
+// PosInnova: one receipt for all of a patient's bills (App\Utils\PatientReceipt, view clinic.receipts.print)
+return [
+    'title_receipt' => 'Receipt',
+    'title_bill' => 'Bill',
+    'patient' => 'Patient',
+    'file_no' => 'File no.',
+    'phone' => 'Phone',
+    'phone_line' => 'Phone: :n',
+    'visit' => 'Visit',
+    'date' => 'Date',
+    'doctor' => 'Doctor',
+    'col_item' => 'Item',
+    'col_qty' => 'Qty',
+    'col_amount' => 'Amount',
+    'bill_no' => 'Invoice :no',
+    'reduction' => 'Reduction',
+    'returned' => ':n returned',
+    'total' => 'Total',
+    'paid' => 'Paid',
+    'due' => 'Still to pay',
+    'bill_due' => 'still to pay: :amount',
+    'paid_full' => 'Paid in full',
+    'insurer' => ':names pays its part separately: :amount',
+    'payments' => 'Payments received',
+    'printed' => 'Printed by :name on :date',
+    'thanks' => 'Thank you. We wish you good health.',
+    'no_bills' => 'There is no bill to print here yet.',
+    'n_bills' => ':n bill|:n bills',
+
+    // the bar above the paper (not printed)
+    'btn_print' => 'Print',
+    'paper_small' => 'Small receipt printer',
+    'paper_a4' => 'A4 page',
+    'together' => 'All on one receipt',
+    'each' => 'Each bill on its own paper',
+    'each_failed' => 'Invoice :no could not be drawn in its layout.',
+    'close' => 'Close',
+
+    // the buttons
+    'btn_visit' => 'Receipt for the whole visit',
+    'btn_visit_help' => 'Every bill of this visit on one paper: consultation, tests, scans, procedures, medicines.',
+    'btn_each' => 'Each bill separately, in one go',
+    'acc_ticked' => 'Print the ticked bills on one receipt',
+    'acc_tick_help' => 'Tick the bills to put on one receipt (today\'s are already ticked).',
+    'acc_tick_all' => 'Tick all',
+    'acc_just_paid' => 'Print one receipt for the bills just paid',
+    'acc_none_ticked' => 'Tick at least one bill.',
+];

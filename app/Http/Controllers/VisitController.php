@@ -105,6 +105,7 @@ class VisitController extends Controller
             }
 
             $can_pay = auth()->user()->can('sell.payments');
+            $can_receipt = \App\Utils\PatientReceipt::canPrint();
 
             return DataTables::of($query)
                 ->editColumn('visit_date', '{{ @format_date($visit_date) }}')
@@ -154,7 +155,7 @@ class VisitController extends Controller
 
                     return '<span class="label '.$cls.'">'.__('lang_v1.visit_status_'.$row->status).'</span>';
                 })
-                ->addColumn('action', function ($row) use ($can_pay) {
+                ->addColumn('action', function ($row) use ($can_pay, $can_receipt) {
                     $html = '<div class="btn-group">
                         <button type="button" class="tw-dw-btn tw-dw-btn-xs tw-dw-btn-outline tw-dw-btn-info tw-w-max dropdown-toggle"
                             data-toggle="dropdown" aria-expanded="false">'.__('messages.actions').'<span class="caret"></span></button>
@@ -162,6 +163,10 @@ class VisitController extends Controller
 
                     if (auth()->user()->can('visit.view')) {
                         $html .= '<li><a href="'.action([\App\Http\Controllers\VisitController::class, 'show'], [$row->id]).'"><i class="fas fa-eye"></i> '.__('messages.view').'</a></li>';
+                    }
+                    if ($can_receipt) {
+                        // PosInnova: every bill of the visit on one receipt
+                        $html .= '<li><a href="'.action([\App\Http\Controllers\ClinicReceiptController::class, 'visit'], [$row->id]).'?print=1" target="_blank" rel="noopener" class="pr-visit-receipt"><i class="fas fa-receipt"></i> '.__('preceipt.btn_visit').'</a></li>';
                     }
                     if ($can_pay && ! empty($row->fee_transaction_id) && $row->fee_total > 0 && $row->fee_payment_status != 'paid') {
                         $html .= '<li><a href="'.action([\App\Http\Controllers\TransactionPaymentController::class, 'addPayment'], [$row->fee_transaction_id]).'?post_to_register=1" class="add_payment_modal"><i class="fas fa-money-bill-alt"></i> '.__('clinic.take_payment').'</a></li>';

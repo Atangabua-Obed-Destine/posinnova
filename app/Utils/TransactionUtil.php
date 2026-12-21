@@ -5524,6 +5524,7 @@ class TransactionUtil extends Util
                     'transactions.invoice_no',
                     'transactions.invoice_no as invoice_no_text',
                     'transactions.origin',
+                    'transactions.visit_id', // PosInnova: the Sales list offers the whole visit's receipt
                     DB::raw('CASE WHEN transactions.walk_in_customer_name IS NOT NULL AND contacts.is_default = 1 THEN transactions.walk_in_customer_name ELSE contacts.name END as name'),
                     'contacts.mobile',
                     'contacts.contact_id',

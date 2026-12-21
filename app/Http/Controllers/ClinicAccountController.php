@@ -195,7 +195,8 @@ class ClinicAccountController extends Controller
             $msg .= ' '.__('clinic.acc_no_register');
         }
 
-        return $back->with('status', ['success' => true, 'msg' => $msg])->with('print_payment_id', $parent->id);
+        return $back->with('status', ['success' => true, 'msg' => $msg])->with('print_payment_id', $parent->id)
+            ->with('print_bill_ids', array_keys($allocation)); // PosInnova: one receipt for the bills just paid
     }
 
     private function findPatient($business_id, $contact_id)

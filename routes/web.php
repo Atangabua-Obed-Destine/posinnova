@@ -1172,6 +1172,9 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::get('clinic/accounts', [\App\Http\Controllers\ClinicAccountController::class, 'index']);
     Route::get('clinic/accounts/{contact_id}', [\App\Http\Controllers\ClinicAccountController::class, 'show']);
     Route::post('clinic/accounts/{contact_id}/pay', [\App\Http\Controllers\ClinicAccountController::class, 'pay']);
+    // PosInnova: one receipt for all of a patient's bills (a visit's, or those ticked on the account)
+    Route::get('clinic/receipts/visit/{id}', [\App\Http\Controllers\ClinicReceiptController::class, 'visit'])->whereNumber('id');
+    Route::get('clinic/receipts/patient/{contact_id}', [\App\Http\Controllers\ClinicReceiptController::class, 'patient'])->whereNumber('contact_id');
     // PosInnova: patients who cannot pay (a reduction, somebody who takes a part, a payment plan)
     Route::get('clinic/social', [\App\Http\Controllers\SocialHelpController::class, 'index']);
     Route::get('clinic/social/create', [\App\Http\Controllers\SocialHelpController::class, 'create']);

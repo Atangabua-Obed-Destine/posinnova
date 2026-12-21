@@ -78,6 +78,10 @@ class ListActions
 
                 $html .= '<li><a href="#" class="print-invoice" data-href="'.route('sell.printInvoice', [$row->id]).'?delivery_note=true"><i class="fas fa-file-alt" aria-hidden="true"></i> '.__('lang_v1.delivery_note').'</a></li>';
             }
+            // PosInnova: a patient's bill made during a visit: every bill of that visit on one receipt (App\Utils\PatientReceipt)
+            if (! empty($row->visit_id) && \App\Utils\PatientReceipt::canPrint()) {
+                $html .= '<li><a href="'.action([\App\Http\Controllers\ClinicReceiptController::class, 'visit'], [$row->visit_id]).'?print=1" target="_blank" rel="noopener" class="pr-visit-receipt"><i class="fas fa-receipt" aria-hidden="true"></i> '.__('preceipt.btn_visit').'</a></li>';
+            }
             $html .= '<li class="divider"></li>';
             if (! $only_shipments) {
                 if ($row->is_direct_sale == 0 && ! auth()->user()->can('sell.update') &&

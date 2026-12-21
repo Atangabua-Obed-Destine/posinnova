@@ -24,6 +24,12 @@
 
 <section class="content">
     @include('clinic.accounts.partials.register_bar')
+    @if (session('print_bill_ids') && \App\Utils\PatientReceipt::canPrint())
+        {{-- PosInnova: one receipt for the bills just paid --}}
+        <div id="pr_just_paid" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:10px;padding:10px 12px;margin-bottom:12px;">
+            <a href="{{ action([\App\Http\Controllers\ClinicReceiptController::class, 'patient'], [$patient->id]) }}?print=1&amp;ids={{ implode(',', array_map('intval', (array) session('print_bill_ids'))) }}" target="_blank" rel="noopener" class="tw-dw-btn tw-dw-btn-sm tw-dw-btn-primary tw-text-white"><i class="fas fa-receipt"></i> @lang('preceipt.acc_just_paid')</a>
+        </div>
+    @endif
     <div style="margin-bottom:12px; display:flex; gap:8px; flex-wrap:wrap;">
         <a href="{{ action([\App\Http\Controllers\ClinicAccountController::class, 'index']) }}" class="tw-dw-btn tw-dw-btn-sm tw-dw-btn-outline"><i class="fas fa-arrow-left"></i> @lang('clinic.patient_accounts')</a>
         @can('patient.view')
@@ -176,12 +182,21 @@
             @endcomponent
 
             @component('components.widget', ['class' => 'box-default', 'title' => __('clinic.acc_recent_invoices')])
+                {{-- PosInnova: the ticked bills on one receipt (App\Utils\PatientReceipt) --}}
+                @php($pr_can = \App\Utils\PatientReceipt::canPrint() && $recent_invoices->isNotEmpty())
+                @if ($pr_can)
+                    <div id="pr_tick_bar" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:6px;">
+                        <a href="#" id="pr_ticked" class="tw-dw-btn tw-dw-btn-sm tw-dw-btn-primary tw-text-white" data-url="{{ action([\App\Http\Controllers\ClinicReceiptController::class, 'patient'], [$patient->id]) }}"><i class="fas fa-receipt"></i> @lang('preceipt.acc_ticked')</a>
+                        <span class="text-muted" style="font-size:12px;">@lang('preceipt.acc_tick_help')</span>
+                    </div>
+                @endif
                 <div class="table-responsive">
-                <table class="table table-condensed">
-                    <thead><tr><th>@lang('messages.date')</th><th>@lang('sale.invoice_no')</th><th>@lang('clinic.acc_for')</th><th>@lang('sale.payment_status')</th><th class="text-right">@lang('sale.total')</th><th></th></tr></thead>
+                <table class="table table-condensed" id="recent_invoices_table">
+                    <thead><tr>@if ($pr_can)<th style="width:28px;"><input type="checkbox" id="pr_tick_all" title="{{ __('preceipt.acc_tick_all') }}" aria-label="{{ __('preceipt.acc_tick_all') }}"></th>@endif<th>@lang('messages.date')</th><th>@lang('sale.invoice_no')</th><th>@lang('clinic.acc_for')</th><th>@lang('sale.payment_status')</th><th class="text-right">@lang('sale.total')</th><th></th></tr></thead>
                     <tbody>
                         @forelse ($recent_invoices as $inv)
                             <tr>
+                                @if ($pr_can)<td><input type="checkbox" class="pr-tick" value="{{ $inv->id }}" aria-label="{{ $inv->invoice_no }}" @if (\Carbon::parse($inv->transaction_date)->isToday()) checked @endif></td>@endif
                                 <td>{{ @format_date($inv->transaction_date) }}</td>
                                 <td>{{ $inv->invoice_no }}</td>
                                 <td>{{ \App\Utils\ClinicCashier::describe($inv) }}</td>
@@ -253,6 +268,15 @@
             form.removeAttribute('data-rc-ok');
             $(this).find('button[type="submit"]').prop('disabled', true);
             return true;
+        });
+
+        // PosInnova: the ticked bills on one receipt
+        $('#pr_tick_all').on('change', function () { $('.pr-tick').prop('checked', this.checked); });
+        $('#pr_ticked').on('click', function (e) {
+            e.preventDefault();
+            var ids = $('.pr-tick:checked').map(function () { return this.value; }).get();
+            if (!ids.length) { toastr.error(@json(__('preceipt.acc_none_ticked'))); return; }
+            window.open($(this).data('url') + '?print=1&ids=' + ids.join(','), '_blank');
         });
 
         @if (session('print_payment_id'))

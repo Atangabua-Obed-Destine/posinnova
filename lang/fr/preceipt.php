@@ -1,0 +1,50 @@
+<?php
+
+// PosInnova : un seul reçu pour toutes les factures d'un patient (App\Utils\PatientReceipt, vue clinic.receipts.print)
+return [
+    'title_receipt' => 'Reçu',
+    'title_bill' => 'Facture',
+    'patient' => 'Patient',
+    'file_no' => 'N° de dossier',
+    'phone' => 'Téléphone',
+    'phone_line' => 'Téléphone : :n',
+    'visit' => 'Visite',
+    'date' => 'Date',
+    'doctor' => 'Médecin',
+    'col_item' => 'Désignation',
+    'col_qty' => 'Qté',
+    'col_amount' => 'Montant',
+    'bill_no' => 'Facture :no',
+    'reduction' => 'Réduction',
+    'returned' => ':n retourné(s)',
+    'total' => 'Total',
+    'paid' => 'Payé',
+    'due' => 'Reste à payer',
+    'bill_due' => 'reste à payer : :amount',
+    'paid_full' => 'Entièrement payé',
+    'insurer' => ':names paie sa part à part : :amount',
+    'payments' => 'Paiements reçus',
+    'printed' => 'Imprimé par :name le :date',
+    'thanks' => 'Merci. Nous vous souhaitons une bonne santé.',
+    'no_bills' => 'Il n\'y a encore aucune facture à imprimer ici.',
+    'n_bills' => ':n facture|:n factures',
+
+    // la barre au-dessus du papier (non imprimée)
+    'btn_print' => 'Imprimer',
+    'paper_small' => 'Petite imprimante (ticket)',
+    'paper_a4' => 'Page A4',
+    'together' => 'Tout sur un seul reçu',
+    'each' => 'Chaque facture sur son papier',
+    'each_failed' => 'La facture :no n\'a pas pu être dessinée dans sa mise en page.',
+    'close' => 'Fermer',
+
+    // les boutons
+    'btn_visit' => 'Reçu de toute la visite',
+    'btn_visit_help' => 'Toutes les factures de cette visite sur un seul papier : consultation, examens, imagerie, actes, médicaments.',
+    'btn_each' => 'Chaque facture à part, en une fois',
+    'acc_ticked' => 'Imprimer les factures cochées sur un seul reçu',
+    'acc_tick_help' => 'Cochez les factures à mettre sur un seul reçu (celles d\'aujourd\'hui sont déjà cochées).',
+    'acc_tick_all' => 'Tout cocher',
+    'acc_just_paid' => 'Imprimer un reçu pour les factures payées',
+    'acc_none_ticked' => 'Cochez au moins une facture.',
+];
