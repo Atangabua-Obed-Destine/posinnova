@@ -55,7 +55,10 @@ class Activity
         // branches: goods on the road to receive, items another branch asks for (BranchTransfers)
         $branch = BranchTransfers::bubbleOn($user, $business_id);
 
-        return ($clinic || $channel || $remind || $hi || $count || $tests || $hotel || $rfq || $shop || $branch) ? ['clinic' => $clinic, 'channel' => $channel, 'remind' => $remind, 'hi' => $hi, 'count' => $count, 'tests' => $tests, 'hotel' => $hotel, 'rfq' => $rfq, 'shop' => $shop, 'branch' => $branch] : null;
+        // the business's own subscription ending; for the administrator, a Mobile Money payment to look at (SubscriptionPay)
+        $plan = SubscriptionPay::bubbleOn($user, $business_id);
+
+        return ($clinic || $channel || $remind || $hi || $count || $tests || $hotel || $rfq || $shop || $branch || $plan) ? ['clinic' => $clinic, 'channel' => $channel, 'remind' => $remind, 'hi' => $hi, 'count' => $count, 'tests' => $tests, 'hotel' => $hotel, 'rfq' => $rfq, 'shop' => $shop, 'branch' => $branch, 'plan' => $plan] : null;
     }
 
     /** Reminders are on unless the business switched them off (Business settings). */
@@ -134,6 +137,13 @@ class Activity
                 $items = array_merge($items, BranchTransfers::bubble($user, $business_id));
             } catch (\Throwable $e) {
                 \Illuminate\Support\Facades\Log::warning('Activity: branch transfer items failed', ['error' => $e->getMessage()]);
+            }
+        }
+        if (! empty($src['plan'])) {
+            try {
+                $items = array_merge($items, SubscriptionPay::bubble($src['plan']));
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Activity: subscription items failed', ['error' => $e->getMessage()]);
             }
         }
         if (! empty($src['hi'])) {

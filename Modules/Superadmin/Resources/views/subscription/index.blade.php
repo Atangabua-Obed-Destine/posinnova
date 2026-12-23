@@ -1,365 +1,142 @@
 @extends('layouts.app')
-@section('title', __('superadmin::lang.superadmin') . ' | ' . __('superadmin::lang.subscription'))
+@section('title', __('subpay.mine_title'))
 
+{{-- PosInnova: how the business stands (plan, days left), unfinished payments, the plans, and what was paid --}}
 @section('content')
+<section class="content">
+    @include('superadmin::layouts.partials.currency')
+    @include('subscription_pay.partials.css')
+    @php $sp = \App\Utils\SubscriptionPay::class; @endphp
+    <div class="sp-wrap">
+        @if (session('sp_new'))
+            <ol class="sp-steps"><li class="done"><i>&#10003;</i>@lang('subpay.step_1')</li><li class="now"><i>2</i>@lang('subpay.step_2')</li><li><i>3</i>@lang('subpay.step_3')</li></ol>
+            <div class="sp-note good" id="sp_new">@lang('subpay.reg_choose')</div>
+        @endif
 
-    <!-- Main content -->
-    <section class="content">
-
-        @include('superadmin::layouts.partials.currency')
-
-        {{-- <div class="box">
-        <div class="box-header">
-            <h3 class="box-title">@lang('superadmin::lang.active_subscription') </h3>
+        {{-- where the business stands --}}
+        <div class="sp-card" id="sp_now">
+            <div class="sp-now">
+                <div>
+                    @if ($active)
+                        @php $left = (int) \Carbon::today()->diffInDays($active->end_date, false); @endphp
+                        <div class="sp-muted">@lang('subpay.yours')</div>
+                        <h2>{{ $active->package_details['name'] ?? optional($active->package)->name }}</h2>
+                        <div class="sp-muted">@lang('subpay.until', ['date' => $sp::date($active->end_date)])
+                            <span class="sp-chip {{ $left <= 3 ? 'bad' : ($left <= 10 ? 'warn' : '') }}">{{ trans_choice('subpay.days_left', $left, ['n' => $left]) }}</span></div>
+                    @elseif ($standing['ended'])
+                        <h2>{{ __('subpay.bub_ended') }}</h2>
+                        <div class="sp-muted"><span class="sp-chip bad">@lang('subpay.ended_on', ['date' => $sp::date($standing['end'])])</span> @lang('subpay.ended_s')</div>
+                    @else
+                        <h2>@lang('subpay.none_yet')</h2>
+                        <div class="sp-muted">@lang('subpay.none_yet_s')</div>
+                    @endif
+                </div>
+                @if ($renew)
+                    <a class="sp-btn" id="sp_renew" href="{{ action([\Modules\Superadmin\Http\Controllers\SubscriptionController::class, 'pay'], [$renew->id]) }}"><i class="fas fa-sync-alt" aria-hidden="true"></i> @lang('subpay.renew')</a>
+                @endif
+            </div>
+            @foreach ($nexts as $next)
+                <div class="sp-note good sp-now">
+                    <span>@lang('subpay.next_from', ['plan' => $next->package_details['name'] ?? '', 'from' => $sp::date($next->start_date), 'to' => $sp::date($next->end_date)])</span>
+                    <a href="{{ route('force-active', $next->id) }}" class="force_activate_now"><b>@lang('subpay.start_now')</b></a>
+                </div>
+            @endforeach
+            @foreach ($waiting as $row)
+                <div class="sp-note warn">@lang('subpay.waiting_ok', ['plan' => $row->package_details['name'] ?? ''])</div>
+            @endforeach
+            @foreach ($open_payments as $p)
+                <div class="sp-note warn">@lang('subpay.open_pay', ['amount' => $sp::money($p->amount), 'plan' => optional($p->package)->name]) <a href="{{ $sp::pageUrl($p) }}"><b>@lang('subpay.open_see')</b></a></div>
+            @endforeach
         </div>
 
-        <div class="box-body">
-        	@if (!empty($active))
-        		<div class="col-md-4">
-	        		<div class="box box-success">
-						<div class="box-header with-border text-center">
-							<h2 class="box-title">
-								{{$active->package_details['name']}}
-							</h2>
-
-							<div class="box-tools pull-right">
-								<span class="badge bg-green">
-									@lang('superadmin::lang.running')
-								</span>
-              				</div>
-
-						</div>
-						<div class="box-body text-center">
-							@lang('superadmin::lang.start_date') : {{@format_date($active->start_date)}} <br/>
-							@lang('superadmin::lang.end_date') : {{@format_date($active->end_date)}} <br/>
-
-							@lang('superadmin::lang.remaining', ['days' => \Carbon::today()->diffInDays($active->end_date)])
-
-						</div>
-					</div>
-				</div>
-        	@else
-        		<h3 class="text-danger">@lang('superadmin::lang.no_active_subscription')</h3>
-        	@endif
-
-        	@if (!empty($nexts))
-        		<div class="clearfix"></div>
-        		@foreach ($nexts as $next)
-        			<div class="col-md-4">
-		        		<div class="box box-success">
-							<div class="box-header with-border text-center">
-								<h2 class="box-title">
-									{{$next->package_details['name']}}
-								</h2>
-								<div class="box-tools pull-right">
-									<span class="badge bg-green">
-										@lang('superadmin::lang.upcoming')
-									</span>
-								</div>
-							</div>
-							<div class="box-body text-center">
-								@lang('superadmin::lang.start_date') : {{@format_date($next->start_date)}} <br/>
-								@lang('superadmin::lang.end_date') : {{@format_date($next->end_date)}}
-							</div>
-							<div class="box-footer bg-gray disabled text-center">
-								
-								<a href="{{ route('force-active', $next->id) }}"
-								class="btn btn-block btn-success force_activate_now">
-								 @lang('superadmin::lang.force_activate_now')
-								</a>
-					</div>
-						</div>
-					</div>
-        		@endforeach
-        	@endif
-
-        	@if (!empty($waiting))
-        		<div class="clearfix"></div>
-        		@foreach ($waiting as $row)
-        			<div class="col-md-4">
-		        		<div class="box box-success">
-							<div class="box-header with-border text-center">
-								<h2 class="box-title">
-									{{$row->package_details['name']}}
-								</h2>
-							</div>
-							<div class="box-body text-center">
-                                @if ($row->paid_via == 'offline')
-                                    @lang('superadmin::lang.waiting_approval')
-                                @else
-                                    @lang('superadmin::lang.waiting_approval_gateway')
-                                @endif
-							</div>
-						</div>
-					</div>
-        		@endforeach
-        	@endif
-
+        {{-- the plans --}}
+        <div style="padding:6px 0 16px;">
+            <h2 style="font-size:18px;font-weight:700;margin:0 0 18px;">@lang('subpay.plans_title')</h2>
+            <div class="sp-grid" id="sp_plans">
+                @forelse ($packages as $package)
+                    @include('subscription_pay.partials.plan', [
+                        'href' => action([\Modules\Superadmin\Http\Controllers\SubscriptionController::class, 'pay'], [$package->id]),
+                        'label' => (float) $package->price > 0 ? ($active && $active->package_id == $package->id ? __('subpay.renew') : __('subpay.choose')) : __('subpay.start_free'),
+                        'current' => $active && $active->package_id == $package->id,
+                    ])
+                @empty
+                    <div class="sp-card">@lang('subpay.plans_none')</div>
+                @endforelse
+            </div>
         </div>
-    </div> --}}
 
-        @component('components.widget')
-            <div class="box-header">
-                <h3 class="box-title">@lang('superadmin::lang.active_subscription') </h3>
+        <div class="sp-card">
+            <h2>@lang('subpay.history')</h2>
+            <div class="table-responsive">
+                <table class="table table-hover" id="all_subscriptions_table" style="width:100%;">
+                    <thead>
+                        <tr>
+                            <th>@lang('superadmin::lang.package_name')</th>
+                            <th>@lang('superadmin::lang.start_date')</th>
+                            <th>@lang('superadmin::lang.end_date')</th>
+                            <th>@lang('superadmin::lang.price')</th>
+                            <th>@lang('superadmin::lang.paid_via')</th>
+                            <th>@lang('superadmin::lang.payment_transaction_id')</th>
+                            <th>@lang('sale.status')</th>
+                            <th>@lang('lang_v1.created_at')</th>
+                            <th>@lang('messages.action')</th>
+                        </tr>
+                    </thead>
+                </table>
             </div>
-
-            <div class="box-body">
-                @if (!empty($active))
-                    <div class="col-md-4">
-                        <div class="box box-success">
-                            <div class="box-header with-border text-center">
-                                <h2 class="box-title">
-                                    {{ $active->package_details['name'] }}
-                                </h2>
-
-                                <div class="box-tools pull-right">
-                                    <span class="badge bg-green">
-                                        @lang('superadmin::lang.running')
-                                    </span>
-                                </div>
-
-                            </div>
-                            <div class="box-body text-center">
-                                @lang('superadmin::lang.start_date') : {{ @format_date($active->start_date) }} <br />
-                                @lang('superadmin::lang.end_date') : {{ @format_date($active->end_date) }} <br />
-                                @lang('superadmin::lang.remaining') : {{\Carbon::today()->diffInDays($active->end_date)}} @lang('lang_v1.days')
-                            </div>
-                        </div>
-                    </div>
-                @else
-                    <h3 class="text-danger">@lang('superadmin::lang.no_active_subscription')</h3>
-                @endif
-
-                @if (!empty($nexts))
-                    <div class="clearfix"></div>
-                    @foreach ($nexts as $next)
-                        <div class="col-md-4">
-                            <div class="box box-success">
-                                <div class="box-header with-border text-center">
-                                    <h2 class="box-title">
-                                        {{ $next->package_details['name'] }}
-                                    </h2>
-                                    <div class="box-tools pull-right">
-                                        <span class="badge bg-green">
-                                            @lang('superadmin::lang.upcoming')
-                                        </span>
-                                    </div>
-                                </div>
-                                <div class="box-body text-center">
-                                    @lang('superadmin::lang.start_date') : {{ @format_date($next->start_date) }} <br />
-                                    @lang('superadmin::lang.end_date') : {{ @format_date($next->end_date) }}
-                                </div>
-                                <div class="box-footer bg-gray disabled text-center">
-
-                                    <a href="{{ route('force-active', $next->id) }}"
-                                        class="tw-dw-btn tw-dw-btn-success tw-text-white tw-dw-btn-sm tw-dw-btn-wide force_activate_now">
-                                        @lang('superadmin::lang.force_activate_now')
-                                    </a>
-                                </div>
-                            </div>
-                        </div>
-                    @endforeach
-                @endif
-
-                @if (!empty($waiting))
-                    <div class="clearfix"></div>
-                    @foreach ($waiting as $row)
-                        <div class="col-md-4">
-                            <div class="box box-success">
-                                <div class="box-header with-border text-center">
-                                    <h2 class="box-title">
-                                        {{ $row->package_details['name'] }}
-                                    </h2>
-                                </div>
-                                <div class="box-body text-center">
-                                    @if ($row->paid_via == 'offline')
-                                        @lang('superadmin::lang.waiting_approval')
-                                    @else
-                                        @lang('superadmin::lang.waiting_approval_gateway')
-                                    @endif
-                                </div>
-                            </div>
-                        </div>
-                    @endforeach
-                @endif
-
-            </div>
-        @endcomponent
-
-        {{-- <div class="box">
-            <div class="box-header">
-                <h3 class="box-title">@lang('superadmin::lang.all_subscriptions')</h3>
-            </div>
-
-            <div class="box-body">
-                <div class="row">
-                    <div class ="col-xs-12">
-                        <div class="table-responsive">
-                            <!-- location table-->
-                            <table class="table table-bordered table-hover" id="all_subscriptions_table">
-                                <thead>
-                                    <tr>
-                                        <th>@lang('superadmin::lang.package_name')</th>
-                                        <th>@lang('superadmin::lang.start_date')</th>
-                                        <th>@lang('superadmin::lang.trial_end_date')</th>
-                                        <th>@lang('superadmin::lang.end_date')</th>
-                                        <th>@lang('superadmin::lang.price')</th>
-                                        <th>@lang('superadmin::lang.paid_via')</th>
-                                        <th>@lang('superadmin::lang.payment_transaction_id')</th>
-                                        <th>@lang('sale.status')</th>
-                                        <th>@lang('lang_v1.created_at')</th>
-                                        <th>@lang('business.created_by')</th>
-                                        <th>@lang('messages.action')</th>
-                                    </tr>
-                                </thead>
-                            </table>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div> --}}
-
-        @component('components.widget')
-            <div class="box-header">
-                <h3 class="box-title">@lang('superadmin::lang.all_subscriptions')</h3>
-            </div>
-
-            <div class="box-body">
-                <div class="row">
-                    <div class ="col-xs-12">
-                        <div class="table-responsive">
-                            <!-- location table-->
-                            <table class="table table-bordered table-hover" id="all_subscriptions_table">
-                                <thead>
-                                    <tr>
-                                        <th>@lang('superadmin::lang.package_name')</th>
-                                        <th>@lang('superadmin::lang.start_date')</th>
-                                        <th>@lang('superadmin::lang.trial_end_date')</th>
-                                        <th>@lang('superadmin::lang.end_date')</th>
-                                        <th>@lang('superadmin::lang.price')</th>
-                                        <th>@lang('superadmin::lang.paid_via')</th>
-                                        <th>@lang('superadmin::lang.payment_transaction_id')</th>
-                                        <th>@lang('sale.status')</th>
-                                        <th>@lang('lang_v1.created_at')</th>
-                                        <th>@lang('business.created_by')</th>
-                                        <th>@lang('messages.action')</th>
-                                    </tr>
-                                </thead>
-                            </table>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        @endcomponent
-
-        {{-- <div class="box">
-            <div class="box-header">
-                <h3 class="box-title">@lang('superadmin::lang.packages')</h3>
-            </div>
-
-            <div class="box-body">
-                @include('superadmin::subscription.partials.packages')
-            </div>
-        </div> --}}
-
-        @component('components.widget')
-            <div class="box-header">
-                <h3 class="box-title">@lang('superadmin::lang.packages')</h3>
-            </div>
-
-            <div class="box-body">
-                @include('superadmin::subscription.partials.packages')
-            </div>
-        @endcomponent
-
-    </section>
+        </div>
+    </div>
+</section>
 @endsection
 
 @section('javascript')
-
     <script type="text/javascript">
         $(document).ready(function() {
             $('#all_subscriptions_table').DataTable({
                 processing: true,
                 serverSide: true,
-                fixedHeader:false,
+                fixedHeader: false,
+                dom: 'rtp',
+                aaSorting: [[7, 'desc']],
                 ajax: '{{ action([\Modules\Superadmin\Http\Controllers\SubscriptionController::class, 'allSubscriptions']) }}',
-                columns: [{
-                        data: 'package_name',
-                        name: 'P.name'
-                    },
-                    {
-                        data: 'start_date',
-                        name: 'start_date'
-                    },
-                    {
-                        data: 'trial_end_date',
-                        name: 'trial_end_date'
-                    },
-                    {
-                        data: 'end_date',
-                        name: 'end_date'
-                    },
-                    {
-                        data: 'package_price',
-                        name: 'package_price'
-                    },
-                    {
-                        data: 'paid_via',
-                        name: 'paid_via'
-                    },
-                    {
-                        data: 'payment_transaction_id',
-                        name: 'payment_transaction_id'
-                    },
-                    {
-                        data: 'status',
-                        name: 'status'
-                    },
-                    {
-                        data: 'created_at',
-                        name: 'created_at'
-                    },
-                    {
-                        data: 'created_by',
-                        name: 'created_by'
-                    },
-                    {
-                        data: 'action',
-                        name: 'action',
-                        searchable: false,
-                        orderable: false
-                    },
+                columns: [
+                    { data: 'package_name', name: 'P.name' },
+                    { data: 'start_date', name: 'start_date' },
+                    { data: 'end_date', name: 'end_date' },
+                    { data: 'package_price', name: 'package_price' },
+                    { data: 'paid_via', name: 'paid_via' },
+                    { data: 'payment_transaction_id', name: 'payment_transaction_id' },
+                    { data: 'status', name: 'status' },
+                    { data: 'created_at', name: 'created_at' },
+                    { data: 'action', name: 'action', searchable: false, orderable: false },
                 ],
-                "fnDrawCallback": function(oSettings) {
+                fnDrawCallback: function() {
                     __currency_convert_recursively($('#all_subscriptions_table'), true);
                 }
             });
             $(document).on('click', '.force_activate_now', function(e) {
-
                 e.preventDefault();
+                var href = $(this).attr('href');
                 swal({
-                    title: 'This will End your current plan and activate this plan from today. Do you want to continue?',
-                    icon: "warning",
+                    title: @json(__('subpay.start_now_ask')),
+                    icon: 'warning',
                     buttons: true,
                     dangerMode: true,
-                }).then((willActive) => {
-                    if (willActive) {
-                        var href = $(this).attr('href');
-                        $.ajax({
-                            method: "GET",
-                            url: href,
-                            dataType: "json",
-                            success: function(result) {
-                                if (result.success == true) {
-                                    toastr.success(result.msg);
-                                    location.reload();
-                                } else {
-                                    toastr.error(result.msg);
-                                }
+                }).then(function(go) {
+                    if (!go) { return; }
+                    $.ajax({
+                        method: 'GET',
+                        url: href,
+                        dataType: 'json',
+                        success: function(result) {
+                            if (result.success == true) {
+                                toastr.success(result.msg);
+                                location.reload();
+                            } else {
+                                toastr.error(result.msg);
                             }
-                        });
-                    }
+                        }
+                    });
                 });
             });
         });

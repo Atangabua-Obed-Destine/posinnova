@@ -122,7 +122,8 @@ $(document).ready(function() {
         tour.restart();
     });
 
-    if ($('#start_tour').length > 0 && localStorage.getItem('upos_app_tour_shown') !== 'true') {
+    // not over the plan and payment pages: a new owner pays first (it starts on the next page)
+    if (!/\/subscription(\/|$)/.test(window.location.pathname) && $('#start_tour').length > 0 && localStorage.getItem('upos_app_tour_shown') !== 'true') {
         $('#start_tour').trigger('click');
         localStorage.setItem('upos_app_tour_shown', 'true');
     }

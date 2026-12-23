@@ -1,38 +1,43 @@
-@extends('layouts.auth')
+@extends('layouts.auth2')
 @section('title', __('superadmin::lang.pricing'))
+@section('right-max-width', 'auth-form--xl')
 
+{{-- PosInnova: the plans on sale to everyone, in the visitor's language; choosing one leads to the sign-up form --}}
 @section('content')
-    <div class="">
-        @include('superadmin::layouts.partials.currency')
-        <div class="pricing">
-            <div class="tw-mt-20">
-                <div class="tw-flex tw-flex-col tw-items-center">
-
-                    <div class="tw-flex tw-flex-col tw-gap-2 tw-text-center">
-                        <h2 class="tw-font-bold tw-text-3xl tw-text-white">@lang('superadmin::lang.pricing')</h2>
-                        <h3 class="tw-text-sm tw-font-medium tw-text-white">
-                            Choose your preferred {{ config('app.name', 'I-NNOVA POS') }} pricing plan
-                        </h3>
+    @include('subscription_pay.partials.css')
+    @php
+        $lang = request()->lang;
+        $kinds = $packages->pluck('interval')->unique()->values();
+        $kinds = collect(['months', 'years', 'days'])->filter(fn ($k) => $kinds->contains($k))->values();
+    @endphp
+    <div class="tw-w-full">
+        <div class="ia-head">
+            <h1>@lang('subpay.plans_title')</h1>
+            <p>@lang(\App\Utils\SubscriptionPay::sellsOnline() ? 'subpay.plans_lead' : 'subpay.plans_lead_off')</p>
+        </div>
+        <div class="sp-wrap" id="packages" style="margin-top:22px;">
+            @if ($packages->isEmpty())
+                <div class="sp-card" style="text-align:center;">@lang('subpay.plans_none')</div>
+            @else
+                @if ($kinds->count() > 1)
+                    <div style="text-align:center;">
+                        <div class="sp-tabs" role="tablist">
+                            @foreach ($kinds as $i => $k)
+                                <button type="button" role="tab" data-kind="{{ $k }}" class="{{ $i === 0 ? 'on' : '' }}" aria-selected="{{ $i === 0 ? 'true' : 'false' }}">@lang('subpay.tab_'.$k)</button>
+                            @endforeach
+                        </div>
                     </div>
-                    <!-- Montly/annual-->
-                    <div class="tw-flex tw-gap-2 mt-5 md:tw-mt-5">
-                        <span class="tw-text-white">Montly</span>
-                        <input type="checkbox" id="durationCheck" class="tw-dw-toggle tw-dw-toggle-secondary duration_check"
-                            style="margin: 0px" />
-
-                        <span class="tw-flex tw-flex-col tw-text-white"> Annual </span>
-                    </div>
+                @endif
+                <div class="sp-grid" style="padding-top:8px;">
+                    @foreach ($packages as $package)
+                        @include('subscription_pay.partials.plan', [
+                            'href' => route('business.getRegister').'?package='.$package->id.($lang ? '&lang='.$lang : ''),
+                            'label' => (float) $package->price > 0 ? __('subpay.choose') : __('subpay.start_free'),
+                        ])
+                    @endforeach
                 </div>
-
-                {{-- <div class="box-body tw-mt-6"> --}}
-                <div class="tw-flex tw-flex-col md:tw-flex-row tw-gap-5 md:tw-gap-0 tw-mt-5 md:tw-mt-7 tw-mb-10 tw-h-auto"
-                    id="packages">
-                    {{-- @include('superadmin::subscription.partials.packages', [
-                            'action_type' => 'register',
-                        ]) --}}
-                </div>
-                {{-- </div> --}}
-            </div>
+            @endif
+            <p class="sp-muted" style="text-align:center;margin-top:18px;">@lang('subpay.have_account') <a href="{{ route('login') }}{{ $lang ? '?lang='.$lang : '' }}"><b>@lang('business.sign_in')</b></a></p>
         </div>
     </div>
 @stop
@@ -41,33 +46,17 @@
     <script type="text/javascript">
         $(document).ready(function() {
             $('.change_lang').click(function() {
-                window.location = "{{ route('pricing')}}?lang=" + $(this).attr('value');
+                window.location = "{{ route('pricing') }}?lang=" + $(this).attr('value');
             });
-
-            $('#durationCheck').off('change').on('change', function() {
-                var interval = $(this).is(':checked') ? 'years' : 'months';
-                set_packages(interval);
-            });
-
-            function set_packages(interval) {
-                $.ajax({
-                    method: 'get',
-                    url: "{{ route('package_duration_update') }}",
-                    dataType: 'html',
-                    data: {
-                        interval: interval
-                    },
-                    success: function(response) {
-                        $('#packages').html(response);
-                        // this function use for formate currency
-                        __currency_convert_recursively($('.price_card'))
-                    },
-                    error: function(jqXHR, textStatus, errorThrown) {
-                        console.error(textStatus, errorThrown);
-                    },
+            function show(kind) {
+                $('.sp-tabs button').each(function() {
+                    var on = $(this).data('kind') === kind;
+                    $(this).toggleClass('on', on).attr('aria-selected', on ? 'true' : 'false');
                 });
+                $('.sp-plan').each(function() { this.hidden = $(this).data('interval') !== kind; });
             }
-            set_packages('months');
-        })
+            $('.sp-tabs button').on('click', function() { show($(this).data('kind')); });
+            if ($('.sp-tabs').length) { show($('.sp-tabs button.on').data('kind')); }
+        });
     </script>
 @endsection

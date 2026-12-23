@@ -55,6 +55,10 @@ class BaseController extends Controller
         if (env('MY_FATOORAH_API_KEY') && env('MY_FATOORAH_COUNTRY_ISO')) {
             $gateways['myfatoorah'] = 'My Fatoorah';
         }
+        // PosInnova: MTN MoMo / Orange Money through the platform's Fapshi account (App\Utils\SubscriptionPay)
+        if (\App\Utils\SubscriptionPay::ready(auth()->user())) {
+            $gateways['fapshi'] = 'Mobile Money';
+        }
         // check if offline payment is enabled or not
         $is_offline_payment_enabled = System::getProperty('enable_offline_payment');
 
@@ -70,10 +74,44 @@ class BaseController extends Controller
      *
      * @return object
      */
-    public function _add_subscription($code, $price, $business_id, $package, $gateway, $payment_transaction_id, $user_id, $is_superadmin = false)
+    public function _add_subscription($code, $price, $business_id, $package, $gateway, $payment_transaction_id, $user_id, $is_superadmin = false, \App\SubscriptionPayment $settled = null)
     {
         if (! is_object($package)) {
             $package = Package::active()->find($package);
+        }
+
+        // PosInnova: a plan bought by a business is checked here too, whatever called us: allowed, at our price, by a
+        // payment method that is switched on, and one payment gives one plan
+        // ($settled: a Mobile Money payment that App\Utils\SubscriptionPay has checked: the price agreed that day holds)
+        if (! $is_superadmin && ! $settled) {
+            $admin = auth()->check() && auth()->user()->can('superadmin');
+            $offer = \App\Utils\SubscriptionOffer::for($package, $business_id, $code, $admin);
+            if (! $offer['ok']) {
+                throw new \RuntimeException($offer['message']);
+            }
+            if (empty($gateway)) {
+                if ($offer['price'] > 0) {
+                    throw new \RuntimeException('This plan is not free.');
+                }
+            } else {
+                if ($gateway === 'fapshi') {
+                    throw new \RuntimeException('Mobile Money goes through its own page.');
+                }
+                $name = $gateway === 'myfatoorsh' ? 'myfatoorah' : $gateway;
+                if (! isset($this->_payment_gateways()[$name])) {
+                    throw new \RuntimeException('Payment method not available: '.$name);
+                }
+                if (! in_array($gateway, ['offline', 'pesapal'], true)) {
+                    if ((float) $price + 0.01 < $offer['price']) {
+                        throw new \RuntimeException('Paid less than the price of the plan.');
+                    }
+                    if (! empty($payment_transaction_id) && Subscription::where('paid_via', $gateway)->where('payment_transaction_id', $payment_transaction_id)->exists()) {
+                        throw new \RuntimeException('This payment was already used.');
+                    }
+                }
+            }
+            $code = $offer['code'];
+            $price = $offer['price'];
         }
 
         $subscription = ['business_id' => $business_id,
@@ -100,6 +138,10 @@ class BaseController extends Controller
         $subscription['package_price'] = empty($code) ? $package->price : $price;
         $subscription['coupon_code'] = $code;
         $subscription['original_price'] = $package->price;
+        if ($settled) {
+            $subscription['package_price'] = $settled->price;
+            $subscription['original_price'] = $settled->original_price;
+        }
         $subscription['package_details'] = [
             'location_count' => $package->location_count,
             'user_count' => $package->user_count,
@@ -117,17 +159,24 @@ class BaseController extends Controller
         $subscription['created_id'] = $user_id;
         $subscription = Subscription::create($subscription);
 
-        if (! $is_superadmin) {
-            $email = System::getProperty('email');
-            $is_notif_enabled = System::getProperty('enable_new_subscription_notification');
-
-            if (! empty($email) && $is_notif_enabled == 1) {
-                Notification::route('mail', $email)
-                ->notify(new NewSubscriptionNotification($subscription));
-            }
+        if (! $is_superadmin && ! $settled) {
+            $this->_tell_superadmin($subscription);
         }
 
         return $subscription;
+    }
+
+    /** The e-mail to the platform's owner. A mail server that is down never undoes a payment. */
+    public function _tell_superadmin($subscription)
+    {
+        try {
+            $email = System::getProperty('email');
+            if (! empty($email) && System::getProperty('enable_new_subscription_notification') == 1) {
+                Notification::route('mail', $email)->notify(new NewSubscriptionNotification($subscription));
+            }
+        } catch (\Throwable $e) {
+            \Log::warning('New subscription e-mail not sent: '.$e->getMessage());
+        }
     }
 
     /**

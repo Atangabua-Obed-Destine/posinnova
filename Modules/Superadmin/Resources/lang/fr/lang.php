@@ -260,4 +260,6 @@ return [
     'google_recaptcha_secret' => 'Clé secrète Google reCAPTCHA',
     'google_recaptcha_version_2' => 'Google reCAPTCHA Version 2',
     'do_not_allow_disposable_email' => 'Ne pas autoriser les e-mails jetables',
+    'pay_method_off' => 'Ce moyen de paiement n\'est pas disponible. Rien n\'a été débité.',
+    'start_now_refused' => 'Seule une formule déjà payée et pas encore commencée peut être démarrée maintenant.',
 ];

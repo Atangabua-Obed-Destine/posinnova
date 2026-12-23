@@ -388,6 +388,11 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::get('/reports/customer-products', [\App\Http\Controllers\CustomerBuyingController::class, 'report']);
     Route::get('/reports/customer-products/products', [\App\Http\Controllers\CustomerBuyingController::class, 'products']);
     // PosInnova: the AI assistant (asked from the activity bubble and the report pages) and its superadmin screen
+    // PosInnova: a business pays its subscription by Mobile Money, and comes back here (App\Utils\SubscriptionPay)
+    Route::post('/subscription/{package}/mobile-money', [\App\Http\Controllers\SubscriptionPayController::class, 'start'])->whereNumber('package')->middleware('throttle:20,1');
+    Route::get('/subscription/payment/{ref}', [\App\Http\Controllers\SubscriptionPayController::class, 'show'])->where('ref', 'sub[0-9]+-[a-z0-9]+');
+    Route::get('/subscription/payment/{ref}/status', [\App\Http\Controllers\SubscriptionPayController::class, 'status'])->where('ref', 'sub[0-9]+-[a-z0-9]+')->middleware('throttle:60,1');
+    Route::get('/subscription/payment/{ref}/receipt', [\App\Http\Controllers\SubscriptionPayController::class, 'receipt'])->where('ref', 'sub[0-9]+-[a-z0-9]+');
     Route::post('/ai/ask', [\App\Http\Controllers\AiAssistantController::class, 'ask'])->middleware('throttle:20,1');
     Route::middleware('superadmin')->group(function () {
         // PosInnova: the health-service accounts that hospitals grant access to their statistics (App\Utils\Oversight)
@@ -399,6 +404,12 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
         Route::post('/superadmin/ai-assistant/test', [\App\Http\Controllers\AiAssistantController::class, 'test']);
         // a business's own domain name instead of its sub-address
         Route::get('/superadmin/domains', [\App\Http\Controllers\BusinessDomainController::class, 'index']);
+        // PosInnova: the platform's Fapshi account, where businesses pay their subscription by Mobile Money
+        Route::get('/superadmin/mobile-money', [\App\Http\Controllers\SubscriptionPayController::class, 'settings']);
+        Route::post('/superadmin/mobile-money', [\App\Http\Controllers\SubscriptionPayController::class, 'save']);
+        Route::post('/superadmin/mobile-money/test', [\App\Http\Controllers\SubscriptionPayController::class, 'test'])->middleware('throttle:20,1');
+        Route::post('/superadmin/mobile-money/{id}/check', [\App\Http\Controllers\SubscriptionPayController::class, 'check'])->whereNumber('id');
+        Route::post('/superadmin/mobile-money/{id}/settled', [\App\Http\Controllers\SubscriptionPayController::class, 'handled'])->whereNumber('id');
         Route::post('/superadmin/domains/{id}', [\App\Http\Controllers\BusinessDomainController::class, 'save'])->whereNumber('id');
     });
     Route::get('/reports/month-end', [\App\Http\Controllers\BusinessReviewController::class, 'monthEnd']);
@@ -1545,6 +1556,9 @@ Route::middleware(['setData'])->group(function () {
     Route::post('shop/{slug}/o/{token}/pay', [$P, 'pay'])->where(['slug' => '[a-z0-9-]{3,60}', 'token' => '[A-Za-z0-9]{40}'])->middleware('throttle:60,1');
     Route::post('webhook/fapshi-shop/{code}', [$P, 'webhook'])->where('code', '[a-z0-9]{20}')->middleware('throttle:60,1');
 });
+
+// PosInnova: Fapshi's notice that a subscription was paid (App\Utils\SubscriptionPay::webhook)
+Route::post('webhook/fapshi-subscription', [\App\Http\Controllers\SubscriptionPayController::class, 'webhook'])->middleware('throttle:120,1');
 
 Route::middleware(['setData', 'language'])->prefix('portal')->name('portal.')->group(function () {
     Route::get('login', [\App\Http\Controllers\PatientPortal\AuthController::class, 'showLogin'])->name('login');

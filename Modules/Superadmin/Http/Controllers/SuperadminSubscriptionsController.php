@@ -96,6 +96,7 @@ class SuperadminSubscriptionsController extends BaseController
                                 {{$original_price}}
                             </span>'
                         )
+                        ->editColumn('paid_via', fn ($row) => $row->paid_via === 'fapshi' ? 'Mobile Money' : $row->paid_via)
                         ->removeColumn('id')
                         ->rawColumns([2, 8, 9, 12])
                         ->make(false);

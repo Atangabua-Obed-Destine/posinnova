@@ -58,6 +58,9 @@ class Kernel extends ConsoleKernel
             //PosInnova online channels: E-Ride catalogue changes, order messages and the heartbeat (POS only calls out)
             $schedule->command('channel:sync')->everyMinute()->withoutOverlapping(10);
 
+            //PosInnova: Mobile Money payments of the businesses' subscriptions whose notice never arrived
+            $schedule->command('subscriptions:check-payments')->everyMinute()->withoutOverlapping(10);
+
             //PosInnova → diocesan console (EdutrustPay): each connected business pushes its signed monthly
             //report, daybook and budget sheet (unchanged months skipped), delivered from an outbox with
             //retries, and says "still here" each morning. No-ops for businesses not connected.

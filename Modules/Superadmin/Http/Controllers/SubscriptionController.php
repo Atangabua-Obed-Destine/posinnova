@@ -69,7 +69,18 @@ class SubscriptionController extends BaseController
         $nexts = Subscription::upcoming_subscriptions($business_id);
         $waiting = Subscription::waiting_approval($business_id);
 
-        $packages = Package::active()->orderby('sort_order')->get();
+        // PosInnova: only the plans this business may take (the administrator sees them all)
+        $admin = auth()->user()->can('superadmin');
+        $packages = Package::active()->orderby('sort_order')->get()->filter(function ($p) use ($business_id, $admin) {
+            $only = json_decode((string) $p->businesses, true);
+
+            return $admin || ($p->is_private != 1 && (! is_array($only) || in_array($business_id, $only)));
+        })->values();
+        $standing = \App\Utils\SubscriptionPay::standing((int) $business_id);
+        // "Renew": the plan of today, or the last one, if it can still be bought
+        $last = $active ?: Subscription::where('business_id', $business_id)->approved()->orderByDesc('end_date')->first();
+        $renew = $last ? $packages->first(fn ($p) => $p->id == $last->package_id && (float) $p->price > 0) : null;
+        $open_payments = \App\Utils\SubscriptionPay::installed() ? \App\Utils\SubscriptionPay::open((int) $business_id)->where('created_at', '>', now()->subHours(\App\Utils\FapshiClient::LINK_HOURS)) : collect();
 
         //Get all module permissions and convert them into name => label
         $permissions = $this->moduleUtil->getModuleData('superadmin_package');
@@ -83,7 +94,7 @@ class SubscriptionController extends BaseController
         $intervals = ['days' => __('lang_v1.days'), 'months' => __('lang_v1.months'), 'years' => __('lang_v1.years')];
 
         return view('superadmin::subscription.index')
-            ->with(compact('packages', 'active', 'nexts', 'waiting', 'permission_formatted', 'intervals'));
+            ->with(compact('packages', 'active', 'nexts', 'waiting', 'permission_formatted', 'intervals', 'standing', 'renew', 'open_payments'));
     }
 
     /**
@@ -104,28 +115,14 @@ class SubscriptionController extends BaseController
 
             $package = Package::active()->find($package_id);
 
-            //Check if superadmin only package
-            if ($package->is_private == 1 && ! auth()->user()->can('superadmin')) {
-                $output = ['success' => 0, 'msg' => __('superadmin::lang.not_allowed_for_package')];
+            // PosInnova: SubscriptionOffer decides who may take which package and at what price
+            $offer = \App\Utils\SubscriptionOffer::for($package, $business_id, $request->input('code'), auth()->user()->can('superadmin'));
+            if (! $offer['ok']) {
+                DB::rollBack();
 
                 return redirect()
-                        ->back()
-                        ->with('status', $output);
-            }
-
-            //Check if one time only package
-            if (empty($form_register) && $package->is_one_time) {
-                $count_subcriptions = Subscription::where('business_id', $business_id)
-                                                ->where('package_id', $package_id)
-                                                ->count();
-
-                if ($count_subcriptions > 0) {
-                    $output = ['success' => 0, 'msg' => __('superadmin::lang.maximum_subscription_limit_exceed')];
-
-                    return redirect()
-                        ->back()
-                        ->with('status', $output);
-                }
+                    ->action([\Modules\Superadmin\Http\Controllers\SubscriptionController::class, 'index'])
+                    ->with('status', ['success' => 0, 'msg' => $offer['message']]);
             }
 
             //Check for free package & subscribe it.
@@ -159,91 +156,34 @@ class SubscriptionController extends BaseController
 
             DB::commit();
 
-            if (empty($form_register)) {
-                $layout = 'layouts.app';
-            } else {
-                $layout = 'layouts.auth';
-            }
+            $starts = Subscription::end_date($business_id);
+            $ends = \Carbon::parse($this->_get_package_dates($business_id, $package)['end']);
 
             $user = request()->session()->get('user');
             
 
             $offline_payment_details = System::getProperty('offline_payment_details');
 
-             // coupon related code
-             $coupon_status = ['status' => '', 'msg' => ""];
-             $package_price_after_discount = 0;
-             $discount_amount = 0;
-            //  check code in request
-            if ($request->has('code')) {
-                $coupon = SuperadminCoupon::where('coupon_code', $request->code)->first();
-                 // check coupon fount or not
-                if($coupon){
+            $coupon_status = $offer['coupon'];
+            $discount_amount = $offer['discount'];
+            $package_price_after_discount = $offer['price'];
+            // the coupon pays for everything
+            if ($offer['code'] && $offer['price'] <= 0) {
+                $this->_add_subscription($offer['code'], 0, $business_id, $package, null, 'FREE', request()->session()->get('user.id'));
 
-                    $package_ids = json_decode($coupon->applied_on_packages);
-                    $business_ids = json_decode($coupon->applied_on_business);
-                    $current_date = Carbon::now()->toDateString();
-                    // check all condition 
-                    if(($coupon->is_active == 1) && ((is_array($package_ids) && in_array($package_id, $package_ids)) || is_null($coupon->applied_on_packages)) && ((is_array($business_ids) && in_array($business_id, $business_ids)) || is_null($coupon->applied_on_business)) &&  (Carbon::parse($coupon->expiry_date)->greaterThanOrEqualTo($current_date) || is_null($coupon->expiry_date))){
-                        // check discount type and calculate amount after discount
-                        if($coupon->discount_type == 'fixed'){
-                            $discount_amount = $coupon->discount;
-                            $package_price_after_discount = (float)$package->price - $coupon->discount; 
-                        }elseif($coupon->discount_type == 'percentage'){
-
-                            $discount_amount = $package->price * ($coupon->discount / 100);
-                            $package_price_after_discount =  (float) $package->price - $discount_amount;
-                        }
-
-                        // after discount if package price <= 0
-                        if($package_price_after_discount <= 0){
-                            $gateway = null;
-                            $payment_transaction_id = 'FREE';
-                            $user_id = request()->session()->get('user.id');
-                            
-                            $this->_add_subscription($request->code,0, $business_id, $package_id, $gateway, $payment_transaction_id, $user_id);
-            
-                            return redirect()
-                            ->action([\Modules\Superadmin\Http\Controllers\SubscriptionController::class, 'index'])
-                            ->with('status', ['success' => 1, 'msg' => __('lang_v1.success')]);
-                        }
-
-                        $coupon_status = ['status' => 'success', 'msg' => "successfull"];
-
-                    } else {
-                            // check deactive
-                            if($coupon->is_active == 0){
-                                $coupon_status = ['status' => 'danger', 'msg' => __('superadmin::lang.coupon_is_deactive')];
-                            }
-                            // check coupon with this package
-                           else if((is_array($package_ids) && !in_array($package_id, $package_ids)) && !is_null($coupon->applied_on_packages)){
-                                
-                                $coupon_status = ['status' => 'danger', 'msg' => __('superadmin::lang.coupon_not_matched_with_package')];
-                            }
-                            // check coupon with this business
-                            else if((is_array($business_ids) && !in_array($business_id, $business_ids)) && !is_null($coupon->applied_on_business)){
-                                
-                                $coupon_status = ['status' => 'danger', 'msg' => __('superadmin::lang.coupon_not_matched_with_business')];
-                            }
-                            //  check expiry date
-                           else if (Carbon::parse($current_date)->greaterThanOrEqualTo($coupon->expiry_date) && !is_null($coupon->expiry_date)) {
-
-                                $coupon_status = ['status' => 'danger', 'msg' => __('superadmin::lang.coupon_expired')];
-                            }
-                    }
-                } else {
-                    $coupon_status = ['status' => 'danger', 'msg' => __('superadmin::lang.invalid_coupon')];
-                }
-               
+                return redirect()
+                    ->action([\Modules\Superadmin\Http\Controllers\SubscriptionController::class, 'index'])
+                    ->with('status', ['success' => 1, 'msg' => __('lang_v1.success')]);
             }
+
             return view('superadmin::subscription.pay')
-            ->with(compact('package', 'gateways', 'system_currency', 'layout', 'user', 'offline_payment_details', 'coupon_status', 'package_price_after_discount', 'discount_amount'));
+            ->with(compact('package', 'gateways', 'system_currency', 'form_register', 'offer', 'starts', 'ends', 'user', 'offline_payment_details', 'coupon_status', 'package_price_after_discount', 'discount_amount'));
         } catch (\Exception $e) {
             DB::rollBack();
 
             \Log::emergency('File:'.$e->getFile().'Line:'.$e->getLine().'Message:'.$e->getMessage());
 
-            $output = ['success' => 0, 'msg' => 'File:'.$e->getFile().'Line:'.$e->getLine().'Message:'.$e->getMessage()];
+            $output = ['success' => 0, 'msg' => __('messages.something_went_wrong')];
 
 
             return redirect()
@@ -290,26 +230,36 @@ class SubscriptionController extends BaseController
                 return $this->confirm_pesapal($package_id, $request);
             }
 
-            DB::beginTransaction();
-
             $business_id = request()->session()->get('user.business_id');
             $business_name = request()->session()->get('business.name');
             $user_id = request()->session()->get('user.id');
             $package = Package::active()->find($package_id);
-           
+
+            // PosInnova: only a payment method that is switched on and takes the money here, and only at our own price.
+            $gateway = (string) $request->input('gateway');
+            $offer = \App\Utils\SubscriptionOffer::for($package, $business_id, $request->input('coupon_code'), auth()->user()->can('superadmin'));
+            if (! $request->isMethod('post') || ! in_array($gateway, ['stripe', 'razorpay', 'offline'], true) || ! isset($this->_payment_gateways()[$gateway]) || ! $offer['ok']) {
+                return redirect()
+                    ->action([\Modules\Superadmin\Http\Controllers\SubscriptionController::class, 'index'])
+                    ->with('status', ['success' => 0, 'msg' => $offer['message'] ?: __('superadmin::lang.pay_method_off')]);
+            }
+            $request->merge(['price' => $offer['price'], 'coupon_code' => $offer['code']]);
+
+            DB::beginTransaction();
+
             //Call the payment method
-            $pay_function = 'pay_'.request()->gateway;
+            $pay_function = 'pay_'.$gateway;
 
             $payment_transaction_id = null;
             if (method_exists($this, $pay_function)) {
                 $payment_transaction_id = $this->$pay_function($business_id, $business_name, $package, $request);
             }
             //Add subscription details after payment is succesful
-            $this->_add_subscription(request()->coupon_code, request()->price,$business_id, $package_id, request()->gateway, $payment_transaction_id, $user_id);
+            $this->_add_subscription($offer['code'], $offer['price'], $business_id, $package_id, $gateway, $payment_transaction_id, $user_id);
             DB::commit();
 
             $msg = __('lang_v1.success');
-            if (request()->gateway == 'offline') {
+            if ($gateway == 'offline') {
                 $msg = __('superadmin::lang.notification_sent_for_approval');
             }
             $output = ['success' => 1, 'msg' => $msg];
@@ -317,9 +267,7 @@ class SubscriptionController extends BaseController
             DB::rollBack();
 
             \Log::emergency('File:'.$e->getFile().'Line:'.$e->getLine().'Message:'.$e->getMessage());
-            echo 'File:'.$e->getFile().'Line:'.$e->getLine().'Message:'.$e->getMessage();
-            exit;
-            $output = ['success' => 0, 'msg' => $e->getMessage()];
+            $output = ['success' => 0, 'msg' => __('messages.something_went_wrong')];
         }
 
         return redirect()
@@ -492,9 +440,9 @@ class SubscriptionController extends BaseController
     
                 $coupon_code = $request->input('coupon_code');
                 $package_id = $request->input('package_id');
-                $business_id = $request->input('business_id');
+                $business_id = $request->session()->get('user.business_id');
                 $gateway = $request->input('gateway');
-                $user_id = $request->input('user_id');
+                $user_id = $request->session()->get('user.id');
     
                 if(isset($coupon_code)){
                     $coupon_code = $coupon_code;
@@ -781,6 +729,8 @@ class SubscriptionController extends BaseController
 
         $business_id = request()->session()->get('user.business_id');
 
+        $receipts = \App\Utils\SubscriptionPay::installed() ? \App\SubscriptionPayment::where('business_id', $business_id)->where('status', 'successful')->pluck('external_id', 'subscription_id') : collect();
+
         $subscriptions = Subscription::where('subscriptions.business_id', $business_id)
                         ->leftjoin(
                             'packages as P',
@@ -821,10 +771,16 @@ class SubscriptionController extends BaseController
                  'created_at',
                  '@if(!empty($created_at)){{@format_date($created_at)}}@endif'
              )
+             ->editColumn('paid_via', fn ($row) => $row->paid_via === 'fapshi' ? 'Mobile Money' : e(ucfirst((string) $row->paid_via)))
+             ->editColumn('status', fn ($row) => __('superadmin::lang.'.$row->status))
              ->filterColumn('created_by', function ($query, $keyword) {
                  $query->whereRaw("CONCAT(COALESCE(U.surname, ''), ' ', COALESCE(U.first_name, ''), ' ', COALESCE(U.last_name, '')) like ?", ["%{$keyword}%"]);
              })
-             ->addColumn('action', function ($row) {
+             ->addColumn('action', function ($row) use ($receipts) {
+                 if (isset($receipts[$row->id])) {
+                     return '<a class="tw-dw-btn tw-dw-btn-xs tw-dw-btn-outline tw-dw-btn-primary" href="'.url('subscription/payment/'.$receipts[$row->id].'/receipt').'"><i class="fa fa-print" aria-hidden="true"></i> '.__('subpay.receipt').'</a>';
+                 }
+
                  return '<button type="button" class="tw-dw-btn tw-dw-btn-xs tw-dw-btn-outline  tw-dw-btn-primary btn-modal" data-container=".view_modal" data-href="'.action([\Modules\Superadmin\Http\Controllers\SubscriptionController::class, 'show'], $row->id).'" ><i class="fa fa-eye" aria-hidden="true"></i> '.__('messages.view').'</button>';
              })
              ->rawColumns(['package_price', 'action'])
@@ -836,9 +792,19 @@ class SubscriptionController extends BaseController
         $current_date = \Carbon::today();
 
 
+        if (! auth()->user()->can('superadmin.access_package_subscriptions')) {
+            abort(403, 'Unauthorized action.');
+        }
+
         $business_id = request()->session()->get('user.business_id');
-     
+
         if (request()->ajax()) {
+            // PosInnova: only a paid plan of this business that has not started yet.
+            $upcoming = Subscription::where('business_id', $business_id)->approved()->whereDate('start_date', '>', \Carbon::today()->toDateString())->find($id);
+            if (! $upcoming) {
+                return ['success' => false, 'msg' => __('superadmin::lang.start_now_refused')];
+            }
+
             try {
                 //Get active subscription
                 $active = Subscription::active_subscription($business_id);
@@ -847,7 +813,7 @@ class SubscriptionController extends BaseController
                     $active->update();
                 }
 
-                $subscription = Subscription::find($id);
+                $subscription = $upcoming;
                 $package = Package::find($subscription->package_id);
 
                 //Calculate end date

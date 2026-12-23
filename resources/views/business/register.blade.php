@@ -13,6 +13,15 @@
             <p>@lang('business.register_and_get_started_in_minutes')</p>
         </div>
 
+        @if (! empty($plan))
+            @include('subscription_pay.partials.css')
+            <div class="sp-card sp-now" id="reg_plan" style="margin:18px 0 0;">
+                <div><div class="sp-muted">@lang('subpay.reg_plan')</div>
+                    <b style="font-size:17px;">{{ $plan->name }}</b>: {{ (float) $plan->price > 0 ? \App\Utils\SubscriptionPay::money($plan->price).' '.\App\Utils\SubscriptionPay::period($plan) : __('subpay.free') }}
+                    @if ((float) $plan->price > 0 && \App\Utils\SubscriptionPay::ready())<div class="sp-muted">@lang('subpay.reg_pay_after')</div>@endif</div>
+                <a href="{{ route('pricing') }}{{ request()->lang ? '?lang='.request()->lang : '' }}"><b>@lang('subpay.reg_change')</b></a>
+            </div>
+        @endif
         <div class="ia-card ia-card--reg">
             {!! Form::open([
                 'url' => route('business.postRegister'),
@@ -30,7 +39,7 @@
     <script type="text/javascript">
         $(document).ready(function() {
             $('.change_lang').click(function() {
-                window.location = "{{ route('business.getRegister') }}?lang=" + $(this).attr('value');
+                window.location = "{{ route('business.getRegister') }}?lang=" + $(this).attr('value'){!! ! empty($plan) ? " + '&package=".$plan->id."'" : '' !!};
             });
         })
     </script>

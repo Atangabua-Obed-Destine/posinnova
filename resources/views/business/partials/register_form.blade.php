@@ -39,6 +39,7 @@
     // the "choose a kind" message goes under the cards, not inside the first one
     window.addEventListener('load', function () {
         if (!window.jQuery) { return; }
+        jQuery(function () { // after login.js has set the form's checks up, whichever comes first
         var v = jQuery('#business_register_form').data('validator');
         if (!v) { return; }
         var orig = v.settings.errorPlacement;
@@ -47,6 +48,7 @@
             else if (orig) { orig(error, element); }
             else { error.insertAfter(element); }
         };
+        });
     });
 </script>
 <div class="col-md-12">

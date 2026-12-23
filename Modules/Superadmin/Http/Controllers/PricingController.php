@@ -32,7 +32,7 @@ class PricingController extends Controller
      */
     public function index()
     {
-        $packages = Package::listPackages(true);
+        $packages = \App\Utils\SubscriptionPay::publicPlans();
 
         //Get all module permissions and convert them into name => label
         $permissions = $this->moduleUtil->getModuleData('superadmin_package');

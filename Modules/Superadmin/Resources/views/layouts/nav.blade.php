@@ -21,6 +21,8 @@
 
                     <li @if(request()->segment(1) == 'superadmin' && request()->segment(2) == 'packages') class="active" @endif><a href="{{action([\Modules\Superadmin\Http\Controllers\PackagesController::class, 'index'])}}">@lang('superadmin::lang.subscription_packages')</a></li>
 
+                    <li @if(request()->segment(1) == 'superadmin' && request()->segment(2) == 'mobile-money') class="active" @endif><a href="{{action([\App\Http\Controllers\SubscriptionPayController::class, 'settings'])}}">@lang('subpay.a_menu')</a></li>
+
                     <li @if(request()->segment(1) == 'superadmin' && request()->segment(2) == 'coupons') class="active" @endif><a href="{{action([\Modules\Superadmin\Http\Controllers\CouponController::class, 'index'])}}">@lang('superadmin::lang.all_coupons')</a></li>
 
                     <li @if(request()->segment(1) == 'superadmin' && request()->segment(2) == 'settings') class="active" @endif><a href="{{action([\Modules\Superadmin\Http\Controllers\SuperadminSettingsController::class, 'edit'])}}">@lang('superadmin::lang.super_admin_settings')</a></li>

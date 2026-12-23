@@ -271,5 +271,6 @@ return [
     'google_recaptcha_secret' => 'Google reCAPTCHA Secret Key',
     'google_recaptcha_version_2' => 'Google reCAPTCHA Version 2',
     'do_not_allow_disposable_email' => 'Do not allow disposable email',
-
+    'pay_method_off' => 'This way of paying is not available. Nothing was charged.',
+    'start_now_refused' => 'Only a plan you have already paid for, and that has not started yet, can be started now.',
 ];

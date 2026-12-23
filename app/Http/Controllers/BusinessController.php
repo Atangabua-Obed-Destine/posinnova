@@ -103,6 +103,12 @@ class BusinessController extends Controller
 
         $accounting_methods = $this->businessUtil->allAccountingMethods();
         $package_id = request()->package;
+        // PosInnova: the plan chosen on the price page is shown above the form
+        $plan = null;
+        if ($package_id && $this->moduleUtil->isSuperadminInstalled()) {
+            $plan = \App\Utils\SubscriptionPay::publicPlans()->firstWhere('id', (int) $package_id);
+            $package_id = $plan ? $plan->id : null;
+        }
 
         $system_settings = System::getProperties(['superadmin_enable_register_tc', 'superadmin_register_tc'], true);
 
@@ -112,6 +118,7 @@ class BusinessController extends Controller
             'months',
             'accounting_methods',
             'package_id',
+            'plan',
             'system_settings'
         ));
     }
@@ -238,6 +245,13 @@ class BusinessController extends Controller
                     Auth::login($user);
                     return redirect()->route('register-pay', ['package_id' => $package_id]);
                 }
+            }
+
+            // PosInnova: plans are on sale: the owner chooses one and pays it by Mobile Money right away
+            if ($is_installed_superadmin && config('app.env') != 'demo' && \App\Utils\SubscriptionPay::sellsOnline($user)) {
+                Auth::login($user);
+
+                return redirect('subscription')->with('sp_new', 1);
             }
 
             // straight to the business's own sign-in page, so the owner sees (and keeps) its address
