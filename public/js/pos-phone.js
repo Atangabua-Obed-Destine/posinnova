@@ -666,6 +666,7 @@
             { k: 'stock_check', sel: '#stock_doctor_btn', icon: 'fa-stethoscope' },
             { k: '', sel: '#bk_pos_btn', icon: 'fa-shopping-bag' },
             { k: '', sel: '#ht_rc_btn', icon: 'fa-bed' },
+            { k: '', sel: '#pi_simple_back', icon: 'fa-mobile-alt', fn: function () { location.href = $('#pi_simple_back').attr('href'); } },
             { k: 'computer_view', icon: 'fa-desktop', fn: function () { try { localStorage.setItem('pi_ph_off', '1'); } catch (e) {} syncMode(); } }
         ];
         // a customer paying what he owes: the bubble's "Receive a payment", with the till's customer chosen

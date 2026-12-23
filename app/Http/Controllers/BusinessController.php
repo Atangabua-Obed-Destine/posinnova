@@ -300,10 +300,10 @@ class BusinessController extends Controller
         if (! $trial) {
             Business::whereKey($business->id)->update(['plan_level' => \App\Utils\PlanLevel::LITE]);
         }
-        Auth::login($user);
+        Auth::login($user, \App\Utils\PhoneShop::onPhone());   // on a phone, it stays signed in
         \App\Utils\LoginBusiness::remember($business->slug);
         if ($trial) {
-            return redirect('/home')->with('status', ['success' => 1, 'msg' => __('plans.trial_ready', ['n' => (int) $package->trial_days, 'date' => $trial->end_date->format('d/m/Y')])]);
+            return redirect('/home')->with('status', ['success' => 1, 'msg' => __(\App\Utils\PhoneShop::onPhone() ? 'simple.trial_ready' : 'plans.trial_ready', ['n' => (int) $package->trial_days, 'date' => $trial->end_date->format('d/m/Y')])]);
         }
 
         return redirect('subscription')->with('sp_new', 1)->with('sp_new_msg', __((int) $package->trial_days > 0 ? 'plans.trial_used' : 'subpay.reg_choose'));

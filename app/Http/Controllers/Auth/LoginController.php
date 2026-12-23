@@ -178,6 +178,10 @@ class LoginController extends Controller
     protected function redirectTo()
     {
         $user = \Auth::user();
+        // PosInnova: the staff of a Business Lite, on a phone (session('business') is not there yet at sign-in: /home sends them on)
+        if (\App\Utils\PhoneShop::staySignedIn($user->business_id) && request()->cookie('pi_view') !== 'full') {
+            return '/home';
+        }
         if (! $user->can('dashboard.data') && $user->can('sell.create')) {
             return '/pos/create';
         }

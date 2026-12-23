@@ -2340,6 +2340,12 @@ class TransactionUtil extends Util
             if ($il->show_sale_description == 1) {
                 $line_array['sell_line_note'] = ! empty($line->sell_line_note) ? nl2br($line->sell_line_note) : '';
             }
+            //PosInnova: an amount typed on the telephone (PhoneShop): the customer reads what was sold, not the product that carries it
+            if ($product->sku === PhoneShop::ANY) {
+                $line_array['name'] = trim((string) $line->sell_line_note) ?: __('simple.item');
+                $line_array['units'] = '';
+                unset($line_array['sub_sku'], $line_array['sell_line_note']);
+            }
             if ($is_lot_number_enabled == 1 && $il->show_lot == 1) {
                 $line_array['lot_number'] = ! empty($line->lot_details->lot_number) ? $line->lot_details->lot_number : null;
                 $line_array['lot_number_label'] = __('lang_v1.lot');

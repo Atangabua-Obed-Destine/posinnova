@@ -102,6 +102,10 @@
             </div>
             <div class="tw-flex-1 tw-overflow-y-auto tw-h-screen" id="scrollable-container">
                 @include('layouts.partials.count_notice')
+                {{-- PosInnova: a Business Lite on a phone goes back to its simple page (App\Utils\PhoneShop) --}}
+                @if ($request->segment(1) != 'customer-display' && \App\Utils\PhoneShop::onPhone() && \App\Utils\PhoneShop::wayBack())
+                    <a href="{{ route('simple') }}" id="pi_simple_back" class="no-print" title="{{ __('simple.menu') }}" style="display:block;background:#0b1a2e;color:#fff;text-align:center;font-weight:600;font-size:15px;padding:12px 16px;">&larr; @lang('simple.back_simple')</a>
+                @endif
                 @yield('content')
                 @if (!$pos_layout)
                 

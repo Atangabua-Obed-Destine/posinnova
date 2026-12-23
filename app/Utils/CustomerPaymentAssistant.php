@@ -159,6 +159,12 @@ class CustomerPaymentAssistant
         return $q;
     }
 
+    /** Every customer who owes: contact_id => due, oldest (App\Utils\PhoneShop). */
+    public function owing($user, $business_id)
+    {
+        return $this->owedQuery($user, $business_id)->get()->keyBy('contact_id');
+    }
+
     /** With nothing typed: the customers who owe the most. Else customers by name, company, phone or number, with what they owe. */
     public function customers($user, $business_id, $q)
     {

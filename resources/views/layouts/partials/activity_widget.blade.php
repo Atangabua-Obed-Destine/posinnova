@@ -494,6 +494,8 @@
         }
         btn.addEventListener('pointerup', endDrag);
         btn.addEventListener('pointercancel', endDrag);
+        // a link of the page under the bubble: once the bubble has moved, the browser would drag that link instead and stop us
+        document.addEventListener('dragstart', function (e) { if (drag) { e.preventDefault(); } }, true);
         btn.addEventListener('click', function () {
             if (dragged) { dragged = false; return; }
             if (panel.hidden) { openPanel(); } else { closePanel(); }

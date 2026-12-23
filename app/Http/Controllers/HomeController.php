@@ -75,6 +75,13 @@ class HomeController extends Controller
 
         $business_id = request()->session()->get('user.business_id');
 
+        //PosInnova: a Business Lite on a phone opens on the simple page (App\Utils\PhoneShop); what was to be said goes with it
+        if (! request()->has('full') && \App\Utils\PhoneShop::byDefault($user, $business_id)) {
+            request()->session()->reflash();
+
+            return redirect()->route('simple');
+        }
+
         //PosInnova: with the hospital module on, home is the hospital dashboard; people who
         //may see sales figures get a "Pharmacy sales" tab (?view=sales) for the usual one.
         $enabled_modules = (array) (session('business.enabled_modules') ?: []);

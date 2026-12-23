@@ -243,7 +243,7 @@
                             </div>
                         </div>
                         <div class="bl-row">
-                            <label class="bl-check"><input type="checkbox" name="remember" {{ old('remember') ? 'checked' : '' }}> @lang('bizlogin.remember')</label>
+                            <label class="bl-check"><input type="checkbox" name="remember" {{ old('remember') || (old('username') === null && \App\Utils\PhoneShop::staySignedIn($biz['id'])) ? 'checked' : '' }}> @lang('bizlogin.remember')</label>
                             <a href="{{ route('password.request') }}" id="bl_forgot">@lang('bizlogin.forgot')</a>
                         </div>
                         @if (config('constants.enable_recaptcha'))

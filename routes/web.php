@@ -94,6 +94,11 @@ Route::middleware(['setData'])->group(function () {
             return redirect()->route('business.login', $biz['slug']);
         }
 
+        // PosInnova: a Business Lite on its phone, still signed in: its shop, not the presentation page
+        if (auth()->check() && ! request()->query() && \App\Utils\PhoneShop::byDefault(auth()->user(), auth()->user()->business_id)) {
+            return redirect('/home');
+        }
+
         // PosInnova: the landing page, once the administrator switched it on
         if (\App\Http\Controllers\PlanController::landingOn()) {
             return app(\App\Http\Controllers\PlanController::class)->landing(request());
@@ -164,6 +169,20 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::get('get-purchase-requisition-lines/{purchase_requisition_id}', [PurchaseRequisitionController::class, 'getPurchaseRequisitionLines']);
 
     Route::get('/sign-in-as-user/{id}', [ManageUserController::class, 'signInAsUser'])->name('sign-in-as-user');
+
+    // PosInnova: the shop on a telephone (App\Utils\PhoneShop), what a Business Lite opens on a phone
+    Route::prefix('simple')->group(function () {
+        Route::get('/', [\App\Http\Controllers\SimpleController::class, 'index'])->name('simple');
+        Route::get('/data', [\App\Http\Controllers\SimpleController::class, 'data']);
+        Route::get('/find', [\App\Http\Controllers\SimpleController::class, 'find']);
+        Route::get('/week', [\App\Http\Controllers\SimpleController::class, 'week']);
+        Route::get('/status', [\App\Http\Controllers\SimpleController::class, 'status']);
+        Route::get('/full', [\App\Http\Controllers\SimpleController::class, 'full']);
+        Route::get('/receipt/{id}', [\App\Http\Controllers\SimpleController::class, 'receipt'])->whereNumber('id');
+        Route::post('/lang', [\App\Http\Controllers\SimpleController::class, 'lang']);
+        Route::post('/place', [\App\Http\Controllers\SimpleController::class, 'place']);
+        Route::post('/{what}', [\App\Http\Controllers\SimpleController::class, 'save'])->whereIn('what', ['sale', 'spend', 'buy', 'paid', 'product', 'undo', 'helper']);
+    });
 
     Route::get('/home', [HomeController::class, 'index'])->name('home');
     Route::get('/home/get-totals', [HomeController::class, 'getTotals']);

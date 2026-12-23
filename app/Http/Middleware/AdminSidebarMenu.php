@@ -58,6 +58,13 @@ class AdminSidebarMenu
             <path d="M10 12h4v4h-4z" />
           </svg>', 'active' => request()->segment(1) == 'home'])->order(5);
 
+            // PosInnova: the shop on a telephone, for a Business Lite (App\Utils\PhoneShop)
+            if (\App\Utils\PhoneShop::wayBack()) {
+                $menu->url(route('simple'), __('simple.menu'), ['icon' => '<svg aria-hidden="true" class="tw-size-5 tw-shrink-0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+              <path stroke="none" d="M0 0h24v24H0z" fill="none"/><path d="M6 5a2 2 0 0 1 2 -2h8a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-8a2 2 0 0 1 -2 -2v-14z"/><path d="M11 4h2"/><path d="M12 17v.01"/>
+              </svg>'])->order(4.9);
+            }
+
             // PosInnova: the AI assistant's settings, for the platform's administrators (the superadmin middleware's list)
             if (in_array(strtolower((string) auth()->user()->username), array_map('trim', explode(',', strtolower((string) config('constants.administrator_usernames')))), true)) {
                 $menu->url(action([\App\Http\Controllers\AiAssistantController::class, 'settings']), __('ai.menu'), ['icon' => '<svg aria-hidden="true" class="tw-size-5 tw-shrink-0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">

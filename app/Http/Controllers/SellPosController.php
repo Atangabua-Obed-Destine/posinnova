@@ -3100,6 +3100,10 @@ class SellPosController extends Controller
         $transaction = Transaction::where('invoice_token', $token)->with(['business', 'location'])->first();
 
         if (!empty($transaction)) {
+            //PosInnova: a customer who opens the link reads it in the language of the shop
+            if (! auth()->check() && ($shop_lang = \App\User::where('id', $transaction->business->owner_id)->value('language'))) {
+                app()->setLocale($shop_lang);
+            }
             $invoice_layout_id = $transaction->is_direct_sale ? $transaction->location->sale_invoice_layout_id : null;
 
             $receipt = $this->receiptContent($transaction->business_id, $transaction->location_id, $transaction->id, 'browser', false, false, $invoice_layout_id);
