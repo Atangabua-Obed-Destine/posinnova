@@ -218,6 +218,9 @@ class BusinessUtil extends Util
         //Brands disabled by default for new businesses (PosInnova default)
         $business_details['enable_brand'] = 0;
 
+        //Dates day first, as written in Cameroon (PosInnova default)
+        $business_details['date_format'] = $business_details['date_format'] ?? 'd/m/Y';
+
         $business = Business::create_business($business_details);
 
         return $business;

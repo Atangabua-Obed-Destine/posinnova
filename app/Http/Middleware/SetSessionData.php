@@ -47,6 +47,14 @@ class SetSessionData
             //set current financial year to session
             $financial_year = $business_util->getCurrentFinancialYear($business->id);
             $request->session()->put('financial_year', $financial_year);
+            $request->session()->put('business_at', microtime(true));
+        } elseif (($bid = (int) $request->session()->get('user.business_id'))
+            && ($fresh = \Illuminate\Support\Facades\Cache::get('biz_fresh_'.$bid)) && $fresh > (float) $request->session()->get('business_at', 0)) {
+            // PosInnova: the subscription changed its level while this person was signed in (App\Utils\PlanLevel)
+            if ($business = Business::find($bid)) {
+                $request->session()->put('business', $business);
+            }
+            $request->session()->put('business_at', microtime(true));
         }
 
         return $next($request);

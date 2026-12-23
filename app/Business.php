@@ -41,6 +41,16 @@ class Business extends Model
         'weighing_scale_setting' => 'array',
     ];
 
+    /** PosInnova: a business on Business Lite cannot switch on what belongs to Business Plus (App\Utils\PlanLevel). */
+    protected static function booted()
+    {
+        static::saving(function ($b) {
+            if ($b->exists && $b->isDirty('enabled_modules') && is_array($b->enabled_modules) && \App\Utils\PlanLevel::lite($b->id)) {
+                $b->enabled_modules = \App\Utils\PlanLevel::clamp($b->enabled_modules, \App\Utils\PlanLevel::LITE);
+            }
+        });
+    }
+
     /**
      * Returns the date formats
      */

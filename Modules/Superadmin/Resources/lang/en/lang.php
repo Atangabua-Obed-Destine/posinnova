@@ -83,7 +83,7 @@ return [
     'max_users' => 'Maximum Users limit reached.',
     'max_products' => 'Maximum Products limit reached.',
     'max_invoices' => 'Maximum Invoices limit reached.',
-    'max_locations' => 'Maximum Locations limit reached.',
+    'max_locations' => 'You already have all the branches your plan allows.',
     'all_subscriptions' => 'All Subscriptions',
     'package_expiry_alert_days' => 'Min days for subscription expiry alert',
     'edit_subscription' => 'Edit Subscription',

@@ -94,7 +94,23 @@ Route::middleware(['setData'])->group(function () {
             return redirect()->route('business.login', $biz['slug']);
         }
 
+        // PosInnova: the landing page, once the administrator switched it on
+        if (\App\Http\Controllers\PlanController::landingOn()) {
+            return app(\App\Http\Controllers\PlanController::class)->landing(request());
+        }
+
         return view('welcome');
+    });
+
+    // Business Plus: ask for a quotation, and the quotation itself (its client opens it by its link)
+    Route::get('/business-plus', [\App\Http\Controllers\PlanController::class, 'ask'])->name('plus.ask');
+    Route::post('/business-plus', [\App\Http\Controllers\PlanController::class, 'store'])->middleware('throttle:8,10');
+    Route::prefix('offer/{token}')->where(['token' => '[a-z0-9]{32}'])->group(function () {
+        Route::get('/', [\App\Http\Controllers\PlanController::class, 'quote']);
+        Route::post('/answer', [\App\Http\Controllers\PlanController::class, 'answer'])->middleware('throttle:10,1');
+        Route::post('/pay', [\App\Http\Controllers\PlanController::class, 'pay'])->middleware('throttle:10,1');
+        Route::get('/pay/{ref}', [\App\Http\Controllers\PlanController::class, 'payStatus'])->where('ref', 'quo[0-9]+-[a-z0-9]+')->middleware('throttle:60,1');
+        Route::get('/pdf', [\App\Http\Controllers\PlanController::class, 'pdf'])->middleware('throttle:30,1');
     });
 
     Auth::routes();
@@ -410,6 +426,23 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
         Route::post('/superadmin/mobile-money/test', [\App\Http\Controllers\SubscriptionPayController::class, 'test'])->middleware('throttle:20,1');
         Route::post('/superadmin/mobile-money/{id}/check', [\App\Http\Controllers\SubscriptionPayController::class, 'check'])->whereNumber('id');
         Route::post('/superadmin/mobile-money/{id}/settled', [\App\Http\Controllers\SubscriptionPayController::class, 'handled'])->whereNumber('id');
+        // Business Plus: who asks, their quotations, what they paid, starting the plan; and the landing page's switch
+        Route::prefix('superadmin/quotations')->whereNumber('id')->whereNumber('quote')->group(function () {
+            Route::get('/', [\App\Http\Controllers\PlanAdminController::class, 'index']);
+            Route::get('/new', [\App\Http\Controllers\PlanAdminController::class, 'create']);
+            Route::post('/new', [\App\Http\Controllers\PlanAdminController::class, 'store']);
+            Route::get('/landing', [\App\Http\Controllers\PlanController::class, 'preview']);
+            Route::post('/landing', [\App\Http\Controllers\PlanAdminController::class, 'landing']);
+            Route::get('/{id}', [\App\Http\Controllers\PlanAdminController::class, 'show']);
+            Route::post('/{id}', [\App\Http\Controllers\PlanAdminController::class, 'update']);
+            Route::post('/{id}/link', [\App\Http\Controllers\PlanAdminController::class, 'link']);
+            Route::post('/{id}/unlink', [\App\Http\Controllers\PlanAdminController::class, 'unlink']);
+            Route::get('/{id}/write/{quote?}', [\App\Http\Controllers\PlanAdminController::class, 'quoteForm']);
+            Route::post('/{id}/write/{quote?}', [\App\Http\Controllers\PlanAdminController::class, 'quoteSave']);
+            Route::post('/{id}/{quote}/delete', [\App\Http\Controllers\PlanAdminController::class, 'quoteDelete']);
+            Route::post('/{id}/{quote}/pay', [\App\Http\Controllers\PlanAdminController::class, 'pay']);
+            Route::post('/{id}/{quote}/start', [\App\Http\Controllers\PlanAdminController::class, 'start']);
+        });
         Route::post('/superadmin/domains/{id}', [\App\Http\Controllers\BusinessDomainController::class, 'save'])->whereNumber('id');
     });
     Route::get('/reports/month-end', [\App\Http\Controllers\BusinessReviewController::class, 'monthEnd']);

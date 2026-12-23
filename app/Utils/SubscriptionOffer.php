@@ -36,6 +36,10 @@ class SubscriptionOffer
         if ($package->is_one_time && Subscription::where('business_id', $business_id)->where('package_id', $package->id)->whereIn('status', ['approved', 'waiting'])->exists()) {
             return array_merge($o, ['message' => __('superadmin::lang.maximum_subscription_limit_exceed')]);
         }
+        // Business Lite does not have everything: a business that already uses more is told before it pays
+        if (! $is_superadmin && $why = PlanLevel::misfit($package, $business_id)) {
+            return array_merge($o, ['message' => $why]);
+        }
         $o['ok'] = true;
 
         $code = trim((string) $code);

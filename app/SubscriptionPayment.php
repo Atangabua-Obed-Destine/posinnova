@@ -28,6 +28,12 @@ class SubscriptionPayment extends Model
         return $this->belongsTo(\Modules\Superadmin\Entities\Package::class)->withTrashed();
     }
 
+    /** Set when it pays a quotation of Business Plus: no business and no package then. */
+    public function quote()
+    {
+        return $this->belongsTo(PlanQuote::class);
+    }
+
     public function subscription()
     {
         return $this->belongsTo(\Modules\Superadmin\Entities\Subscription::class);

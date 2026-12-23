@@ -32,9 +32,10 @@
                     @foreach ($packages as $package)
                         @include('subscription_pay.partials.plan', [
                             'href' => route('business.getRegister').'?package='.$package->id.($lang ? '&lang='.$lang : ''),
-                            'label' => (float) $package->price > 0 ? __('subpay.choose') : __('subpay.start_free'),
+                            'label' => (float) $package->price > 0 ? __('subpay.choose') : __('subpay.start_free'), 'show_trial' => true,
                         ])
                     @endforeach
+                    @if (\App\Utils\PlanLevel::selling())@include('subscription_pay.partials.plus')@endif
                 </div>
             @endif
             <p class="sp-muted" style="text-align:center;margin-top:18px;">@lang('subpay.have_account') <a href="{{ route('login') }}{{ $lang ? '?lang='.$lang : '' }}"><b>@lang('business.sign_in')</b></a></p>
@@ -53,7 +54,7 @@
                     var on = $(this).data('kind') === kind;
                     $(this).toggleClass('on', on).attr('aria-selected', on ? 'true' : 'false');
                 });
-                $('.sp-plan').each(function() { this.hidden = $(this).data('interval') !== kind; });
+                $('.sp-plan[data-interval]').each(function() { this.hidden = $(this).data('interval') !== kind; });
             }
             $('.sp-tabs button').on('click', function() { show($(this).data('kind')); });
             if ($('.sp-tabs').length) { show($('.sp-tabs button.on').data('kind')); }

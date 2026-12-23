@@ -77,7 +77,7 @@ class SubscriptionPayController extends Controller
         app()->setLocale($lang);
         $s = [];
         foreach (['invoice_business_name', 'email', 'invoice_business_landmark', 'invoice_business_city', 'invoice_business_state', 'invoice_business_country'] as $k) {
-            $s[$k] = trim((string) System::getProperty($k));
+            $s[$k] = SubscriptionPay::ownWord($k);
         }
 
         return view('subscription_pay.receipt', ['p' => $p->load(['package', 'subscription', 'business', 'user']), 'lang' => $lang, 'seller' => $s]);
@@ -94,7 +94,7 @@ class SubscriptionPayController extends Controller
     public function settings(Request $request)
     {
         $s = SubscriptionPay::settings();
-        $rows = SubscriptionPayment::with(['business:id,name', 'package:id,name', 'subscription:id,start_date,end_date'])->orderByDesc('id');
+        $rows = SubscriptionPayment::with(['business:id,name', 'package:id,name', 'subscription:id,start_date,end_date', 'quote.request'])->where('environment', '!=', 'hand')->orderByDesc('id');
         $f = in_array($request->input('show'), ['paid', 'open', 'problem', 'failed'], true) ? $request->input('show') : 'all';
         if ($f !== 'all') {
             $rows->whereIn('status', ['paid' => ['successful'], 'open' => SubscriptionPayment::OPEN, 'problem' => ['problem'], 'failed' => ['failed', 'expired']][$f]);

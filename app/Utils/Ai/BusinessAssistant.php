@@ -35,6 +35,9 @@ class BusinessAssistant
     /** Switched off by this business (Business settings)? */
     public static function businessOff($business_id)
     {
+        if (\App\Utils\PlanLevel::lite($business_id)) {
+            return true;   // the assistant belongs to Business Plus
+        }
         $s = \App\Utils\CashCount::settings($business_id);
 
         return ! empty($s['pi_ai_off']);

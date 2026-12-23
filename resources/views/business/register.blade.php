@@ -13,12 +13,19 @@
             <p>@lang('business.register_and_get_started_in_minutes')</p>
         </div>
 
+        @if (session('status') && ! session('status.success'))<div role="alert" id="reg_error" style="margin:18px 0 0;padding:12px 14px;border:1px solid #fecdca;border-radius:12px;background:#fef3f2;color:#912018;font-weight:600;">{{ session('status.msg') }}</div>@endif
         @if (! empty($plan))
             @include('subscription_pay.partials.css')
             <div class="sp-card sp-now" id="reg_plan" style="margin:18px 0 0;">
                 <div><div class="sp-muted">@lang('subpay.reg_plan')</div>
+                    @if ($lite_mode && (int) $plan->trial_days > 0)
+                        @php $prices = array_filter([$plan->price > 0 ? \App\Utils\SubscriptionPay::money($plan->price).' '.\App\Utils\SubscriptionPay::period($plan) : null]); @endphp
+                        <b style="font-size:17px;">{{ $plan->name }}</b>: @lang('plans.reg_trial', ['n' => (int) $plan->trial_days, 'date' => \Carbon::today()->addDays((int) $plan->trial_days)->format('d/m/Y'), 'price' => implode(', ', $prices)])
+                        <div class="sp-muted">@lang('plans.reg_trial_s')</div></div>
+                    @else
                     <b style="font-size:17px;">{{ $plan->name }}</b>: {{ (float) $plan->price > 0 ? \App\Utils\SubscriptionPay::money($plan->price).' '.\App\Utils\SubscriptionPay::period($plan) : __('subpay.free') }}
                     @if ((float) $plan->price > 0 && \App\Utils\SubscriptionPay::ready())<div class="sp-muted">@lang('subpay.reg_pay_after')</div>@endif</div>
+                    @endif
                 <a href="{{ route('pricing') }}{{ request()->lang ? '?lang='.request()->lang : '' }}"><b>@lang('subpay.reg_change')</b></a>
             </div>
         @endif

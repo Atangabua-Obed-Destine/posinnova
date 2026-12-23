@@ -95,11 +95,12 @@ class PackagesController extends Controller
 
 
         try {
-            $input = $request->only(['name', 'description', 'location_count', 'user_count', 'product_count', 'invoice_count', 'interval', 'interval_count', 'trial_days', 'price', 'sort_order', 'is_active', 'mark_package_as_popular', 'custom_permissions', 'is_private', 'is_one_time', 'enable_custom_link', 'custom_link',
+            $input = $request->only(['name', 'level', 'description', 'location_count', 'user_count', 'product_count', 'invoice_count', 'interval', 'interval_count', 'trial_days', 'price', 'sort_order', 'is_active', 'mark_package_as_popular', 'custom_permissions', 'is_private', 'is_one_time', 'enable_custom_link', 'custom_link',
                 'custom_link_text', 'businesses' ]);
             $currency = System::getCurrency();
 
             $input['price'] = $this->businessUtil->num_uf($input['price'], $currency);
+            $input['level'] = $request->input('level') === 'lite' ? 'lite' : 'plus';
             $input['is_active'] = empty($input['is_active']) ? 0 : 1;
             $input['mark_package_as_popular'] = empty($input['mark_package_as_popular']) ? 0 : 1;
             $input['created_by'] = $request->session()->get('user.id');
@@ -173,8 +174,9 @@ class PackagesController extends Controller
         }
 
         try {
-            $packages_details = $request->only(['name', 'id', 'description', 'location_count', 'user_count', 'product_count', 'invoice_count', 'interval', 'interval_count', 'trial_days', 'price', 'sort_order', 'is_active', 'mark_package_as_popular', 'custom_permissions', 'is_private', 'is_one_time', 'enable_custom_link', 'custom_link', 'custom_link_text', 'businesses']);
+            $packages_details = $request->only(['name', 'level', 'id', 'description', 'location_count', 'user_count', 'product_count', 'invoice_count', 'interval', 'interval_count', 'trial_days', 'price', 'sort_order', 'is_active', 'mark_package_as_popular', 'custom_permissions', 'is_private', 'is_one_time', 'enable_custom_link', 'custom_link', 'custom_link_text', 'businesses']);
 
+            $packages_details['level'] = $request->input('level') === 'lite' ? 'lite' : 'plus';
             $packages_details['is_active'] = empty($packages_details['is_active']) ? 0 : 1;
             $packages_details['mark_package_as_popular'] = empty($packages_details['mark_package_as_popular']) ? 0 : 1;
             $packages_details['custom_permissions'] = empty($packages_details['custom_permissions']) ? null : $packages_details['custom_permissions'];
@@ -193,23 +195,15 @@ class PackagesController extends Controller
             $package->save();
 
             if (! empty($request->input('update_subscriptions'))) {
-                $package_details = [
-                    'location_count' => $package->location_count,
-                    'user_count' => $package->user_count,
-                    'product_count' => $package->product_count,
-                    'invoice_count' => $package->invoice_count,
-                    'name' => $package->name,
-                ];
-                if (! empty($package->custom_permissions)) {
-                    foreach ($package->custom_permissions as $name => $value) {
-                        $package_details[$name] = $value;
-                    }
-                }
+                $package_details = \App\Utils\PlanLevel::details($package);
 
                 //Update subscription package details
                 $subscriptions = Subscription::where('package_id', $package->id)
                                             ->whereDate('end_date', '>=', \Carbon::now())
                                             ->update(['package_details' => json_encode($package_details)]);
+                foreach (Subscription::where('package_id', $package->id)->whereDate('end_date', '>=', \Carbon::now())->distinct()->pluck('business_id') as $bid) {
+                    \App\Utils\PlanLevel::apply($bid);
+                }
             }
 
             $output = ['success' => 1, 'msg' => __('lang_v1.success')];

@@ -33,6 +33,8 @@ class SubscriptionPay
 
     const REMIND_DAYS = 10;
 
+    const REMIND_TRIAL_DAYS = 5;
+
     // ------------------------------------------------------------------ settings
 
     /** {on, api_user, api_key, webhook_secret, fee_percent, fee_fixed, ok_at} */
@@ -96,12 +98,28 @@ class SubscriptionPay
         return self::ready($user) && self::publicPlans()->where('price', '>', 0)->isNotEmpty();
     }
 
+    /** "Paid via", in words. */
+    public static function via($v): string
+    {
+        $own = ['fapshi' => 'Mobile Money', 'trial' => __('plans.via_trial'), 'quotation' => __('plans.via_quotation')];
+
+        return $own[$v] ?? e(ucfirst((string) $v));
+    }
+
     public static function publicPlans()
     {
         return Package::listPackages(true)->filter(fn ($p) => ! is_array(json_decode((string) $p->businesses, true)))->values();
     }
 
     // ------------------------------------------------------------------ words
+
+    /** One of the seller's own settings (name, address); the words the superadmin module is installed with are not an address. */
+    public static function ownWord($key): string
+    {
+        $v = trim((string) System::getProperty($key));
+
+        return in_array(strtolower($v), ['landmark', 'city', 'state', 'country', 'zip', 'business name'], true) ? '' : $v;
+    }
 
     public static function money($v): string
     {
@@ -203,9 +221,67 @@ class SubscriptionPay
             'external_id' => 'sub'.$business_id.'-'.Str::lower(Str::random(12)), 'original_price' => $offer['original'], 'price' => $offer['price'],
             'coupon_code' => $offer['code'], 'fee' => $q['fee'], 'amount' => $q['amount'], 'status' => 'created',
         ]);
+
+        return self::launch($p, $client, 'business'.$business_id, self::pageUrl($p), $package->name);
+    }
+
+    /**
+     * A quotation for Business Plus paid from its own page, in one or several parts (App\Utils\PlanQuotes). The payer
+     * need not have an account.
+     *
+     * @return array{ok:bool, link?:string, payment?:SubscriptionPayment, message?:string}
+     */
+    public static function startQuote(\App\PlanQuote $quote, float $amount, string $payer, $user = null): array
+    {
+        if (! self::ready($user)) {
+            return ['ok' => false, 'message' => __('subpay.off')];
+        }
+        $lock = Cache::lock('quotepay'.$quote->id, 60);
+        if (! $lock->get()) {
+            return ['ok' => false, 'message' => __('subpay.busy')];
+        }
+        try {
+            $open = fn () => SubscriptionPayment::where('quote_id', $quote->id)->whereIn('status', SubscriptionPayment::OPEN)->whereNotNull('trans_id')->orderByDesc('id')->get();
+            foreach ($open() as $p) {
+                if (self::sync($p) === 'successful') {
+                    return ['ok' => true, 'payment' => $p, 'link' => $quote->url()];
+                }
+            }
+            $quote = $quote->fresh(['payments']);
+            if ($quote->status !== 'accepted' || $quote->left() <= 0) {
+                return ['ok' => false, 'message' => __('plans.pay_nothing')];
+            }
+            if ($amount > $quote->left()) {
+                return ['ok' => false, 'message' => __('plans.pay_wrong', ['left' => self::money($quote->left())])];
+            }
+            $q = self::quote($amount);
+            if ($q['amount'] < FapshiClient::MINIMUM) {
+                return ['ok' => false, 'message' => __('subpay.too_small', ['min' => self::money(FapshiClient::MINIMUM)])];
+            }
+            $client = self::client();
+            foreach ($open() as $p) {
+                if ($p->amount == $q['amount'] && $p->environment === $client->env() && $p->link && $p->created_at->gt(now()->subHours(FapshiClient::LINK_HOURS - 1))) {
+                    return ['ok' => true, 'payment' => $p, 'link' => $p->link];
+                }
+                if (! self::close($p)) {
+                    return ['ok' => false, 'payment' => $p, 'message' => __('subpay.other_running')];
+                }
+            }
+            $p = SubscriptionPayment::create(['quote_id' => $quote->id, 'user_id' => $user ? $user->id : null, 'payer' => Str::limit($payer, 110, ''), 'environment' => $client->env(),
+                'external_id' => 'quo'.$quote->id.'-'.Str::lower(Str::random(12)), 'original_price' => $q['price'], 'price' => $q['price'], 'fee' => $q['fee'], 'amount' => $q['amount'], 'status' => 'created']);
+
+            return self::launch($p, $client, 'quote'.$quote->id, $quote->url().'?paid='.$p->external_id, $quote->number);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /** Ask Fapshi for the payment page of a payment just written down. */
+    private static function launch(SubscriptionPayment $p, FapshiClient $client, string $who, string $back, string $what): array
+    {
         $payload = [
-            'amount' => $q['amount'], 'externalId' => $p->external_id, 'userId' => 'business'.$business_id, 'redirectUrl' => self::pageUrl($p),
-            'message' => Str::limit(config('app.name', 'I-NNOVA POS').' - '.$package->name, 60, ''),
+            'amount' => (int) $p->amount, 'externalId' => $p->external_id, 'userId' => $who, 'redirectUrl' => $back,
+            'message' => Str::limit(config('app.name', 'I-NNOVA POS').' - '.$what, 60, ''),
         ];
         try {
             $r = $client->initiate($payload);
@@ -311,19 +387,27 @@ class SubscriptionPay
                 $p->received = (int) ($j['amount'] ?? 0);
                 $p->paid_at = now();
                 $claimed = (string) ($j['externalId'] ?? '');
-                $business = Business::find($p->business_id);
-                $package = Package::withTrashed()->find($p->package_id);
+                $quote = $p->quote_id ? \App\PlanQuote::find($p->quote_id) : null;
+                $business = $p->quote_id ? null : Business::find($p->business_id);
+                $package = $p->quote_id ? null : Package::withTrashed()->find($p->package_id);
                 $why = null;
                 if ($claimed !== '' && $claimed !== $p->external_id) {
                     $why = 'Fapshi reported another payment ('.$claimed.').';
                 } elseif ($p->received < $p->amount) {
                     $why = 'Received '.$p->received.' FCFA of '.$p->amount.' FCFA.';
-                } elseif (! $business || ! $package) {
+                } elseif ($p->quote_id ? ! $quote : (! $business || ! $package)) {
                     $why = 'The business or the plan no longer exists.';
                 }
                 if ($why) {
                     $p->forceFill(['status' => 'problem', 'reason' => $why])->save();
                     Log::warning('subscription pay: money to look at', ['payment' => $p->id, 'reason' => $why]);
+
+                    return;
+                }
+                if ($quote) {
+                    // money for a quotation starts nothing by itself: the administrator sets the business up (PlanQuotes::start)
+                    $p->forceFill(['status' => 'successful', 'reason' => null])->save();
+                    \App\PlanRequest::whereKey($quote->request_id)->update(['seen_at' => null]);
 
                     return;
                 }
@@ -410,14 +494,21 @@ class SubscriptionPay
             if ($user->can('superadmin')) {
                 $n = SubscriptionPayment::where('status', 'problem')->whereNull('handled_at')->count();
 
-                return $n ? ['problems' => $n] : null;
+                $w = PlanLevel::installed() ? PlanQuotes::waiting() : ['new' => 0, 'won' => 0];
+
+                return $n || $w['new'] || $w['won'] ? ['problems' => $n] + $w : null;
             }
-            if (! $user->can('superadmin.access_package_subscriptions') || ! self::ready($user)) {
+            if (! $user->can('superadmin.access_package_subscriptions')) {
                 return null;
             }
             $st = self::standing((int) $business_id);
+            // the free days of a new business: told in the last five, whatever the way to pay
+            $trial = PlanLevel::onTrial($st['active']) && $st['end'] && $st['end']->toDateString() === $st['active']->end_date->toDateString();
+            if (! $trial && ! self::ready($user)) {
+                return null;
+            }
 
-            return $st['days'] !== null && $st['days'] <= self::REMIND_DAYS ? ['plan' => $st] : null;
+            return $st['days'] !== null && $st['days'] <= ($trial ? self::REMIND_TRIAL_DAYS : self::REMIND_DAYS) ? ['plan' => $st, 'trial' => $trial] : null;
         } catch (\Throwable $e) {
             return null;
         }
@@ -425,16 +516,31 @@ class SubscriptionPay
 
     public static function bubble(array $src): array
     {
+        $out = [];
         if (! empty($src['problems'])) {
             $n = $src['problems'];
-
-            return [['key' => 'subprob'.$n, 'kind' => 'subpay_problem', 'group' => 'now', 'id' => 'subprob', 'icon' => 'fa-mobile-alt', 'color' => '#b42318',
+            $out[] = ['key' => 'subprob'.$n, 'kind' => 'subpay_problem', 'group' => 'now', 'id' => 'subprob', 'icon' => 'fa-mobile-alt', 'color' => '#b42318',
                 'title' => trans_choice('subpay.bub_problem', $n, ['n' => $n]), 'sub' => __('subpay.bub_problem_s'), 'action' => 'link', 'label' => __('subpay.bub_see'),
-                'url' => url('superadmin/mobile-money').'#payments', 'peek' => __('subpay.bub_problem_s')]];
+                'url' => url('superadmin/mobile-money').'#payments', 'peek' => __('subpay.bub_problem_s')];
+        }
+        foreach (['new' => '#175cd3', 'won' => '#067647'] as $k => $colour) {
+            if (! empty($src[$k])) {
+                $n = $src[$k];
+                $out[] = ['key' => 'planreq'.$k.$n, 'kind' => 'plan_request', 'group' => 'now', 'id' => 'planreq'.$k, 'icon' => $k === 'new' ? 'fa-file-signature' : 'fa-handshake', 'color' => $colour,
+                    'title' => trans_choice('plans.bub_'.$k, $n, ['n' => $n]), 'sub' => __('plans.bub_'.$k.'_s'), 'action' => 'link', 'label' => __('subpay.bub_see'),
+                    'url' => url('superadmin/quotations?show='.$k), 'peek' => __('plans.bub_'.$k.'_s')];
+            }
+        }
+        if (empty($src['plan'])) {
+            return $out;
         }
         $st = $src['plan'];
         $urgent = $st['days'] <= 3;
         $title = $st['ended'] ? __('subpay.bub_ended') : ($st['days'] === 0 ? __('subpay.bub_today') : trans_choice('subpay.bub_soon', $st['days'], ['n' => $st['days']]));
+
+        if (! empty($src['trial'])) {
+            $title = $st['days'] <= 0 ? __('plans.bub_trial_today') : trans_choice('plans.bub_trial', $st['days'], ['n' => $st['days']]);
+        }
 
         return [['key' => 'plan'.$st['end']->format('ymd').($urgent ? 'u' : ''), 'kind' => 'subpay_renew', 'group' => $urgent ? 'now' : 'remind', 'id' => 'plan', 'icon' => 'fa-calendar-check',
             'color' => $urgent ? '#b42318' : '#b54708', 'title' => $title, 'sub' => __('subpay.bub_soon_s'), 'action' => 'link', 'label' => __('subpay.renew'), 'url' => url('subscription'),

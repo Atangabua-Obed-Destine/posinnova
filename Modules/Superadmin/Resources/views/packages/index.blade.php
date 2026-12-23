@@ -32,6 +32,7 @@
 					<div class="box box-success hvr-grow-shadow">
 						<div class="box-header with-border text-center">
 							<h2 class="box-title">{{$package->name}}</h2>
+							<span class="badge" style="background:{{ $package->level === 'lite' ? '#0f766e' : '#1e3a8a' }};">@lang($package->level === 'lite' ? 'plans.name_lite' : 'plans.name_plus')</span>
 								@if ($package->mark_package_as_popular == 1)
 								<div class="pull-right">
 									<span class="badge bg-green">

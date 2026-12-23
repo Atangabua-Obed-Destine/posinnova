@@ -256,7 +256,8 @@ class ManageUserController extends Controller
         }
 
         //Check for users quota if allow_login is true
-        if (!empty($request->input('allow_login'))) {
+        // PosInnova: only when this person did not sign in before: with every place taken, the others can still be changed
+        if (!empty($request->input('allow_login')) && ! User::where('business_id', $business_id)->where('id', $id)->where('allow_login', 1)->exists()) {
             if (! $this->moduleUtil->isQuotaAvailable('users', $business_id)) {
                 return $this->moduleUtil->quotaExpiredResponse('users', $business_id, action([\App\Http\Controllers\ManageUserController::class, 'index']));
             }

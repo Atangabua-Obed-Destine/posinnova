@@ -8,6 +8,7 @@
 
     <div class="modal-body">
       @lang('superadmin::lang.max_locations')
+      @if (\App\Utils\PlanLevel::lite(session('user.business_id')))<br>@lang('plans.max_more') <a href="{{ url('business-plus') }}" style="color:#fff !important;"><b><u>@lang('plans.ask_quote')</u></b></a>@endif
     </div>
     <div class="modal-footer">
       <button type="button" class="btn btn-outline" data-dismiss="modal">@lang( 'messages.close' )</button>

@@ -25,6 +25,13 @@
                     <div class="tw-mx-4 tw--my-2-auto sm:tw--mx-5">
                         <div class="tw-inline-block tw-min-w-full tw-py-2 tw-align-middle sm:tw-px-5">
 
+                            {{-- PosInnova: Business Lite or Business Plus (App\Utils\PlanLevel) --}}
+                            <div class="col-sm-12"><div class="form-group" id="pl_level">
+                                <b>@lang('plans.level')</b>
+                                @foreach (['lite', 'plus'] as $lv)
+                                    <div class="radio"><label><input type="radio" name="level" value="{{ $lv }}" @checked(($packages->level ?: 'plus') === $lv)> <b>@lang('plans.name_'.$lv)</b>: @lang('plans.level_'.$lv)</label></div>
+                                @endforeach
+                            </div></div>
                             <div class="col-sm-6">
                                 <div class="form-group">
                                     {!! Form::label('name', __('lang_v1.name') . ':') !!}

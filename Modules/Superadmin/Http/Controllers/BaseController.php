@@ -142,19 +142,8 @@ class BaseController extends Controller
             $subscription['package_price'] = $settled->price;
             $subscription['original_price'] = $settled->original_price;
         }
-        $subscription['package_details'] = [
-            'location_count' => $package->location_count,
-            'user_count' => $package->user_count,
-            'product_count' => $package->product_count,
-            'invoice_count' => $package->invoice_count,
-            'name' => $package->name,
-        ];
-        //Custom permissions.
-        if (! empty($package->custom_permissions)) {
-            foreach ($package->custom_permissions as $name => $value) {
-                $subscription['package_details'][$name] = $value;
-            }
-        }
+        // PosInnova: with the level, Lite or Plus, and the custom permissions
+        $subscription['package_details'] = \App\Utils\PlanLevel::details($package);
 
         $subscription['created_id'] = $user_id;
         $subscription = Subscription::create($subscription);

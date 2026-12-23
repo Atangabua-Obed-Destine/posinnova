@@ -51,7 +51,7 @@ class PricingController extends Controller
     {
         $interval = $request->input('interval');
 
-        $packages = Package::listPackages(true, $interval);
+        $packages = \App\Utils\SubscriptionPay::publicPlans()->where('interval', $interval)->values();
 
         //Get all module permissions and convert them into name => label
         $permissions = $this->moduleUtil->getModuleData('superadmin_package');

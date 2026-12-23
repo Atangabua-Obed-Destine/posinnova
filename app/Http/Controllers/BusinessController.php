@@ -109,6 +109,13 @@ class BusinessController extends Controller
             $plan = \App\Utils\SubscriptionPay::publicPlans()->firstWhere('id', (int) $package_id);
             $package_id = $plan ? $plan->id : null;
         }
+        // Business Lite is on sale: a small business starts with it, whatever page it comes from (App\Utils\PlanLevel)
+        if (! $plan && ($offer = \App\Http\Controllers\PlanController::liteOffer())) {
+            $plan = $offer['any'];
+            $package_id = $plan->id;
+        }
+        $lite_mode = $plan && $plan->level === \App\Utils\PlanLevel::LITE;
+        \App\Utils\BusinessTypes::startForm(request());
 
         $system_settings = System::getProperties(['superadmin_enable_register_tc', 'superadmin_register_tc'], true);
 
@@ -119,6 +126,7 @@ class BusinessController extends Controller
             'accounting_methods',
             'package_id',
             'plan',
+            'lite_mode',
             'system_settings'
         ));
     }
@@ -132,6 +140,19 @@ class BusinessController extends Controller
     {
         if (! config('constants.allow_registration')) {
             return redirect('/');
+        }
+
+        // Business Lite: the plan chosen, or the usual one; a clinic or a hotel is set up by us
+        $offer = \App\Http\Controllers\PlanController::liteOffer();
+        $lite = $offer ? (\App\Utils\SubscriptionPay::publicPlans()->firstWhere('id', (int) $request->input('package_id')) ?: $offer['any']) : null;
+        $lite = $lite && $lite->level === \App\Utils\PlanLevel::LITE ? $lite : null;
+        if ($lite) {
+            if (in_array($request->input('business_type'), \App\Utils\PlanLevel::PLUS_TYPES, true)) {
+                return redirect()->route('plus.ask', ['type' => $request->input('business_type')]);
+            }
+            if (strlen(\App\Utils\PlanLevel::phoneKey($request->input('mobile'))) < 8) {
+                return back()->withInput($request->except(['password', 'confirm_password']))->with('status', ['success' => 0, 'msg' => __('plans.reg_phone_need')]);
+            }
         }
 
         try {
@@ -239,6 +260,9 @@ class BusinessController extends Controller
             //Process payment information if superadmin is installed & package information is present
             $is_installed_superadmin = $this->moduleUtil->isSuperadminInstalled();
             $package_id = $request->get('package_id', null);
+            if ($lite && config('app.env') != 'demo') {
+                return $this->startLite($lite, $business, $user, $request->input('mobile'));
+            }
             if ($is_installed_superadmin && ! empty($package_id) && (config('app.env') != 'demo')) {
                 $package = \Modules\Superadmin\Entities\Package::find($package_id);
                 if (! empty($package)) {
@@ -266,6 +290,23 @@ class BusinessController extends Controller
 
             return back()->with('status', $output)->withInput();
         }
+    }
+
+    /** Business Lite just created: its free days begin and the owner is at work; no free days left for that telephone: the plans. */
+    private function startLite($package, $business, $user, $phone)
+    {
+        app()->setLocale($user->language ?: config('app.locale'));
+        $trial = \App\Utils\PlanLevel::startTrial($package, $business->id, $user->id, $phone);
+        if (! $trial) {
+            Business::whereKey($business->id)->update(['plan_level' => \App\Utils\PlanLevel::LITE]);
+        }
+        Auth::login($user);
+        \App\Utils\LoginBusiness::remember($business->slug);
+        if ($trial) {
+            return redirect('/home')->with('status', ['success' => 1, 'msg' => __('plans.trial_ready', ['n' => (int) $package->trial_days, 'date' => $trial->end_date->format('d/m/Y')])]);
+        }
+
+        return redirect('subscription')->with('sp_new', 1)->with('sp_new_msg', __((int) $package->trial_days > 0 ? 'plans.trial_used' : 'subpay.reg_choose'));
     }
 
     /**

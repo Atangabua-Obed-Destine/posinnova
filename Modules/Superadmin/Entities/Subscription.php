@@ -22,6 +22,13 @@ class Subscription extends Model
         'end_date' => 'datetime',
         'package_details' => 'array',    ];
 
+    /** PosInnova: a plan that starts, changes or ends changes the business's level (App\Utils\PlanLevel). */
+    protected static function booted()
+    {
+        static::saved(fn ($s) => \App\Utils\PlanLevel::apply($s->business_id));
+        static::deleted(fn ($s) => \App\Utils\PlanLevel::apply($s->business_id));
+    }
+
     /**
      * Scope a query to only include approved subscriptions.
      *

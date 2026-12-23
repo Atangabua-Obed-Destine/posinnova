@@ -241,8 +241,19 @@ class BusinessController extends BaseController
         $packages = Package::active()->orderby('sort_order')->pluck('name', 'id');
         $gateways = $this->_payment_gateways();
 
+        // for someone who accepted a quotation: filled with what they told us (App\Http\Controllers\PlanAdminController)
+        $plan_request = request()->plan_request ? \App\PlanRequest::whereNull('business_id')->find((int) request()->plan_request) : null;
+        $fill = [];
+        if ($plan_request) {
+            $who = explode(' ', trim($plan_request->person), 2);
+            $fill = ['name' => $plan_request->name, 'business_type' => $plan_request->business_type, 'mobile' => $plan_request->phone, 'city' => $plan_request->city, 'email' => $plan_request->email,
+                'first_name' => $who[0], 'last_name' => $who[1] ?? null];
+        }
+        \App\Utils\BusinessTypes::startForm(request(), $fill);
+
         return view('superadmin::business.create')
             ->with(compact(
+                'plan_request',
                 'currencies',
                 'timezone_list',
                 'accounting_methods',
@@ -270,7 +281,8 @@ class BusinessController extends BaseController
 
             //Create owner.
             $owner_details = $request->only(['surname', 'first_name', 'last_name', 'username', 'email', 'password']);
-            $owner_details['language'] = env('APP_LOCALE');
+            $plan_request = $request->input('plan_request') ? \App\PlanRequest::whereNull('business_id')->find((int) $request->input('plan_request')) : null;
+            $owner_details['language'] = $plan_request ? $plan_request->lang : config('app.locale');
 
             $user = User::create_user($owner_details);
 
@@ -307,6 +319,8 @@ class BusinessController extends BaseController
             $user->save();
 
             $this->businessUtil->newBusinessDefaultResources($business->id, $user->id);
+            // ready-made roles and lists, as when a business signs up by itself
+            \App\Utils\BusinessStarter::prepare($business->id, $user->id, $type, $owner_details['language']);
             $new_location = $this->businessUtil->addLocation($business->id, $business_location);
 
             //create new permission with the new location
@@ -331,6 +345,12 @@ class BusinessController extends BaseController
             $output = ['success' => 1,
                 'msg' => __('business.business_created_succesfully'),
             ];
+
+            if ($plan_request) {
+                $plan_request->update(['business_id' => $business->id]);
+
+                return redirect()->action([\App\Http\Controllers\PlanAdminController::class, 'show'], [$plan_request->id])->with('status', $output);
+            }
 
             return redirect()
                 ->action([\Modules\Superadmin\Http\Controllers\BusinessController::class, 'index'])

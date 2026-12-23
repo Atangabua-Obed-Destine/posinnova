@@ -40,7 +40,7 @@
     .sp-sum { width: 100%; border-collapse: collapse; }
     .sp-sum td { padding: 7px 0; vertical-align: top; border-bottom: 1px solid #f2f4f7; } .sp-sum td:first-child { color: #475467; padding-right: 12px; }
     .sp-sum td:last-child { text-align: right; font-weight: 600; } .sp-sum td small { display: block; color: #475467; font-weight: 400; font-size: 13px; }
-    .sp-sum tr.tot td { border-bottom: 0; padding-top: 12px; font-size: 20px; font-weight: 800; color: #101828; white-space: nowrap; }
+    .sp-sum tr.tot td { border-bottom: 0; padding-top: 12px; font-size: 20px; font-weight: 800; color: #101828; } .sp-sum tr.tot td:last-child { white-space: nowrap; }
     .sp-mm { display: flex; gap: 8px; margin-bottom: 10px; } .sp-mm span { padding: 5px 12px; border-radius: 8px; font-weight: 800; font-size: 13.5px; }
     .sp-mm .mtn { background: #ffcc00; color: #101828; } .sp-mm .om { background: #111; color: #ff9d47; }
     .sp-note { background: #f9fafb; border: 1px solid #e4e7ec; border-radius: 12px; padding: 10px 12px; font-size: 14px; color: #344054; margin: 10px 0; }
@@ -58,7 +58,7 @@
     details.sp-fold > summary { cursor: pointer; font-weight: 600; color: #175cd3; min-height: 32px; }
     .sp-table { width: 100%; border-collapse: collapse; font-size: 14px; } .sp-table th { text-align: left; color: #475467; font-weight: 600; padding: 8px 10px 8px 0; border-bottom: 1px solid #e4e7ec; } .sp-table td { padding: 10px 10px 10px 0; border-bottom: 1px solid #f2f4f7; vertical-align: top; }
     @media (max-width: 600px) {
-        .sp-card { padding: 15px; } .sp-now .sp-btn { width: 100%; }
+        .sp-card { padding: 15px; } .sp-sum tr.tot td { font-size: 17px; } .sp-now .sp-btn { width: 100%; }
         .sp-table thead { display: none; } .sp-table tr { display: block; border-bottom: 1px solid #e4e7ec; padding: 8px 0; } .sp-table td { display: flex; justify-content: space-between; gap: 12px; border: 0; padding: 4px 0; text-align: right; } .sp-table td::before { content: attr(data-l); color: #475467; text-align: left; }
     }
 </style>

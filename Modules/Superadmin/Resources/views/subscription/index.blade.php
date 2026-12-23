@@ -10,7 +10,7 @@
     <div class="sp-wrap">
         @if (session('sp_new'))
             <ol class="sp-steps"><li class="done"><i>&#10003;</i>@lang('subpay.step_1')</li><li class="now"><i>2</i>@lang('subpay.step_2')</li><li><i>3</i>@lang('subpay.step_3')</li></ol>
-            <div class="sp-note good" id="sp_new">@lang('subpay.reg_choose')</div>
+            <div class="sp-note good" id="sp_new">{{ session('sp_new_msg') ?: __('subpay.reg_choose') }}</div>
         @endif
 
         {{-- where the business stands --}}
@@ -18,11 +18,11 @@
             <div class="sp-now">
                 <div>
                     @if ($active)
-                        @php $left = (int) \Carbon::today()->diffInDays($active->end_date, false); @endphp
-                        <div class="sp-muted">@lang('subpay.yours')</div>
+                        @php $left = (int) \Carbon::today()->diffInDays($active->end_date, false); $trial = \App\Utils\PlanLevel::onTrial($active); @endphp
+                        <div class="sp-muted">@lang($trial ? 'plans.trial_now' : 'subpay.yours')</div>
                         <h2>{{ $active->package_details['name'] ?? optional($active->package)->name }}</h2>
                         <div class="sp-muted">@lang('subpay.until', ['date' => $sp::date($active->end_date)])
-                            <span class="sp-chip {{ $left <= 3 ? 'bad' : ($left <= 10 ? 'warn' : '') }}">{{ trans_choice('subpay.days_left', $left, ['n' => $left]) }}</span></div>
+                            <span class="sp-chip {{ $left <= 3 ? 'bad' : ($left <= 10 ? 'warn' : '') }}">{{ trans_choice('subpay.days_left', $left, ['n' => $left]) }}</span>@if ($trial && $nexts->isEmpty())<br>@lang('plans.trial_s')@endif</div>
                     @elseif ($standing['ended'])
                         <h2>{{ __('subpay.bub_ended') }}</h2>
                         <div class="sp-muted"><span class="sp-chip bad">@lang('subpay.ended_on', ['date' => $sp::date($standing['end'])])</span> @lang('subpay.ended_s')</div>
@@ -32,7 +32,7 @@
                     @endif
                 </div>
                 @if ($renew)
-                    <a class="sp-btn" id="sp_renew" href="{{ action([\Modules\Superadmin\Http\Controllers\SubscriptionController::class, 'pay'], [$renew->id]) }}"><i class="fas fa-sync-alt" aria-hidden="true"></i> @lang('subpay.renew')</a>
+                    <a class="sp-btn" id="sp_renew" href="{{ action([\Modules\Superadmin\Http\Controllers\SubscriptionController::class, 'pay'], [$renew->id]) }}"><i class="fas fa-sync-alt" aria-hidden="true"></i> @lang(\App\Utils\PlanLevel::onTrial($active) ? 'subpay.choose' : 'subpay.renew')</a>
                 @endif
             </div>
             @foreach ($nexts as $next)
@@ -56,12 +56,13 @@
                 @forelse ($packages as $package)
                     @include('subscription_pay.partials.plan', [
                         'href' => action([\Modules\Superadmin\Http\Controllers\SubscriptionController::class, 'pay'], [$package->id]),
-                        'label' => (float) $package->price > 0 ? ($active && $active->package_id == $package->id ? __('subpay.renew') : __('subpay.choose')) : __('subpay.start_free'),
+                        'label' => (float) $package->price > 0 ? ($active && $active->package_id == $package->id && ! \App\Utils\PlanLevel::onTrial($active) ? __('subpay.renew') : __('subpay.choose')) : __('subpay.start_free'),
                         'current' => $active && $active->package_id == $package->id,
                     ])
                 @empty
-                    <div class="sp-card">@lang('subpay.plans_none')</div>
+                    @if (! $plus_card)<div class="sp-card">@lang('subpay.plans_none')</div>@endif
                 @endforelse
+                @if ($plus_card)@include('subscription_pay.partials.plus')@endif
             </div>
         </div>
 

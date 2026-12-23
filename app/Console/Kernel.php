@@ -60,6 +60,8 @@ class Kernel extends ConsoleKernel
 
             //PosInnova: Mobile Money payments of the businesses' subscriptions whose notice never arrived
             $schedule->command('subscriptions:check-payments')->everyMinute()->withoutOverlapping(10);
+            // and the businesses whose plan of the other level (Lite, Plus) starts today
+            $schedule->command('plans:apply')->hourly()->withoutOverlapping(10);
 
             //PosInnova → diocesan console (EdutrustPay): each connected business pushes its signed monthly
             //report, daybook and budget sheet (unchanged months skipped), delivered from an outbox with

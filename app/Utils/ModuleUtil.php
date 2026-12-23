@@ -435,7 +435,7 @@ class ModuleUtil extends Util
         } catch (\Throwable $e) {
         }
 
-        return __('superadmin::lang.max_'.$type);
+        return __('superadmin::lang.max_'.$type).(in_array($type, ['locations', 'users'], true) && PlanLevel::lite($business_id) ? ' '.__('plans.max_more') : '');
     }
 
     /**

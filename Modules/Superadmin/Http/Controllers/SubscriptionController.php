@@ -75,7 +75,13 @@ class SubscriptionController extends BaseController
             $only = json_decode((string) $p->businesses, true);
 
             return $admin || ($p->is_private != 1 && (! is_array($only) || in_array($business_id, $only)));
-        })->values();
+        })
+            // a Business Lite plan it could not use is not shown to it
+            ->filter(fn ($p) => $admin || ! \App\Utils\PlanLevel::misfit($p, $business_id))->values();
+        $plus_card = \App\Utils\PlanLevel::selling() && (\App\Utils\PlanLevel::lite($business_id) || ! $active);
+        if ($plus_card) {
+            $packages = $packages->sortBy(fn ($p) => $p->level === \App\Utils\PlanLevel::LITE ? 0 : 1)->values();
+        }
         $standing = \App\Utils\SubscriptionPay::standing((int) $business_id);
         // "Renew": the plan of today, or the last one, if it can still be bought
         $last = $active ?: Subscription::where('business_id', $business_id)->approved()->orderByDesc('end_date')->first();
@@ -94,7 +100,7 @@ class SubscriptionController extends BaseController
         $intervals = ['days' => __('lang_v1.days'), 'months' => __('lang_v1.months'), 'years' => __('lang_v1.years')];
 
         return view('superadmin::subscription.index')
-            ->with(compact('packages', 'active', 'nexts', 'waiting', 'permission_formatted', 'intervals', 'standing', 'renew', 'open_payments'));
+            ->with(compact('packages', 'active', 'nexts', 'waiting', 'permission_formatted', 'intervals', 'standing', 'renew', 'open_payments', 'plus_card'));
     }
 
     /**
@@ -771,7 +777,7 @@ class SubscriptionController extends BaseController
                  'created_at',
                  '@if(!empty($created_at)){{@format_date($created_at)}}@endif'
              )
-             ->editColumn('paid_via', fn ($row) => $row->paid_via === 'fapshi' ? 'Mobile Money' : e(ucfirst((string) $row->paid_via)))
+             ->editColumn('paid_via', fn ($row) => \App\Utils\SubscriptionPay::via($row->paid_via))
              ->editColumn('status', fn ($row) => __('superadmin::lang.'.$row->status))
              ->filterColumn('created_by', function ($query, $keyword) {
                  $query->whereRaw("CONCAT(COALESCE(U.surname, ''), ' ', COALESCE(U.first_name, ''), ' ', COALESCE(U.last_name, '')) like ?", ["%{$keyword}%"]);

@@ -19,7 +19,7 @@ return [
     'document_size_limit' => '5000000', //in Bytes,
     'image_size_limit' => '5000000', //in Bytes
 
-    'asset_version' => 800,
+    'asset_version' => 801,
     // public/js/vendor.js + public/css/vendor.css: bump ONLY when those two files change (they are cached a year)
     'vendor_asset_version' => 2,
 
@@ -51,6 +51,11 @@ return [
     'administrator_usernames' => env('ADMINISTRATOR_USERNAMES'),
     'SHOW_REPAIR_STATUS_LOGIN_SCREEN' => env('SHOW_REPAIR_STATUS_LOGIN_SCREEN', true),
     'allow_registration' => env('ALLOW_REGISTRATION', true),
+
+    // Who sells and supports the system: shown on the public pages and on quotations (App\Http\Controllers\PlanController)
+    'innova_email' => env('INNOVA_EMAIL', 'contact@i-nnovacmr.com'),
+    'innova_phone' => env('INNOVA_PHONE', '+237 671 008 494'),
+    'innova_address' => env('INNOVA_ADDRESS', 'Belgocam Building, 1st Floor, Commercial Avenue, Bamenda'),
 
     // A business's web name (its /b/{slug} sign-in page) this installation opens by default: the front page goes
     // there, and /login shows it when the computer remembers no other business. Empty: no business is chosen.

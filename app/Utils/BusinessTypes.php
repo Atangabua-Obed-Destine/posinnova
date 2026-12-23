@@ -81,6 +81,17 @@ class BusinessTypes
         return $out;
     }
 
+    /** A new business's form opens with what is almost always right here: the platform's currency and the country. */
+    public static function startForm($request, array $with = []): void
+    {
+        if ($request->session()->hasOldInput()) {
+            return;   // sent back to correct something: what was typed stays
+        }
+        $c = \App\System::getCurrency();
+        $with += ['currency_id' => optional($c)->id, 'country' => optional($c)->code === 'XAF' ? (app()->getLocale() === 'fr' ? 'Cameroun' : 'Cameroon') : null];
+        $request->session()->now('_old_input', array_filter($with, fn ($v) => $v !== null && $v !== ''));
+    }
+
     /** The features a new business of this type starts with. */
     public static function modules($type)
     {

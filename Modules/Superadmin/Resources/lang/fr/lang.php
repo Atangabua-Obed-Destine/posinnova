@@ -87,7 +87,7 @@ return [
     'active_package_description' => 'Détails du paquet actif',
     'max_products' => 'Nombre maximal de produits atteint.',
     'max_invoices' => 'Nombre maximal de factures atteint.',
-    'max_locations' => 'Emplacements maximum limités atteints.',
+    'max_locations' => 'Vous avez déjà le nombre maximum de sites de votre formule.',
     'all_subscriptions' => 'Tous les abonnements',
     'package_expiry_alert_days' => "Min jours pour l'alerte d'expiration de l'abonnement",
     'edit_subscription' => "Modifier l'abonnement",

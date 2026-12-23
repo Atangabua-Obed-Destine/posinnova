@@ -77,8 +77,8 @@
                     @foreach ($rows as $p)
                         <tr data-pay="{{ $p->id }}">
                             <td data-l="@lang('subpay.a_c_date')">{{ ($p->paid_at ?: $p->created_at)->format($sp::dateFormat().' H:i') }}</td>
-                            <td data-l="@lang('subpay.a_c_business')"><a href="{{ action([\Modules\Superadmin\Http\Controllers\BusinessController::class, 'show'], [$p->business_id]) }}">{{ optional($p->business)->name ?: '#'.$p->business_id }}</a></td>
-                            <td data-l="@lang('subpay.a_c_plan')">{{ optional($p->package)->name }}@if ($p->coupon_code) <span class="sp-chip grey">{{ $p->coupon_code }}</span>@endif</td>
+                            <td data-l="@lang('subpay.a_c_business')">@if ($p->quote_id)<a href="{{ action([\App\Http\Controllers\PlanAdminController::class, 'show'], [optional($p->quote)->request_id ?: 0]) }}">{{ optional(optional($p->quote)->request)->name ?: '#'.$p->quote_id }}</a>@else<a href="{{ action([\Modules\Superadmin\Http\Controllers\BusinessController::class, 'show'], [$p->business_id]) }}">{{ optional($p->business)->name ?: '#'.$p->business_id }}</a>@endif</td>
+                            <td data-l="@lang('subpay.a_c_plan')">{{ $p->quote_id ? __('plans.quotation').' '.optional($p->quote)->number : optional($p->package)->name }}@if ($p->coupon_code) <span class="sp-chip grey">{{ $p->coupon_code }}</span>@endif</td>
                             <td data-l="@lang('subpay.a_c_amount')"><b style="white-space:nowrap;">{{ $sp::money($p->received ?: $p->amount) }}</b></td>
                             <td data-l="@lang('subpay.a_c_status')"><span><span class="sp-chip {{ $p->handled_at ? 'grey' : $chip[$p->status] ?? 'grey' }}">@lang('subpay.st_'.$p->status)</span>
                                 @if ($p->environment === 'sandbox')<span class="sp-chip warn">@lang('subpay.a_test_tag')</span>@endif
@@ -88,7 +88,7 @@
                             <td>
                                 @if ($p->isOpen())
                                     <form method="POST" action="{{ action([$C, 'check'], [$p->id]) }}">@csrf<button type="submit" class="btn btn-default btn-sm">@lang('subpay.a_check')</button></form>
-                                @elseif ($p->status === 'successful')
+                                @elseif ($p->status === 'successful' && ! $p->quote_id)
                                     <a class="btn btn-default btn-sm" href="{{ url('subscription/payment/'.$p->external_id.'/receipt') }}">@lang('subpay.receipt')</a>
                                 @elseif ($p->status === 'problem' && ! $p->handled_at)
                                     <form method="POST" action="{{ action([$C, 'handled'], [$p->id]) }}" class="sp-row">@csrf<input type="text" name="note" class="form-control input-sm" required maxlength="240" placeholder="@lang('subpay.a_handle_ph')" aria-label="@lang('subpay.a_handle_ph')"><button type="submit" class="btn btn-default btn-sm">@lang('subpay.a_handle')</button></form>

@@ -49,10 +49,12 @@
 		<div class="tw-flex tw-justify-start tw-gap-2.5">
 			<h3 class="box-title">@lang( 'superadmin::lang.add_new_business' ) <small>(@lang( 'superadmin::lang.add_business_help' ))</small></h3>
 		</div>
+		@if (! empty($plan_request))<div style="margin-top:12px;padding:10px 12px;border:1px solid #abefc6;border-radius:12px;background:#ecfdf3;color:#05603a;">@lang('plans.prefilled', ['name' => $plan_request->name])</div>@endif
 		<div class="tw-flow-root tw-mt-5 tw-border-b tw-border-gray-200">
 			<div class="tw-mx-4 tw--my-2 tw-overflow-x-auto sm:tw--mx-5">
 				<div class="tw-inline-block tw-min-w-full tw-py-2 tw-align-middle sm:tw-px-5">
 					{!! Form::open(['url' => action([\Modules\Superadmin\Http\Controllers\BusinessController::class, 'store']), 'method' => 'post', 'id' => 'business_register_form','files' => true ]) !!}
+                    @if (! empty($plan_request))<input type="hidden" name="plan_request" value="{{ $plan_request->id }}">@endif
                     @include('business.partials.register_form')
                     <div class="clearfix"></div>
                     <div class="col-md-12"><hr></div>

@@ -11,8 +11,15 @@
         <label>@lang('bizlogin.reg_type') *</label>
         <p class="help-block" style="margin-top:0;">@lang('bizlogin.reg_type_help')</p>
         <div class="reg-types" id="reg_type_grid" role="radiogroup" aria-label="@lang('bizlogin.reg_type')">
-            @foreach (\App\Utils\BusinessTypes::TYPES as $bt)
+            @foreach (! empty($lite_mode) ? array_merge(array_diff(\App\Utils\BusinessTypes::TYPES, \App\Utils\PlanLevel::PLUS_TYPES), \App\Utils\PlanLevel::PLUS_TYPES) : \App\Utils\BusinessTypes::TYPES as $bt)
                 @php $btl = \App\Utils\BusinessTypes::look($bt); @endphp
+                @if (! empty($lite_mode) && in_array($bt, \App\Utils\PlanLevel::PLUS_TYPES, true))
+                    {{-- set up by us: its card leads to the quotation form --}}
+                    <a class="reg-type reg-type--plus" href="{{ route('plus.ask', array_filter(['type' => $bt, 'lang' => request()->lang])) }}" style="--rt:{{ $btl['brand'] }};--rt-l:{{ $btl['light'] }};">
+                        <span class="reg-type-ic"><i class="fas {{ $btl['icon'] }}" aria-hidden="true"></i></span>
+                        <span class="reg-type-tx"><b>@lang('bizlogin.type_' . $bt)</b><small>@lang('plans.reg_plus_t')</small></span></a>
+                    @continue
+                @endif
                 <label class="reg-type" style="--rt:{{ $btl['brand'] }};--rt-l:{{ $btl['light'] }};">
                     <input type="radio" name="business_type" value="{{ $bt }}" required data-msg-required="@lang('bizlogin.reg_type_required')" @checked(old('business_type') === $bt)>
                     <span class="reg-type-ic"><i class="fas {{ $btl['icon'] }}" aria-hidden="true"></i></span>
@@ -24,7 +31,7 @@
 </div>
 <style>
     .reg-types { display:grid; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:10px; }
-    .reg-type { position:relative; display:flex; align-items:center; gap:12px; margin:0; padding:12px 14px; border:1.5px solid #e2e6ec; border-radius:14px; background:#fff; cursor:pointer; font-weight:400; transition:border-color .15s, box-shadow .15s, background .15s; }
+    .reg-types .reg-type { position:relative; display:flex !important; align-items:center; gap:12px; margin:0 !important; padding:12px 14px; border:1.5px solid #e2e6ec; border-radius:14px; background:#fff; cursor:pointer; font-weight:400; transition:border-color .15s, box-shadow .15s, background .15s; }
     .reg-type:hover { border-color:var(--rt); }
     .reg-type input { position:absolute; opacity:0; width:1px; height:1px; margin:0; }
     .reg-type-ic { width:40px; height:40px; flex:none; border-radius:12px; display:flex; align-items:center; justify-content:center; background:var(--rt-l); color:var(--rt); font-size:18px; }
@@ -63,6 +70,7 @@
     </div>
 </div>
         
+@if (empty($lite_mode))
 <div class="col-md-6">
     <div class="form-group">
     {!! Form::label('start_date', __('business.start_date') . ':') !!}
@@ -74,6 +82,7 @@
     </div>
     </div>
 </div>
+@endif
 <div class="col-md-6">
     <div class="form-group">
     {!! Form::label('currency_id', __('business.currency') . ':*') !!}
@@ -85,13 +94,16 @@
     </div>
     </div>
 </div>
+@if (empty($lite_mode))
 <div class="clearfix"></div>
+@endif
 <div class="col-md-6">
     <div class="form-group">
         {!! Form::label('business_logo', __('business.upload_logo') . ':') !!}
         {!! Form::file('business_logo', ['accept' => 'image/*']); !!}
     </div>
 </div>
+@if (empty($lite_mode))
 <div class="col-md-6">
     <div class="form-group">
         {!! Form::label('website', __('lang_v1.website') . ':') !!}
@@ -103,19 +115,21 @@
         </div>
     </div>
 </div>
+@endif
 <div class="clearfix"></div>
 <div class="col-md-6">
     <div class="form-group">
-    {!! Form::label('mobile', __('lang_v1.business_telephone') . ':') !!}
+    {!! Form::label('mobile', ! empty($lite_mode) ? __('plans.reg_phone') . ':*' : __('lang_v1.business_telephone') . ':') !!}
     <div class="input-group">
         <span class="input-group-addon">
             <i class="fa fa-phone"></i>
         </span>
-        {!! Form::text('mobile', null, ['class' => 'form-control','placeholder' => __('lang_v1.business_telephone')]); !!}
+        {!! Form::text('mobile', null, ['class' => 'form-control', 'inputmode' => 'tel', 'autocomplete' => 'tel', 'placeholder' => __('lang_v1.business_telephone')] + (! empty($lite_mode) ? ['required', 'minlength' => 8, 'data-msg' => __('plans.reg_phone_need')] : [])); !!}
     </div>
     </div>
 </div>
 
+@if (empty($lite_mode))
 <div class="col-md-6">
     <div class="form-group">
         {!! Form::label('alternate_number', __('business.alternate_number') . ':') !!}
@@ -129,6 +143,7 @@
 </div>
 
 <div class="clearfix"></div>
+@endif
 
 <div class="col-md-6">
     <div class="form-group">
@@ -142,6 +157,9 @@
     </div>
 </div>
 
+@if (! empty($lite_mode))
+<div class="clearfix"></div>
+@endif
 <div class="col-md-6">
     <div class="form-group">
     {!! Form::label('state',__('business.state') . ':*') !!}
@@ -153,7 +171,9 @@
     </div>
     </div>
 </div>
+@if (empty($lite_mode))
 <div class="clearfix"></div>
+@endif
 <div class="col-md-6">
     <div class="form-group">
     {!! Form::label('city',__('business.city'). ':*') !!}
@@ -180,7 +200,11 @@
 </fieldset>
 
 <!-- tax details -->
-@if(empty($is_admin))
+@php $short_form = ! empty($lite_mode) && ! config('constants.enable_recaptcha'); @endphp
+@if ($short_form)
+    {!! Form::hidden('fy_start_month', 1) !!}{!! Form::hidden('accounting_method', 'fifo') !!}
+@endif
+@if(empty($is_admin) && ! $short_form)
     <h3>@lang('business.business_settings')</h3>
 
     <fieldset>
