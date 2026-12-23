@@ -14,6 +14,14 @@
         <div class="col-md-12">
             @component('components.filters', ['title' => __('report.filters')])
               {!! Form::open(['url' => action([\App\Http\Controllers\ReportController::class, 'getStockReport']), 'method' => 'get', 'id' => 'register_report_filter_form' ]) !!}
+                @if (count($business_locations) > 1)
+                <div class="col-md-4">
+                    <div class="form-group">
+                        {!! Form::label('register_location_id',  __('purchase.business_location') . ':') !!}
+                        {!! Form::select('register_location_id', $business_locations, null, ['class' => 'form-control select2', 'style' => 'width:100%', 'placeholder' => __('lang_v1.all')]); !!}
+                    </div>
+                </div>
+                @endif
                 <div class="col-md-4">
                     <div class="form-group">
                         {!! Form::label('register_user_id',  __('report.user') . ':') !!}
@@ -117,6 +125,9 @@
         var dr = $('#register_report_date_range').data('daterangepicker');
         var params = {
             format:     $(this).data('export-format'),
+            location_id: $('#register_location_id').val() || '',
+            status:     $('#register_status').val() || '',
+            shift:      $('#register_shift').val() || '',
             user_id:    $('#register_user_id').val() || '',
             start_date: (dr && $('#register_report_date_range').val()) ? dr.startDate.format('YYYY-MM-DD') : '',
             end_date:   (dr && $('#register_report_date_range').val()) ? dr.endDate.format('YYYY-MM-DD') : '',

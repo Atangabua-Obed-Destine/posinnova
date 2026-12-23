@@ -817,7 +817,9 @@ class TransactionUtil extends Util
         if ($transaction->type == 'purchase') {
             $prefix_type = 'purchase_payment';
         }
-        $contact_balance = Contact::where('id', $transaction->contact_id)->value('balance');
+        // PosInnova: money held as a deposit on another sales order is not free (App\Utils\OrderDeposits)
+        $contact_balance = $transaction->type == 'sell' ? OrderDeposits::freeAdvance($transaction->contact_id, $transaction->sales_order_ids)
+            : Contact::where('id', $transaction->contact_id)->value('balance');
         $denominations = [];
         foreach ($payments as $payment) {
             //Check if transaction_sell_lines_id is set.
@@ -827,7 +829,7 @@ class TransactionUtil extends Util
             } else {
                 $payment_amount = $uf_data ? $this->num_uf($payment['amount']) : $payment['amount'];
                 if ($payment['method'] == 'advance' && $payment_amount > $contact_balance) {
-                    throw new AdvanceBalanceNotAvailable(__('lang_v1.required_advance_balance_not_available'));
+                    throw new AdvanceBalanceNotAvailable(OrderDeposits::advanceRefusal($transaction->contact_id, $contact_balance));
                 }
                 //If amount is 0 then skip.
                 if ($payment_amount != 0) {
@@ -4538,6 +4540,11 @@ class TransactionUtil extends Util
             }
         }
 
+        // PosInnova: the deposits held on the orders being invoiced will pay part of it
+        if (! empty($input['sales_order_ids'])) {
+            $curr_total_payment += array_sum(array_column(OrderDeposits::sums(array_map('intval', (array) $input['sales_order_ids'])), 'held'));
+        }
+
         //If not credit sell ignore credit limit check
         if ($final_total <= $curr_total_payment) {
             return false;
@@ -5285,6 +5292,11 @@ class TransactionUtil extends Util
              }
          }
  
+
+        // PosInnova: an order holding a customer's deposit is not thrown away with the money
+        if (! empty($transaction) && $why = OrderDeposits::deleteBlocker($transaction)) {
+            return ['success' => false, 'msg' => $why];
+        }
 
         if (! empty($transaction)) {
             $log_properities = [
@@ -7127,12 +7139,14 @@ class TransactionUtil extends Util
                 DB::raw("SUM(IF(pay_method='custom_pay_7', IF(transaction_type='sell', amount, 0), 0)) as total_custom_pay_7")
             )->groupBy('cash_registers.id');
 
-        if(!empty($permitted_locations)){
-            if ($permitted_locations != 'all') {
-                $registers->whereIn('cash_registers.location_id', $permitted_locations);
-            }
+        // PosInnova: a user with no branch at all sees none (an empty list used to mean "every branch")
+        if ($permitted_locations !== null && $permitted_locations != 'all') {
+            $registers->whereIn('cash_registers.location_id', (array) $permitted_locations);
         }
 
+        if (! empty(request()->input('location_id'))) {
+            $registers->where('cash_registers.location_id', (int) request()->input('location_id'));
+        }
         if (! empty(request()->input('user_id'))) {
             $registers->where('cash_registers.user_id', request()->input('user_id'));
         }

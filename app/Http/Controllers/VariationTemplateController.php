@@ -73,6 +73,22 @@ class VariationTemplateController extends Controller
         try {
             $input = $request->only(['name']);
             $input['business_id'] = $request->session()->get('user.business_id');
+            // PosInnova: a list needs a name and values, once each ("Colour" saved twice, or empty, was accepted)
+            $input['name'] = mb_substr(trim((string) ($input['name'] ?? '')), 0, 190);
+            $seen = [];
+            foreach ((array) $request->input('variation_values', []) as $v) {
+                $v = mb_substr(trim((string) $v), 0, 190);
+                if ($v !== '') {
+                    $seen += [mb_strtolower($v) => $v];
+                }
+            }
+            if ($input['name'] === '' || ! $seen) {
+                return ['success' => false, 'msg' => __('shopkit.vl_need')];
+            }
+            if (VariationTemplate::where('business_id', $input['business_id'])->where('name', $input['name'])->exists()) {
+                return ['success' => false, 'msg' => __('shopkit.vl_taken', ['name' => $input['name']])];
+            }
+            $request->merge(['variation_values' => array_values($seen)]);
             $variation = VariationTemplate::create($input);
 
             //craete variation values
@@ -89,7 +105,7 @@ class VariationTemplateController extends Controller
 
             $output = ['success' => true,
                 'data' => $variation,
-                'msg' => 'Variation added succesfully',
+                'msg' => __('shopkit.vl_done', ['name' => $variation->name]),
             ];
         } catch (\Exception $e) {
             \Log::emergency('File:'.$e->getFile().'Line:'.$e->getLine().'Message:'.$e->getMessage());

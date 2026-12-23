@@ -517,6 +517,23 @@ class SellController extends Controller
                     return $status;
                 })
                 ->editColumn('so_qty_remaining', '{{@format_quantity($so_qty_remaining)}}')
+                ->addColumn('so_money', function ($row) {
+                    // PosInnova: an order's total, its deposit and what is left (App\Utils\OrderDeposits)
+                    if ($row->type != 'sales_order') {
+                        return '';
+                    }
+                    $s = \App\Utils\OrderDeposits::sum($row->id);
+                    $m = fn ($v) => $this->transactionUtil->num_f($v, true);
+                    $html = '<b style="white-space:nowrap">'.$m($row->final_total).'</b>';
+                    if ($s['given'] > 0.004) {
+                        $html .= '<br><small class="text-success" style="white-space:nowrap">'.__('shopkit.dep_col_dep', ['v' => $m($s['given'])]).'</small>';
+                        if ($row->status == 'ordered') {
+                            $html .= '<br><small class="text-danger" style="white-space:nowrap">'.__('shopkit.dep_col_left', ['v' => $m(max(0, $row->final_total - $s['given']))]).'</small>';
+                        }
+                    }
+
+                    return $html;
+                })
                 ->setRowAttr([
                     'data-href' => function ($row) {
                         if (auth()->user()->can('sell.view') || auth()->user()->can('view_own_sell_only')) {
@@ -526,7 +543,7 @@ class SellController extends Controller
                         }
                     }, ]);
 
-            $rawColumns = ['final_total', 'action', 'total_paid', 'total_remaining', 'payment_status', 'invoice_no', 'discount_amount', 'tax_amount', 'total_before_tax', 'shipping_status', 'delivery_date', 'types_of_service_name', 'payment_methods', 'return_due', 'conatct_name', 'status', 'zatca_status', 'total_cogs', 'invoice_profit', 'total_qty'];
+            $rawColumns = ['final_total', 'action', 'total_paid', 'total_remaining', 'payment_status', 'invoice_no', 'discount_amount', 'tax_amount', 'total_before_tax', 'shipping_status', 'delivery_date', 'types_of_service_name', 'payment_methods', 'return_due', 'conatct_name', 'status', 'zatca_status', 'total_cogs', 'invoice_profit', 'total_qty', 'so_money'];
             if ($total_qty !== null) {
                 $datatable->with('footer_total_qty', $total_qty);
             }
@@ -847,7 +864,23 @@ class SellController extends Controller
 
         $change_return = $this->dummyPaymentLine;
 
+        //PosInnova: "Make the invoice" on a sales order opens this form with its customer, branch and lines
+        $from_order = null;
+        if ($sale_type != 'sales_order' && request()->filled('sales_order')) {
+            $o = Transaction::where('business_id', $business_id)->where('type', 'sales_order')->where('status', '!=', 'completed')
+                ->with('contact')->find(request()->input('sales_order'));
+            if ($o && $o->contact && isset($business_locations[$o->location_id])
+                && (auth()->user()->can('so.view_all') || $o->created_by == auth()->user()->id)) {
+                $default_location = BusinessLocation::findOrFail($o->location_id);
+                $from_order = ['id' => $o->id, 'location_id' => $o->location_id, 'customer' => array_merge(
+                    $o->contact->only(['id', 'balance', 'pay_term_number', 'pay_term_type', 'shipping_address', 'mobile', 'supplier_business_name', 'name']),
+                    ['text' => $o->contact->name.($o->contact->mobile ? ' - '.$o->contact->mobile : ''),
+                        'contact_address' => $o->contact->contact_address])];
+            }
+        }
+
         return view('sell.create')
+            ->with('from_order', $from_order)
             ->with(compact(
                 'business_details',
                 'taxes',
@@ -1981,6 +2014,11 @@ class SellController extends Controller
             $query->where(function ($q) {
                 if (auth()->user()->hasAnyPermission(['view_own_sell_only', 'access_own_shipping'])) {
                     $q->where('transactions.created_by', request()->session()->get('user.id'));
+                }
+
+                // PosInnova: the deliveries given to this person (a delivery person made no sale, and saw an empty list)
+                if (auth()->user()->can('access_own_shipping')) {
+                    $q->orWhere('transactions.delivery_person', request()->session()->get('user.id'));
                 }
 
                 if (auth()->user()->hasAnyPermission(['view_commission_agent_sell', 'access_commission_agent_shipping'])) {

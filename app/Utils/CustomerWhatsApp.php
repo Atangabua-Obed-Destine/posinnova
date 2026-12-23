@@ -404,8 +404,16 @@ class CustomerWhatsApp
         if ($inv) {
             $out[] = $L('p_for', ['list' => implode(', ', array_slice($inv, 0, 20))]);
         }
-        $bal = self::balance($c);
-        $out[] = $bal > 0 ? $L('p_balance', ['v' => self::money($bid, $bal)]) : $L('p_owe_nothing');
+        // a deposit on a sales order says where the order stands, not "you owe nothing" (App\Utils\OrderDeposits)
+        $order = $p->sales_order_id ? Transaction::where('type', 'sales_order')->find($p->sales_order_id) : null;
+        if ($order) {
+            $given = OrderDeposits::sum($order->id)['given'];
+            $out[] = __('shopkit.wa_order', ['no' => $order->invoice_no, 'total' => self::money($bid, $order->final_total), 'given' => self::money($bid, $given)], $lang);
+            $out[] = __('shopkit.wa_left', ['left' => self::money($bid, max(0, (float) $order->final_total - $given))], $lang);
+        } else {
+            $bal = self::balance($c);
+            $out[] = $bal > 0 ? $L('p_balance', ['v' => self::money($bid, $bal)]) : $L('p_owe_nothing');
+        }
         $out[] = $L('p_thanks');
 
         return implode("\n", $out);

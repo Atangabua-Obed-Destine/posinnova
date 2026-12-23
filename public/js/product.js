@@ -450,6 +450,50 @@ $(document).ready(function() {
             }
         })
     });
+    //PosInnova: a new list (colour, size...) made from the product form itself, then used with all its values
+    $(document).on('click', '.vl-new', function(e) {
+        e.preventDefault();
+        var box = $(this).next('.vl-box').toggleClass('hide');
+        if (!box.hasClass('hide')) {
+            box.find('.vl-name').focus();
+        }
+    });
+    $(document).on('input', '.vl-name, .vl-values', function() {
+        $(this).closest('.vl-box').find('.vl-err').hide();
+    });
+    $(document).on('keydown', '.vl-name, .vl-values', function(e) {
+        if (e.key === 'Enter') {
+            e.preventDefault(); //not the product's own save
+            $(this).closest('.vl-box').find('.vl-save').click();
+        }
+    });
+    $(document).on('click', '.vl-save', function() {
+        var btn = $(this), box = btn.closest('.vl-box'), row = btn.closest('tr.variation_row'), err = box.find('.vl-err').hide();
+        var values = $.map(box.find('.vl-values').val().split(/[,;\n]+/), function(v) { return $.trim(v) || null; });
+        btn.prop('disabled', true);
+        $.ajax({
+            method: 'POST',
+            url: '/variation-templates',
+            dataType: 'json',
+            data: { name: box.find('.vl-name').val(), variation_values: values },
+        }).done(function(r) {
+            if (!r.success) {
+                err.text(r.msg).show();
+                return;
+            }
+            toastr.success(r.msg);
+            $('select.variation_template').each(function() {
+                $(this).append(new Option(r.data.name, r.data.id));
+            });
+            box.addClass('hide').find('input').val('');
+            row.find('.variation_template_values').data('vl-all', 1);
+            row.find('select.variation_template').val(r.data.id).trigger('change');
+        }).fail(function() {
+            err.text(LANG.something_went_wrong).show();
+        }).always(function() {
+            btn.prop('disabled', false);
+        });
+    });
     $(document).on('change', '.variation_template', function() {
         tr_obj = $(this).closest('tr');
 
@@ -477,7 +521,9 @@ $(document).ready(function() {
                             tr_obj.find('.variation_template_values').empty();
                             tr_obj.find('.variation_template_values').select2({data: result.values, closeOnSelect: false});
                             tr_obj.find('.variation_template_values_div').removeClass('hide');
-                            tr_obj.find('.variation_template_values').select2('open');
+                            if (!tr_obj.find('.variation_template_values').data('vl-all')) {
+                                tr_obj.find('.variation_template_values').select2('open');
+                            }
                         } else {
                             tr_obj.find('.variation_template_values_div').addClass('hide');
                         }
@@ -485,6 +531,13 @@ $(document).ready(function() {
                             .find('table.variation_value_table')
                             .find('tbody')
                             .html(result.html);
+
+                        //PosInnova: a list just made here: all its values are wanted
+                        var pi_vl = tr_obj.find('.variation_template_values');
+                        if (pi_vl.data('vl-all')) {
+                            pi_vl.removeData('vl-all')
+                                .val($.map(result.values, function(v) { return String(v.id); })).trigger('change');
+                        }
 
                         toggle_dsp_input();
                     }

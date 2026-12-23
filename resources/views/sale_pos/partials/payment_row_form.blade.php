@@ -6,6 +6,9 @@
 			$col_class = 'col-md-4';
 		}
 		$readonly = $payment_line['method'] == 'advance' ? true : false;
+		if ($readonly && !isset($payment_types['advance'])) {
+			$payment_types = ['advance' => __('lang_v1.advance')] + $payment_types; // it was shown as "Cash"
+		}
 	@endphp
 	<div class="{{$col_class}}">
 		<div class="form-group">

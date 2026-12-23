@@ -217,13 +217,13 @@ class BusinessInsights
         $out = [];
         foreach ($q->selectRaw('pl.variation_id vid, p.id pid, p.name, v.name vname, p.type, v.sub_sku sku, COALESCE(p.category_id, 0) cid, c.name cname, p.is_inactive,
                 COALESCE(NULLIF(TRIM(BOTH "." FROM TRIM(u.short_name)), ""), u.actual_name) unit,
-                SUM(' . $remaining . ') qty, SUM(' . $remaining . ' * pl.purchase_price_inc_tax) value, MIN(pl.exp_date) first_expiry')
+                SUM(' . $remaining . ') qty, SUM(' . $remaining . ' * pl.purchase_price_inc_tax) value, MIN(pl.exp_date) first_expiry, MIN(t.transaction_date) since')
             ->groupBy('pl.variation_id', 'p.id', 'p.name', 'v.name', 'p.type', 'v.sub_sku', 'p.category_id', 'c.name', 'p.is_inactive', 'u.short_name', 'u.actual_name')->get() as $r) {
             $out[$r->vid] = [
                 'vid' => (int) $r->vid, 'pid' => (int) $r->pid, 'sku' => $r->sku, 'unit' => $r->unit,
                 'name' => $r->name . ($r->type === 'variable' && $r->vname && strtoupper($r->vname) !== 'DUMMY' ? ' - ' . $r->vname : ''),
                 'cid' => (int) $r->cid, 'category' => $r->cname,
-                'qty' => (float) $r->qty, 'value' => (float) $r->value, 'first_expiry' => $r->first_expiry,
+                'qty' => (float) $r->qty, 'value' => (float) $r->value, 'first_expiry' => $r->first_expiry, 'since' => $r->since,
             ];
         }
 
@@ -409,6 +409,20 @@ class BusinessInsights
     }
 
     /**
+     * Asleep = no sale since $cut AND the stock was already here then: goods that arrived last week have had no
+     * time to sell (a shop that just opened was told its whole stock was "asleep for 90 days").
+     * $since: when the oldest lot still on hand arrived.
+     */
+    public static function noSaleSince($last, $since, Carbon $cut): bool
+    {
+        if ($last && Carbon::parse($last)->gte($cut)) {
+            return false;
+        }
+
+        return ! $since || Carbon::parse($since)->lt($cut);
+    }
+
+    /**
      * Money asleep on the shelves: stock of products with no sale in DEAD_DAYS (or never sold), and
      * the part of the stock beyond 90 days of sales for products with more than OVER_COVER_DAYS.
      */
@@ -422,7 +436,7 @@ class BusinessInsights
                 continue;
             }
             $last = $last_sale[$vid] ?? null;
-            if (! $last || Carbon::parse($last)->lt($cut)) {
+            if (self::noSaleSince($last, $st['since'] ?? null, $cut)) {
                 $dead[] = $st + ['last' => $last ? Carbon::parse($last) : null];
                 continue;
             }
@@ -623,8 +637,7 @@ class BusinessInsights
             if ($st['value'] < 0.005) {
                 continue;
             }
-            $l = $last[$vid] ?? null;
-            if (! $l || Carbon::parse($l)->lt($cut)) {
+            if (self::noSaleSince($last[$vid] ?? null, $st['since'] ?? null, $cut)) {
                 $value += $st['value'];
                 $n++;
             }

@@ -9,6 +9,7 @@ return [
     'type_restaurant' => 'Restaurant / bar',
     'type_hotel' => 'Hotel',
     'type_shop' => 'Shop',
+    'type_furniture' => 'Furniture and appliances',
     'type_other' => 'Other business',
     'type_clinic_sub' => 'Patients, appointments, consultations',
     'type_pharmacy_sub' => 'Medicines with expiry dates and batches',
@@ -16,6 +17,7 @@ return [
     'type_restaurant_sub' => 'Tables, orders, kitchen',
     'type_hotel_sub' => 'Rooms, reservations, guests',
     'type_shop_sub' => 'Sales, stock, customers',
+    'type_furniture_sub' => 'Orders, deposits, deliveries',
     'type_other_sub' => 'Sales, stock and reports',
 
     // registration
@@ -76,6 +78,9 @@ return [
     'feat_shop_1' => 'Sales and receipts',
     'feat_shop_2' => 'Stock that keeps itself up to date',
     'feat_shop_3' => 'Customers and credit',
+    'feat_furniture_1' => 'Quotations, orders and deposits',
+    'feat_furniture_2' => 'Deliveries planned and tracked',
+    'feat_furniture_3' => 'Branches connected together',
     'feat_other_1' => 'Sales and receipts',
     'feat_other_2' => 'Stock',
     'feat_other_3' => 'Reports',

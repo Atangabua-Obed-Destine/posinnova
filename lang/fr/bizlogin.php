@@ -9,6 +9,7 @@ return [
     'type_restaurant' => 'Restaurant / bar',
     'type_hotel' => 'Hôtel',
     'type_shop' => 'Boutique',
+    'type_furniture' => 'Meubles et électroménager',
     'type_other' => 'Autre entreprise',
     'type_clinic_sub' => 'Patients, rendez-vous, consultations',
     'type_pharmacy_sub' => 'Médicaments avec dates d\'expiration et lots',
@@ -16,6 +17,7 @@ return [
     'type_restaurant_sub' => 'Tables, commandes, cuisine',
     'type_hotel_sub' => 'Chambres, réservations, clients',
     'type_shop_sub' => 'Ventes, stock, clients',
+    'type_furniture_sub' => 'Commandes, acomptes, livraisons',
     'type_other_sub' => 'Ventes, stock et rapports',
 
     // l'inscription
@@ -76,6 +78,9 @@ return [
     'feat_shop_1' => 'Ventes et reçus',
     'feat_shop_2' => 'Un stock toujours à jour',
     'feat_shop_3' => 'Clients et crédits',
+    'feat_furniture_1' => 'Devis, commandes et acomptes',
+    'feat_furniture_2' => 'Livraisons planifiées et suivies',
+    'feat_furniture_3' => 'Agences reliées entre elles',
     'feat_other_1' => 'Ventes et reçus',
     'feat_other_2' => 'Stock',
     'feat_other_3' => 'Rapports',

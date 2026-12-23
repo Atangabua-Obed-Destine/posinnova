@@ -344,6 +344,7 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
 
     Route::resource('pos', SellPosController::class);
 
+    Route::post('roles/ready', [RoleController::class, 'ready']); // PosInnova: ready-made roles (App\Utils\ReadyRoles)
     Route::resource('roles', RoleController::class);
 
     Route::resource('users', ManageUserController::class);
@@ -1483,6 +1484,12 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
         Route::get('{id}/suppliers/{sid}/file', [$P, 'file'])->whereNumber('id')->whereNumber('sid');
     });
     Route::resource('sales-order', SalesOrderController::class)->only(['index']);
+    // PosInnova: deposits on sales orders (App\Utils\OrderDeposits)
+    Route::get('sales-order/{id}/deposit', [\App\Http\Controllers\OrderDepositController::class, 'show'])->whereNumber('id');
+    Route::post('sales-order/{id}/deposit', [\App\Http\Controllers\OrderDepositController::class, 'take'])->whereNumber('id');
+    Route::post('sales-order/{id}/deposit/back', [\App\Http\Controllers\OrderDepositController::class, 'giveBack'])->whereNumber('id');
+    Route::post('sales-order/{id}/deposit/keep', [\App\Http\Controllers\OrderDepositController::class, 'keep'])->whereNumber('id');
+    Route::get('sales-order/{id}/paper', [\App\Http\Controllers\OrderDepositController::class, 'paper'])->whereNumber('id');
     Route::get('get-sales-orders/{customer_id}', [SalesOrderController::class, 'getSalesOrders']);
     Route::get('get-sales-order-lines', [SellPosController::class, 'getSalesOrderLines']);
     Route::get('edit-sales-orders/{id}/status', [SalesOrderController::class, 'getEditSalesOrderStatus']);

@@ -16,6 +16,37 @@
 
 <!-- Main content -->
 <section class="content">
+    {{-- PosInnova: ready-made roles (App\Utils\ReadyRoles) --}}
+    @if (! empty($ready))
+        <style>
+            .rr-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(250px, 1fr)); gap:12px; }
+            .rr-card { display:flex; flex-direction:column; gap:8px; padding:14px; border:1px solid #e2e6ec; border-radius:12px; background:#fff; }
+            .rr-card h4 { margin:0; font-size:16px; font-weight:700; color:#101828; }
+            .rr-card h4 i { width:22px; color:#4338ca; }
+            .rr-card p { margin:0; flex:1; font-size:13.5px; line-height:1.45; color:#475467; }
+            .rr-act { display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
+            .rr-act a { font-size:13px; }
+        </style>
+        @component('components.widget', ['class' => 'box-primary', 'title' => __('shopkit.roles_title')])
+            <p style="color:#475467;">@lang('shopkit.roles_lead') @lang('shopkit.roles_branch')</p>
+            <div class="rr-grid" id="ready_roles">
+                @foreach ($ready as $k)
+                    <div class="rr-card" data-ready="{{ $k }}">
+                        <h4><i class="fas {{ \App\Utils\ReadyRoles::ICONS[$k] }}" aria-hidden="true"></i> @lang('shopkit.role_'.$k)</h4>
+                        <p>@lang('shopkit.role_'.$k.'_d')</p>
+                        <div class="rr-act">
+                            <form method="POST" action="{{ action([\App\Http\Controllers\RoleController::class, 'ready']) }}" style="margin:0;">
+                                @csrf
+                                <input type="hidden" name="key" value="{{ $k }}">
+                                <button type="submit" class="tw-dw-btn tw-dw-btn-primary tw-dw-btn-sm tw-text-white">@lang('shopkit.roles_add')</button>
+                            </form>
+                            <a href="{{ action([\App\Http\Controllers\RoleController::class, 'create']) }}?ready={{ $k }}">@lang('shopkit.roles_look')</a>
+                        </div>
+                    </div>
+                @endforeach
+            </div>
+        @endcomponent
+    @endif
     @component('components.widget', ['class' => 'box-primary', 'title' => __( 'user.all_roles' )])
         @can('roles.create')
             @slot('tool')

@@ -104,7 +104,30 @@ class RoleController extends Controller
                 ->make(false);
         }
 
-        return view('role.index');
+        $ready = auth()->user()->can('roles.create') ? \App\Utils\ReadyRoles::missing(request()->session()->get('user.business_id')) : [];
+
+        return view('role.index')->with(compact('ready'));
+    }
+
+    /** PosInnova: adds a ready-made role (App\Utils\ReadyRoles) in one click. */
+    public function ready(Request $request)
+    {
+        if (! auth()->user()->can('roles.create')) {
+            abort(403, 'Unauthorized action.');
+        }
+        $key = (string) $request->input('key');
+        abort_unless(in_array($key, \App\Utils\ReadyRoles::KEYS, true), 404);
+        $business_id = (int) $request->session()->get('user.business_id');
+        if ($refused = $this->refusePermissions(\App\Utils\ReadyRoles::permissions($key), $business_id)) {
+            return redirect('roles')->with('status', ['success' => 0, 'msg' => $refused]);
+        }
+        if (! in_array($key, \App\Utils\ReadyRoles::missing($business_id), true)) {
+            return redirect('roles')->with('status', ['success' => 0, 'msg' => __('user.role_already_exists')]);
+        }
+        $role = DB::transaction(fn () => \App\Utils\ReadyRoles::add($business_id, $key));
+        \App\Utils\AuditLog::write($role, 'role_added', self::auditNote($role, [], \App\Utils\ReadyRoles::permissions($key)), [], $business_id);
+
+        return redirect('roles')->with('status', ['success' => 1, 'msg' => __('shopkit.roles_added', ['name' => explode('#', $role->name)[0]])]);
     }
 
     /**
@@ -128,8 +151,13 @@ class RoleController extends Controller
 
         $common_settings = ! empty(session('business.common_settings')) ? session('business.common_settings') : [];
 
+        $ready_roles = [];
+        foreach (\App\Utils\ReadyRoles::KEYS as $k) {
+            $ready_roles[$k] = ['name' => \App\Utils\ReadyRoles::name($k), 'permissions' => \App\Utils\ReadyRoles::permissions($k)];
+        }
+
         return view('role.create')
-                ->with(compact('selling_price_groups', 'module_permissions', 'common_settings'));
+                ->with(compact('selling_price_groups', 'module_permissions', 'common_settings', 'ready_roles'));
     }
 
     /**

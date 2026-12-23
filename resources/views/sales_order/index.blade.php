@@ -55,7 +55,8 @@
             @endslot
         @endcan
         @if( auth()->user()->can('so.view_own') || auth()->user()->can('so.view_all'))
-        <div class="table-responsive">
+        {{-- min-height: with one or two orders the Actions menu was cut off by the table's box --}}
+        <div class="table-responsive" style="min-height:380px;">
             <table class="table table-bordered table-striped ajax_view" id="sell_table">
                 <thead>
                     <tr>
@@ -68,6 +69,7 @@
                         <th>@lang('sale.status')</th>
                         <th>@lang('lang_v1.shipping_status')</th>
                         <th>@lang('lang_v1.quantity_remaining')</th>
+                        <th>@lang('shopkit.dep_col')</th>
                         <th>@lang('lang_v1.added_by')</th>
                     </tr>
                 </thead>
@@ -127,7 +129,7 @@ $(document).ready( function(){
             }
         },
         columnDefs: [ {
-            "targets": 7,
+            "targets": [0, 7, 9],
             "orderable": false,
             "searchable": false
         } ],
@@ -141,6 +143,7 @@ $(document).ready( function(){
             { data: 'status', name: 'status'},
             { data: 'shipping_status', name: 'shipping_status'},
             { data: 'so_qty_remaining', name: 'so_qty_remaining', "searchable": false},
+            { data: 'so_money', name: 'final_total', "searchable": false, "orderable": false},
             { data: 'added_by', name: 'u.first_name'},
         ]
     });

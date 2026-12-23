@@ -15,7 +15,7 @@ use Illuminate\Support\Str;
  */
 class BusinessTypes
 {
-    const TYPES = ['clinic', 'pharmacy', 'supermarket', 'restaurant', 'hotel', 'shop', 'other'];
+    const TYPES = ['clinic', 'pharmacy', 'supermarket', 'restaurant', 'hotel', 'shop', 'furniture', 'other'];
 
     /** What every new business gets (UltimatePOS's defaults). */
     const BASE_MODULES = ['purchases', 'add_sale', 'pos_sale', 'stock_transfers', 'stock_adjustment', 'expenses'];
@@ -44,6 +44,8 @@ class BusinessTypes
             'bubbles' => ['fa-bed', 'fa-key', 'fa-coffee'], 'feats' => ['fa-bed', 'fa-file-invoice-dollar', 'fa-broom']],
         'shop' => ['brand' => '#7e22ce', 'dark' => '#6b21a8', 'light' => '#faf5ff', 'side' => ['#faf5ff', '#f3e8ff', '#e9d5ff'], 'icon' => 'fa-store',
             'bubbles' => ['fa-shopping-bag', 'fa-tags', 'fa-receipt'], 'feats' => ['fa-cash-register', 'fa-boxes', 'fa-user-friends']],
+        'furniture' => ['brand' => '#854d0e', 'dark' => '#713f12', 'light' => '#fefce8', 'side' => ['#fffbeb', '#fef3c7', '#fde68a'], 'icon' => 'fa-couch',
+            'bubbles' => ['fa-chair', 'fa-bed', 'fa-truck'], 'feats' => ['fa-file-signature', 'fa-truck', 'fa-store']],
         'other' => ['brand' => '#334155', 'dark' => '#1e293b', 'light' => '#f1f5f9', 'side' => ['#f8fafc', '#f1f5f9', '#e2e8f0'], 'icon' => 'fa-briefcase',
             'bubbles' => ['fa-chart-line', 'fa-receipt', 'fa-users'], 'feats' => ['fa-cash-register', 'fa-boxes', 'fa-chart-line']],
     ];
@@ -56,6 +58,7 @@ class BusinessTypes
         'restaurant' => ['deep' => '#431407', 'accent' => '#fdba74'],
         'hotel' => ['deep' => '#0b1533', 'accent' => '#e5c07b'],
         'shop' => ['deep' => '#2e0b4a', 'accent' => '#d8b4fe'],
+        'furniture' => ['deep' => '#2a1a05', 'accent' => '#fcd34d'],
         'other' => ['deep' => '#0b1220', 'accent' => '#cbd5e1'],
     ];
 
@@ -87,6 +90,11 @@ class BusinessTypes
     /** Business columns a new business of this type starts with (medicines need expiry dates and batches). */
     public static function settings($type)
     {
+        if (self::clean($type) === 'furniture') {
+            // goods are ordered with a deposit and delivered later: sales orders on (Business settings > Sales)
+            return ['pos_settings' => json_encode((new BusinessUtil())->defaultPosSettings() + ['enable_sales_order' => 1])];
+        }
+
         return in_array(self::clean($type), ['clinic', 'pharmacy'], true)
             ? ['enable_product_expiry' => 1, 'enable_lot_number' => 1]
             : [];
@@ -116,6 +124,7 @@ class BusinessTypes
         $name = Str::lower(Str::ascii((string) $business->name));
         foreach (['pharmac' => 'pharmacy', 'supermarch' => 'supermarket', 'supermarket' => 'supermarket', 'hotel' => 'hotel', 'restaurant' => 'restaurant',
             'clinic' => 'clinic', 'clinique' => 'clinic', 'hospital' => 'clinic', 'hopital' => 'clinic', 'medical' => 'clinic', 'medic' => 'clinic',
+            'meuble' => 'furniture', 'furniture' => 'furniture', 'ameublement' => 'furniture', 'mobilier' => 'furniture',
             'boutique' => 'shop', 'shop' => 'shop', 'store' => 'shop'] as $word => $type) {
             if (str_contains($name, $word)) {
                 return $type;

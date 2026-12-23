@@ -18,6 +18,18 @@
     <td>
         {!! Form::select('product_variation[' . $row_index .'][variation_template_id]', $variation_templates, null, ['class' => 'form-control input-sm variation_template', 'required']); !!}
         <input type="hidden" class="row_index" value="{{$row_index}}">
+        {{-- PosInnova: a new colour / size list without leaving the product (product.js, .vl-new) --}}
+        @can('product.create')
+        <a href="#" class="vl-new" style="display:inline-block;padding:6px 0;"><i class="fas fa-plus-circle" aria-hidden="true"></i> @lang('shopkit.vl_new')</a>
+        <div class="vl-box hide" style="border:1px solid #d1d5db;border-radius:8px;padding:8px;background:#f8fafc;min-width:210px;">
+            <label style="display:block;font-size:12.5px;">@lang('shopkit.vl_name')
+                <input type="text" class="form-control input-sm vl-name" maxlength="190" placeholder="@lang('shopkit.vl_name_ph')" style="font-weight:400;"></label>
+            <label style="display:block;font-size:12.5px;">@lang('shopkit.vl_values')
+                <input type="text" class="form-control input-sm vl-values" placeholder="@lang('shopkit.vl_values_ph')" style="font-weight:400;"></label>
+            <div class="vl-err" role="alert" style="display:none;color:#b91c1c;font-weight:600;font-size:12.5px;margin-bottom:6px;"></div>
+            <button type="button" class="btn btn-success btn-sm btn-block vl-save">@lang('shopkit.vl_save')</button>
+        </div>
+        @endcan
         <div class="form-group variation_template_values_div mt-15 hide">
             <label>@lang('lang_v1.select_variation_values')</label>
             {!! Form::select('product_variation[' . $row_index .'][variation_template_values][]', [], null, ['class' => 'form-control input-sm variation_template_values', 'multiple', 'style' => 'width: 100%;']); !!}

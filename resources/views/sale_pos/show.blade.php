@@ -374,6 +374,22 @@
                 @endphp
                 <span class="display_currency pull-right" data-currency_symbol="true" >{{ $sell->final_total - $total_paid }}</span></td>
             </tr>
+            @else
+            @php $so_dep = \App\Utils\OrderDeposits::sum($sell->id); @endphp
+            @if($so_dep['given'] > 0)
+            <tr>
+              <th>{{ __('shopkit.dep_title') }}:</th>
+              <td></td>
+              <td><span class="display_currency pull-right" data-currency_symbol="true">{{ $so_dep['given'] }}</span></td>
+            </tr>
+            @if($sell->status == 'ordered')
+            <tr>
+              <th>{{ __('shopkit.dep_left') }}:</th>
+              <td></td>
+              <td><span class="display_currency pull-right" data-currency_symbol="true">{{ max(0, $sell->final_total - $so_dep['given']) }}</span></td>
+            </tr>
+            @endif
+            @endif
             @endif
           </table>
         </div>

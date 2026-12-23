@@ -1321,9 +1321,10 @@ class ProductController extends Controller
         $business = Business::findorfail($business_id);
         $profit_percent = $business->default_profit_percent;
 
-        $template = VariationTemplate::where('id', $request->input('template_id'))
+        // PosInnova: a list of this business only
+        $template = VariationTemplate::where('business_id', $business_id)
                                                 ->with(['values'])
-                                                ->first();
+                                                ->findOrFail($request->input('template_id'));
         $row_index = $request->input('row_index');
 
         $values = [];

@@ -410,7 +410,7 @@ $(document).ready(function() {
         updateRegisterReport();
     });
 
-    $('#register_user_id, #register_status, #register_shift').change(function() {
+    $('#register_location_id, #register_user_id, #register_status, #register_shift').change(function() {
         updateRegisterReport();
     });
 
@@ -1620,6 +1620,10 @@ function updateRegisterReport() {
         start_date: start,
         end_date: end
     };
+    // PosInnova: one branch only (shown with 2 branches or more)
+    if ($('#register_location_id').length) {
+        data.location_id = $('#register_location_id').val();
+    }
     // Only send the shift filter when the control exists (feature enabled).
     if ($('#register_shift').length) {
         data.shift = $('#register_shift').val();

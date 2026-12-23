@@ -807,6 +807,13 @@
 			$payment_body_id = '';
 		}
 	@endphp
+	@if($sale_type == 'sales_order')
+		@can('sell.payments')
+			@include('sales_order.partials.form_deposit')
+		@endcan
+	@else
+		@include('sales_order.partials.invoice_deposit')
+	@endif
 	@if((empty($status) || (!in_array($status, ['quotation', 'draft'])) || $is_enabled_download_pdf) && $sale_type != 'sales_order')
 		@can('sell.payments')
 			@component('components.widget', ['class' => 'box-solid', 'id' => $payment_body_id, 'title' => __('purchase.add_payment')])

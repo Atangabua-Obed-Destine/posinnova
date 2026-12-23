@@ -22,6 +22,18 @@
               {!! Form::text('name', null, ['class' => 'form-control', 'required', 'placeholder' => __( 'user.role_name' ) ]); !!}
           </div>
         </div>
+        {{-- PosInnova: start from a ready-made role: its boxes are ticked, then change what you want --}}
+        <div class="col-md-4">
+          <div class="form-group">
+            {!! Form::label('ready_role', __('shopkit.roles_start') . ':') !!}
+            <select id="ready_role" class="form-control">
+              <option value="">@lang('shopkit.roles_start_none')</option>
+              @foreach ($ready_roles as $k => $r)
+                <option value="{{ $k }}" @selected(request('ready') === $k)>{{ $r['name'] }}</option>
+              @endforeach
+            </select>
+          </div>
+        </div>
         </div>
         <div class="row">
         <div class="col-md-3">
@@ -1827,4 +1839,33 @@
     @endcomponent
 </section>
 <!-- /.content -->
+@endsection
+
+@section('javascript')
+<script>
+    // PosInnova: a ready-made role ticks its boxes (and unticks the others); a right whose box is not on this page
+    // (its feature is off) is still given, so it works the day the feature is switched on
+    $(document).ready(function () {
+        var READY = @json($ready_roles);
+        var form = $('#role_add_form'), last = '';
+        function apply(key) {
+            var r = READY[key], want = {};
+            form.find('.rr-hidden').remove();
+            (r ? r.permissions : []).forEach(function (p) { want[p] = true; });
+            var seen = {};
+            form.find('input[name="permissions[]"], input[name^="radio_option["]').each(function () {
+                seen[this.value] = true;
+                var on = !!want[this.value];
+                if (this.checked !== on) { $(this).iCheck(on ? 'check' : 'uncheck'); }
+            });
+            Object.keys(want).forEach(function (p) {
+                if (!seen[p]) { $('<input type="hidden" name="permissions[]" class="rr-hidden">').val(p).appendTo(form); }
+            });
+            var name = $('#name');
+            if (r && (!name.val() || name.val() === last)) { name.val(r.name); last = r.name; }
+        }
+        $('#ready_role').on('change', function () { apply(this.value); });
+        if ($('#ready_role').val()) { apply($('#ready_role').val()); }
+    });
+</script>
 @endsection

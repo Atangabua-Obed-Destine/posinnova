@@ -43,7 +43,9 @@ class BusinessUtil extends Util
             'business_id' => $business_id,
             'guard_name' => 'web',
         ]);
-        $cashier_role->syncPermissions(['sell.view', 'sell.create', 'sell.update', 'sell.delete', 'access_all_locations', 'view_cash_register', 'close_cash_register']);
+        // PosInnova: no 'access_all_locations' here: in the role it opened every branch to every cashier, whatever
+        // was ticked on the person (Users). Branches are chosen on the person.
+        $cashier_role->syncPermissions(['sell.view', 'sell.create', 'sell.update', 'sell.delete', 'view_cash_register', 'close_cash_register']);
 
         $business = Business::findOrFail($business_id);
 

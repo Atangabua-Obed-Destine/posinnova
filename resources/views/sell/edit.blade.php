@@ -786,7 +786,9 @@
 		@endcan
 	@endif
 
-	@if($transaction->type = 'sell')
+	{{-- PosInnova: "=" here made every sales order a sale: its edit form took a payment of the whole order --}}
+	@if($transaction->type == 'sell')
+	@include('sales_order.partials.invoice_deposit')
 	@can('sell.payments')
 		@component('components.widget', ['class' => 'box-solid', 'title' => __('purchase.add_payment')])
 		<div class="row">

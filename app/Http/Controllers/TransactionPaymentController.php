@@ -113,8 +113,22 @@ class TransactionPaymentController extends Controller
                 //Pay from advance balance
                 $payment_amount = $inputs['amount'];
                 $contact_balance = ! empty($transaction->contact) ? $transaction->contact->balance : 0;
+                // PosInnova: not the money held as a deposit on another sales order (App\Utils\OrderDeposits)
+                if ($inputs['method'] == 'advance' && $transaction->type == 'sell') {
+                    $contact_balance = \App\Utils\OrderDeposits::freeAdvance($transaction->contact_id, $transaction->sales_order_ids);
+                }
                 if ($inputs['method'] == 'advance' && $inputs['amount'] > $contact_balance) {
-                    throw new AdvanceBalanceNotAvailable(__('lang_v1.required_advance_balance_not_available'));
+                    throw new AdvanceBalanceNotAvailable(\App\Utils\OrderDeposits::advanceRefusal($transaction->contact_id, $contact_balance));
+                }
+
+                // PosInnova: the advance used on an order's invoice is that order's deposit
+                if ($inputs['method'] == 'advance' && $transaction->type == 'sell' && ! empty($transaction->sales_order_ids)) {
+                    foreach (\App\Utils\OrderDeposits::sums(array_map('intval', $transaction->sales_order_ids)) as $so_id => $so) {
+                        if ($so['held'] > 0.004) {
+                            $inputs['sales_order_id'] = $so_id;
+                            break;
+                        }
+                    }
                 }
 
                 if (! empty($inputs['amount'])) {
@@ -340,6 +354,11 @@ class TransactionPaymentController extends Controller
                 $tx_level = DB::transactionLevel(); // PosInnova: the catch undoes only what this action began
                 // PosInnova: only a payment of this business (any business's payment used to be deleted)
                 $payment = TransactionPayment::where('business_id', request()->session()->get('user.business_id'))->findOrFail($id);
+
+                // PosInnova: a deposit on a sales order already used on its invoice, or given back
+                if ($why = \App\Utils\OrderDeposits::paymentBlocker($payment)) {
+                    return ['success' => false, 'msg' => $why];
+                }
 
                 DB::beginTransaction();
 

@@ -951,6 +951,14 @@ class SellPosController extends Controller
                         $this->cashRegisterUtil->addSellPayments($transaction, $input['payment']);
                     }
 
+                    //PosInnova: the deposits held on the orders it was made from (App\Utils\OrderDeposits)
+                    if (!$transaction->is_suspend) {
+                        (new \App\Utils\OrderDeposits())->apply($transaction, $user_id);
+                        if ($is_direct_sale) {
+                            \App\Utils\OrderDeposits::toRegister($transaction, $user_id, true);
+                        }
+                    }
+
                     //Update payment status
                     $payment_status = $this->transactionUtil->updatePaymentStatus($transaction->id, $transaction->final_total);
 
@@ -987,6 +995,12 @@ class SellPosController extends Controller
 
                 if (!empty($transaction->sales_order_ids)) {
                     $this->transactionUtil->updateSalesOrderStatus($transaction->sales_order_ids);
+                }
+
+                //PosInnova: a deposit received while writing the order (App\Utils\OrderDeposits)
+                if ($transaction->type == 'sales_order' && $this->transactionUtil->num_uf($request->input('deposit_amount', 0)) > 0 && auth()->user()->can('sell.payments')) {
+                    (new \App\Utils\OrderDeposits())->take($transaction, $this->transactionUtil->num_uf($request->input('deposit_amount')),
+                        $request->input('deposit_method'), $request->input('deposit_note'), $user_id);
                 }
 
                 //Hospital module: a sale made from a consultation's prescription
@@ -1060,12 +1074,22 @@ class SellPosController extends Controller
                 SellCreatedOrModified::dispatch($transaction);
 
                 if ($request->input('is_save_and_print') == 1) {
+                    //PosInnova: an order with a deposit prints the order paper, which shows it
+                    if ($transaction->type == 'sales_order' && \App\Utils\OrderDeposits::sum($transaction->id)['given'] > 0) {
+                        return redirect()->action([OrderDepositController::class, 'paper'], [$transaction->id, 'print' => 1]);
+                    }
                     $url = $this->transactionUtil->getInvoiceUrl($transaction->id, $business_id);
 
                     return redirect()->to($url . '?print_on_load=true');
                 }
 
                 $msg = trans('sale.pos_sale_added');
+                if ($transaction->type == 'sales_order') {
+                    $msg = __('shopkit.order_saved', ['no' => $transaction->invoice_no]);
+                    if (($so_given = \App\Utils\OrderDeposits::sum($transaction->id)['given']) > 0) {
+                        $msg .= ' '.__('shopkit.dep_ok', ['amount' => $this->transactionUtil->num_f($so_given, true), 'no' => $transaction->invoice_no]);
+                    }
+                }
                 $receipt = '';
                 $invoice_layout_id = $request->input('invoice_layout_id');
                 $print_invoice = false;
@@ -1155,6 +1179,9 @@ class SellPosController extends Controller
                 $msg = $e->getMessage();
             }
             if (get_class($e) == \App\Exceptions\AdvanceBalanceNotAvailable::class) {
+                $msg = $e->getMessage();
+            }
+            if ($e instanceof \App\Utils\OrderDepositException) {
                 $msg = $e->getMessage();
             }
 
@@ -1960,6 +1987,13 @@ class SellPosController extends Controller
 
                 $sales_order_ids = $transaction_before->sales_order_ids ?? [];
 
+                //PosInnova: an order holding a deposit stays with the customer who paid it
+                if ($request->filled('contact_id') && ($why = \App\Utils\OrderDeposits::customerBlocker($transaction_before, $request->input('contact_id')))) {
+                    $output = ['success' => 0, 'msg' => $why];
+
+                    return $is_direct_sale ? redirect()->back()->withInput()->with('status', $output) : $output;
+                }
+
                 //Add change return
                 $change_return = $this->dummyPaymentLine;
                 if (!empty($input['payment']['change_return'])) {
@@ -2176,7 +2210,8 @@ class SellPosController extends Controller
                     $this->transactionUtil->updateSalesOrderStatus($sales_order_ids);
                 }
 
-                if (!$transaction->is_suspend && !$is_credit_sale) {
+                //PosInnova: never for a sales order: money for it is a deposit (App\Utils\OrderDeposits)
+                if (!$transaction->is_suspend && !$is_credit_sale && $transaction->type != 'sales_order') {
                     //Add change return
                     $change_return['amount'] = $input['change_return'] ?? 0;
                     $change_return['is_return'] = 1;
@@ -2211,6 +2246,14 @@ class SellPosController extends Controller
                 Media::uploadMedia($business_id, $transaction, $request, 'shipping_documents', false, 'shipping_document');
 
                 if ($transaction->type == 'sell') {
+
+                    //PosInnova: the deposits of its sales orders, used, or given back to an order taken off it
+                    if (!$transaction->is_suspend) {
+                        (new \App\Utils\OrderDeposits())->apply($transaction, $request->session()->get('user.id'));
+                        if ($is_direct_sale) {
+                            \App\Utils\OrderDeposits::toRegister($transaction, $request->session()->get('user.id'), false);
+                        }
+                    }
 
                     //Update payment status
                     $payment_status = $this->transactionUtil->updatePaymentStatus($transaction->id, $transaction->final_total);
@@ -2315,7 +2358,7 @@ class SellPosController extends Controller
             DB::rollBack();
             \Log::emergency('File:' . $e->getFile() . 'Line:' . $e->getLine() . 'Message:' . $e->getMessage());
             $output = ['success' => 0,
-                'msg' => __('messages.something_went_wrong'),
+                'msg' => $e instanceof \App\Exceptions\AdvanceBalanceNotAvailable ? $e->getMessage() : __('messages.something_went_wrong'),
             ];
         }
 
@@ -2472,6 +2515,7 @@ class SellPosController extends Controller
         return [
             'html' => $html,
             'sales_order' => $sales_order,
+            'deposit_held' => !empty($sales_order) ? \App\Utils\OrderDeposits::sum($sales_order->id)['held'] : 0,
         ];
     }
 
@@ -3651,6 +3695,7 @@ class SellPosController extends Controller
                 'final_total' => $transaction->final_total,
                 'contact_id' => $transaction->contact_id,
                 'status' => 'final',
+                'sales_order_ids' => $transaction->sales_order_ids,
             ];
             $is_credit_limit_exeeded = $this->transactionUtil->isCustomerCreditLimitExeeded($data, $id);
 
@@ -3718,6 +3763,8 @@ class SellPosController extends Controller
             }
 
             //Update payment status
+            //PosInnova: the deposits held on its sales orders (App\Utils\OrderDeposits)
+            (new \App\Utils\OrderDeposits())->apply($transaction, auth()->user()->id);
             $this->transactionUtil->updatePaymentStatus($transaction->id, $transaction->final_total);
 
             $business_details = $this->businessUtil->getDetails($business_id);

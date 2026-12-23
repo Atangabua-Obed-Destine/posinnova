@@ -49,6 +49,17 @@ class ListActions
             }
         }
 
+        // PosInnova: money received on an order before its invoice (App\Utils\OrderDeposits)
+        if (! $only_shipments && $row->type == 'sales_order') {
+            if (auth()->user()->can('sell.payments') || auth()->user()->can('edit_sell_payment')) {
+                $html .= '<li><a href="#" data-href="'.action([\App\Http\Controllers\OrderDepositController::class, 'show'], [$row->id]).'" class="btn-modal od-open" data-container=".view_modal"><i class="fas fa-hand-holding-usd" aria-hidden="true"></i> '.__('shopkit.dep_title').'</a></li>';
+            }
+            if ($row->status != 'completed' && auth()->user()->can('direct_sell.access')) {
+                $html .= '<li><a href="'.action([\App\Http\Controllers\SellController::class, 'create']).'?sales_order='.$row->id.'" class="od-invoice"><i class="fas fa-file-invoice" aria-hidden="true"></i> '.__('shopkit.dep_invoice').'</a></li>';
+            }
+            $html .= '<li><a href="'.action([\App\Http\Controllers\OrderDepositController::class, 'paper'], [$row->id]).'" target="_blank" rel="noopener" class="od-paper"><i class="fas fa-print" aria-hidden="true"></i> '.__('shopkit.dep_print').'</a></li>';
+        }
+
         if (config('constants.enable_download_pdf') && auth()->user()->can('print_invoice') && $sale_type != 'sales_order') {
             $html .= '<li><a href="'.route('sell.downloadPdf', [$row->id]).'" target="_blank"><i class="fas fa-print" aria-hidden="true"></i> '.__('lang_v1.download_pdf').'</a></li>';
 

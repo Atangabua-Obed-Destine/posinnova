@@ -3089,11 +3089,14 @@ function calculate_billing_details(price_total) {
     //field and the screen showed 4,800 of "change" that nobody owed.
     var pi_is_edit = $('form#edit_pos_sell_form').length > 0 || $('form#edit_sell_form').length > 0;
     var pi_first_pay = $('.payment-amount').first();
-    var pi_has_saved_payment = $('#payment_rows_div input[name$="[payment_id]"]').filter(function() {
+    //(looked for on the whole page: the sale form keeps the saved ids outside #payment_rows_div, so opening a
+    //part-paid invoice there put the full total in its payment, and saving it made it "paid")
+    var pi_has_saved_payment = $('input[name^="payment["][name$="[payment_id]"]').filter(function() {
         return $(this).val();
     }).length > 0;
     if (!pi_is_edit || (!pi_has_saved_payment && !pi_first_pay.data('pi-user-typed'))) {
-        __write_number(pi_first_pay, total_payable_rounded);
+        //PosInnova: less the deposit held on the sales orders being invoiced
+        __write_number(pi_first_pay, Math.max(0, total_payable_rounded - pi_so_deposit_total()));
     }
 
     $(document).trigger('invoice_total_calculated');
@@ -3139,7 +3142,10 @@ function calculate_balance_due() {
                 total_paying += __read_number($(this));
             }
         });
-    var bal_due = total_payable - total_paying;
+    //PosInnova: the deposits of its orders pay what is left (App\Utils\OrderDeposits::apply, when it is saved)
+    var pi_deposit_used = Math.min(pi_so_deposit_total(), Math.max(0, total_payable - total_paying));
+    pi_show_deposit_box(Math.max(0, total_payable - pi_so_deposit_total()));
+    var bal_due = total_payable - total_paying - pi_deposit_used;
     var change_return = 0;
 
     //change_return
@@ -4108,6 +4114,46 @@ function update_shipping_address(data) {
     $('#shipping_address').val(data.shipping_address);
 }
 
+//PosInnova: what each chosen sales order holds as a deposit { order id: amount }
+var pi_so_deposits = {};
+
+function pi_so_deposit_total() {
+    var t = 0;
+    $.each(pi_so_deposits, function(_, v) { t += parseFloat(v) || 0; });
+    return t;
+}
+
+function pi_show_deposit_box(left) {
+    var box = $('#pi_deposit_box'), held = pi_so_deposit_total();
+    if (!box.length) {
+        return;
+    }
+    box.toggleClass('hide', held <= 0);
+    if (held > 0) {
+        box.find('.pi-dep-text').text(String(box.data('text')).replace(':amount', __currency_trans_from_en(held, true)));
+        box.find('.pi-dep-left').text(String(box.data('left')).replace(':amount', __currency_trans_from_en(left, true)));
+    }
+}
+
+//PosInnova: "Make the invoice" on a sales order: choose its customer, then the order once the list is in
+$(document).ready(function() {
+    var from = window.PI_FROM_ORDER;
+    if (!from || !$('#sales_order_ids').length) {
+        return;
+    }
+    $(document).on('pi_sales_orders_loaded.from_order', function() {
+        if ($('select#customer_id').val() != from.customer.id || !$('#sales_order_ids option[value="' + from.id + '"]').length) {
+            return;
+        }
+        $(document).off('pi_sales_orders_loaded.from_order');
+        $('#sales_order_ids').val([String(from.id)]).trigger('change')
+            .trigger({ type: 'select2:select', params: { data: { id: String(from.id) } } });
+    });
+    $('select#customer_id').append(new Option(from.customer.text, from.customer.id, true, true))
+        .trigger('change')
+        .trigger({ type: 'select2:select', params: { data: from.customer } });
+});
+
 function get_sales_orders() {
     if ($('#sales_order_ids').length) {
         if ($('#sales_order_ids').hasClass('not_loaded')) {
@@ -4120,6 +4166,7 @@ function get_sales_orders() {
             url: '/get-sales-orders/' + customer_id + '?location_id=' + location_id,
             dataType: 'json',
             success: function(data) {
+                pi_so_deposits = {};
                 $('#sales_order_ids').select2('destroy').empty().select2({data: data});
                 $('table#pos_table tbody').find('tr').each( function(){
                     if (typeof($(this).data('so_id')) !== 'undefined') {
@@ -4127,6 +4174,7 @@ function get_sales_orders() {
                     }
                 });
                 pos_total_row();
+                $(document).trigger('pi_sales_orders_loaded');
             },
         });
     }
@@ -4176,6 +4224,7 @@ $("#sales_order_ids").on("select2:select", function (e) {
                 });
 
                 set_so_values(result.sales_order);
+                pi_so_deposits[sales_order_id] = parseFloat(result.deposit_held) || 0;
 
                 //increment row count
                 $('input#product_row_count').val(product_row);
@@ -4201,6 +4250,10 @@ function set_so_values(so) {
     $('#delivered_to').val(so.delivered_to);
     $('#shipping_charges').val( __number_f(so.shipping_charges));
     $('#shipping_status').val(so.shipping_status);
+    if (so.delivery_date && $('#delivery_date').length) {
+        //PosInnova: the day promised on the order
+        $('#delivery_date').val(String(so.delivery_date).substr(0, 16).replace(' ', 'T'));
+    }
     if ($('#shipping_custom_field_1').length) {
         $('#shipping_custom_field_1').val(so.shipping_custom_field_1);
     }
@@ -4224,9 +4277,10 @@ $("#sales_order_ids").on("select2:unselect", function (e) {
         if (typeof($(this).data('so_id')) !== 'undefined' 
             && $(this).data('so_id') == sales_order_id) {
             $(this).remove();
-        pos_total_row();
         }
     });
+    delete pi_so_deposits[sales_order_id];
+    pos_total_row();
 });
 
 // =====================================================================

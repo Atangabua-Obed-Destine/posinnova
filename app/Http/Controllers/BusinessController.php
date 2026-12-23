@@ -215,6 +215,8 @@ class BusinessController extends Controller
             $user->save();
 
             $this->businessUtil->newBusinessDefaultResources($business->id, $user->id);
+            // PosInnova: ready-made roles, and for shops the colour/size lists and furniture categories
+            \App\Utils\BusinessStarter::prepare($business->id, $user->id, $type, $owner_details['language']);
             $new_location = $this->businessUtil->addLocation($business->id, $business_location);
 
             //create new permission with the new location

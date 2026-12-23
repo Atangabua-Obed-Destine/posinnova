@@ -1262,9 +1262,10 @@ class ReportController extends Controller
         $payment_types = $this->transactionUtil->payment_types(null, true, $business_id);
         $shift_enabled = $this->businessUtil->isShiftEnabled($business_id);
         $shifts = \App\Utils\Util::shiftLabels();
+        $business_locations = BusinessLocation::forDropdown($business_id);
 
         return view('report.register_report')
-                    ->with(compact('users', 'payment_types', 'shift_enabled', 'shifts'));
+                    ->with(compact('users', 'payment_types', 'shift_enabled', 'shifts', 'business_locations'));
     }
 
     /**
@@ -5031,7 +5032,10 @@ class ReportController extends Controller
             'grand_total'         => $rows->sum(fn($r) => $r->total_cash_payment + $r->total_card_payment + $r->total_cheque_payment + $r->total_bank_transfer_payment + $r->total_other_payment + $r->total_advance_payment + $r->total_custom_pay_1 + $r->total_custom_pay_2 + $r->total_custom_pay_3),
         ];
 
-        $filters = array_merge($request->only(['start_date', 'end_date']), ['location_name' => $request->get('location_name')]);
+        $location_name = $request->filled('location_id')
+            ? BusinessLocation::where('business_id', $business_id)->where('id', (int) $request->get('location_id'))->value('name')
+            : $request->get('location_name');
+        $filters = array_merge($request->only(['start_date', 'end_date']), ['location_name' => $location_name]);
 
         $format = $request->get('format', 'excel');
         if ($format === 'pdf') {
