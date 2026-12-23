@@ -28,7 +28,7 @@
     @endif
     <meta name="theme-color" content="#0b1a2e">
     <link rel="icon" href="{{ asset('img/pwa-icon-192.png') }}">
-    <link rel="preload" href="{{ asset('fonts/mona/mona-sans.woff2') }}" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="{{ asset('css/mona/mona-sans.woff2') }}" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="{{ asset('css/site.css') }}?v={{ $v }}">
 </head>
 <body>

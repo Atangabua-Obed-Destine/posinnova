@@ -1,6 +1,6 @@
 /* PosInnova: the public pages (landing, quotation request, quotation). Stands alone, no framework: light on a slow phone.
    Anything hidden before its entrance is behind .js, so the page is complete without scripts. */
-@font-face { font-family: 'Mona Sans'; src: url('../fonts/mona/mona-sans.woff2') format('woff2'); font-weight: 200 900; font-display: swap; }
+@font-face { font-family: 'Mona Sans'; src: url('mona/mona-sans.woff2') format('woff2'); font-weight: 200 900; font-display: swap; }
 :root {
     --canvas: #fff; --subtle: #f3f5f9; --muted: #f9fafc; --line: #e3e8ef; --line-2: #cfd7e3; --line-3: #aab6c6;
     --ink: #0b1a2e; --ink-2: #4a5a70; --navy: #0b1a2e; --navy-2: #16304f; --gold: #e8b54a; --gold-2: #c8901c; --gold-t: #7c5405; --gold-soft: #fdf5e2;
