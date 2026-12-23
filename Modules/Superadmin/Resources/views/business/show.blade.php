@@ -7,6 +7,7 @@
     <section class="content-header">
         <h1 class="tw-text-xl md:tw-text-3xl tw-font-bold tw-text-black">@lang('superadmin::lang.view_business')
             <small class="tw-text-sm md:tw-text-base tw-text-gray-700 tw-font-semibold"> {{ $business->name }} </small>
+            <a class="tw-dw-btn tw-dw-btn-sm tw-dw-btn-outline tw-dw-btn-info" href="{{ action([\App\Http\Controllers\AiAssistantController::class, 'business'], [$business->id]) }}">@lang('ai.menu_key')</a>
         </h1>
         <!-- <ol class="breadcrumb">
                                     <li><a href="#"><i class="fa fa-dashboard"></i> Level</a></li>

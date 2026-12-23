@@ -6,7 +6,7 @@ return [
     'quotation' => 'Devis',
     'name_lite' => 'Business Lite', 'name_plus' => 'Business Plus',
     'level' => 'Niveau',
-    'level_lite' => 'les petites entreprises s\'inscrivent et paient seules. Hôpital, hôtel, pressing, salle de sport, salaires, comptabilité, boutique en ligne, E-Ride et assistant IA sont éteints.',
+    'level_lite' => 'les petites entreprises s\'inscrivent et paient seules. Hôpital, hôtel, pressing, salle de sport, salaires, comptabilité, boutique en ligne et E-Ride sont éteints. L\'assistant IA marche dès que vous donnez sa clé à l\'entreprise.',
     'level_plus' => 'toutes les fonctions.',
 
     'saves' => 'Vous gagnez :amount',
@@ -36,7 +36,7 @@ return [
     'trial_free' => ':n premiers jours gratuits',
     'via_trial' => 'Jours gratuits', 'via_quotation' => 'Devis',
     'plus_card_t' => 'Besoin de plus ? Business Plus',
-    'plus_card_s' => 'Plusieurs boutiques, hôpital, hôtel, salaires, comptabilité, boutique en ligne ou un assistant qui répond sur votre entreprise. Vous gardez tout ce que vous avez.',
+    'plus_card_s' => 'Plusieurs boutiques, hôpital, hôtel, salaires, comptabilité ou boutique en ligne. Vous gardez tout ce que vous avez.',
 
     // la demande
     'ask_t' => 'Demandez votre devis',

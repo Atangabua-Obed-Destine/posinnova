@@ -6,7 +6,7 @@ return [
     'quotation' => 'Quotation',
     'name_lite' => 'Business Lite', 'name_plus' => 'Business Plus',
     'level' => 'Level',
-    'level_lite' => 'small businesses sign up and pay alone. Hospital, hotel, laundry, gym, salaries, accounting, online shop, E-Ride and the AI assistant are off.',
+    'level_lite' => 'small businesses sign up and pay alone. Hospital, hotel, laundry, gym, salaries, accounting, online shop and E-Ride are off. The AI assistant works once you give the business its key.',
     'level_plus' => 'every feature.',
 
     'saves' => 'You save :amount',
@@ -36,7 +36,7 @@ return [
     'trial_free' => 'First :n days free',
     'via_trial' => 'Free days', 'via_quotation' => 'Quotation',
     'plus_card_t' => 'Need more? Business Plus',
-    'plus_card_s' => 'Several branches, hospital, hotel, salaries, accounting, online shop or an assistant that answers about your business. You keep everything you have.',
+    'plus_card_s' => 'Several branches, hospital, hotel, salaries, accounting or online shop. You keep everything you have.',
 
     // asking
     'ask_t' => 'Ask for your quotation',

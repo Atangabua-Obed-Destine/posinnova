@@ -2,6 +2,7 @@
 @section('title', __('ai.title'))
 
 @section('content')
+@include('superadmin::layouts.nav')
 <section class="content-header">
     <h1 class="tw-text-xl md:tw-text-3xl tw-font-bold tw-text-black">{{ __('ai.title') }} <small class="tw-text-gray-600">{{ __('ai.lead') }}</small></h1>
 </section>
@@ -15,6 +16,10 @@
         .ai-res.ok { color: #067647; } .ai-res.bad { color: #b42318; }
         .ai-note { background: #f2f4f7; border-radius: 10px; padding: 10px 12px; font-size: 13px; color: #344054; }
     </style>
+    @include('subscription_pay.partials.css')
+    <div style="max-width:980px;">@include('ai.partials.businesses')</div>
+
+    <h2 style="font-size:18px;font-weight:700;margin:22px 0 10px;">@lang('ai.g_t')</h2>
     <form method="POST" action="{{ action([\App\Http\Controllers\AiAssistantController::class, 'saveSettings']) }}" id="ai_settings_form" autocomplete="off">
         @csrf
         <div class="ai-card">
@@ -31,11 +36,14 @@
                         @endforeach
                     </select></div></div>
             </div>
+            <div class="form-group" style="max-width:460px;"><label for="ai_new">@lang('ai.g_new')</label>
+                <select class="form-control" name="new_businesses" id="ai_new">@foreach (['own', 'common'] as $k)<option value="{{ $k }}" @selected($policy === $k)>@lang('ai.g_new_'.$k)</option>@endforeach</select></div>
             <p class="ai-note"><i class="fas fa-user-shield"></i> {{ __('ai.s_privacy') }}</p>
         </div>
 
         <div class="ai-card">
-            <h3>{{ __('ai.s_services') }}</h3>
+            <h3>@lang('ai.g_key')</h3>
+            <p class="sp-muted">@lang('ai.g_key_s')</p>
             @foreach ($s['providers'] as $p)
                 <div class="ai-prov" id="ai_prov_{{ $p['name'] }}">
                     <h4>{{ $p['label'] }}

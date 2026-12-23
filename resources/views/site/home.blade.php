@@ -124,7 +124,7 @@
                         <p class="small">{{ $per === 'year' && $lite['saving'] > 0 ? __('site.save', ['amount' => $money($lite['saving'])]) : ($trial > 0 ? __('site.trial', ['n' => $trial]) : '') }}&nbsp;</p></div>
                 @endif @endforeach
                 <ul>
-                    @foreach (array_filter([trans_choice('site.li_branch', $lite['branches'], ['n' => $lite['branches']]), trans_choice('site.li_users', $lite['users'], ['n' => $lite['users']]), ! $lite['products'] && ! $lite['invoices'] ? __('site.li_unlimited') : null, __('site.li_sell'), __('site.li_debts'), __('site.li_reports'), __('site.li_phone')]) as $t)<li><svg class="ic"><use href="#i-check"/></svg>{{ $t }}</li>@endforeach
+                    @foreach (array_filter([trans_choice('site.li_branch', $lite['branches'], ['n' => $lite['branches']]), trans_choice('site.li_users', $lite['users'], ['n' => $lite['users']]), ! $lite['products'] && ! $lite['invoices'] ? __('site.li_unlimited') : null, __('site.li_sell'), __('site.li_debts'), __('site.li_reports'), __('site.li_ai'), __('site.li_phone')]) as $t)<li><svg class="ic"><use href="#i-check"/></svg>{{ $t }}</li>@endforeach
                 </ul>
                 @foreach (['month', 'year'] as $per)@if ($lite[$per])<a data-per="{{ $per }}" @if ($per !== $first) hidden @endif class="btn btn--main btn--wide" href="{{ $reg($lite[$per]) }}">{{ $trial > 0 ? $cta : __('site.lite_btn') }}</a>@endif @endforeach
                 <p class="small" style="margin-top:12px;text-align:center">@lang('site.lite_note')</p>
@@ -133,7 +133,7 @@
         <div class="plan plan--plus" id="plus" @if (! $lite) style="grid-column:1/-1" @endif>
             <h3>Business Plus</h3><p class="who">@lang('site.plus_who')</p>
             <div class="price">@lang('site.plus_price')</div><p class="small">@lang('site.plus_note')</p>
-            <ul>@foreach (['pl_all', 'pl_branches', 'pl_big', 'pl_books', 'pl_shop', 'pl_ai', 'pl_setup'] as $k)<li><svg class="ic"><use href="#i-check"/></svg>@lang('site.'.$k)</li>@endforeach</ul>
+            <ul>@foreach (['pl_all', 'pl_branches', 'pl_big', 'pl_books', 'pl_shop', 'pl_setup'] as $k)<li><svg class="ic"><use href="#i-check"/></svg>@lang('site.'.$k)</li>@endforeach</ul>
             <a class="btn btn--wide" href="{{ $ask() }}">@lang('site.cta_quote')</a>
         </div>
     </div>

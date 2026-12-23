@@ -57,7 +57,7 @@ class ProductAssistant
     public static function aiOn($business_id)
     {
         try {
-            return AiSettings::ready() && ! BusinessAssistant::businessOff($business_id);
+            return AiSettings::ready($business_id) && ! BusinessAssistant::businessOff($business_id);
         } catch (\Throwable $e) {
             return false;
         }
@@ -752,8 +752,8 @@ class ProductAssistant
         }
         $row = ['business_id' => $business_id, 'user_id' => $user->id, 'page' => $page ?: self::PAGE, 'question' => mb_substr($logged, 0, 1000), 'created_at' => now(), 'updated_at' => now()];
         $errors = [];
-        foreach (AiSettings::all()['providers'] as $p) {
-            if (! $p['enabled'] || $p['key'] === '' || Cache::has('pi_ai_rest_' . $p['name'])) {
+        foreach (AiSettings::forBusiness($business_id)['providers'] as $p) {
+            if (! $p['enabled'] || $p['key'] === '' || Cache::has($p['rest'])) {
                 continue;
             }
             $t = microtime(true);
@@ -764,7 +764,7 @@ class ProductAssistant
                 return ['ok' => true, 'text' => $text, 'left' => BusinessAssistant::left($user, $business_id)];
             } catch (ProviderUnavailable $e) {
                 $errors[] = $e->getMessage();
-                Cache::put('pi_ai_rest_' . $p['name'], true, min(600, max(30, $e->retryAfter)));
+                Cache::put($p['rest'], true, min(600, max(30, $e->retryAfter)));
             } catch (\Throwable $e) {
                 $errors[] = $p['label'] . ': ' . $e->getMessage();
             }

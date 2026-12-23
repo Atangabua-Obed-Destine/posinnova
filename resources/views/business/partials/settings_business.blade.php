@@ -248,6 +248,9 @@
         <div class="col-sm-12">
             <h4 style="margin-top:10px;"><i class="fas fa-magic"></i> @lang('ai.set_title')</h4>
             <p class="help-block">@lang('ai.set_help')</p>
+            @if (\App\Utils\Ai\AiSettings::mode($business->id) === 'own' && ! \App\Utils\Ai\AiSettings::ready($business->id))
+                <p class="help-block" id="pi_ai_wait"><b>@lang('ai.set_wait')</b></p>
+            @endif
             <div class="form-group">
                 <label>
                     {!! Form::checkbox('common_settings[pi_ai_off]', 1, ! empty($common_settings['pi_ai_off']), ['class' => 'input-icheck', 'id' => 'pi_ai_off']); !!} @lang('ai.set_off')

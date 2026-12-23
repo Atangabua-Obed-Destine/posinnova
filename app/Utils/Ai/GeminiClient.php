@@ -121,7 +121,8 @@ class GeminiClient implements ChatProvider
             }
             throw new ProviderUnavailable('Gemini: rate limited', 120);
         }
-        if (in_array($r->status(), [401, 403], true)) {
+        // Google answers 400 to a mistyped key: it says nothing about the model
+        if (in_array($r->status(), [401, 403], true) || ($r->status() === 400 && stripos($message, 'api key') !== false)) {
             throw new ProviderUnavailable('Gemini: key refused (' . $r->status() . ')', 1800);
         }
         if ($r->status() === 400 || $r->status() === 404) {

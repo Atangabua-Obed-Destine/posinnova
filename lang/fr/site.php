@@ -51,8 +51,8 @@ return [
     'per_month' => 'par mois', 'per_year' => 'par an', 'by_month' => 'Au mois', 'by_year' => 'À l\'année', 'save' => 'Vous économisez :amount par an',
     'trial' => ':n jours gratuits, puis vous décidez', 'plus_price' => 'Un prix fait pour vous',
     'li_branch' => '{0} Vos boutiques|{1} 1 boutique|[2,*] :n boutiques', 'li_users' => '{0} Toute votre équipe|{1} 1 personne qui se connecte|[2,*] :n personnes qui se connectent',
-    'li_sell' => 'Caisse, produits, stock et achats', 'li_debts' => 'Dettes, dépenses et bénéfice', 'li_reports' => 'Des rapports faciles à lire', 'li_phone' => 'Sur le téléphone et l\'ordinateur', 'li_unlimited' => 'Autant de produits et de ventes que vous voulez',
-    'pl_all' => 'Tout Business Lite', 'pl_branches' => 'Plusieurs boutiques qui partagent le stock', 'pl_big' => 'Hôpital, hôtel, salle de sport ou pressing', 'pl_books' => 'Comptabilité et salaires avec les taxes du Cameroun', 'pl_shop' => 'Vos produits en ligne pour vos clients', 'pl_ai' => 'Un assistant qui répond sur votre entreprise', 'pl_setup' => 'Nous installons, reprenons vos données et formons l\'équipe',
+    'li_sell' => 'Caisse, produits, stock et achats', 'li_debts' => 'Dettes, dépenses et bénéfice', 'li_reports' => 'Des rapports faciles à lire', 'li_ai' => 'Un assistant qui répond sur votre entreprise, allumé par notre équipe', 'li_phone' => 'Sur le téléphone et l\'ordinateur', 'li_unlimited' => 'Autant de produits et de ventes que vous voulez',
+    'pl_all' => 'Tout Business Lite', 'pl_branches' => 'Plusieurs boutiques qui partagent le stock', 'pl_big' => 'Hôpital, hôtel, salle de sport ou pressing', 'pl_books' => 'Comptabilité et salaires avec les taxes du Cameroun', 'pl_shop' => 'Vos produits en ligne pour vos clients', 'pl_setup' => 'Nous installons, reprenons vos données et formons l\'équipe',
     'lite_btn' => 'Commencer Business Lite', 'lite_note' => 'Payez par MTN MoMo ou Orange Money. Arrêtez quand vous voulez.', 'plus_note' => 'Vous voyez le prix avant de décider quoi que ce soit.',
 
     'way_h' => 'Comment démarre Business Plus',

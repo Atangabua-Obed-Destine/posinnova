@@ -51,8 +51,8 @@ return [
     'per_month' => 'per month', 'per_year' => 'per year', 'by_month' => 'By month', 'by_year' => 'By year', 'save' => 'You save :amount a year',
     'trial' => ':n days free, then you decide', 'plus_price' => 'A price made for you',
     'li_branch' => '{0} Your branches|{1} 1 branch|[2,*] :n branches', 'li_users' => '{0} Your whole team|{1} 1 person who signs in|[2,*] :n people who sign in',
-    'li_sell' => 'Till, products, stock and purchases', 'li_debts' => 'Debts, expenses and profit', 'li_reports' => 'Reports in plain words', 'li_phone' => 'On the phone and the computer', 'li_unlimited' => 'As many products and sales as you want',
-    'pl_all' => 'Everything in Business Lite', 'pl_branches' => 'Several branches that share stock', 'pl_big' => 'Hospital, hotel, gym or laundry', 'pl_books' => 'Accounting and salaries with the taxes of Cameroon', 'pl_shop' => 'Your products online for your customers', 'pl_ai' => 'An assistant that answers about your business', 'pl_setup' => 'We set it up, bring your data and train your team',
+    'li_sell' => 'Till, products, stock and purchases', 'li_debts' => 'Debts, expenses and profit', 'li_reports' => 'Reports in plain words', 'li_ai' => 'An assistant that answers about your business, switched on by our team', 'li_phone' => 'On the phone and the computer', 'li_unlimited' => 'As many products and sales as you want',
+    'pl_all' => 'Everything in Business Lite', 'pl_branches' => 'Several branches that share stock', 'pl_big' => 'Hospital, hotel, gym or laundry', 'pl_books' => 'Accounting and salaries with the taxes of Cameroon', 'pl_shop' => 'Your products online for your customers', 'pl_setup' => 'We set it up, bring your data and train your team',
     'lite_btn' => 'Start Business Lite', 'lite_note' => 'Pay by MTN MoMo or Orange Money. Stop when you want.', 'plus_note' => 'You see the price before you decide anything.',
 
     'way_h' => 'How Business Plus starts',

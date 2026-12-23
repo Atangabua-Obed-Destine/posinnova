@@ -496,7 +496,9 @@ class SubscriptionPay
 
                 $w = PlanLevel::installed() ? PlanQuotes::waiting() : ['new' => 0, 'won' => 0];
 
-                return $n || $w['new'] || $w['won'] ? ['problems' => $n] + $w : null;
+                $ai = \App\Utils\Ai\AiSettings::waiting()->count();   // new businesses whose AI key is still to give
+
+                return $n || $w['new'] || $w['won'] || $ai ? ['problems' => $n, 'ai' => $ai] + $w : null;
             }
             if (! $user->can('superadmin.access_package_subscriptions')) {
                 return null;
@@ -530,6 +532,11 @@ class SubscriptionPay
                     'title' => trans_choice('plans.bub_'.$k, $n, ['n' => $n]), 'sub' => __('plans.bub_'.$k.'_s'), 'action' => 'link', 'label' => __('subpay.bub_see'),
                     'url' => url('superadmin/quotations?show='.$k), 'peek' => __('plans.bub_'.$k.'_s')];
             }
+        }
+        if (! empty($src['ai'])) {
+            $n = $src['ai'];
+            $out[] = ['key' => 'aikey'.$n, 'kind' => 'ai_key', 'group' => 'remind', 'id' => 'aikey', 'icon' => 'fa-magic', 'color' => '#6941c6',
+                'title' => trans_choice('ai.bub', $n, ['n' => $n]), 'sub' => __('ai.bub_s'), 'action' => 'link', 'label' => __('subpay.bub_see'), 'url' => url('superadmin/ai-assistant?show=waiting'), 'peek' => __('ai.bub_s')];
         }
         if (empty($src['plan'])) {
             return $out;

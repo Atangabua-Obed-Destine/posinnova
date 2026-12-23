@@ -124,7 +124,8 @@ class BusinessController extends BaseController
                             action([\Modules\Superadmin\Http\Controllers\BusinessController::class, 'show'], [$row->id]).'"
                                 class=" tw-m-0.5 tw-dw-btn tw-dw-btn-xs tw-dw-btn-outline  tw-dw-btn-info">'.__('superadmin::lang.manage').'</a>
                             <button type="button" class=" tw-m-0.5 tw-dw-btn tw-dw-btn-xs tw-dw-btn-outline  tw-dw-btn-info btn-modal" data-href="'.action([\Modules\Superadmin\Http\Controllers\SuperadminSubscriptionsController::class, 'create'], ['business_id' => $row->id]).'" data-container=".view_modal">'
-                                  .__('superadmin::lang.add_subscription').'</button>';
+                                  .__('superadmin::lang.add_subscription').'</button>
+                            <a href="'.action([\App\Http\Controllers\AiAssistantController::class, 'business'], [$row->id]).'" class=" tw-m-0.5 tw-dw-btn tw-dw-btn-xs tw-dw-btn-outline  tw-dw-btn-info">'.__('ai.menu_key').'</a>';
 
                     if ($row->is_active == 1) {
                         $html .= ' <a href="'.action([\Modules\Superadmin\Http\Controllers\BusinessController::class, 'toggleActive'], [$row->id, 0]).'"

@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\DB;
  * report pages. It answers from the business's own figures only: a compact brief built from Growth & planning,
  * Business insights, Month-end & control and the reminders (totals, months, categories, brands, products — never a
  * customer's, patient's, supplier's or staff member's name). Gemini first, Grok if Gemini cannot answer (the order,
- * keys and limits are the superadmin's: AiSettings); each business can switch it off.
+ * keys and limits are the superadmin's, one key per business: AiSettings); each business can switch it off.
  */
 class BusinessAssistant
 {
@@ -35,9 +35,6 @@ class BusinessAssistant
     /** Switched off by this business (Business settings)? */
     public static function businessOff($business_id)
     {
-        if (\App\Utils\PlanLevel::lite($business_id)) {
-            return true;   // the assistant belongs to Business Plus
-        }
         $s = \App\Utils\CashCount::settings($business_id);
 
         return ! empty($s['pi_ai_off']);
@@ -47,7 +44,7 @@ class BusinessAssistant
     public static function available($user, $business_id)
     {
         try {
-            return $user && $business_id && $user->can('profit_loss_report.view') && AiSettings::ready() && ! self::businessOff($business_id);
+            return $user && $business_id && $user->can('profit_loss_report.view') && AiSettings::ready($business_id) && ! self::businessOff($business_id);
         } catch (\Throwable $e) {
             return false;
         }
@@ -56,7 +53,7 @@ class BusinessAssistant
     /** Questions left today for this person (the smaller of their limit and the business's). */
     public static function left($user, $business_id)
     {
-        $s = AiSettings::all();
+        $s = AiSettings::forBusiness($business_id);
         $today = Carbon::today();
         $mine = DB::table('ai_questions')->where('user_id', $user->id)->where('created_at', '>=', $today)->count();
         $biz = DB::table('ai_questions')->where('business_id', $business_id)->where('created_at', '>=', $today)->count();
@@ -341,12 +338,12 @@ class BusinessAssistant
         }
         $msg .= "\n\nQUESTION: " . $question;
 
-        $settings = AiSettings::all();
+        $settings = AiSettings::forBusiness($business_id);
         $row = ['business_id' => $business_id, 'user_id' => $user->id, 'page' => $page ? mb_substr($page, 0, 40) : null, 'question' => $question,
             'created_at' => now(), 'updated_at' => now()];
         $errors = [];
         foreach ($settings['providers'] as $p) {
-            if (! $p['enabled'] || $p['key'] === '' || Cache::has('pi_ai_rest_' . $p['name'])) {
+            if (! $p['enabled'] || $p['key'] === '' || Cache::has($p['rest'])) {
                 continue;
             }
             $t = microtime(true);
@@ -366,7 +363,7 @@ class BusinessAssistant
                     'follow_up' => array_slice($out['follow_up'], 0, 3), 'left' => self::left($user, $business_id), 'provider' => $p['name']];
             } catch (ProviderUnavailable $e) {
                 $errors[] = $e->getMessage();
-                Cache::put('pi_ai_rest_' . $p['name'], true, min(600, max(30, $e->retryAfter)));
+                Cache::put($p['rest'], true, min(600, max(30, $e->retryAfter)));
             } catch (\Throwable $e) {
                 $errors[] = $p['label'] . ': ' . $e->getMessage();
             }

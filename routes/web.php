@@ -418,6 +418,9 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
         Route::get('/superadmin/ai-assistant', [\App\Http\Controllers\AiAssistantController::class, 'settings']);
         Route::post('/superadmin/ai-assistant', [\App\Http\Controllers\AiAssistantController::class, 'saveSettings']);
         Route::post('/superadmin/ai-assistant/test', [\App\Http\Controllers\AiAssistantController::class, 'test']);
+        // each business's own AI key
+        Route::get('/superadmin/ai-assistant/business/{id}', [\App\Http\Controllers\AiAssistantController::class, 'business'])->whereNumber('id');
+        Route::post('/superadmin/ai-assistant/business/{id}', [\App\Http\Controllers\AiAssistantController::class, 'saveBusiness'])->whereNumber('id')->middleware('throttle:20,1');
         // a business's own domain name instead of its sub-address
         Route::get('/superadmin/domains', [\App\Http\Controllers\BusinessDomainController::class, 'index']);
         // PosInnova: the platform's Fapshi account, where businesses pay their subscription by Mobile Money
