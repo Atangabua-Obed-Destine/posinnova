@@ -395,7 +395,11 @@ class InnovaDemoFurniture extends Command
                 AccountingSetting::setValue('books_opened_at', $start->copy()->subDay()->setTime(8, 0)->toDateTimeString());
             }
 
-            return DB::transaction(fn () => (new LedgerSync())->sweep());
+            $sync = new LedgerSync();
+            $done = $sync->sweep(); // document by document: the other businesses' books wait for no one
+            $sync->openingFromHistory(); // nothing was owed the day the books start: said once, so the ledger check is all green
+
+            return $done;
         });
         $this->info('  books: '.json_encode($r));
     }

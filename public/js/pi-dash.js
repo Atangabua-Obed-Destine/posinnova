@@ -88,7 +88,9 @@
         },
         bars: function (w, d) {
             var b = base(d), o = b.o;
-            o.grid = {left: 8, right: 12, top: 14, bottom: 6, containLabel: true};
+            // a label of three words takes three lines in a narrow card: room for the last one
+            var tall = Math.max(40, ((w._cw || 600) - 70) / w.x.length - 6) < 70 && w.x.some(function (x) { return String(x).split(' ').length > 2; });
+            o.grid = {left: 8, right: 12, top: 14, bottom: tall ? 20 : 6, containLabel: true};
             o.tooltip.trigger = 'axis';
             o.tooltip.axisPointer = {type: 'shadow'};
             o.tooltip.formatter = axisTip(w.format);
@@ -170,6 +172,22 @@
             o.xAxis = {type: 'category', data: bars.map(function (x) { return x.label; }), axisTick: {show: false}, axisLine: {lineStyle: {color: b.gridLine}},
                 axisLabel: {color: b.ink, interval: 0, fontSize: 10.5, width: 64, overflow: 'break'}};
             var lo = Math.min.apply(null, bars.map(function (x) { return x.lo; }));
+            if ((w._cw || 600) < bars.length * 74) { // a narrow card: the steps one under the other, each with its name and amount
+                o.grid = {left: 8, right: 58, top: 6, bottom: 6, containLabel: true};
+                o.yAxis = {type: 'category', inverse: true, data: bars.map(function (x) { return x.label; }), axisTick: {show: false}, axisLine: {lineStyle: {color: b.gridLine}},
+                    axisLabel: {color: b.ink, interval: 0, fontSize: 11, width: 86, overflow: 'break'}};
+                o.xAxis = {type: 'value', min: lo < 0 ? undefined : 0, splitLine: {lineStyle: {color: b.gridLine}}, axisLabel: {show: false}};
+                o.series = [{type: 'custom', data: bars.map(function (x, i) { return [x.lo, x.hi, i]; }), encode: {x: [0, 1], y: 2},
+                    renderItem: function (params, api) {
+                        var i = api.value(2), a = api.coord([api.value(0), i]), z = api.coord([api.value(1), i]), ht = api.size([0, 1])[1] * 0.56, x = bars[i];
+                        var col = x.kind === 'total' ? (x.v < 0 ? '#b42318' : '#0f766e') : (x.v < 0 ? '#f97066' : '#32d583');
+                        return {type: 'group', children: [
+                            {type: 'rect', shape: {x: a[0], y: a[1] - ht / 2, width: Math.max(2, z[0] - a[0]), height: ht, r: 3}, style: {fill: col}},
+                            {type: 'text', style: {text: short(x.v), x: z[0] + 5, y: a[1], textAlign: 'left', textVerticalAlign: 'middle', fill: b.ink, fontSize: 11, fontWeight: 700}},
+                        ]};
+                    }}];
+                return o;
+            }
             o.yAxis = {type: 'value', min: lo < 0 ? undefined : 0, splitLine: {lineStyle: {color: b.gridLine}}, axisLabel: {color: b.ink, formatter: short}};
             o.series = [{type: 'custom', data: bars.map(function (x, i) { return [i, x.lo, x.hi]; }), encode: {x: 0, y: [1, 2]},
                 renderItem: function (params, api) {

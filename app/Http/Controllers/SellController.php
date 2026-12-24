@@ -1703,6 +1703,7 @@ class SellController extends Controller
         $transaction = Transaction::where('business_id', $business_id)
                                 ->with(['media', 'media.uploaded_by_user'])
                                 ->findorfail($id);
+        abort_unless(\App\Utils\Deliveries::mine(auth()->user(), $transaction), 403, 'Unauthorized action.'); // PosInnova: their own deliveries only
 
         $users = User::forDropdown($business_id, false, false, false);
 
@@ -1743,6 +1744,10 @@ class SellController extends Controller
 
             $transaction = Transaction::where('business_id', $business_id)
                                 ->findOrFail($id);
+            // PosInnova: someone who sees only their own deliveries changes only those
+            if (! \App\Utils\Deliveries::mine(auth()->user(), $transaction)) {
+                return ['success' => 0, 'msg' => __('delivery.not_yours')];
+            }
 
             $transaction_before = $transaction->replicate();
 

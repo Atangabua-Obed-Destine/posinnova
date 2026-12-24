@@ -227,6 +227,9 @@
         </div>
     @endif
 
+    {{-- PosInnova: what is left to deliver, marked from here (App\Utils\Deliveries) --}}
+    @include('home.partials.deliveries_card')
+
     {{-- PosInnova: the month so far and one-tap shortcuts to the reports (App\Utils\HomeReports) --}}
     @include('home.partials.reports_card')
 
