@@ -36,4 +36,6 @@
             document.getElementById('so_deposit_box').scrollIntoView({ block: 'center' });
         }
     }, true);
+    // the message goes as soon as something is corrected
+    document.addEventListener('input', function (e) { if (e.target.id === 'deposit_amount') { $('#deposit_error').hide(); } });
 </script>

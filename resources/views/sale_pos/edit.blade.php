@@ -100,7 +100,7 @@
 
 @section('javascript')
 	<script>window.PI_NET_L = @json(__('posnet'));</script>
-	<script src="{{ asset('js/pos.js?v=' . $asset_v) }}"></script>
+	<script src="{{ asset('js/pos.js?v=' . $asset_v . filemtime(public_path('js/pos.js'))) }}"></script>
 	@include('sale_pos.partials.phone_till', ['pi_ph_edit' => $transaction, 'pi_ph_only_payment' => !empty($only_payment)])
 	<script src="{{ asset('js/printer.js?v=' . $asset_v) }}"></script>
 	<script src="{{ asset('js/product.js?v=' . $asset_v) }}"></script>

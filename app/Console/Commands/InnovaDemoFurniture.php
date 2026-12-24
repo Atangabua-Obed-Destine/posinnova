@@ -19,6 +19,7 @@ use App\Ledger\Services\LedgerSetup;
 use App\Ledger\Services\LedgerSync;
 use App\Payroll\PayrollBook;
 use App\Payroll\PayrollRules;
+use App\System;
 use App\User;
 use App\Utils\BusinessTypes;
 use App\Utils\InnovaSetup;
@@ -32,7 +33,8 @@ use Illuminate\Support\Str;
 
 /**
  * php artisan innova:demo-furniture --password=...            the two shops, with their months of trade
- * php artisan innova:demo-furniture                           (again, any day) the days since, up to now
+ * php artisan innova:demo-furniture                           (again, any day, any hour) what happened since, up to now
+ * php artisan innova:demo-furniture --keep                    the same, every hour by itself; nothing at all where there is no demonstration
  * php artisan innova:demo-furniture --connect --keys=file     to the group console: the history, the day, the stock
  * php artisan innova:demo-furniture --moves                   goods between the two shops: one short, one on the way, one asked
  *
@@ -49,6 +51,7 @@ class InnovaDemoFurniture extends Command
     protected $signature = 'innova:demo-furniture {--password= : the password of every demo account (to create them)} {--name=Maison Bois Royal} {--cities=Douala,Yaoundé : the two shops}
         {--prefix=mbr : the start of the sign-in names} {--from=2026-06 : first month of the history} {--lang=en : language of the accounts and products (en or fr)}
         {--connect : link both shops to the group console and send everything} {--keys= : JSON file [{name, institution_ref, key_id, secret}]} {--endpoint= : the console (default: the configured one)}
+        {--keep : only carry on the shops that exist (for the scheduler)}
         {--moves : put goods in movement between the two shops (after --connect)}
         {--retire : set the demonstration shops aside (renamed, sign-ins off, no longer sending; nothing deleted)}';
 
@@ -127,6 +130,9 @@ class InnovaDemoFurniture extends Command
         if ($this->option('moves')) {
             return $this->moves($names);
         }
+        if ($this->option('keep') && Business::whereIn('name', $names)->where('is_active', 1)->count() !== 2) {
+            return 0;
+        }
         app(\Spatie\Activitylog\ActivityLogStatus::class)->disable(); // months of history at once: nobody "did" this today
         foreach ($cities as $i => $city) {
             if (! $this->shop($i, $names[$i], $city)) {
@@ -173,16 +179,21 @@ class InnovaDemoFurniture extends Command
         }
         $bid = $biz->id;
         $now = Carbon::now('Africa/Douala')->shiftTimezone(config('app.timezone'));
-        $last = DB::table('transactions')->where('business_id', $bid)->where('type', 'sell')->where('status', 'final')->max('transaction_date');
-        $from = $last ? Carbon::parse($last)->addDay()->startOfDay() : $start->copy();
-        if ($from->gt($now)) {
+        // written up to what moment? only what came since is added
+        $after = System::getProperty('demo_furniture_until_'.$bid)
+            ?: DB::table('transactions')->where('business_id', $bid)->whereIn('type', ['sell', 'purchase', 'expense', 'sales_order'])->where('transaction_date', '<=', $now)->max('transaction_date');
+        $after = $after ? Carbon::parse($after) : null;
+        $from = ($after ?: $start)->copy()->startOfDay();
+        if ($after && $after->gte($now)) {
             $this->info("  #$bid is up to date.");
 
             return true;
         }
-        $sim = new FurnitureSim($bid, $this->shape($i, $bid, $city, $user, $now), $now);
+        $sim = new FurnitureSim($bid, $this->shape($i, $bid, $city, $user, $now), $now, $after);
         $sim->run($from, $now->copy());
-        $this->info('  '.$from->toDateString().' to today: '.json_encode($sim->n));
+        System::addProperty('demo_furniture_until_'.$bid, $now->toDateTimeString());
+        $this->info('  '.($after ?: $from)->toDateTimeString().' to now: '.json_encode($sim->n));
+        DB::table('users')->where('business_id', $bid)->where('created_at', '>', $start)->whereIn('username', array_map($user, array_merge(['owner'], array_keys(self::PEOPLE))))->update(['created_at' => $start]); // they were there from the first day
         $this->wages($bid, $from, $now);
         $this->books($bid, $start);
 

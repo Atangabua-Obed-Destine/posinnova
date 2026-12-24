@@ -59,7 +59,10 @@ class FurnitureSim
 
     private array $q = [];        // what the areas of the town are
 
-    public function __construct(private int $bid, private array $shape, private Carbon $now)
+    private array $had = [];      // code => pieces on the shelves before this month was written
+
+    /** @param ?Carbon $after carrying on: everything up to that moment is written already, only what came since is added */
+    public function __construct(private int $bid, private array $shape, private Carbon $now, private ?Carbon $after = null)
     {
         $this->loc = (int) DB::table('business_locations')->where('business_id', $bid)->orderBy('id')->value('id');
         $this->owner = (int) DB::table('business')->where('id', $bid)->value('owner_id');
@@ -88,6 +91,18 @@ class FurnitureSim
                 'lots' => collect($lots[$v->id] ?? [])->map(fn ($l) => [$l->id, (float) $l->rest, (float) $l->cost])->all()];
         }
         $this->contacts = DB::table('contacts')->where('business_id', $bid)->where('type', 'customer')->where('is_default', 0)->pluck('id')->all();
+        foreach (array_keys($this->p) as $code) {
+            $this->had[$code] = $this->left($code);
+        }
+    }
+
+    /** The invoice and reference numbers are held while a month is written: somebody may be selling in the shop at this moment. */
+    private function numbers(): void
+    {
+        $this->inv = (int) DB::table('invoice_schemes')->where('id', $this->scheme['id'])->lockForUpdate()->value('invoice_count');
+        foreach (DB::table('reference_counts')->where('business_id', $this->bid)->lockForUpdate()->get(['ref_type', 'ref_count']) as $r) {
+            $this->refs[$r->ref_type] = (int) $r->ref_count;
+        }
     }
 
     // ------------------------------------------------------------------ the calendar
@@ -97,7 +112,7 @@ class FurnitureSim
         $end = $to->copy()->startOfDay();
         // what is planned for a day the shop is closed happens the day before
         $working = function (int $ago) use ($end) {
-            while ($end->copy()->subDays($ago)->isSunday() || $end->copy()->subDays($ago)->format('m-d') === '12-25') {
+            while ($this->shut($end->copy()->subDays($ago))) {
                 $ago++;
             }
 
@@ -110,19 +125,20 @@ class FurnitureSim
             $s[1] = $working($s[1]);
         }
         unset($e, $s);
-        // carrying on days later: what was to be delivered meanwhile has been
-        $gone = DB::table('transactions')->where('business_id', $this->bid)->where('type', 'sell')->where('shipping_status', 'ordered')->where('delivery_date', '<', $from->toDateString())->pluck('id');
-        DB::table('transactions')->whereIn('id', $gone)->update(['shipping_status' => 'delivered']);
+        if ($this->after) {
+            DB::transaction(fn () => $this->since());
+        }
         // month by month: nothing is held long in a database real shops are working in, and it carries on from where it stopped
         $d = $from->copy()->startOfDay();
         while ($d->lte($end)) {
             $stop = min($d->copy()->endOfMonth()->startOfDay(), $end);
             DB::transaction(function () use ($d, $stop, $end) {
+                $this->numbers();
                 for (; $d->lte($stop); $d->addDay()) {
                     mt_srand(crc32($this->shape['key'].$d->toDateString()));
                     $ago = (int) $d->diffInDays($end);
                     $this->month($d);
-                    if ($d->isSunday() || $d->format('m-d') === '12-25') {
+                    if ($this->shut($d)) {
                         continue;
                     }
                     $this->open($d);
@@ -131,6 +147,63 @@ class FurnitureSim
                 }
                 $this->finish();
             });
+        }
+    }
+
+    /** Sundays and Christmas; but a shop shown on Christmas day is open that day. */
+    private function shut(Carbon $d): bool
+    {
+        return $d->isSunday() || ($d->format('m-d') === '12-25' && ! $d->isSameDay($this->now));
+    }
+
+    /** Has it happened by now, and not been written the last time? */
+    private function due(Carbon $when): bool
+    {
+        return $when->lte($this->now) && (! $this->after || $when->gt($this->after));
+    }
+
+    /** Carrying on: what happened between the last time and today. */
+    private function since(): void
+    {
+        $today = $this->now->copy()->startOfDay();
+        $first = $this->after->copy()->startOfDay();
+        // delivered as planned; a delivery that was late the last time stays late (it is part of the story), for ten days
+        $open = fn () => DB::table('transactions')->where('business_id', $this->bid)->where('type', 'sell')->whereIn('shipping_status', ['ordered', 'packed', 'shipped']);
+        $gone = $open()->where('delivery_date', '<', $today)->where(fn ($w) => $w->where('delivery_date', '>=', $first)->orWhere('delivery_date', '<', $today->copy()->subDays(10)))->pluck('id');
+        DB::table('transactions')->whereIn('id', $gone)->update(['shipping_status' => 'delivered']);
+        // a day begins with something to deliver, if anything is planned for the days after
+        if ($first->lt($today) && ! $this->shut($today) && ! $open()->whereBetween('delivery_date', [$today, $today->copy()->endOfDay()])->exists()) {
+            $next = $open()->whereBetween('delivery_date', [$today, $today->copy()->addDays(4)])->orderBy('delivery_date')->value('id');
+            if ($next) {
+                DB::table('transactions')->where('id', $next)->update(['delivery_date' => $today->copy()->setTime(16, 0)]);
+            }
+        }
+        // tills left open an evening before: counted, nothing missing (those of the sellers on the day it goes on from are counted with that day)
+        $sellers = $first->lt($today) ? array_values(array_intersect_key($this->people, ['sales1' => 1, 'sales2' => 1, 'manager' => 1])) : [];
+        $left = DB::table('cash_registers')->where('business_id', $this->bid)->where('status', 'open')->where('created_at', '<', $today)->get(['id', 'user_id', 'created_at']);
+        foreach ($left->reject(fn ($r) => in_array((int) $r->user_id, $sellers, true) && $r->created_at >= $first->toDateTimeString()) as $r) {
+            $cash = max(0, (float) \App\Utils\CashCount::expected($r->id));
+            $at = Carbon::parse($r->created_at)->setTime(18, 45)->addMinutes($r->id % 25);
+            DB::table('cash_registers')->where('id', $r->id)->update(['status' => 'close', 'closed_at' => $at, 'closing_amount' => $cash, 'expected_cash' => $cash, 'cash_difference' => 0, 'count_mode' => 'blind', 'updated_at' => $at]);
+        }
+    }
+
+    /** Carrying on: the rest of what was bought half paid, by the customers and by the shop, comes in its time. */
+    private function settle(Carbon $d): void
+    {
+        $at = $d->copy()->setTime(9, 40);
+        if (! $this->after || ! $this->due($at)) {
+            return;
+        }
+        $rows = DB::table('transactions as t')->where('t.business_id', $this->bid)->whereIn('t.type', ['sell', 'purchase'])->whereIn('t.status', ['final', 'received'])->whereIn('t.payment_status', ['partial', 'due'])
+            ->whereRaw("DATEDIFF(?, t.transaction_date) = IF(t.type = 'purchase', 24 + t.id % 8, IF(t.payment_status = 'due', 28 + t.id % 9, 7 + t.id % 27))", [$d->toDateString()])->whereRaw('t.id % 100 < 82')
+            ->get(['t.id', 't.type', 't.contact_id', 't.created_by', 't.final_total', DB::raw('(SELECT COALESCE(SUM(IF(p.is_return = 1, -p.amount, p.amount)), 0) FROM transaction_payments p WHERE p.transaction_id = t.id) as paid')]);
+        foreach ($rows as $r) {
+            if (($left = round($r->final_total - $r->paid, 2)) > 0) {
+                $sell = $r->type === 'sell';
+                $this->money($r->id, $left, $sell ? $this->draw(['cash' => 60, 'custom_pay_1' => 40]) : 'bank_transfer', $at, $sell ? (int) $r->created_by : $this->people['manager'], (int) $r->contact_id, $sell ? 'credit' : 'debit');
+                DB::table('transactions')->where('id', $r->id)->update(['payment_status' => 'paid']);
+            }
         }
     }
 
@@ -191,7 +264,12 @@ class FurnitureSim
         for ($i = 0; $i < $n; $i++) {
             $times[] = $d->copy()->setTime(8, 40)->addMinutes(mt_rand(0, 575));
         }
+        if ($this->after) {
+            $times = array_values(array_filter($times, fn ($t) => $this->due($t)));
+            mt_srand(crc32($this->shape['key'].$this->after->toDateTimeString().$d->toDateString())); // the same hours each time, other customers
+        }
         sort($times);
+        $this->settle($d);
         $this->ripe($d);
         foreach ($times as $when) {
             if ($when->gt($this->now)) {
@@ -199,12 +277,17 @@ class FurnitureSim
             }
             $this->sale($when, $ago);
         }
+        // no morning goes by without a customer on the day it is shown
+        for ($i = 0; $i < 6 && $this->after && $d->isSameDay($this->now) && $this->now->hour >= 10
+            && ! DB::table('transactions')->where('business_id', $this->bid)->where('type', 'sell')->where('status', 'final')->where('transaction_date', '>=', $d)->exists(); $i++) {
+            $this->sale(max($this->now->copy()->subMinutes(mt_rand(4, 25)), $this->after->copy()->addMinute()), $ago);
+        }
         // made to order: a deposit now, the piece in two or three weeks
         if ($d->isWednesday() && mt_rand(1, 100) <= 75) {
             $this->order($d->copy()->setTime(11, mt_rand(0, 59)));
         }
         foreach ($plan as $e) {
-            if ($e['ago'] === $ago && $d->copy()->setTime($e['h'] ?? 14, 10)->lte($this->now)) {
+            if ($e['ago'] === $ago && $this->due($d->copy()->setTime($e['h'] ?? 14, 10))) {
                 $this->{$e['do']}($d->copy()->setTime($e['h'] ?? 14, 10), $e);
             }
         }
@@ -334,7 +417,7 @@ class FurnitureSim
     /** A piece made to order: the order, its deposit, and (once it is ready) its invoice, which uses the deposit. */
     private function order(Carbon $when): void
     {
-        if ($when->gt($this->now)) {
+        if (! $this->due($when)) {
             return;
         }
         $code = ['SOFA-ANGLE', 'ARMOIRE-4', 'TAB-8', 'LIT-180', 'BUR-DIR'][mt_rand(0, 4)];
@@ -427,7 +510,15 @@ class FurnitureSim
     private function open(Carbon $d): void
     {
         $this->tills = [];
+        $on = $this->after ? DB::table('cash_registers')->where('business_id', $this->bid)->whereBetween('created_at', [$d->copy()->startOfDay(), $d->copy()->endOfDay()])->orderBy('id')->get(['id', 'user_id', 'status', 'created_at'])->keyBy('user_id') : collect();
         foreach (['sales1', 'sales2', 'manager'] as $u) {
+            if ($r = $on[$this->people[$u]] ?? null) {
+                if ($r->status === 'open') { // opened that morning: it goes on
+                    $this->tills[$u] = ['id' => $r->id, 'cash' => (float) \App\Utils\CashCount::expected($r->id), 'at' => Carbon::parse($r->created_at)];
+                }
+
+                continue;
+            }
             $this->tills[$u] = ['id' => null, 'cash' => 50000.0, 'at' => $d->copy()->setTime(8, mt_rand(2, 30))];
         }
     }
@@ -503,7 +594,7 @@ class FurnitureSim
 
     private function expense(Carbon $when, string $what, float $amount, string $method): void
     {
-        if ($when->gt($this->now)) {
+        if (! $this->due($when)) {
             return;
         }
         $by = $this->people['manager'];
@@ -517,7 +608,7 @@ class FurnitureSim
     /** Monday: the week's cash goes to the bank, and what customers sent by phone too. */
     private function toBank(Carbon $when): void
     {
-        if ($when->gt($this->now)) {
+        if (! $this->due($when)) {
             return;
         }
         foreach (['cash' => 250000, 'momo' => 150000] as $from => $keep) {
@@ -538,7 +629,7 @@ class FurnitureSim
     /** Twice a month: what is running low comes back, from each supplier; half paid at once, the rest within the month. */
     private function restock(Carbon $when): void
     {
-        if ($when->gt($this->now)) {
+        if (! $this->due($when)) {
             return;
         }
         $by = [];
@@ -599,7 +690,7 @@ class FurnitureSim
     private function breakage(Carbon $when): void
     {
         $code = ['CHAISE', 'MIROIR', 'LAMPE', 'CHEVET', 'TAB-BASSE'][mt_rand(0, 4)];
-        if ($when->gt($this->now) || $this->left($code) < 3 || $when->isSunday()) {
+        if (! $this->due($when) || $this->left($code) < 3 || $when->isSunday()) {
             return;
         }
         $p = $this->p[$code];
@@ -689,14 +780,16 @@ class FurnitureSim
         }
         foreach ($this->p as $code => $p) {
             if ($p['stocked']) {
-                DB::table('variation_location_details')->where('variation_id', $p['vid'])->where('location_id', $this->loc)->update(['qty_available' => $this->left($code)]);
+                $x = DB::table('variation_location_details')->where('variation_id', $p['vid'])->where('location_id', $this->loc);
+                $this->after ? $x->increment('qty_available', $this->left($code) - $this->had[$code]) : $x->update(['qty_available' => $this->left($code)]);
+                $this->had[$code] = $this->left($code);
             }
         }
     }
 
     private function workday(Carbon $d): Carbon
     {
-        return $d->isSunday() || $d->format('m-d') === '12-25' ? $d->addDay() : $d;
+        return $this->shut($d) ? $d->addDay() : $d;
     }
 
     private function draw(array $weights)

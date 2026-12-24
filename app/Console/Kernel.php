@@ -74,6 +74,8 @@ class Kernel extends ConsoleKernel
             $schedule->command('edutrustpay:indicators')->dailyAt('02:50')->withoutOverlapping(30);
             // shops of one owner, each on its own install: goods moved between them, the day's figures and the stock list
             $schedule->command('edutrustpay:trade')->everyFiveMinutes()->withoutOverlapping(10);
+            // the two demonstration furniture shops, where they exist, carry on selling during the day
+            $schedule->command('innova:demo-furniture --keep')->hourlyAt(7)->between('8:00', '19:30')->withoutOverlapping(50);
 
         }
 

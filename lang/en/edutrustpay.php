@@ -89,7 +89,7 @@ return [
     'shop_state' => 'Sending',
     'shop_not_on' => 'Switch on "Send this shop\'s figures" and save first.',
     'shop_confirm_title' => 'Send this shop\'s figures to the owner\'s console?',
-    'shop_confirm_text' => 'From now on, this shop\'s figures (sales, money, debts, stock, checks, accounts, payroll totals, staff names and posts) will be sent to the console of its owner. Customers are never named. You can switch it off at any time.',
+    'shop_confirm_text' => 'From now on, this shop\'s figures (sales, money, debts, stock, checks, accounts, payroll totals, staff names and posts, and what each seller sold) will be sent to the console of its owner. Customers are never named. You can switch it off at any time.',
     'shop_institution_ref' => 'Shop reference',
     'shop_send_now' => 'Send now',
     'shop_day' => 'Today\'s figures sent',

@@ -220,14 +220,14 @@ class TradeFigures
     /** Who sold, by staff number (the same as in the monthly staff list); somebody not on that list is in the totals only. */
     private function sellers(array $range, string $to): array
     {
-        $known = array_column(Staff::list($this->b, $to), 'number');
+        $known = array_column(Staff::list($this->b, max($to, self::now($this->b)->toDateString())), 'number'); // also who was given an account after the sales were written
         $rows = $this->finalSales($range)->join('users as u', 'u.id', '=', 't.created_by')
-            ->selectRaw('DATE(t.transaction_date) d, u.username, COUNT(*) n, SUM(t.final_total) total')->groupBy('d', 'u.username')->orderByDesc('total')->get();
+            ->selectRaw("DATE(t.transaction_date) d, u.username, MAX(TRIM(CONCAT_WS(' ', u.first_name, u.last_name))) name, COUNT(*) n, SUM(t.final_total) total")->groupBy('d', 'u.username')->orderByDesc('total')->get();
         $out = [];
         foreach ($rows as $r) {
             $no = mb_substr((string) $r->username, 0, 120);
             if (in_array($no, $known, true)) {
-                $out[$r->d][] = ['staff_number' => $no, 'count' => (int) $r->n, 'amount' => Doc::money($r->total)];
+                $out[$r->d][] = ['staff_number' => $no, 'name' => mb_substr((string) $r->name, 0, 120) ?: $no, 'count' => (int) $r->n, 'amount' => Doc::money($r->total)];
             }
         }
 

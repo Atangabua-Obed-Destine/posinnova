@@ -4011,18 +4011,9 @@ $(document).on('change', '#discount_type_modal, #discount_type', function() {
 
 function update_shipping_address(data) {
     if ($('#shipping_address_div').length) {
-        var shipping_address = '';
-        if (data.supplier_business_name) {
-            shipping_address += data.supplier_business_name;
-        }
-        if (data.name) {
-            shipping_address += ',<br>' + data.name;
-        }
-        if (data.text) {
-            shipping_address += ',<br>' + data.text;
-        }
-        shipping_address += ',<br>' + data.shipping_address ;
-        $('#shipping_address_div').html(shipping_address);
+        // only what is known: no empty line, no "undefined" for a customer without an address
+        var parts = [data.supplier_business_name, data.name || data.text, data.shipping_address].filter(Boolean);
+        $('#shipping_address_div').html(parts.join(',<br>'));
     }
     if ($('#billing_address_div').length) {
         var address = [];
@@ -4030,10 +4021,10 @@ function update_shipping_address(data) {
             address.push(data.supplier_business_name);
         }
         if (data.name) {
-            address.push('<br>' + data.name);
+            address.push((address.length ? '<br>' : '') + data.name);
         }
-        if (data.text) {
-            address.push('<br>' + data.text);
+        if (data.text && !data.name) {
+            address.push((address.length ? '<br>' : '') + data.text);
         }
         if (data.address_line_1) {
             address.push('<br>' + data.address_line_1);

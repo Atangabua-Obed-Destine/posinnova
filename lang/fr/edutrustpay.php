@@ -89,7 +89,7 @@ return [
     'shop_state' => 'Envoi',
     'shop_not_on' => 'Activez « Envoyer les chiffres de cette boutique » et enregistrez d\'abord.',
     'shop_confirm_title' => 'Envoyer les chiffres de cette boutique à la console du propriétaire ?',
-    'shop_confirm_text' => 'Désormais, les chiffres de cette boutique (ventes, argent, dettes, stock, contrôles, comptes, totaux de la paie, noms et postes du personnel) seront envoyés à la console de son propriétaire. Les clients ne sont jamais nommés. Vous pouvez l\'arrêter à tout moment.',
+    'shop_confirm_text' => 'Désormais, les chiffres de cette boutique (ventes, argent, dettes, stock, contrôles, comptes, totaux de la paie, noms et postes du personnel, et ce que chaque vendeur a vendu) seront envoyés à la console de son propriétaire. Les clients ne sont jamais nommés. Vous pouvez l\'arrêter à tout moment.',
     'shop_institution_ref' => 'Référence de la boutique',
     'shop_send_now' => 'Envoyer maintenant',
     'shop_day' => 'Chiffres du jour envoyés',

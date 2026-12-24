@@ -895,7 +895,7 @@
 
 @section('javascript')
 	<script>window.PI_NET_L = @json(__('posnet'));</script>
-	<script src="{{ asset('js/pos.js?v=' . $asset_v) }}"></script>
+	<script src="{{ asset('js/pos.js?v=' . $asset_v . filemtime(public_path('js/pos.js'))) }}"></script>
 	<script src="{{ asset('js/product.js?v=' . $asset_v) }}"></script>
 	<script src="{{ asset('js/opening_stock.js?v=' . $asset_v) }}"></script>
 	<!-- Call restaurant module if defined -->
