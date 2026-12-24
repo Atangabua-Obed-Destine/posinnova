@@ -302,15 +302,16 @@ class TradeFigures
         $seen = [];
         foreach ($rows as $r) {
             $sku = trim((string) $r->sub_sku);
-            if (! preg_match(Doc::SKU, $sku) || isset($seen[$sku]) || count($items) >= $max) {
+            $key = strtolower($sku); // the console reads "A1" and "a1" as one code
+            if (! preg_match(Doc::SKU, $sku) || isset($seen[$key]) || count($items) >= $max) {
                 $skipped++;
 
                 continue;
             }
-            $seen[$sku] = true;
+            $seen[$key] = true;
             $lot = $lots[$r->id] ?? null;
             $items[] = [
-                'sku' => $sku, 'name' => self::name($r), 'category' => $r->cat ? mb_substr(trim($r->cat), 0, 80) : null,
+                'sku' => $sku, 'name' => self::name($r) ?: $sku, 'category' => $r->cat ? mb_substr(trim($r->cat), 0, 80) : null,
                 'unit' => $r->short_name ? mb_substr(trim($r->short_name), 0, 20) : null, 'qty' => Doc::qty($r->qty),
                 'cost' => Doc::money($lot && $lot->q > 0 ? $lot->v / $lot->q : $r->dpp_inc_tax), 'price' => Doc::money($r->sell_price_inc_tax),
                 'alert' => $r->alert_quantity !== null && (float) $r->alert_quantity > 0 ? Doc::qty($r->alert_quantity) : null,
