@@ -772,6 +772,11 @@ class Util
 
             $file = $request->file($file_name);
 
+            // whatever its content claims to be, a file a web server could run is never kept
+            if (preg_match('/^(php\d*|pht|phtml|phar|phps|cgi|pl|py|sh|bash|asp|aspx|jsp|jspx|shtml|htaccess|htpasswd|ini)$/i', trim($file->getClientOriginalExtension()))) {
+                throw new \Exception('This kind of file is not accepted');
+            }
+
             // Laravel inbuilt server-side file type validation
             if ($file_type == 'image') {
                 if (!$file->isValid() || !Str::startsWith($file->getMimeType(), 'image/')) {

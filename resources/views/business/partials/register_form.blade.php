@@ -1,406 +1,119 @@
-@if(empty($is_admin))
-    <h3>@lang('business.business')</h3>
-@endif
-{!! Form::hidden('language', request()->lang); !!}
+{{-- PosInnova: what a new business writes about itself. Used twice: the public sign-up, in three short steps
+     (business/register), and the administrator's form, on one page ($is_admin, superadmin::business.create).
+     Rules and refusals: App\Utils\SignUp. Behaviour: public/js/signup.js. Look: public/css/signup.css --}}
+@php
+    use App\Utils\BusinessTypes; use App\Utils\CameroonPlaces; use App\Utils\PlanLevel;
+    $admin = ! empty($is_admin); $lite = ! empty($lite_mode);
+    $fr = app()->getLocale() === 'fr';
+    $kinds = $lite ? array_merge(array_diff(BusinessTypes::TYPES, PlanLevel::PLUS_TYPES), PlanLevel::PLUS_TYPES) : BusinessTypes::TYPES;
+    $pics = ['clinic' => 'heart', 'pharmacy' => 'pill', 'supermarket' => 'cart', 'restaurant' => 'fork', 'hotel' => 'bed', 'shop' => 'store', 'furniture' => 'sofa', 'other' => 'box'];
+    $regions = CameroonPlaces::regions();
+    $one_currency = count($currencies) === 1;
+    $min = $admin ? 5 : 6;
+    // sent back by the server (a phone without scripts): open where the first refusal is
+    $at = 1; foreach (['business_type' => 1, 'name' => 2, 'mobile' => 2, 'city' => 2, 'state' => 2, 'country' => 2, 'business_logo' => 2, 'first_name' => 3, 'username' => 3, 'password' => 3, 'email' => 3] as $k => $n) { if ($errors->has($k)) { $at = $n; break; } }
+    $field = 'business.partials.signup_field';
+@endphp
+<div class="su-alert" id="su_alert" role="alert" tabindex="-1" @if (! $errors->any() && session('status.success') !== 0) hidden @endif>{{ $errors->any() ? __('signup.e_top') : session('status.msg') }}</div>
 
-<fieldset>
-<legend class="text-black">@lang('business.business_details'):</legend>
-{{-- the kind of business: switches on what it needs, and the look of its own sign-in page (App\Utils\BusinessTypes) --}}
-<div class="col-md-12">
-    <div class="form-group">
-        <label>@lang('bizlogin.reg_type') *</label>
-        <p class="help-block" style="margin-top:0;">@lang('bizlogin.reg_type_help')</p>
-        <div class="reg-types" id="reg_type_grid" role="radiogroup" aria-label="@lang('bizlogin.reg_type')">
-            @foreach (! empty($lite_mode) ? array_merge(array_diff(\App\Utils\BusinessTypes::TYPES, \App\Utils\PlanLevel::PLUS_TYPES), \App\Utils\PlanLevel::PLUS_TYPES) : \App\Utils\BusinessTypes::TYPES as $bt)
-                @php $btl = \App\Utils\BusinessTypes::look($bt); @endphp
-                @if (! empty($lite_mode) && in_array($bt, \App\Utils\PlanLevel::PLUS_TYPES, true))
+<section class="su-step{{ $at === 1 ? ' on' : '' }}" data-step="1" aria-labelledby="su_t1">
+    <header><h2 id="su_t1" tabindex="-1">@lang($admin ? 'signup.a_s1' : 'signup.t1')</h2><p>@lang('signup.l1')</p></header>
+    <div class="su-field{{ $errors->has('business_type') ? ' bad' : '' }}" data-f="business_type">
+        <div class="reg-types" id="reg_type_grid" role="radiogroup" aria-labelledby="su_t1" aria-describedby="business_type_e">
+            @foreach ($kinds as $bt)
+                @php $btl = BusinessTypes::look($bt); $style = '--rt:'.$btl['brand'].';--rt-l:'.$btl['light']; @endphp
+                @if ($lite && in_array($bt, PlanLevel::PLUS_TYPES, true))
                     {{-- set up by us: its card leads to the quotation form --}}
-                    <a class="reg-type reg-type--plus" href="{{ route('plus.ask', array_filter(['type' => $bt, 'lang' => request()->lang])) }}" style="--rt:{{ $btl['brand'] }};--rt-l:{{ $btl['light'] }};">
-                        <span class="reg-type-ic"><i class="fas {{ $btl['icon'] }}" aria-hidden="true"></i></span>
-                        <span class="reg-type-tx"><b>@lang('bizlogin.type_' . $bt)</b><small>@lang('plans.reg_plus_t')</small></span></a>
+                    <a class="reg-type reg-type--plus" href="{{ route('plus.ask', array_filter(['type' => $bt, 'lang' => $fr ? 'fr' : 'en'])) }}" style="{{ $style }}"><span class="reg-type-ic"><svg class="ic" aria-hidden="true"><use href="#i-{{ $pics[$bt] }}"/></svg></span><span class="reg-type-tx"><b>@lang('bizlogin.type_'.$bt)</b><small>@lang('plans.reg_plus_t')</small></span></a>
                     @continue
                 @endif
-                <label class="reg-type" style="--rt:{{ $btl['brand'] }};--rt-l:{{ $btl['light'] }};">
-                    <input type="radio" name="business_type" value="{{ $bt }}" required data-msg-required="@lang('bizlogin.reg_type_required')" @checked(old('business_type') === $bt)>
-                    <span class="reg-type-ic"><i class="fas {{ $btl['icon'] }}" aria-hidden="true"></i></span>
-                    <span class="reg-type-tx"><b>@lang('bizlogin.type_' . $bt)</b><small>@lang('bizlogin.type_' . $bt . '_sub')</small></span>
-                </label>
+                <label class="reg-type" style="{{ $style }}"><input type="radio" name="business_type" value="{{ $bt }}" required data-msg="@lang('bizlogin.reg_type_required')" @checked(old('business_type') === $bt)><span class="reg-type-ic"><svg class="ic" aria-hidden="true"><use href="#i-{{ $pics[$bt] }}"/></svg></span><span class="reg-type-tx"><b>@lang('bizlogin.type_'.$bt)</b><small>@lang('bizlogin.type_'.$bt.'_sub')</small></span></label>
             @endforeach
         </div>
+        <p class="su-err" id="business_type_e">{{ $errors->first('business_type') }}</p>
     </div>
-</div>
-<style>
-    .reg-types { display:grid; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:10px; }
-    .reg-types .reg-type { position:relative; display:flex !important; align-items:center; gap:12px; margin:0 !important; padding:12px 14px; border:1.5px solid #e2e6ec; border-radius:14px; background:#fff; cursor:pointer; font-weight:400; transition:border-color .15s, box-shadow .15s, background .15s; }
-    .reg-type:hover { border-color:var(--rt); }
-    .reg-type input { position:absolute; opacity:0; width:1px; height:1px; margin:0; }
-    .reg-type-ic { width:40px; height:40px; flex:none; border-radius:12px; display:flex; align-items:center; justify-content:center; background:var(--rt-l); color:var(--rt); font-size:18px; }
-    .reg-type-tx b { display:block; font-size:14.5px; color:#101828; }
-    .reg-type-tx small { display:block; font-size:12.5px; color:#667085; line-height:1.35; }
-    .reg-type:has(input:checked) { border-color:var(--rt); background:var(--rt-l); box-shadow:0 0 0 3px color-mix(in srgb, var(--rt) 20%, transparent); }
-    .reg-type:has(input:checked) .reg-type-ic { background:var(--rt); color:#fff; }
-    .reg-type:has(input:focus-visible) { outline:3px solid #f59e0b; outline-offset:2px; }
-    #reg_type_grid + label.error, .reg-types ~ label.error { display:block; margin-top:6px; }
-</style>
-<script>
-    // the "choose a kind" message goes under the cards, not inside the first one
-    window.addEventListener('load', function () {
-        if (!window.jQuery) { return; }
-        jQuery(function () { // after login.js has set the form's checks up, whichever comes first
-        var v = jQuery('#business_register_form').data('validator');
-        if (!v) { return; }
-        var orig = v.settings.errorPlacement;
-        v.settings.errorPlacement = function (error, element) {
-            if (element.attr('name') === 'business_type') { error.insertAfter('#reg_type_grid'); }
-            else if (orig) { orig(error, element); }
-            else { error.insertAfter(element); }
-        };
-        });
-    });
-</script>
-<div class="col-md-12">
-    <div class="form-group">
-        {!! Form::label('name', __('business.business_name') . ':*' ) !!}
-        <div class="input-group">
-            <span class="input-group-addon">
-                <i class="fa fa-suitcase"></i>
-            </span>
-            {!! Form::text('name', null, ['class' => 'form-control','placeholder' => __('business.business_name'), 'required']); !!}
+</section>
+
+<section class="su-step{{ $at === 2 ? ' on' : '' }}" data-step="2" aria-labelledby="su_t2">
+    <header><h2 id="su_t2" tabindex="-1">@lang($admin ? 'signup.a_s2' : 'signup.t2')</h2>@if (! $admin)<p>@lang('signup.l2')</p>@endif</header>
+    <div class="su-fields">
+        @include($field, ['n' => 'name', 'label' => __('signup.name'), 'class' => 'all', 'msg' => __('signup.e_name'), 'attrs' => ['required' => 'required', 'maxlength' => 255, 'autocomplete' => 'organization', 'autocapitalize' => 'words', 'enterkeyhint' => 'next', 'placeholder' => __('signup.name_ph')]])
+        @include($field, ['n' => 'mobile', 'label' => __('signup.phone'), 'type' => 'tel', 'opt' => ! $lite, 'msg' => __('plans.reg_phone_need'), 'attrs' => ['inputmode' => 'tel', 'maxlength' => 50, 'autocomplete' => 'tel', 'enterkeyhint' => 'next', 'placeholder' => '6XX XX XX XX'] + ($lite ? ['required' => 'required'] : [])])
+        <div class="su-field{{ $errors->has('city') ? ' bad' : '' }}" data-f="city">
+            <label for="city">@lang('signup.city')</label>
+            <input id="city" name="city" value="{{ old('city') }}" list="su_towns" required maxlength="255" autocomplete="address-level2" autocapitalize="words" enterkeyhint="next" placeholder="@lang('signup.city_ph')" data-msg="@lang('signup.e_city')" aria-describedby="su_place city_e">
+            <datalist id="su_towns">@foreach (CameroonPlaces::towns() as $town => $code)<option value="{{ $town }}" data-r="{{ $code }}">{{ $regions[$code] }}</option>@endforeach</datalist>
+            <p class="su-hint" id="su_place" hidden></p>
+            <p class="su-err" id="city_e">{{ $errors->first('city') }}</p>
+        </div>
+        {{-- the region follows from the town; it is asked only for a town that is not in the list, or another country --}}
+        <div class="su-field all{{ $errors->has('state') ? ' bad' : '' }}" data-f="state" id="su_state">
+            <label for="state">@lang('signup.region')</label>
+            <select id="su_region" data-msg="@lang('signup.e_state')" aria-describedby="state_e" hidden><option value="">@lang('signup.region_pick')</option>@foreach ($regions as $code => $r)<option value="{{ $r }}" data-c="{{ $code }}">{{ $r }}</option>@endforeach</select>
+            <input id="state" name="state" value="{{ old('state') }}" maxlength="255" autocomplete="address-level1" data-msg="@lang('signup.e_state')" aria-describedby="state_e">
+            <p class="su-err" id="state_e">{{ $errors->first('state') }}</p>
         </div>
     </div>
-</div>
-        
-@if (empty($lite_mode))
-<div class="col-md-6">
-    <div class="form-group">
-    {!! Form::label('start_date', __('business.start_date') . ':') !!}
-    <div class="input-group">
-        <span class="input-group-addon">
-            <i class="fa fa-calendar"></i>
-        </span>
-        {!! Form::text('start_date', null, ['class' => 'form-control start-date-picker','placeholder' => __('business.start_date'), 'readonly']); !!}
-    </div>
-    </div>
-</div>
-@endif
-<div class="col-md-6">
-    <div class="form-group">
-    {!! Form::label('currency_id', __('business.currency') . ':*') !!}
-    <div class="input-group">
-        <span class="input-group-addon">
-            <i class="fas fa-money-bill-alt"></i>
-        </span>
-        {!! Form::select('currency_id', $currencies, '', ['class' => 'form-control select2_register','placeholder' => __('business.currency_placeholder'), 'required']); !!}
-    </div>
-    </div>
-</div>
-@if (empty($lite_mode))
-<div class="clearfix"></div>
-@endif
-<div class="col-md-6">
-    <div class="form-group">
-        {!! Form::label('business_logo', __('business.upload_logo') . ':') !!}
-        {!! Form::file('business_logo', ['accept' => 'image/*']); !!}
-    </div>
-</div>
-@if (empty($lite_mode))
-<div class="col-md-6">
-    <div class="form-group">
-        {!! Form::label('website', __('lang_v1.website') . ':') !!}
-        <div class="input-group">
-            <span class="input-group-addon">
-                <i class="fa fa-globe"></i>
-            </span>
-            {!! Form::text('website', null, ['class' => 'form-control','placeholder' => __('lang_v1.website')]); !!}
-        </div>
-    </div>
-</div>
-@endif
-<div class="clearfix"></div>
-<div class="col-md-6">
-    <div class="form-group">
-    {!! Form::label('mobile', ! empty($lite_mode) ? __('plans.reg_phone') . ':*' : __('lang_v1.business_telephone') . ':') !!}
-    <div class="input-group">
-        <span class="input-group-addon">
-            <i class="fa fa-phone"></i>
-        </span>
-        {!! Form::text('mobile', null, ['class' => 'form-control', 'inputmode' => 'tel', 'autocomplete' => 'tel', 'placeholder' => __('lang_v1.business_telephone')] + (! empty($lite_mode) ? ['required', 'minlength' => 8, 'data-msg' => __('plans.reg_phone_need')] : [])); !!}
-    </div>
-    </div>
-</div>
-
-@if (empty($lite_mode))
-<div class="col-md-6">
-    <div class="form-group">
-        {!! Form::label('alternate_number', __('business.alternate_number') . ':') !!}
-        <div class="input-group">
-            <span class="input-group-addon">
-                <i class="fa fa-phone"></i>
-            </span>
-            {!! Form::text('alternate_number', null, ['class' => 'form-control','placeholder' => __('business.alternate_number')]); !!}
-        </div>
-    </div>
-</div>
-
-<div class="clearfix"></div>
-@endif
-
-<div class="col-md-6">
-    <div class="form-group">
-    {!! Form::label('country', __('business.country') . ':*') !!}
-    <div class="input-group">
-        <span class="input-group-addon">
-            <i class="fa fa-globe"></i>
-        </span>
-        {!! Form::text('country', null, ['class' => 'form-control','placeholder' => __('business.country'), 'required']); !!}
-    </div>
-    </div>
-</div>
-
-@if (! empty($lite_mode))
-<div class="clearfix"></div>
-@endif
-<div class="col-md-6">
-    <div class="form-group">
-    {!! Form::label('state',__('business.state') . ':*') !!}
-    <div class="input-group">
-        <span class="input-group-addon">
-            <i class="fa fa-map-marker"></i>
-        </span>
-        {!! Form::text('state', null, ['class' => 'form-control','placeholder' => __('business.state'), 'required']); !!}
-    </div>
-    </div>
-</div>
-@if (empty($lite_mode))
-<div class="clearfix"></div>
-@endif
-<div class="col-md-6">
-    <div class="form-group">
-    {!! Form::label('city',__('business.city'). ':*') !!}
-    <div class="input-group">
-        <span class="input-group-addon">
-            <i class="fa fa-map-marker"></i>
-        </span>
-        {!! Form::text('city', null, ['class' => 'form-control','placeholder' => __('business.city'), 'required']); !!}
-    </div>
-    </div>
-</div>
-<div class="clearfix"></div>
-<div class="col-md-6">
-    <div class="form-group">
-        {!! Form::label('time_zone', __('business.time_zone') . ':*') !!}
-        <div class="input-group">
-            <span class="input-group-addon">
-                <i class="fas fa-clock"></i>
-            </span>
-            {!! Form::select('time_zone', $timezone_list, config('app.timezone'), ['class' => 'form-control select2_register','placeholder' => __('business.time_zone'), 'required']); !!}
-        </div>
-    </div>
-</div>
-</fieldset>
-
-<!-- tax details -->
-@php $short_form = ! empty($lite_mode) && ! config('constants.enable_recaptcha'); @endphp
-@if ($short_form)
-    {!! Form::hidden('fy_start_month', 1) !!}{!! Form::hidden('accounting_method', 'fifo') !!}
-@endif
-@if(empty($is_admin) && ! $short_form)
-    <h3>@lang('business.business_settings')</h3>
-
-    <fieldset>
-    <legend class="text-black">@lang('business.business_settings'):</legend>
-    <div class="col-md-6">
-        <div class="form-group">
-            {!! Form::label('tax_label_1', __('business.tax_1_name') . ':') !!}
-            <div class="input-group">
-                <span class="input-group-addon">
-                    <i class="fa fa-info"></i>
-                </span>
-                {!! Form::text('tax_label_1', null, ['class' => 'form-control','placeholder' => __('business.tax_1_placeholder')]); !!}
+    <details class="su-more" @if ($errors->hasAny(['country', 'time_zone', 'business_logo', 'currency_id', 'start_date'])) open @endif>
+        <summary><span>@lang($lite ? 'signup.more' : ($admin ? 'signup.more' : 'signup.more_all'))</span> <small>(@lang('signup.opt'))</small><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg></summary>
+        <div class="su-fields">
+            <div class="su-field all{{ $errors->has('business_logo') ? ' bad' : '' }}" data-f="business_logo">
+                <span class="su-label" id="su_logo_l">@lang('signup.logo')</span>
+                <div class="su-logo"><span class="su-logo-pic" id="su_logo_pic"><svg class="ic" aria-hidden="true"><use href="#i-store"/></svg></span>
+                    <label class="su-pick"><input type="file" id="business_logo" name="business_logo" accept="image/png,image/jpeg,image/webp,image/gif" data-msg="@lang('signup.e_logo')" aria-describedby="su_logo_l business_logo_e"><span id="su_logo_t" data-add="@lang('signup.logo_add')" data-change="@lang('signup.logo_change')">@lang('signup.logo_add')</span></label>
+                    <button type="button" class="su-link" id="su_logo_x" hidden>@lang('signup.logo_remove')</button></div>
+                <p class="su-err" id="business_logo_e">{{ $errors->first('business_logo') }}</p>
             </div>
-        </div>
-    </div>
-
-    <div class="col-md-6">
-        <div class="form-group">
-            {!! Form::label('tax_number_1', __('business.tax_1_no') . ':') !!}
-            <div class="input-group">
-                <span class="input-group-addon">
-                    <i class="fa fa-info"></i>
-                </span>
-                {!! Form::text('tax_number_1', null, ['class' => 'form-control']); !!}
-            </div>
-        </div>
-    </div>
-    <div class="clearfix"></div>
-    <div class="col-md-6">
-        <div class="form-group">
-            {!! Form::label('tax_label_2',__('business.tax_2_name') . ':') !!}
-            <div class="input-group">
-                <span class="input-group-addon">
-                    <i class="fa fa-info"></i>
-                </span>
-                {!! Form::text('tax_label_2', null, ['class' => 'form-control','placeholder' => __('business.tax_1_placeholder')]); !!}
-            </div>
-        </div>
-    </div>
-
-    <div class="col-md-6">
-        <div class="form-group">
-            {!! Form::label('tax_number_2',__('business.tax_2_no') . ':') !!}
-            <div class="input-group">
-                <span class="input-group-addon">
-                    <i class="fa fa-info"></i>
-                </span>
-                {!! Form::text('tax_number_2', null, ['class' => 'form-control',]); !!}
-            </div>
-        </div>
-    </div>
-    <div class="clearfix"></div>
-    <div class="col-md-6">
-        <div class="form-group">
-            {!! Form::label('fy_start_month', __('business.fy_start_month') . ':*') !!} @show_tooltip(__('tooltip.fy_start_month'))
-            <div class="input-group">
-                <span class="input-group-addon">
-                    <i class="fa fa-calendar"></i>
-                </span>
-                {!! Form::select('fy_start_month', $months, null, ['class' => 'form-control select2_register', 'required', 'style' => 'width:100%;']); !!}
-            </div>
-        </div>
-    </div>
-    <div class="col-sm-6">
-        <div class="form-group">
-            {!! Form::label('accounting_method', __('business.accounting_method') . ':*') !!}
-            <div class="input-group">
-                <span class="input-group-addon">
-                    <i class="fa fa-calculator"></i>
-                </span>
-                {!! Form::select('accounting_method', $accounting_methods, null, ['class' => 'form-control select2_register', 'required', 'style' => 'width:100%;']); !!}
-            </div>
-        </div>
-    </div>
-    </fieldset>
-@endif
-
-<!-- Owner Information -->
-@if(empty($is_admin))
-    <h3>@lang('business.owner')</h3>
-@endif
-
-<fieldset>
-<legend class="text-black">@lang('business.owner_info')</legend>
-<div class="col-md-4">
-    <div class="form-group">
-        {!! Form::label('surname', __('business.prefix') . ':') !!}
-        <div class="input-group">
-            <span class="input-group-addon">
-                <i class="fa fa-info"></i>
-            </span>
-            {!! Form::text('surname', null, ['class' => 'form-control','placeholder' => __('business.prefix_placeholder')]); !!}
-        </div>
-    </div>
-</div>
-
-<div class="col-md-4">
-    <div class="form-group">
-        {!! Form::label('first_name', __('business.first_name') . ':*') !!}
-        <div class="input-group">
-            <span class="input-group-addon">
-                <i class="fa fa-info"></i>
-            </span>
-            {!! Form::text('first_name', null, ['class' => 'form-control','placeholder' => __('business.first_name'), 'required']); !!}
-        </div>
-    </div>
-</div>
-
-<div class="col-md-4">
-    <div class="form-group">
-        {!! Form::label('last_name', __('business.last_name') . ':') !!}
-        <div class="input-group">
-            <span class="input-group-addon">
-                <i class="fa fa-info"></i>
-            </span>
-            {!! Form::text('last_name', null, ['class' => 'form-control','placeholder' =>  __('business.last_name')]); !!}
-        </div>
-    </div>
-</div>
-<div class="clearfix"></div>
-<div class="col-md-6">
-    <div class="form-group">
-        {!! Form::label('username', __('business.username') . ':*') !!}
-        <div class="input-group">
-            <span class="input-group-addon">
-                <i class="fa fa-user"></i>
-            </span>
-            {!! Form::text('username', null, ['class' => 'form-control','placeholder' => __('business.username'), 'required']); !!}
-        </div>
-    </div>
-</div>
-
-<div class="col-md-6">
-    <div class="form-group">
-        {!! Form::label('email', __('business.email') . ':*') !!}
-        <div class="input-group">
-            <span class="input-group-addon">
-                <i class="fa fa-envelope"></i>
-            </span>
-            {!! Form::text('email', null, ['class' => 'form-control','placeholder' => __('business.email'), 'required']); !!}
-        </div>
-    </div>
-</div>
-<div class="clearfix"></div>
-<div class="col-md-6">
-    <div class="form-group">
-        {!! Form::label('password', __('business.password') . ':*') !!}
-        <div class="input-group">
-            <span class="input-group-addon">
-                <i class="fa fa-lock"></i>
-            </span>
-            {!! Form::password('password', ['class' => 'form-control','placeholder' => __('business.password'), 'required']); !!}
-        </div>
-    </div>
-</div>
-
-<div class="col-md-6">
-    <div class="form-group">
-        {!! Form::label('confirm_password', __('business.confirm_password') . ':*') !!}
-        <div class="input-group">
-            <span class="input-group-addon">
-                <i class="fa fa-lock"></i>
-            </span>
-            {!! Form::password('confirm_password', ['class' => 'form-control','placeholder' => __('business.confirm_password'), 'required']); !!}
-        </div>
-    </div>
-</div>
-<div class="clearfix"></div>
-    @if(!empty($system_settings['superadmin_enable_register_tc']) && !empty($is_register))
-        <div class="col-md-6">
-            <div>
-                <label>
-                    {!! Form::checkbox('accept_tc', 0, false, ['required', 'class' => 'input-check-box']); !!}
-                    <a class="terms_condition cursor-pointer" data-toggle="modal" data-target="#tc_modal">
-                        @lang('lang_v1.accept_terms_and_conditions') <i></i>
-                    </a>
-                </label>
-            </div>
-            @include('business.partials.terms_conditions')
-        </div>
-    @endif
-
-    @if(config('constants.enable_recaptcha') && !empty($is_register))
-        <div class="col-md-6">
-            <div class="form-group">
-                <div id="recaptcha-container"></div>
-                @if ($errors->has('g-recaptcha-response'))
-                    <span class="text-danger">{{ $errors->first('g-recaptcha-response') }}</span>
+            @include($field, ['n' => 'country', 'label' => __('signup.country'), 'msg' => __('signup.e_country'), 'attrs' => ['required' => 'required', 'maxlength' => 255, 'autocomplete' => 'country-name', 'data-home' => $fr ? 'Cameroun' : 'Cameroon']])
+            @include($field, ['n' => 'time_zone', 'label' => __('signup.zone'), 'options' => $timezone_list, 'value' => old('time_zone', config('app.timezone')), 'msg' => __('signup.e_zone'), 'attrs' => ['required' => 'required']])
+            @if ($one_currency)<input type="hidden" name="currency_id" value="{{ collect($currencies)->keys()->first() }}">
+            @else @include($field, ['n' => 'currency_id', 'label' => __('signup.currency'), 'options' => $currencies, 'pick' => __('signup.choose'), 'msg' => __('signup.e_currency'), 'attrs' => ['required' => 'required']])
+            @endif
+            @if (! $lite)
+                @include($field, ['n' => 'alternate_number', 'label' => __('signup.phone2'), 'type' => 'tel', 'attrs' => ['inputmode' => 'tel', 'maxlength' => 50]])
+                @include($field, ['n' => 'website', 'label' => __('signup.website'), 'attrs' => ['inputmode' => 'url', 'maxlength' => 255, 'autocapitalize' => 'none']])
+                @include($field, ['n' => 'start_date', 'label' => __('signup.started'), 'type' => 'date', 'msg' => __('signup.e_date'), 'attrs' => ['max' => date('Y-m-d')]])
+                @if (! $admin)
+                    @include($field, ['n' => 'fy_start_month', 'label' => __('signup.year'), 'options' => $months, 'value' => old('fy_start_month', 1)])
+                    @include($field, ['n' => 'accounting_method', 'label' => __('signup.stock_method'), 'options' => $accounting_methods, 'value' => old('accounting_method', 'fifo')])
+                    @foreach ([1, 2] as $i)
+                        @include($field, ['n' => 'tax_label_'.$i, 'label' => __('signup.tax'.$i), 'attrs' => ['maxlength' => 10, 'placeholder' => __('signup.tax_ph')]])
+                        @include($field, ['n' => 'tax_number_'.$i, 'label' => __('signup.tax'.$i.'_no'), 'attrs' => ['maxlength' => 100]])
+                    @endforeach
                 @endif
-            </div>
+            @endif
         </div>
-    @endif
-<div class="clearfix"></div>
-</fieldset>
-@if(config('constants.enable_recaptcha') && !empty($is_register))
-    <script>
-        window.RECAPTCHA_SITE_KEY = "{{ config('constants.google_recaptcha_key') }}";
-    </script>
-@endif
+    </details>
+</section>
+
+<section class="su-step{{ $at === 3 ? ' on' : '' }}" data-step="3" aria-labelledby="su_t3">
+    <header><h2 id="su_t3" tabindex="-1">@lang($admin ? 'signup.a_s3' : 'signup.t3')</h2>@if (! $admin)<p>@lang('signup.l3')</p>@endif</header>
+    <div class="su-fields">
+        <div class="su-pair all">
+            @include($field, ['n' => 'first_name', 'label' => __('signup.first'), 'msg' => __($admin ? 'signup.a_first' : 'signup.e_first'), 'attrs' => ['required' => 'required', 'maxlength' => 255, 'autocomplete' => $admin ? 'off' : 'given-name', 'autocapitalize' => 'words', 'enterkeyhint' => 'next']])
+            @include($field, ['n' => 'last_name', 'label' => __('signup.last'), 'opt' => true, 'attrs' => ['maxlength' => 255, 'autocomplete' => $admin ? 'off' : 'family-name', 'autocapitalize' => 'words', 'enterkeyhint' => 'next']])
+        </div>
+        @include($field, ['n' => 'username', 'label' => __('signup.user'), 'class' => 'all', 'hint' => __($admin ? 'signup.user_h_admin' : 'signup.user_h_name'), 'msg' => __('signup.e_user'), 'attrs' => ['required' => 'required', 'minlength' => 4, 'maxlength' => 255, 'autocomplete' => $admin ? 'off' : 'username', 'autocapitalize' => 'none', 'autocorrect' => 'off', 'spellcheck' => 'false', 'enterkeyhint' => 'next', 'data-taken' => __('signup.e_user_taken'), 'data-check' => route('business.postCheckUsername')] + ($admin ? [] : ['data-phone-hint' => __('signup.user_h')])])
+        <div class="su-field all{{ $errors->has('password') ? ' bad' : '' }}" data-f="password">
+            <label for="password">@lang('signup.password')</label>
+            <div class="su-eye"><input id="password" name="password" type="password" required minlength="{{ $min }}" maxlength="255" autocomplete="new-password" autocapitalize="none" spellcheck="false" enterkeyhint="next" data-msg="@lang('signup.e_password', ['n' => $min])" data-same="{{ $admin ? '' : __('signup.e_password_name') }}" aria-describedby="password_h password_e"><button type="button" id="su_eye" aria-pressed="false" aria-controls="password" data-show="@lang('signup.show')" data-hide="@lang('signup.hide')">@lang('signup.show')</button></div>
+            <p class="su-hint" id="password_h">@lang($admin ? 'signup.password_h_admin' : 'signup.password_h', ['n' => $min])</p>
+            <p class="su-err" id="password_e">{{ $errors->first('password') }}</p>
+        </div>
+        @include($field, ['n' => 'email', 'label' => __('signup.email'), 'type' => 'email', 'opt' => true, 'class' => 'all', 'hint' => $admin ? null : __('signup.email_h'), 'msg' => __('signup.e_email'), 'attrs' => ['inputmode' => 'email', 'maxlength' => 255, 'autocomplete' => $admin ? 'off' : 'email', 'autocapitalize' => 'none', 'enterkeyhint' => 'done']])
+        @if ($admin)
+            @include($field, ['n' => 'surname', 'label' => __('signup.title'), 'opt' => true, 'attrs' => ['maxlength' => 10, 'placeholder' => __('signup.title_ph'), 'autocomplete' => 'off']])
+            @include($field, ['n' => 'language', 'label' => __('signup.a_lang'), 'options' => ['fr' => 'Français', 'en' => 'English'], 'value' => old('language', ! empty($plan_request) ? $plan_request->lang : config('app.locale'))])
+        @endif
+        @if (! empty($system_settings['superadmin_enable_register_tc']) && ! empty($is_register))
+            <div class="su-field all" data-f="accept_tc">
+                <label class="su-tick"><input type="checkbox" name="accept_tc" value="1" required data-msg="@lang('signup.e_terms')" aria-describedby="accept_tc_e"> <span>@lang('signup.terms')</span></label>
+                <p class="su-err" id="accept_tc_e"></p>
+                @if (! empty($system_settings['superadmin_register_tc']))<details class="su-terms"><summary>@lang('signup.terms_read')</summary><div>{!! $system_settings['superadmin_register_tc'] !!}</div></details>@endif
+            </div>
+        @endif
+        @if (config('constants.enable_recaptcha') && ! empty($is_register))
+            <div class="su-field all" data-f="g-recaptcha-response"><div id="recaptcha-container" data-key="{{ config('constants.google_recaptcha_key') }}"></div><p class="su-err" id="g-recaptcha-response_e">{{ $errors->first('g-recaptcha-response') }}</p></div>
+        @endif
+    </div>
+</section>

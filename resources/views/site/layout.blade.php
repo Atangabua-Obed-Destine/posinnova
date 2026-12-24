@@ -1,4 +1,5 @@
-{{-- PosInnova: every public page (landing, quotation request, quotation). Own light stylesheet and script. --}}
+{{-- PosInnova: every public page (landing, quotation request, quotation, sign-up). Own light stylesheet and script.
+     @section('bare', '1'): a form to finish, so no menu and a one-line foot. --}}
 @php
     $L = app()->getLocale() === 'fr' ? 'fr' : 'en';
     $v = config('constants.asset_version');
@@ -30,6 +31,7 @@
     <link rel="icon" href="{{ asset('img/pwa-icon-192.png') }}">
     <link rel="preload" href="{{ asset('css/mona/mona-sans.woff2') }}" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="{{ asset('css/site.css') }}?v={{ $v }}">
+    @yield('head')
 </head>
 <body>
 <a class="skip" href="#main">@lang('site.skip')</a>
@@ -37,22 +39,29 @@
 <header class="nav">
     <div class="nav__bar">
         <a class="brand" href="{{ $home }}"><img src="{{ asset('img/pwa-icon-192.png') }}" alt="" width="34" height="34"><span>{{ $brand }}</span></a>
+        @if (! $__env->hasSection('bare'))
         <nav class="nav__links" aria-label="{{ $brand }}">@foreach ($links as $k => $t)<a href="{{ $at }}#{{ $k }}">{{ $t }}</a>@endforeach</nav>
+        @endif
         <div class="nav__side">
             <div class="lang" role="group" aria-label="@lang('site.language')"><a href="{{ $other('en') }}" hreflang="en" @if ($L === 'en') aria-current="true" @endif>EN</a><a href="{{ $other('fr') }}" hreflang="fr" @if ($L === 'fr') aria-current="true" @endif>FR</a></div>
             <a class="in-wide" href="{{ $signed ? url('/home') : route('login').'?lang='.$L }}">@lang($signed ? 'site.open_app' : 'site.sign_in')</a>
+            @if (! $__env->hasSection('bare'))
             @if (! $signed)<a class="btn btn--ink btn--s in-wide" href="{{ $sell ? $register : $ask }}">@lang($sell ? 'site.start' : 'site.cta_quote')</a>@endif
             <button type="button" class="menu-btn" id="menu-btn" aria-controls="drawer" aria-expanded="false" aria-label="@lang('site.menu')"><svg class="ic ham"><use href="#i-menu"/></svg><svg class="ic x"><use href="#i-x"/></svg></button>
+            @endif
         </div>
     </div>
+    @if (! $__env->hasSection('bare'))
     <div class="drawer" id="drawer">
         @foreach ($links as $k => $t)<a href="{{ $at }}#{{ $k }}">{{ $t }}</a>@endforeach
         <a href="{{ $signed ? url('/home') : route('login').'?lang='.$L }}">@lang($signed ? 'site.open_app' : 'site.sign_in')</a>
         @if (! $signed && $sell)<a class="btn btn--ink btn--wide" href="{{ $register }}">@lang('site.start')</a>@endif
         <a class="btn btn--soft btn--wide" href="{{ $ask }}">@lang('site.cta_quote')</a>
     </div>
+    @endif
 </header>
 <main id="main">@yield('content')</main>
+@if (! $__env->hasSection('bare'))
 <footer class="plain foot">
     <div><h2>{{ $brand }}</h2><p>@lang('site.f_about')</p><p>{{ config('constants.innova_address') }}</p></div>
     <div><h2>@lang('site.f_pages')</h2><ul>@foreach ($links as $k => $t)<li><a href="{{ $at }}#{{ $k }}">{{ $t }}</a></li>@endforeach</ul></div>
@@ -60,6 +69,7 @@
     <div><h2>@lang('site.f_contact')</h2><ul>
         <li><a href="https://wa.me/{{ $seller['whatsapp'] }}" rel="noopener">@lang('site.f_whatsapp')</a></li><li><a href="tel:{{ str_replace(' ', '', $seller['phone']) }}">{{ $seller['phone'] }}</a></li><li><a href="mailto:{{ $seller['email'] }}">{{ $seller['email'] }}</a></li></ul></div>
 </footer>
+@endif
 <script src="{{ asset('js/site.js') }}?v={{ $v }}" defer></script>
 @yield('scripts')
 </body>

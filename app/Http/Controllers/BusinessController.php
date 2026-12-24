@@ -12,6 +12,7 @@ use App\User;
 use App\Utils\BusinessUtil;
 use App\Utils\ModuleUtil;
 use App\Utils\RestaurantUtil;
+use App\Utils\SignUp;
 use Carbon\Carbon;
 use DateTimeZone;
 use Illuminate\Http\Request;
@@ -142,71 +143,30 @@ class BusinessController extends Controller
             return redirect('/');
         }
 
+        // sent by the page's own script: the answer is the address to open (or the fields to correct), never a page
+        $go = fn ($to) => $request->expectsJson() ? response()->json(['url' => $to->getTargetUrl()]) : $to;
+
         // Business Lite: the plan chosen, or the usual one; a clinic or a hotel is set up by us
         $offer = \App\Http\Controllers\PlanController::liteOffer();
         $lite = $offer ? (\App\Utils\SubscriptionPay::publicPlans()->firstWhere('id', (int) $request->input('package_id')) ?: $offer['any']) : null;
         $lite = $lite && $lite->level === \App\Utils\PlanLevel::LITE ? $lite : null;
-        if ($lite) {
-            if (in_array($request->input('business_type'), \App\Utils\PlanLevel::PLUS_TYPES, true)) {
-                return redirect()->route('plus.ask', ['type' => $request->input('business_type')]);
-            }
-            if (strlen(\App\Utils\PlanLevel::phoneKey($request->input('mobile'))) < 8) {
-                return back()->withInput($request->except(['password', 'confirm_password']))->with('status', ['success' => 0, 'msg' => __('plans.reg_phone_need')]);
-            }
+        if ($lite && in_array($request->input('business_type'), \App\Utils\PlanLevel::PLUS_TYPES, true)) {
+            return $go(redirect()->route('plus.ask', ['type' => $request->input('business_type')]));
         }
 
+        SignUp::prepare($request);
+        if ($made = SignUp::again($request)) {
+            return $go($this->opened($made, (bool) $lite));
+        }
+        Validator::make($request->all(), SignUp::rules(false, (bool) $lite) + (config('constants.enable_recaptcha') ? ['g-recaptcha-response' => ['required', new ReCaptcha]] : []), SignUp::messages())->validate();
+
         try {
-            $validator = $request->validate(
-                [
-                    'name' => 'required|max:255',
-                    'currency_id' => 'required|numeric',
-                    'country' => 'required|max:255',
-                    'state' => 'required|max:255',
-                    'city' => 'required|max:255',
-                    'time_zone' => 'required|max:255',
-                    'surname' => 'max:10',
-                    'email' => 'sometimes|nullable|email|unique:users|max:255',
-                    'first_name' => 'required|max:255',
-                    'username' => 'required|min:4|max:255|unique:users',
-                    'password' => 'required|min:4|max:255',
-                    'fy_start_month' => 'required',
-                    'accounting_method' => 'required',
-                ],
-                [
-                    'name.required' => __('validation.required', ['attribute' => __('business.business_name')]),
-                    'name.currency_id' => __('validation.required', ['attribute' => __('business.currency')]),
-                    'country.required' => __('validation.required', ['attribute' => __('business.country')]),
-                    'state.required' => __('validation.required', ['attribute' => __('business.state')]),
-                    'city.required' => __('validation.required', ['attribute' => __('business.city')]),
-                    'time_zone.required' => __('validation.required', ['attribute' => __('business.time_zone')]),
-                    'email.email' => __('validation.email', ['attribute' => __('business.email')]),
-                    'email.email' => __('validation.unique', ['attribute' => __('business.email')]),
-                    'first_name.required' => __('validation.required', ['attribute' => __('business.first_name')]),
-                    'username.required' => __('validation.required', ['attribute' => __('business.username')]),
-                    'username.min' => __('validation.min', ['attribute' => __('business.username')]),
-                    'password.required' => __('validation.required', ['attribute' => __('business.username')]),
-                    'password.min' => __('validation.min', ['attribute' => __('business.username')]),
-                    'fy_start_month.required' => __('validation.required', ['attribute' => __('business.fy_start_month')]),
-                    'accounting_method.required' => __('validation.required', ['attribute' => __('business.accounting_method')]),
-                ]
-            );
-
-            if (config('constants.enable_recaptcha')) {
-                $recaptcha_validator = Validator::make($request->all(), [
-                    'g-recaptcha-response' => ['required', new \App\Rules\ReCaptcha]
-                ]);
-                if ($recaptcha_validator->fails()) {
-                    return back()->withErrors($recaptcha_validator)->withInput();
-                }
-            }
-
-
             DB::beginTransaction();
 
             //Create owner.
-            $owner_details = $request->only(['surname', 'first_name', 'last_name', 'username', 'email', 'password', 'language']);
+            $owner_details = $request->only(['surname', 'first_name', 'last_name', 'username', 'email', 'password', 'language']) + ['surname' => null, 'last_name' => null, 'email' => null];
 
-            $owner_details['language'] = empty($owner_details['language']) ? config('app.locale') : $owner_details['language'];
+            $owner_details['language'] = array_key_exists((string) $request->input('language'), config('constants.langs')) ? $request->input('language') : config('app.locale');
 
             $user = User::create_user($owner_details);
 
@@ -219,9 +179,6 @@ class BusinessController extends Controller
 
             //Create the business
             $business_details['owner_id'] = $user->id;
-            if (! empty($business_details['start_date'])) {
-                $business_details['start_date'] = Carbon::createFromFormat(config('constants.default_date_format'), $business_details['start_date'])->toDateString();
-            }
 
             //upload logo
             $logo_name = $this->businessUtil->uploadFile($request, 'business_logo', 'business_logos', 'image');
@@ -261,13 +218,13 @@ class BusinessController extends Controller
             $is_installed_superadmin = $this->moduleUtil->isSuperadminInstalled();
             $package_id = $request->get('package_id', null);
             if ($lite && config('app.env') != 'demo') {
-                return $this->startLite($lite, $business, $user, $request->input('mobile'));
+                return $go($this->startLite($lite, $business, $user, $request->input('mobile')));
             }
             if ($is_installed_superadmin && ! empty($package_id) && (config('app.env') != 'demo')) {
                 $package = \Modules\Superadmin\Entities\Package::find($package_id);
                 if (! empty($package)) {
                     Auth::login($user);
-                    return redirect()->route('register-pay', ['package_id' => $package_id]);
+                    return $go(redirect()->route('register-pay', ['package_id' => $package_id]));
                 }
             }
 
@@ -275,11 +232,11 @@ class BusinessController extends Controller
             if ($is_installed_superadmin && config('app.env') != 'demo' && \App\Utils\SubscriptionPay::sellsOnline($user)) {
                 Auth::login($user);
 
-                return redirect('subscription')->with('sp_new', 1);
+                return $go(redirect('subscription')->with('sp_new', 1));
             }
 
             // straight to the business's own sign-in page, so the owner sees (and keeps) its address
-            return redirect()->route('business.login', $business->slug)->with('status', ['success' => 1, 'msg' => __('bizlogin.reg_done')]);
+            return $go(redirect()->route('business.login', $business->slug)->with('status', ['success' => 1, 'msg' => __('bizlogin.reg_done')]));
         } catch (\Exception $e) {
             DB::rollBack();
             \Log::emergency('File:'.$e->getFile().'Line:'.$e->getLine().'Message:'.$e->getMessage());
@@ -288,8 +245,24 @@ class BusinessController extends Controller
                 'msg' => __('messages.something_went_wrong'),
             ];
 
-            return back()->with('status', $output)->withInput();
+            if ($request->expectsJson()) {
+                return response()->json(['message' => $output['msg']], 500);
+            }
+
+            return back()->with('status', $output)->withInput($request->except(['password', 'confirm_password']));
         }
+    }
+
+    /** The business was made a moment ago and its owner sends the form again (the first answer was lost): it opens. */
+    private function opened(User $user, bool $lite)
+    {
+        if (! $lite) {
+            return redirect()->route('business.login', \App\Utils\BusinessTypes::ensureSlug($user->business))->with('status', ['success' => 1, 'msg' => __('bizlogin.reg_done')]);
+        }
+        Auth::login($user, \App\Utils\PhoneShop::onPhone());
+        \App\Utils\LoginBusiness::remember($user->business->slug);
+
+        return redirect('/home');
     }
 
     /** Business Lite just created: its free days begin and the owner is at work; no free days left for that telephone: the plans. */

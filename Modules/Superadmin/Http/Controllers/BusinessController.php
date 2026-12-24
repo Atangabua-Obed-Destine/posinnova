@@ -8,6 +8,7 @@ use App\Transaction;
 use App\User;
 use App\Utils\BusinessUtil;
 use App\Utils\ModuleUtil;
+use App\Utils\SignUp;
 use App\VariationLocationDetails;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -239,7 +240,8 @@ class BusinessController extends BaseController
 
         $is_admin = true;
 
-        $packages = Package::active()->orderby('sort_order')->pluck('name', 'id');
+        // two plans may carry the same name (a month, a year): the price tells them apart
+        $packages = Package::active()->orderby('sort_order')->get()->mapWithKeys(fn ($p) => [$p->id => $p->name.((float) $p->price > 0 ? ': '.\App\Utils\SubscriptionPay::money($p->price).' '.\App\Utils\SubscriptionPay::period($p) : '')]);
         $gateways = $this->_payment_gateways();
 
         // for someone who accepted a quotation: filled with what they told us (App\Http\Controllers\PlanAdminController)
@@ -277,13 +279,18 @@ class BusinessController extends BaseController
             abort(403, 'Unauthorized action.');
         }
 
+        // the same fields and the same refusals as when a business signs up alone (App\Utils\SignUp)
+        SignUp::prepare($request);
+        \Illuminate\Support\Facades\Validator::make($request->all(), SignUp::rules(true) + ['paid_via' => 'required_with:package_id'], SignUp::messages(true) + ['paid_via.required_with' => __('signup.e_paid')])->validate();
+        $go = fn ($to) => $request->expectsJson() ? response()->json(['url' => $to->getTargetUrl()]) : $to;
+
         try {
             DB::beginTransaction();
 
             //Create owner.
-            $owner_details = $request->only(['surname', 'first_name', 'last_name', 'username', 'email', 'password']);
+            $owner_details = $request->only(['surname', 'first_name', 'last_name', 'username', 'email', 'password']) + ['surname' => null, 'last_name' => null, 'email' => null];
             $plan_request = $request->input('plan_request') ? \App\PlanRequest::whereNull('business_id')->find((int) $request->input('plan_request')) : null;
-            $owner_details['language'] = $plan_request ? $plan_request->lang : config('app.locale');
+            $owner_details['language'] = array_key_exists((string) $request->input('language'), config('constants.langs')) ? $request->input('language') : ($plan_request ? $plan_request->lang : config('app.locale'));
 
             $user = User::create_user($owner_details);
 
@@ -293,9 +300,6 @@ class BusinessController extends BaseController
 
             //Create the business
             $business_details['owner_id'] = $user->id;
-            if (! empty($business_details['start_date'])) {
-                $business_details['start_date'] = $this->businessUtil->uf_date($business_details['start_date']);
-            }
 
             //upload logo
             $logo_name = $this->businessUtil->uploadFile($request, 'business_logo', 'business_logos', 'image');
@@ -350,12 +354,12 @@ class BusinessController extends BaseController
             if ($plan_request) {
                 $plan_request->update(['business_id' => $business->id]);
 
-                return redirect()->action([\App\Http\Controllers\PlanAdminController::class, 'show'], [$plan_request->id])->with('status', $output);
+                return $go(redirect()->action([\App\Http\Controllers\PlanAdminController::class, 'show'], [$plan_request->id])->with('status', $output));
             }
 
-            return redirect()
+            return $go(redirect()
                 ->action([\Modules\Superadmin\Http\Controllers\BusinessController::class, 'index'])
-                ->with('status', $output);
+                ->with('status', $output));
         } catch (\Exception $e) {
             DB::rollBack();
             \Log::emergency('File:'.$e->getFile().'Line:'.$e->getLine().'Message:'.$e->getMessage());
@@ -364,7 +368,11 @@ class BusinessController extends BaseController
                 'msg' => __('messages.something_went_wrong'),
             ];
 
-            return back()->with('status', $output)->withInput();
+            if ($request->expectsJson()) {
+                return response()->json(['message' => $output['msg']], 500);
+            }
+
+            return back()->with('status', $output)->withInput($request->except(['password', 'confirm_password']));
         }
     }
 

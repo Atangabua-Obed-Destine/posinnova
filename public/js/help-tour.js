@@ -122,9 +122,5 @@ $(document).ready(function() {
         tour.restart();
     });
 
-    // not over the plan and payment pages: a new owner pays first (it starts on the next page)
-    if (!/\/subscription(\/|$)/.test(window.location.pathname) && $('#start_tour').length > 0 && localStorage.getItem('upos_app_tour_shown') !== 'true') {
-        $('#start_tour').trigger('click');
-        localStorage.setItem('upos_app_tour_shown', 'true');
-    }
+    // PosInnova: it no longer opens by itself (it darkened the first page of a new business); it is in the menu at the top
 });

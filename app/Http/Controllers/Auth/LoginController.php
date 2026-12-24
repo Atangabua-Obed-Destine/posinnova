@@ -195,6 +195,11 @@ class LoginController extends Controller
 
     public function validateLogin(Request $request)
     {
+        // a shop that signed up with its telephone number as the user name may type it with spaces or +237 (App\Utils\SignUp);
+        // done first, so that wrong tries are counted for the same name however it is typed
+        if (is_string($request->input($this->username()))) {
+            $request->merge([$this->username() => \App\Utils\SignUp::signInName($request->input($this->username()))]);
+        }
         if(config('constants.enable_recaptcha')){
             $this->validate($request, [
                 $this->username() => 'required|string',

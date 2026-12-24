@@ -1,172 +1,39 @@
 @extends('layouts.app')
-@section('title', __('superadmin::lang.superadmin') . ' | Business')
+@section('title', __('signup.a_title'))
+
+{{-- PosInnova: the administrator adds a business. Same fields as the public sign-up, all on one page
+     (resources/views/business/partials/register_form, public/js/signup.js) --}}
+@section('css')
+<link rel="stylesheet" href="{{ asset('css/signup.css') }}?v={{ config('constants.asset_version') }}">
+@endsection
 
 @section('content')
 @include('superadmin::layouts.nav')
-<!-- Main content -->
+@include('site.icons')
 <section class="content">
-
-	  {{-- <div class="box box-solid">
-      <div class="box-header">
-        	<h3 class="box-title">@lang( 'superadmin::lang.add_new_business' ) <small>(@lang( 'superadmin::lang.add_business_help' ))</small></h3>
+    {!! Form::open(['url' => action([\Modules\Superadmin\Http\Controllers\BusinessController::class, 'store']), 'method' => 'post', 'id' => 'business_register_form', 'class' => 'su su--admin', 'files' => true, 'novalidate', 'data-fresh' => request()->fullUrl(), 'data-net' => __('signup.e_net'), 'data-top' => __('signup.e_top'), 'data-slow' => __('signup.slow')]) !!}
+    <header><h1>@lang('signup.a_title')</h1><p>@lang('signup.a_lead')</p></header>
+    @if (! empty($plan_request))
+        <input type="hidden" name="plan_request" value="{{ $plan_request->id }}">
+        <p class="su-note">@lang('plans.prefilled', ['name' => $plan_request->name])</p>
+    @endif
+    @include('business.partials.register_form')
+    <section class="su-step" data-step="4" aria-labelledby="su_t4">
+        <header><h2 id="su_t4">@lang('signup.a_s4')</h2><p>@lang('signup.a_s4_l')</p></header>
+        <div class="su-fields">
+            @include('business.partials.signup_field', ['n' => 'package_id', 'label' => __('signup.a_plan'), 'options' => $packages, 'pick' => __('signup.a_none')])
+            @include('business.partials.signup_field', ['n' => 'paid_via', 'label' => __('signup.a_paid'), 'options' => $gateways, 'pick' => __('signup.choose'), 'msg' => __('signup.e_paid'), 'attrs' => ['data-with' => 'package_id']])
+            @include('business.partials.signup_field', ['n' => 'payment_transaction_id', 'label' => __('signup.a_ref'), 'opt' => true, 'attrs' => ['maxlength' => 190, 'autocomplete' => 'off']])
         </div>
-
-        <div class="box-body">
-                {!! Form::open(['url' => action([\Modules\Superadmin\Http\Controllers\BusinessController::class, 'store']), 'method' => 'post', 'id' => 'business_register_form','files' => true ]) !!}
-                    @include('business.partials.register_form')
-                    <div class="clearfix"></div>
-                    <div class="col-md-12"><hr></div>
-                    <div class="col-md-4">
-                        <div class="form-group">
-                            {!! Form::label('package_id', __( 'superadmin::lang.subscription_packages' ) . ':') !!}
-                            {!! Form::select('package_id', $packages, null, ['class' => 'form-control', 'placeholder' => __( 'messages.please_select' ) ]); !!}
-                        </div>
-                    </div>
-                    <div class="col-md-4">
-                        <div class="form-group">
-                            {!! Form::label('paid_via', __( 'superadmin::lang.paid_via' ) . ':') !!}
-                            {!! Form::select('paid_via', $gateways, null, ['class' => 'form-control', 'placeholder' => __( 'messages.please_select' ) ]); !!}
-                        </div>
-                    </div>
-                    <div class="col-md-4">
-                        <div class="form-group">
-                            {!! Form::label('payment_transaction_id', __( 'superadmin::lang.payment_transaction_id' ) . ':') !!}
-                            {!! Form::text('payment_transaction_id', null, ['class' => 'form-control', 'placeholder' => __( 'superadmin::lang.payment_transaction_id' ) ]); !!}
-                         </div>
-                    </div>
-
-                <div class="col-md-12 text-center">
-                    {!! Form::submit(__('messages.submit'), ['class' => 'btn btn-success btn-big']) !!}
-                </div>
-                    
-                {!! Form::close() !!}
-        </div> --}}
-
-
-        <div
-	class="tw-transition-all lg:tw-col-span-1 tw-duration-200 tw-bg-white tw-shadow-sm tw-rounded-xl tw-ring-1 hover:tw-shadow-md  tw-ring-gray-200">
-	<div class="tw-p-4 sm:tw-p-5">
-		<div class="tw-flex tw-justify-start tw-gap-2.5">
-			<h3 class="box-title">@lang( 'superadmin::lang.add_new_business' ) <small>(@lang( 'superadmin::lang.add_business_help' ))</small></h3>
-		</div>
-		@if (! empty($plan_request))<div style="margin-top:12px;padding:10px 12px;border:1px solid #abefc6;border-radius:12px;background:#ecfdf3;color:#05603a;">@lang('plans.prefilled', ['name' => $plan_request->name])</div>@endif
-		<div class="tw-flow-root tw-mt-5 tw-border-b tw-border-gray-200">
-			<div class="tw-mx-4 tw--my-2 tw-overflow-x-auto sm:tw--mx-5">
-				<div class="tw-inline-block tw-min-w-full tw-py-2 tw-align-middle sm:tw-px-5">
-					{!! Form::open(['url' => action([\Modules\Superadmin\Http\Controllers\BusinessController::class, 'store']), 'method' => 'post', 'id' => 'business_register_form','files' => true ]) !!}
-                    @if (! empty($plan_request))<input type="hidden" name="plan_request" value="{{ $plan_request->id }}">@endif
-                    @include('business.partials.register_form')
-                    <div class="clearfix"></div>
-                    <div class="col-md-12"><hr></div>
-                    <div class="col-md-4">
-                        <div class="form-group">
-                            {!! Form::label('package_id', __( 'superadmin::lang.subscription_packages' ) . ':') !!}
-                            {!! Form::select('package_id', $packages, null, ['class' => 'form-control', 'placeholder' => __( 'messages.please_select' ) ]); !!}
-                        </div>
-                    </div>
-                    <div class="col-md-4">
-                        <div class="form-group">
-                            {!! Form::label('paid_via', __( 'superadmin::lang.paid_via' ) . ':') !!}
-                            {!! Form::select('paid_via', $gateways, null, ['class' => 'form-control', 'placeholder' => __( 'messages.please_select' ) ]); !!}
-                        </div>
-                    </div>
-                    <div class="col-md-4">
-                        <div class="form-group">
-                            {!! Form::label('payment_transaction_id', __( 'superadmin::lang.payment_transaction_id' ) . ':') !!}
-                            {!! Form::text('payment_transaction_id', null, ['class' => 'form-control', 'placeholder' => __( 'superadmin::lang.payment_transaction_id' ) ]); !!}
-                         </div>
-                    </div>
-
-                <div class="col-md-12 text-center">
-                    {!! Form::submit(__('messages.submit'), ['class' => 'tw-dw-btn tw-dw-btn-success tw-text-white tw-dw-btn-lg']) !!}
-                </div>
-                    
-                {!! Form::close() !!}
-				</div>
-			</div>
-		</div>
-	</div>
+    </section>
+    <div class="su-bar">
+        <a class="su-back" href="{{ ! empty($plan_request) ? action([\App\Http\Controllers\PlanAdminController::class, 'show'], [$plan_request->id]) : action([\Modules\Superadmin\Http\Controllers\BusinessController::class, 'index']) }}">@lang('signup.a_cancel')</a>
+        <button type="submit" class="su-go" id="su_go" data-last="@lang('signup.a_save')" data-wait="@lang('signup.creating_admin')">@lang('signup.a_save')</button>
     </div>
-
-    <div class="modal fade brands_modal" tabindex="-1" role="dialog" 
-    	aria-labelledby="gridSystemModalLabel">
-    </div>
-
+    {!! Form::close() !!}
 </section>
-<!-- /.content -->
 @endsection
 
-
 @section('javascript')
-    <script type="text/javascript">
-        $(document).ready(function(){
-            $('.select2_register').select2();
-            $("form#business_register_form").validate({
-                errorPlacement: function(error, element) {
-                    if(element.parent('.input-group').length) {
-                        error.insertAfter(element.parent());
-                    } else {
-                        error.insertAfter(element);
-                    }
-                },
-                rules: {
-                    name: "required",
-                    email: {
-                        email: true,
-                        remote: {
-                            url: "/business/register/check-email",
-                            type: "post",
-                            data: {
-                                email: function() {
-                                    return $( "#email" ).val();
-                                }
-                            }
-                        }
-                    },
-                    password: {
-                        required: true,
-                        minlength: 5
-                    },
-                    confirm_password: {
-                        equalTo: "#password"
-                    },
-                    paid_via: {
-                        required: function(element){
-                                return $('#package_id').val() != '';
-                            }
-                    },
-                    username: {
-                        required: true,
-                        minlength: 4,
-                        remote: {
-                            url: "/business/register/check-username",
-                            type: "post",
-                            data: {
-                                username: function() {
-                                    return $( "#username" ).val();
-                                }
-                            }
-                        }
-                    }
-                },
-                messages: {
-                    name: LANG.specify_business_name,
-                    password: {
-                        minlength: LANG.password_min_length,
-                    },
-                    confirm_password: {
-                        equalTo: LANG.password_mismatch
-                    },
-                    username: {
-                        remote: LANG.invalid_username
-                    },
-                    email: {
-                        remote: '{{ __("validation.unique", ["attribute" => __("business.email")]) }}'
-                    }
-                }
-            });
-
-            $("#business_logo").fileinput({'showUpload':false, 'showPreview':false, 'browseLabel': LANG.file_browse_label, 'removeLabel': LANG.remove});
-        });
-    </script>
+<script src="{{ asset('js/signup.js') }}?v={{ config('constants.asset_version') }}"></script>
 @endsection
