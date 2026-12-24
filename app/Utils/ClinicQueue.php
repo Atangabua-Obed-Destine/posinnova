@@ -5,6 +5,7 @@ namespace App\Utils;
 use App\Transaction;
 use App\User;
 use App\Visit;
+use Illuminate\Support\Facades\DB;
 
 /**
  * PosInnova clinic: check-in queue rules shared by reception, the doctor
@@ -29,46 +30,44 @@ class ClinicQueue
      */
     public static function doctors($business_id)
     {
-        $admin_doctors = (array) ClinicSettings::get($business_id, 'admin_doctors');
+        $admin_doctors = array_filter(array_map('intval', (array) ClinicSettings::get($business_id, 'admin_doctors')));
+        $permission = DB::table('permissions')->where('name', 'visit.receive_patients')->where('guard_name', 'web')->value('id');
+        $admins = self::holders(DB::table('roles')->where('name', 'Admin#'.$business_id)->select('id'));
 
-        return User::where('business_id', $business_id)
-            ->where('status', 'active')
-            ->where('user_type', 'user')
-            ->orderBy('first_name')
-            // roles and permissions in a few queries for everyone, not two queries per user
-            ->with(['roles.permissions', 'permissions'])
-            ->get()
-            ->filter(function ($user) use ($business_id, $admin_doctors) {
-                if ($user->hasRole('Admin#'.$business_id)) {
-                    return in_array($user->id, $admin_doctors);
-                }
-                try {
-                    return $user->hasPermissionTo('visit.receive_patients');
-                } catch (\Spatie\Permission\Exceptions\PermissionDoesNotExist $e) {
-                    return false;
-                }
-            })
-            ->mapWithKeys(function ($user) {
-                return [$user->id => trim($user->user_full_name)];
-            })
-            ->toArray();
+        // asked every few seconds by every open page (the bubble), so it is worked out in the database: loading
+        // each user's roles with all their permissions made thousands of records only to look for one of them
+        return self::names($business_id, function ($q) use ($permission, $admins, $admin_doctors) {
+            $q->where(fn ($a) => $a->whereIn('id', $admins)->whereIn('id', $admin_doctors));
+            if ($permission) {
+                $q->orWhere(fn ($d) => $d->whereNotIn('id', $admins)->where(fn ($h) => $h
+                    ->whereIn('id', self::holders(DB::table('role_has_permissions')->where('permission_id', $permission)->select('role_id')))
+                    ->orWhereIn('id', DB::table('model_has_permissions')->where('model_type', User::class)->where('permission_id', $permission)->select('model_id'))));
+            }
+        });
     }
 
     /** Admin users of the business: [user_id => display name]. */
     public static function admins($business_id)
     {
+        return self::names($business_id, fn ($q) => $q->whereIn('id', self::holders(DB::table('roles')->where('name', 'Admin#'.$business_id)->select('id'))));
+    }
+
+    /** The users who have one of these roles (a query of user ids). */
+    private static function holders($roles)
+    {
+        return DB::table('model_has_roles')->where('model_type', User::class)->whereIn('role_id', $roles)->select('model_id');
+    }
+
+    /** [user_id => display name] of the business's working staff who answer $who, by first name. */
+    private static function names($business_id, callable $who): array
+    {
         return User::where('business_id', $business_id)
             ->where('status', 'active')
             ->where('user_type', 'user')
+            ->where($who)
             ->orderBy('first_name')
-            ->with('roles')
-            ->get()
-            ->filter(function ($user) use ($business_id) {
-                return $user->hasRole('Admin#'.$business_id);
-            })
-            ->mapWithKeys(function ($user) {
-                return [$user->id => trim($user->user_full_name)];
-            })
+            ->get(['id', 'surname', 'first_name', 'last_name'])
+            ->mapWithKeys(fn ($user) => [$user->id => trim($user->user_full_name)])
             ->toArray();
     }
 
