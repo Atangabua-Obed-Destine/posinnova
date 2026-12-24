@@ -130,6 +130,67 @@ class MonthEndControl
         return $d;
     }
 
+    /** A day with nothing to look into, for byDay(). */
+    const NO_CHECKS = ['voided' => ['n' => 0, 'total' => 0.0], 'below_cost' => ['n' => 0, 'total' => 0.0], 'big_discounts' => ['n' => 0, 'total' => 0.0],
+        'till_short' => ['n' => 0, 'total' => 0.0], 'stock_losses' => ['n' => 0, 'total' => 0.0]];
+
+    /**
+     * The same lists as the checklist, counted per day (for the owner of several shops, App\EdutrustPay\Trade):
+     * ['2026-12-24' => ['voided' => ['n', 'total'], 'below_cost', 'big_discounts', 'till_short', 'stock_losses']].
+     */
+    public function byDay($business_id, Carbon $s, Carbon $e): array
+    {
+        $this->bid = (int) $business_id;
+        $this->loc = null;
+        $this->perm = 'all';
+        $this->S = $s->format('Y-m-d');
+        $this->E = $e->format('Y-m-d');
+        $out = [];
+        $add = function (string $what, $day, $amount) use (&$out) {
+            $k = $day->format('Y-m-d');
+            $out[$k] ??= self::NO_CHECKS;
+            $out[$k][$what]['n']++;
+            $out[$k][$what]['total'] += abs((float) $amount);
+        };
+        foreach ($this->deleted()['all'] as $x) {
+            if ($x['kind'] === 'sell') {
+                $add('voided', $x['at'], $x['amount']);
+            }
+        }
+        foreach ($this->discounts(self::discountPct($business_id))['all'] as $x) {
+            $add('big_discounts', $x['date'], $x['discount']);
+        }
+        $suspect = [];
+        try {
+            $suspect = array_column((new BusinessInsights($this->tu))->costCheck($business_id, null, $this->S, $this->E, 'all')['suspect'], 'vid');
+        } catch (\Throwable $ex) {
+            // the cost check only leaves out mistyped purchase prices
+        }
+        foreach ($this->belowCost($suspect)['all'] as $x) {
+            $add('below_cost', $x['date'], $x['loss']);
+        }
+        foreach ($this->cash()['all'] as $x) {
+            if ($x['state'] === 'short') {
+                $add('till_short', $x['closed'], $x['diff']);
+            }
+        }
+        foreach ($this->adjustments()['all'] as $x) {
+            if ($x['amount'] - $x['recovered'] > 0.005) {
+                $add('stock_losses', $x['date'], $x['amount'] - $x['recovered']);
+            }
+        }
+
+        return $out;
+    }
+
+    /** The tills open now and the cash that should be in them. */
+    public function openTills($business_id, Carbon $now): array
+    {
+        $ids = DB::table('cash_registers')->where('business_id', $business_id)->where('status', 'open')->where('created_at', '<=', $now->toDateTimeString())->pluck('id');
+
+        return ['n' => $ids->count(), 'cash' => $ids->sum(fn ($id) => max(0, CashCount::expected($id)))];
+    }
+
     // ------------------------------------------------------------------ helpers
 
     protected function scoped($q, $col)

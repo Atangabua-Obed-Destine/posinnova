@@ -485,6 +485,13 @@ class AdminSidebarMenu
                 )->order($ord(35, 5.45));
             }
 
+            // PosInnova: goods between two shops of one owner, each with its own install (App\EdutrustPay\Trade\Moves)
+            if (\App\Http\Controllers\ShopMoveController::allowed() && \App\EdutrustPay\Trade\Moves::on((int) auth()->user()->business_id)) {
+                $menu->url(url('shop-moves'), __('shopmoves.menu'), ['icon' => '<svg aria-hidden="true" class="tw-size-5 tw-shrink-0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+              <path stroke="none" d="M0 0h24v24H0z" fill="none"/><path d="M3 21v-11l4 -4l4 4v11"/><path d="M13 21v-11l4 -4l4 4v11"/><path d="M3 21h18"/><path d="M9 3h6m-2 -2l2 2l-2 2"/>
+              </svg>', 'active' => request()->segment(1) == 'shop-moves'])->order($ord(35.1, 5.451));
+            }
+
             //stock adjustment dropdown
             if (in_array('stock_adjustment', $enabled_modules) && (auth()->user()->can('stock_adjustment.view') || auth()->user()->can('stock_adjustment.create') || auth()->user()->can('view_own_stock_adjustment'))) {
                 $menu->dropdown(
@@ -1457,7 +1464,7 @@ class AdminSidebarMenu
                         if (\App\Http\Controllers\EdutrustPayController::allowed()) {
                             $sub->url(
                                 action([\App\Http\Controllers\EdutrustPayController::class, 'index']),
-                                __('edutrustpay.menu'),
+                                \App\Http\Controllers\EdutrustPayController::word((int) auth()->user()->business_id, 'menu'),
                                 ['icon' => '', 'active' => request()->segment(1) == 'diocesan-console']
                             );
                         }

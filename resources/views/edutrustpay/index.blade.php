@@ -1,10 +1,10 @@
 @extends('layouts.app')
-@section('title', __('edutrustpay.title'))
+@section('title', $w('title'))
 
 @section('content')
 <section class="content-header">
-    <h1 class="tw-text-xl md:tw-text-3xl tw-font-bold tw-text-black">@lang('edutrustpay.title')
-        <small class="tw-text-gray-600">@lang('edutrustpay.subtitle')</small>
+    <h1 class="tw-text-xl md:tw-text-3xl tw-font-bold tw-text-black">{{ $w('title') }}
+        <small class="tw-text-gray-600">{{ $w('subtitle') }}</small>
     </h1>
 </section>
 
@@ -12,10 +12,10 @@
     <div class="row">
         <div class="col-md-7">
             @component('components.widget', ['class' => 'box-primary', 'title' => __('edutrustpay.connection')])
-                <p style="margin-top:0;">@lang('edutrustpay.intro')</p>
+                <p style="margin-top:0;">{{ $w('intro') }}</p>
 
                 @if (! $hasLedger)
-                    <div class="callout callout-warning"><i class="fas fa-exclamation-triangle"></i> @lang('edutrustpay.no_ledger')</div>
+                    <div class="callout callout-warning"><i class="fas fa-exclamation-triangle"></i> {{ $w('no_ledger') }}</div>
                 @endif
 
                 @if ($errors->any())
@@ -32,7 +32,7 @@
                         <p class="help-block">@lang('edutrustpay.endpoint_help')</p>
                     </div>
                     <div class="form-group @error('institution_ref') has-error @enderror">
-                        <label for="etp_ref">@lang('edutrustpay.institution_ref')</label>
+                        <label for="etp_ref">{{ $w('institution_ref') }}</label>
                         <input type="text" class="form-control" id="etp_ref" name="institution_ref" required maxlength="64"
                                placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" value="{{ old('institution_ref', $setting->institution_ref) }}">
                     </div>
@@ -50,9 +50,9 @@
                     <div class="checkbox">
                         <label>
                             <input type="checkbox" name="enabled" value="1" id="etp_enabled" {{ old('enabled', $setting->enabled) ? 'checked' : '' }}>
-                            <strong>@lang('edutrustpay.enabled')</strong>
+                            <strong>{{ $w('enabled') }}</strong>
                         </label>
-                        <p class="help-block">@lang('edutrustpay.enabled_help')</p>
+                        <p class="help-block">{{ $w('enabled_help') }}</p>
                     </div>
                     <button type="submit" class="tw-dw-btn tw-dw-btn-primary tw-text-white" id="etp_save">@lang('messages.save')</button>
                 {!! Form::close() !!}
@@ -63,7 +63,7 @@
             @component('components.widget', ['class' => 'box-solid', 'title' => __('edutrustpay.status')])
                 <table class="table table-condensed" style="margin-bottom:10px;">
                     <tr>
-                        <th>@lang('edutrustpay.state')</th>
+                        <th>{{ $w('state') }}</th>
                         <td id="etp_state">
                             @if (! $setting->isConfigured())
                                 <span class="label label-default">@lang('edutrustpay.state_not_set')</span>
@@ -93,6 +93,29 @@
                             @if ($scheduler !== 'running')<br><small>@lang('edutrustpay.scheduler_help')</small>@endif
                         </td>
                     </tr>
+                    @if ($owner && $setting->group_state)
+                        <tr>
+                            <th>@lang('edutrustpay.shop_day')</th>
+                            <td id="etp_shop_day">@if ($setting->trade_sent_at){{ @format_datetime($setting->trade_sent_at) }}@else<span class="text-muted">—</span>@endif</td>
+                        </tr>
+                        <tr>
+                            <th>@lang('edutrustpay.shop_stock')</th>
+                            <td id="etp_shop_stock">@if ($setting->stock_sent_at){{ @format_datetime($setting->stock_sent_at) }}@else<span class="text-muted">—</span>@endif</td>
+                        </tr>
+                        <tr>
+                            <th>@lang('edutrustpay.shop_others')</th>
+                            <td id="etp_shop_others">
+                                @if ($setting->group_state === 'on' && $setting->sisters)
+                                    @foreach ($setting->sisters as $s)
+                                        <div>{{ \App\Http\Controllers\ShopMoveController::stockWords($s) }}</div>
+                                    @endforeach
+                                    <a href="{{ url('shop-moves') }}">@lang('shopmoves.menu')</a>
+                                @else
+                                    <small class="text-muted">@lang('edutrustpay.shop_alone')</small>
+                                @endif
+                            </td>
+                        </tr>
+                    @endif
                     <tr>
                         <th>@lang('edutrustpay.waiting')</th>
                         <td>{{ $pending }} @if ($failed) · <span class="text-danger">{{ trans_choice('edutrustpay.failed_n', $failed, ['n' => $failed]) }}</span>@endif</td>
@@ -109,7 +132,7 @@
                     @if ($setting->enabled)
                         <form method="POST" action="{{ action([\App\Http\Controllers\EdutrustPayController::class, 'sendNow']) }}" style="display:inline-block;" id="etp_send_form">
                             @csrf
-                            <button type="submit" class="tw-dw-btn tw-dw-btn-primary tw-dw-btn-sm tw-text-white" id="etp_send"><i class="fas fa-paper-plane"></i> @lang('edutrustpay.send_now', ['months' => implode(', ', array_map(fn ($m) => \Carbon\Carbon::createFromFormat('!Y-m', $m)->translatedFormat('M Y'), $months))])</button>
+                            <button type="submit" class="tw-dw-btn tw-dw-btn-primary tw-dw-btn-sm tw-text-white" id="etp_send" style="height:auto;min-height:2rem;white-space:normal;padding-top:6px;padding-bottom:6px;"><i class="fas fa-paper-plane"></i> {{ $w('send_now', ['months' => implode(', ', array_map(fn ($m) => \Carbon\Carbon::createFromFormat('!Y-m', $m)->translatedFormat('M Y'), $months))]) }}</button>
                         </form>
                     @endif
                     @if ($failed)
@@ -137,8 +160,8 @@
                         @foreach ($items as $it)
                             <tr>
                                 <td>@lang('edutrustpay.kind_'.$it->kind)</td>
-                                <td>{{ $it->period ? \Carbon\Carbon::createFromFormat('!Y-m', $it->period)->translatedFormat('F Y') : '—' }}</td>
-                                <td>{{ $it->kind === 'heartbeat' ? '—' : $it->sequence }}</td>
+                                <td>{{ preg_match('/^\d{4}-\d{2}$/', (string) $it->period) ? \Carbon\Carbon::createFromFormat('!Y-m', $it->period)->translatedFormat('F Y') : '—' }}</td>
+                                <td>{{ in_array($it->kind, ['heartbeat', 'trade', 'stock', 'move'], true) ? '—' : $it->sequence }}</td>
                                 <td>
                                     @if ($it->status === 'delivered')
                                         <span class="label label-success">@lang('edutrustpay.delivered')</span>
@@ -160,7 +183,7 @@
     @endcomponent
 
     {{-- PosInnova: the statistics pages the console links to, and who from the health service may open them --}}
-    @if(\App\Utils\Oversight::available())
+    @if(! $owner && \App\Utils\Oversight::available())
     @php
         $ov_bid = (int) session('user.business_id');
         $ov_grants = DB::table('oversight_grants as g')->join('users as u', 'u.id', '=', 'g.user_id')->where('g.business_id', $ov_bid)->whereNull('g.revoked_at')
@@ -218,8 +241,8 @@
         e.preventDefault();
         var form = this;
         swal({
-            title: @json(__('edutrustpay.confirm_title')),
-            text: @json(__('edutrustpay.confirm_text')),
+            title: @json($w('confirm_title')),
+            text: @json($w('confirm_text')),
             icon: 'warning',
             buttons: [@json(__('messages.cancel')), @json(__('edutrustpay.confirm_yes'))],
         }).then(function (ok) {

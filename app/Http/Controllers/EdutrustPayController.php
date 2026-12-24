@@ -8,6 +8,7 @@ use App\EdutrustPay\Models\Setting;
 use App\EdutrustPay\OutboxService;
 use App\EdutrustPay\SchedulerPulse;
 use App\EdutrustPay\Settings;
+use App\EdutrustPay\Trade\Sender;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -27,6 +28,22 @@ class EdutrustPayController extends Controller
 
         return $u->can('superadmin') || $u->can('edutrustpay.manage')
             || $u->hasRole('Admin#'.request()->session()->get('user.business_id'));
+    }
+
+    /** A shop reports to its owner, not to a diocese: until its console says it does not follow shops (contract 1.11), the page speaks to an owner. */
+    public static function forOwner(int $bid): bool
+    {
+        try {
+            return Sender::isShop($bid) && Setting::forBusiness($bid)->group_state !== 'unsupported';
+        } catch (\Throwable $e) {
+            return false;
+        }
+    }
+
+    /** The page's words, for an owner or for a diocese. */
+    public static function word(int $bid, string $key, array $with = []): string
+    {
+        return __('edutrustpay.'.(self::forOwner($bid) && trans()->has('edutrustpay.shop_'.$key) ? 'shop_' : '').$key, $with);
     }
 
     private function bid(): int
@@ -55,6 +72,8 @@ class EdutrustPayController extends Controller
             'schedulerSeen' => SchedulerPulse::lastSeen(),
             'defaultEndpoint' => config('edutrustpay.default_endpoint'),
             'months' => self::sendMonths($bid),
+            'owner' => self::forOwner($bid),
+            'w' => fn (string $key, array $with = []) => self::word($bid, $key, $with),
         ]);
     }
 
@@ -83,9 +102,12 @@ class EdutrustPayController extends Controller
         if (filled($data['secret'] ?? null)) {
             $setting->secret_ciphertext = trim($data['secret']);
         }
+        if ($setting->isDirty(['endpoint', 'institution_ref'])) { // another console, or another place on it: everything is asked and sent afresh
+            $setting->forceFill(['group_state' => null, 'group_checked_at' => null, 'sisters' => null, 'trade_hash' => null, 'trade_sent_at' => null, 'trade_full_on' => null, 'trade_backfilled_on' => null, 'stock_hash' => null, 'stock_sent_at' => null]);
+        }
         $setting->save();
 
-        return redirect()->action([self::class, 'index'])->with('status', ['success' => 1, 'msg' => __('edutrustpay.saved')]);
+        return redirect()->action([self::class, 'index'])->with('status', ['success' => 1, 'msg' => self::word($bid, 'saved')]);
     }
 
     /** Sends a signed heartbeat: proves the address, the key and the clock in one go. */
@@ -111,9 +133,14 @@ class EdutrustPayController extends Controller
     {
         $bid = $this->bid();
         if (! Settings::isReporting($bid)) {
-            return back()->with('status', ['success' => 0, 'msg' => __('edutrustpay.not_on')]);
+            return back()->with('status', ['success' => 0, 'msg' => self::word($bid, 'not_on')]);
         }
+        // a shop: its days, its stock and the news from the other shops, whatever its accounts
+        $shop = Sender::isShop($bid) ? (app(Sender::class)->run($bid, true)['sent'] ?? null) : null;
         if (! DB::table('chart_of_accounts')->where('business_id', $bid)->exists()) {
+            if ($shop) {
+                return back()->with('status', ['success' => $shop['failed'] ? 0 : 1, 'msg' => __('edutrustpay.sent_summary', ['delivered' => $shop['delivered'], 'waiting' => $shop['deferred'], 'failed' => $shop['failed']])]);
+            }
             return back()->with('status', ['success' => 0, 'msg' => __('edutrustpay.no_ledger')]);
         }
         // PosInnova (safety step 2): a finished month whose health reports nobody confirmed goes without them
@@ -131,6 +158,9 @@ class EdutrustPayController extends Controller
             }
         }
         $res = $outbox->flush($bid);
+        foreach ($shop ?? [] as $k => $n) {
+            $res[$k] += $n;
+        }
         $msg = __('edutrustpay.sent_summary', ['delivered' => $res['delivered'], 'waiting' => $res['deferred'], 'failed' => $res['failed']]);
         if ($problems) {
             $msg .= ' '.implode(' · ', array_slice($problems, 0, 3));

@@ -55,10 +55,13 @@ class Activity
         // branches: goods on the road to receive, items another branch asks for (BranchTransfers)
         $branch = BranchTransfers::bubbleOn($user, $business_id);
 
+        // the owner's other shops, each on its own install: goods on the way, asked for, refused, lost on the road (Trade\Moves)
+        $sister = \App\EdutrustPay\Trade\MoveBubble::on($user, $business_id);
+
         // the business's own subscription ending; for the administrator, a Mobile Money payment to look at (SubscriptionPay)
         $plan = SubscriptionPay::bubbleOn($user, $business_id);
 
-        return ($clinic || $channel || $remind || $hi || $count || $tests || $hotel || $rfq || $shop || $branch || $plan) ? ['clinic' => $clinic, 'channel' => $channel, 'remind' => $remind, 'hi' => $hi, 'count' => $count, 'tests' => $tests, 'hotel' => $hotel, 'rfq' => $rfq, 'shop' => $shop, 'branch' => $branch, 'plan' => $plan] : null;
+        return ($clinic || $channel || $remind || $hi || $count || $tests || $hotel || $rfq || $shop || $branch || $sister || $plan) ? ['clinic' => $clinic, 'channel' => $channel, 'remind' => $remind, 'hi' => $hi, 'count' => $count, 'tests' => $tests, 'hotel' => $hotel, 'rfq' => $rfq, 'shop' => $shop, 'branch' => $branch, 'sister' => $sister, 'plan' => $plan] : null;
     }
 
     /** Reminders are on unless the business switched them off (Business settings). */
@@ -137,6 +140,13 @@ class Activity
                 $items = array_merge($items, BranchTransfers::bubble($user, $business_id));
             } catch (\Throwable $e) {
                 \Illuminate\Support\Facades\Log::warning('Activity: branch transfer items failed', ['error' => $e->getMessage()]);
+            }
+        }
+        if (! empty($src['sister'])) {
+            try {
+                $items = array_merge($items, \App\EdutrustPay\Trade\MoveBubble::items($user, (int) $business_id));
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Activity: items from the other shops failed', ['error' => $e->getMessage()]);
             }
         }
         if (! empty($src['plan'])) {

@@ -97,7 +97,7 @@ class LedgerSync
         $map = $t ? TransactionMapping::where('transaction_type', $t->type)->where('transaction_id', $id)->first()
                   // a document's mapping: never a payment's or a Payment Accounts movement's (their ids are another series)
                   : TransactionMapping::whereNotIn('transaction_type', ['payment', 'account_transaction', 'income'])->where('transaction_id', $id)->first();
-        if (! $t || ! in_array($t->type, PostingRules::TYPES)) {
+        if (! $t || ! PostingRules::posts($t)) {
             return $map ? $this->apply($map, null, 'doc', $id) : 'none';
         }
         if (! $map && $this->isHistory($t->transaction_date)) {
@@ -339,7 +339,7 @@ class LedgerSync
         $started = now();
 
         // documents: not mapped yet, or changed
-        $q = DB::table('transactions as t')->where('t.business_id', $bid)->whereIn('t.type', PostingRules::TYPES)
+        $q = PostingRules::posting(DB::table('transactions as t')->where('t.business_id', $bid), 't')
             ->where('t.transaction_date', '>=', $from)
             ->leftJoin('transaction_mappings as m', function ($j) use ($bid) {
                 $j->on('m.transaction_id', '=', 't.id')->on('m.transaction_type', '=', 't.type')->where('m.business_id', $bid);
@@ -464,7 +464,7 @@ class LedgerSync
         };
 
         $skipped = [];
-        DB::table('transactions')->where('business_id', $bid)->whereIn('type', PostingRules::TYPES)
+        PostingRules::posting(DB::table('transactions')->where('business_id', $bid))
             ->where('transaction_date', '<', $this->postFrom)->orderBy('id')
             ->chunk(500, function ($rows) use ($add, &$skipped) {
                 foreach ($rows as $t) {

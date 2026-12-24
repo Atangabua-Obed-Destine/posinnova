@@ -34,7 +34,7 @@ class BranchTransfers
     /** May this user act for this branch (send from it / receive into it)? */
     public static function mine($user, $location_id): bool
     {
-        $p = $user->permitted_locations();
+        $p = $user->permitted_locations($user->business_id);
 
         return $p === 'all' || in_array((int) $location_id, array_map('intval', (array) $p), true);
     }
@@ -95,9 +95,9 @@ class BranchTransfers
                 $pu->updateProductQuantity($purchase->location_id, $line->product_id, $line->variation_id, $line->quantity, 0, null, false);
             }
         }
+        $purchase->status = 'received'; // before the next line, which passes over a purchase that has not arrived
         $pu->adjustStockOverSelling($purchase);
         self::sellHere($purchase);
-        $purchase->status = 'received';
         $note = trim((string) $note);
         $stamp = __('branchx.received_by', ['name' => optional($user)->user_full_name ?? optional($user)->first_name ?? '', 'when' => now()->format('d/m/Y H:i')]);
         $purchase->additional_notes = trim(($purchase->additional_notes ? $purchase->additional_notes."\n" : '').$stamp.($note !== '' ? ': '.$note : ''));
@@ -129,7 +129,7 @@ class BranchTransfers
         if (! $user || ! $user->can('stock_transfer.update') || self::branchCount($business_id) < 2) {
             return [];
         }
-        $p = $user->permitted_locations();
+        $p = $user->permitted_locations($user->business_id);
         $mineQ = fn ($q, $col) => $p === 'all' ? $q : $q->whereIn($col, (array) $p);
 
         $receive = $mineQ(DB::table('transactions as s')

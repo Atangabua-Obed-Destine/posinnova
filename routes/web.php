@@ -837,6 +837,18 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::post('stock-transfers/update-status/{id}', [StockTransferController::class, 'updateStatus']);
     Route::resource('stock-transfers', StockTransferController::class);
 
+    // PosInnova: goods between two shops of one owner that each have their own install (App\EdutrustPay\Trade\Moves)
+    Route::get('shop-moves', [\App\Http\Controllers\ShopMoveController::class, 'index']);
+    Route::post('shop-moves', [\App\Http\Controllers\ShopMoveController::class, 'store']);
+    Route::post('shop-moves/sync', [\App\Http\Controllers\ShopMoveController::class, 'sync']);
+    Route::get('shop-moves/products', [\App\Http\Controllers\ShopMoveController::class, 'products']);
+    Route::get('shop-moves/advice', [\App\Http\Controllers\ShopMoveController::class, 'advice']);
+    Route::post('shop-moves/{id}/send', [\App\Http\Controllers\ShopMoveController::class, 'sendAsked']);
+    Route::post('shop-moves/{id}/refuse', [\App\Http\Controllers\ShopMoveController::class, 'refuse']);
+    Route::post('shop-moves/{id}/receive', [\App\Http\Controllers\ShopMoveController::class, 'receive']);
+    Route::post('shop-moves/{id}/cancel', [\App\Http\Controllers\ShopMoveController::class, 'cancel']);
+    Route::post('shop-moves/{id}/seen', [\App\Http\Controllers\ShopMoveController::class, 'seen']);
+
     /*
     |------------------------------------------------------------------
     | Hospital module (gated per-controller by `hospital` enabled_module)

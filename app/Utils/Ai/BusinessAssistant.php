@@ -302,6 +302,10 @@ class BusinessAssistant
             if ($named) {
                 $msg .= "\n\nPRODUCTS NAMED (JSON): " . json_encode($named, JSON_UNESCAPED_UNICODE);
             }
+            $shops = \App\EdutrustPay\Trade\SisterStock::facts((int) $business_id);
+            if ($shops) {
+                $msg .= "\n\nOTHER SHOPS OF THE SAME OWNER (JSON): " . json_encode($shops, JSON_UNESCAPED_UNICODE);
+            }
             // the customers the question is about (this question first, else the last one asked)
             $people = $ctx->customers($question);
             if (! $people && $history) {

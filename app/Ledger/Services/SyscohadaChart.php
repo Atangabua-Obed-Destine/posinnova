@@ -38,6 +38,8 @@ class SyscohadaChart
             ['16', 'Loans and similar debts', 'Emprunts et dettes assimilées', '1', 'liability', 'credit', 'h'],
             ['162', 'Bank loans', 'Emprunts auprès des établissements de crédit', '16', 'liability', 'credit', 'd'],
             ['165', 'Deposits and guarantees received', 'Dépôts et cautionnements reçus', '16', 'liability', 'credit', 'd'],
+            ['18', 'Accounts between shops of the group', 'Comptes de liaison des établissements', '1', 'liability', 'credit', 'h'],
+            ['185', 'Goods moved between shops of the group', 'Comptes permanents non bloqués des établissements et succursales', '18', 'liability', 'credit', 'd'],
 
             // ---- Class 2: Fixed assets --------------------------------------------------
             ['2', 'Fixed assets', 'Comptes d\'actif immobilisé', null, 'asset', 'debit', 'h'],

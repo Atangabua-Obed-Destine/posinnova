@@ -21,6 +21,11 @@ class Setting extends Model
         'last_test_ok' => 'boolean',
         'last_tested_at' => 'datetime',
         'secret_ciphertext' => 'encrypted',
+        // several shops of one owner (App\EdutrustPay\Trade)
+        'group_checked_at' => 'datetime',
+        'sisters' => 'array',
+        'trade_sent_at' => 'datetime',
+        'stock_sent_at' => 'datetime',
     ];
 
     public static function forBusiness(int $businessId): self

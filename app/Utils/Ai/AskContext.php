@@ -169,6 +169,12 @@ class AskContext
             ->whereIn('pl.variation_id', $vids)->whereNotNull('pl.exp_date')
             ->whereRaw('(pl.quantity - pl.quantity_sold - pl.quantity_adjusted - pl.quantity_returned) > 0')
             ->groupBy('pl.variation_id')->selectRaw('pl.variation_id, MIN(pl.exp_date) d')->pluck('d', 'variation_id');
+        $shops = [];
+        try {
+            $shops = \App\EdutrustPay\Trade\SisterStock::of($this->bid, $vids, true); // the owner's other shops, each on its own install
+        } catch (\Throwable $e) {
+            $shops = [];
+        }
         $out = [];
         foreach ($q as $p) {
             $price = (float) $p->sell_price_inc_tax;
@@ -179,7 +185,8 @@ class AskContext
                 'stock_now' => $p->enable_stock ? round((float) ($stock[$p->vid] ?? 0), 1) : 'not tracked', 'alert_quantity' => $p->alert_quantity === null ? null : (float) $p->alert_quantity,
                 'sold_last_30_days' => ['qty' => round((float) ($s30[$p->vid]->q ?? 0), 1), 'sales' => self::r($s30[$p->vid]->v ?? 0)],
                 'sold_last_90_days' => ['qty' => round((float) ($s90[$p->vid]->q ?? 0), 1), 'sales' => self::r($s90[$p->vid]->v ?? 0)],
-                'last_sold' => isset($last[$p->vid]) ? substr($last[$p->vid], 0, 10) : null, 'next_expiry' => $exp[$p->vid] ?? null];
+                'last_sold' => isset($last[$p->vid]) ? substr($last[$p->vid], 0, 10) : null, 'next_expiry' => $exp[$p->vid] ?? null]
+                + (isset($shops[$p->vid]) ? ['stock_in_other_shops' => array_column($shops[$p->vid], 'qty', 'name')] : []);
         }
 
         return $out;

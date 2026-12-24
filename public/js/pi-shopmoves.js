@@ -1,0 +1,229 @@
+/* PosInnova: goods between two shops of one owner (shop-moves). Every action is kept here first; the other shop is told by sync(). */
+$(function () {
+    'use strict';
+    var cfg = JSON.parse(document.getElementById('sm_cfg').textContent), T = cfg.t;
+    var $lists = $('#sm_lists'), $sheet = $('#sm_sheet'), $msg = $('#sm_msg');
+    var held = null, syncing = false, again = false, timer = null;
+    var esc = function (s) { return $('<i>').text(s === null || s === undefined ? '' : s).html().replace(/"/g, '&quot;'); };
+    var say = function (key, map) { var s = T[key] || ''; $.each(map || {}, function (k, v) { s = s.replace(':' + k, function () { return v; }); }); return s; };
+    var num = function (v) { var n = parseFloat(String(v).replace(/\s/g, '').replace(',', '.')); return isNaN(n) ? null : Math.round(n * 1000) / 1000; };
+
+    function tell(ok, text) {
+        $msg.prop('hidden', !text).toggleClass('bad', !ok).text(text || '');
+        if (text) { $msg[0].scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+    }
+
+    // ---------------------------------------------------------------- the lists
+
+    // News never closes a panel somebody is filling in: it is shown once the panel is closed
+    function busy() { return $lists.find('.sm-panel:not([hidden])').length > 0; }
+    function draw(html, force) {
+        if (html === undefined || html === null) { return; }
+        if (!force && busy()) { held = html; return; }
+        held = null;
+        if ($lists.data('was') !== html) { $lists.html(html).data('was', html); }
+    }
+    function shut($p) {
+        $p.prop('hidden', true).closest('.sm-card').children('.sm-do').show();
+        if (held !== null && !busy()) { draw(held); }
+    }
+
+    $lists.on('click', '[data-open]', function () {
+        var $c = $(this).closest('.sm-card');
+        $lists.find('.sm-panel').prop('hidden', true);
+        $lists.find('.sm-card').children('.sm-do').show();
+        $c.children('.sm-do').hide();
+        $c.find('[data-panel="' + $(this).data('open') + '"]').prop('hidden', false);
+        $c.find('.sm-n').each(function () { mark($(this)); });
+    });
+    $lists.on('click', '[data-shut]', function () { shut($(this).closest('.sm-panel')); });
+
+    function mark($n) {
+        var m = num($n.closest('.sm-qty').data('max')), v = num($n.val());
+        $n.toggleClass('less', $n.closest('[data-panel=receive]').length > 0 && (v === null || v < m));
+    }
+    $lists.on('click', '.sm-st', function () {
+        var $q = $(this).closest('.sm-qty'), $n = $q.find('.sm-n'), v = (num($n.val()) || 0) + parseInt($(this).data('d'), 10);
+        if ($n.prop('disabled')) { return; }
+        $n.val(Math.max(0, Math.min(num($q.data('max')), Math.round(v * 1000) / 1000)));
+        mark($n);
+    });
+    $lists.on('input', '.sm-n', function () { mark($(this)); });
+
+    $lists.on('click', '[data-do]', function () {
+        var $b = $(this), what = $b.data('do'), $p = $b.closest('.sm-panel'), id = $b.closest('[data-id]').data('id'), $e = $p.find('.sm-err'), lines = [];
+        $p.find('.sm-line').each(function () {
+            var $l = $(this), n = num($l.find('.sm-n').val()), row = { sku: String($l.attr('data-sku')), qty: n === null ? '' : n };
+            if ($l.find('.sm-same').is(':checked')) { row.same = 1; }
+            if ($l.find('.sm-price').length) { row.price = num($l.find('.sm-price').val()) || ''; }
+            lines.push(row);
+        });
+        $e.prop('hidden', true);
+        $b.prop('disabled', true);
+        $.ajax({ url: cfg.url + '/' + id + '/' + what, method: 'POST', dataType: 'json', data: { lines: lines, note: $p.find('.sm-pnote').val() || '', location_id: $p.find('.sm-place').val() || '' } })
+            .done(function (r) {
+                if (r.ok) {
+                    draw(r.html, true);
+                    if (r.msg) { tell(true, r.msg); }
+                    if (what !== 'seen') { sync(); advice(); }
+                } else {
+                    $b.prop('disabled', false);
+                    $e.text(r.msg).prop('hidden', false)[0].scrollIntoView({ block: 'nearest' });
+                    if (r.html) { held = r.html; } // it may have moved on: the page shows it when the panel is closed
+                }
+            })
+            .fail(function (x) {
+                var t = (x.responseJSON && x.responseJSON.message) || T.wrong;
+                $b.prop('disabled', false);
+                if ($e.length) { $e.text(t).prop('hidden', false); } else { tell(false, t); }
+            });
+    });
+
+    // ---------------------------------------------------------------- news from the other shops
+
+    function net(ok) {
+        $('#sm_net').toggleClass('ok', ok).toggleClass('off', !ok).html('<i class="fas ' + (ok ? 'fa-check-circle' : 'fa-exclamation-triangle') + '"></i> <span>' + esc(ok ? T.updated : T.no_net) + '</span>');
+    }
+    function sync() {
+        if (!cfg.on) { return; }
+        if (syncing) { again = true; return; }
+        syncing = true;
+        clearTimeout(timer);
+        $.ajax({ url: cfg.url + '/sync', method: 'POST', dataType: 'json', timeout: 45000 })
+            .done(function (r) {
+                draw(r.html);
+                net(!!r.online);
+                if (r.sisters && r.sisters.length) {
+                    $('#sm_asof').html($.map(r.sisters, function (s) { return '<span>' + esc(s.text) + '</span>'; }).join(''));
+                    if (!cfg.sisters.length) { window.location.reload(); } // the shops have just appeared
+                }
+            })
+            .fail(function () { net(false); })
+            .always(function () { syncing = false; if (again) { again = false; sync(); } else { timer = setTimeout(tick, 60000); } });
+    }
+    function tick() { if (document.hidden) { timer = setTimeout(tick, 60000); } else { sync(); } }
+
+    function advice() {
+        var $a = $('#sm_advice');
+        if (!cfg.sisters.length || !$('#sm_send').length) { return; }
+        $.getJSON(cfg.url + '/advice').done(function (list) {
+            $a.prop('hidden', !list.length).find('.sm-advs').html($.map(list, function (x, i) {
+                return '<div class="sm-adv"><i class="fas ' + esc(x.icon) + '"></i><span>' + esc(x.text) + '</span><button type="button" class="sm-btn sm" data-i="' + i + '">' + esc(x.button) + '</button></div>';
+            }).join('')).data('list', list);
+        });
+    }
+    $('#sm_advice').on('click', '[data-i]', function () {
+        var x = $(this).closest('.sm-advs').data('list')[$(this).data('i')];
+        compose(x.kind, x.ref, [{ id: x.id, name: x.name, max: x.max, qty: x.n }]);
+    });
+
+    // ---------------------------------------------------------------- choosing goods
+
+    var S = { kind: 'send', ref: null, cart: [], req: null }, back = null;
+    function shopName() { var s = $.grep(cfg.sisters, function (x) { return x.ref === S.ref; })[0]; return s ? s.name : ''; }
+    function compose(kind, ref, chosen) {
+        S = { kind: kind, ref: ref || (cfg.sisters.length === 1 ? cfg.sisters[0].ref : null), cart: chosen || [], req: null };
+        back = document.activeElement;
+        $('#sm_shops_w').prop('hidden', cfg.sisters.length === 1);
+        $('#sm_shops').html($.map(cfg.sisters, function (s) { return '<button type="button" class="sm-chip" data-ref="' + esc(s.ref) + '">' + esc(s.name) + '</button>'; }).join(''));
+        $('#sm_place_w').prop('hidden', Object.keys(cfg.places).length <= 1);
+        $('#sm_place_l').text(kind === 'ask' ? T.to_place : T.from_place);
+        $('#sm_q, #sm_note').val('');
+        $('#sm_sheet_e').prop('hidden', true);
+        $sheet.prop('hidden', false);
+        $('body').css('overflow', 'hidden');
+        shown();
+        if (window.innerWidth > 640) { $('#sm_q').trigger('focus'); }
+    }
+    function leave() {
+        $sheet.prop('hidden', true);
+        $('body').css('overflow', '');
+        if (back && back.focus) { back.focus(); }
+    }
+    function shown() {
+        var n = shopName();
+        $('#sm_sheet_t').text(n ? say(S.kind === 'ask' ? 'compose_ask' : 'compose_send', { shop: n }) : T[S.kind === 'ask' ? 'compose_ask_any' : 'compose_send_any']);
+        $('#sm_shops .sm-chip').each(function () { var on = $(this).attr('data-ref') === S.ref; $(this).toggleClass('on', on).attr('aria-pressed', on); });
+        $('#sm_go').text(T[S.kind === 'ask' ? 'do_ask' : 'do_send']);
+        cart();
+        find();
+    }
+    function cart() {
+        $('#sm_cart').html(S.cart.length ? $.map(S.cart, function (c, i) {
+            return '<div class="sm-line" data-i="' + i + '"><div class="sm-nm">' + esc(c.name) + '</div><div class="sm-qty">' +
+                '<button type="button" class="sm-st" data-d="-1" aria-label="' + esc(T.less) + '">−</button><input type="text" inputmode="decimal" class="sm-n" value="' + esc(c.qty) + '" aria-label="' + esc(c.name) + '">' +
+                '<button type="button" class="sm-st" data-d="1" aria-label="' + esc(T.more) + '">+</button><button type="button" class="sm-x" data-rm aria-label="' + esc(T.remove) + '"><i class="fas fa-trash"></i></button></div></div>';
+        }).join('') : '<div class="sm-none">' + esc(T.nothing_chosen) + '</div>');
+        ready();
+    }
+    function ready() { $('#sm_go').prop('disabled', !S.ref || !$.grep(S.cart, function (c) { return c.qty > 0; }).length); }
+    function find() {
+        var mine = S;
+        if (S.req) { S.req.abort(); }
+        if (!S.ref) { $('#sm_found').empty(); return; }
+        S.req = $.getJSON(cfg.url + '/products', { kind: S.kind, ref: S.ref, q: $('#sm_q').val(), location_id: $('#sm_place').val() }).done(function (rows) {
+            if (mine !== S) { return; }
+            var there = shopName(), $f = $('#sm_found').empty();
+            if (!rows.length) { $f.html('<div class="sm-none">' + esc(T.no_product) + '</div>'); }
+            $.each(rows, function (k, r) {
+                var on = $.grep(S.cart, function (c) { return c.id === r.id; }).length > 0;
+                var info = [say('here_n', { n: r.here === null ? '–' : r.here }), say('there_n', { shop: there, n: r.there === null ? '–' : r.there })];
+                if (S.kind === 'ask') { info.reverse(); }
+                $('<button type="button" class="sm-hit' + (on ? ' on' : '') + '"><span>' + esc(r.name) + '<small>' + esc(info.join(' · ')) + '</small></span><i class="fas ' + (on ? 'fa-check' : 'fa-plus') + '"></i></button>').data('r', r).appendTo($f);
+            });
+        });
+    }
+    var wait = null;
+    $('#sm_q').on('input', function () { clearTimeout(wait); wait = setTimeout(find, 250); });
+    $('#sm_place').on('change', function () { if (S.kind === 'send') { S.cart = []; cart(); } find(); });
+    $('#sm_shops').on('click', '.sm-chip', function () {
+        var ref = $(this).attr('data-ref');
+        if (ref !== S.ref) { S.ref = ref; if (S.kind === 'ask') { S.cart = []; } shown(); }
+    });
+    $('#sm_found').on('click', '.sm-hit', function () {
+        var r = $(this).data('r'), had = $.grep(S.cart, function (c) { return c.id === r.id; })[0];
+        if (had) { had.qty = Math.min(had.max, had.qty + 1); } else { S.cart.push({ id: r.id, name: r.name, max: r.max, qty: Math.min(1, r.max) }); }
+        $(this).addClass('on').find('i').attr('class', 'fas fa-check');
+        cart();
+    });
+    $('#sm_cart').on('click', '.sm-st', function () {
+        var $l = $(this).closest('.sm-line'), c = S.cart[$l.data('i')];
+        c.qty = Math.max(0, Math.min(c.max, Math.round((c.qty + parseInt($(this).data('d'), 10)) * 1000) / 1000));
+        $l.find('.sm-n').val(c.qty);
+        ready();
+    }).on('input', '.sm-n', function () {
+        S.cart[$(this).closest('.sm-line').data('i')].qty = num($(this).val()) || 0;
+        ready();
+    }).on('click', '[data-rm]', function () {
+        S.cart.splice($(this).closest('.sm-line').data('i'), 1);
+        cart();
+        find();
+    });
+    $('#sm_send').on('click', function () { compose('send'); });
+    $('#sm_ask').on('click', function () { compose('ask'); });
+    $('#sm_sheet_x').on('click', leave);
+    $sheet.on('mousedown', function (e) { if (e.target === this && !S.cart.length) { leave(); } });
+    $(document).on('keydown', function (e) { if (e.key === 'Escape' && !$sheet.prop('hidden')) { leave(); } });
+    $('#sm_go').on('click', function () {
+        var $b = $(this).prop('disabled', true), $e = $('#sm_sheet_e').prop('hidden', true), items = [];
+        $.each(S.cart, function (i, c) { if (c.qty > 0) { items.push({ id: c.id, qty: c.qty }); } });
+        $.ajax({ url: cfg.url, method: 'POST', dataType: 'json', data: { kind: S.kind, ref: S.ref, location_id: $('#sm_place').val(), note: $('#sm_note').val(), items: items } })
+            .done(function (r) {
+                if (!r.ok) { $e.text(r.msg).prop('hidden', false); $b.prop('disabled', false); return; }
+                leave();
+                draw(r.html, true);
+                tell(true, r.msg);
+                sync();
+                advice();
+            })
+            .fail(function (x) { $e.text((x.responseJSON && x.responseJSON.message) || T.wrong).prop('hidden', false); $b.prop('disabled', false); });
+    });
+
+    // ----------------------------------------------------------------
+    if (cfg.record) {
+        var $m = $('#sm_m' + cfg.record).addClass('flash');
+        if ($m.length) { $m[0].scrollIntoView({ block: 'center' }); setTimeout(function () { $m.removeClass('flash'); }, 4000); }
+    }
+    sync();
+    advice();
+});

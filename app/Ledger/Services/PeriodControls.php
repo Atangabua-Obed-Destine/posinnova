@@ -195,8 +195,7 @@ class PeriodControls
             $q->whereNull('m.id')->orWhere('m.status', 'failed');
         };
 
-        $documents = DB::table('transactions as t')
-            ->where('t.business_id', $bid)->whereIn('t.type', PostingRules::TYPES)
+        $documents = PostingRules::posting(DB::table('transactions as t')->where('t.business_id', $bid), 't')
             ->where('t.status', '!=', 'draft')
             ->whereDate('t.transaction_date', '>=', $from)->whereDate('t.transaction_date', '<=', $to)
             ->leftJoin('transaction_mappings as m', function ($j) use ($bid) {

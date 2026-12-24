@@ -52,6 +52,8 @@ return [
     'doc_opening_balance' => 'Opening balance',
     'doc_ledger_discount' => 'Discount',
     'doc_payment' => 'Payment',
+    'doc_sell_transfer' => 'Goods to another shop of the group',
+    'doc_purchase_transfer' => 'Goods from another shop of the group',
 
     // mapping types
     'map_customers' => 'Customers (receivable)',

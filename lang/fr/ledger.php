@@ -48,6 +48,8 @@ return [
     'doc_opening_balance' => 'Solde d\'ouverture',
     'doc_ledger_discount' => 'Remise',
     'doc_payment' => 'Paiement',
+    'doc_sell_transfer' => 'Marchandises vers une autre boutique du groupe',
+    'doc_purchase_transfer' => 'Marchandises d’une autre boutique du groupe',
 
     'map_customers' => 'Clients (créances)',
     'map_sale_goods' => 'Ventes de marchandises',

@@ -33,7 +33,7 @@ use Illuminate\Support\Facades\DB;
 class AccountMappingController extends LedgerController
 {
     /** The kinds of document the list shows (PostingRules::TYPES and payments). */
-    const LIST_TYPES = ['sell', 'sell_return', 'purchase', 'purchase_return', 'expense', 'opening_balance', 'ledger_discount', 'payment'];
+    const LIST_TYPES = ['sell', 'sell_return', 'purchase', 'purchase_return', 'expense', 'opening_balance', 'ledger_discount', 'sell_transfer', 'purchase_transfer', 'payment'];
 
     const MAX_ITEMS = 500;
 
@@ -271,7 +271,7 @@ class AccountMappingController extends LedgerController
     private function listQuery(array $f)
     {
         $b = Ledger::businessId();
-        $docs = DB::table('transactions as t')->where('t.business_id', $b)->whereIn('t.type', PostingRules::TYPES)
+        $docs = PostingRules::posting(DB::table('transactions as t')->where('t.business_id', $b), 't')
             ->leftJoin('transaction_mappings as m', function ($j) use ($b) {
                 $j->on('m.transaction_id', '=', 't.id')->on('m.transaction_type', '=', 't.type')->where('m.business_id', $b);
             })

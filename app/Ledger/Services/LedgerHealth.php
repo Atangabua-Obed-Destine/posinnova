@@ -290,12 +290,13 @@ class LedgerHealth
         // Documents and payments since the books started that were never posted
         $unposted = collect();
         if ($this->postFrom) {
-            $docs = DB::table('transactions as t')->where('t.business_id', $b)->whereIn('t.type', PostingRules::TYPES)
+            $docs = PostingRules::posting(DB::table('transactions as t')->where('t.business_id', $b), 't')
                 ->where('t.transaction_date', '>=', $this->postFrom)
                 ->where(function ($w) {
                     $w->where(fn ($q) => $q->where('t.type', 'sell')->where('t.status', 'final'))
                         ->orWhere(fn ($q) => $q->where('t.type', 'purchase')->where('t.status', 'received'))
-                        ->orWhereIn('t.type', ['sell_return', 'purchase_return', 'expense', 'opening_balance', 'ledger_discount']);
+                        ->orWhereIn('t.type', ['sell_return', 'purchase_return', 'expense', 'opening_balance', 'ledger_discount'])
+                        ->orWhereIn('t.type', PostingRules::SISTER);
                 })
                 ->where('t.final_total', '!=', 0)
                 ->whereNotExists(function ($q) use ($b) {
@@ -669,6 +670,8 @@ class LedgerHealth
             case 'payment': return ['url' => url('/payments/view-payment/'.$id), 'modal' => true];
             case 'expense': return ['url' => url('/expenses/'.$id.'/edit'), 'modal' => false];
             case 'income': return ['url' => url('/accounting/income/'.$id.'/edit'), 'modal' => false];
+            case 'sell_transfer':
+            case 'purchase_transfer': return ['url' => url('/shop-moves?tx='.$id), 'modal' => false];
             case 'opening_balance':
             case 'ledger_discount':
                 return $contactId ? ['url' => url('/contacts/'.$contactId), 'modal' => false] : null;

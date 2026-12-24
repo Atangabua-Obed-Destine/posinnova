@@ -20,6 +20,8 @@ use Illuminate\Support\Facades\DB;
  *   expense          Dr 6xx (by category), 4454 VAT             Cr 401 (supplier) / 4718
  *   opening balance  customer: Dr 411 Cr 4711; supplier: Dr 4711 Cr 401
  *   ledger discount  customer: Dr 673 Cr 411; supplier: Dr 401 Cr 773
+ *   goods to a sister shop with its own books    Dr 185 shops of the group  Cr 6011 (their cost)
+ *   goods from a sister shop                     Dr 6011  Cr 185  (put together, the shops' 185 cancel out)
  *   payment on a sale / opening balance     Dr cash   Cr 411    (change given back: the opposite)
  *   payment on a sale return                Dr 411    Cr cash
  *   payment on a purchase / expense         Dr 401    Cr cash
@@ -33,6 +35,21 @@ class PostingRules
 {
     /** Document types that post. */
     const TYPES = ['sell', 'sell_return', 'purchase', 'purchase_return', 'expense', 'opening_balance', 'ledger_discount'];
+
+    /** Goods moved to or from a sister shop that has its own install (App\EdutrustPay\Trade\Moves). Between two branches of ONE business nothing posts. */
+    const SISTER = ['sell_transfer', 'purchase_transfer'];
+
+    /** The documents that post, for a query on transactions (alias given). */
+    public static function posting($q, string $t = 'transactions')
+    {
+        return $q->where(fn ($w) => $w->whereIn($t.'.type', self::TYPES)
+            ->orWhere(fn ($s) => $s->whereIn($t.'.type', self::SISTER)->where($t.'.sub_type', \App\EdutrustPay\Trade\Moves::SUB_TYPE)));
+    }
+
+    public static function posts(object $t): bool
+    {
+        return in_array($t->type, self::TYPES) || (in_array($t->type, self::SISTER) && $t->sub_type === \App\EdutrustPay\Trade\Moves::SUB_TYPE);
+    }
 
     private $acc = [];   // mapping cache: type|key => account id
 
@@ -56,9 +73,44 @@ class PostingRules
             case 'expense': return $this->expense($t);
             case 'opening_balance': return $this->openingBalance($t);
             case 'ledger_discount': return $this->ledgerDiscount($t);
+            case 'sell_transfer':
+            case 'purchase_transfer': return self::posts($t) ? $this->sisterShop($t) : null;
         }
 
         return null;
+    }
+
+    /** Goods given to, or received from, another shop of the same owner: at their cost, never income. */
+    private function sisterShop(object $t): ?array
+    {
+        $total = round((float) $t->final_total, 2);
+        if ($total <= 0 || ! in_array($t->status, ['final', 'received'], true)) {
+            return null;
+        }
+        $out = $t->type === 'sell_transfer';
+
+        return $this->entry($t, 'general', [
+            $this->line($this->code('185') ?? $this->openGroupAccount(), $out ? $total : 0, $out ? 0 : $total, $this->label($t)),
+            $this->line($this->map('purchases'), $out ? 0 : $total, $out ? $total : 0, $this->label($t)),
+        ]);
+    }
+
+    /** Account 185, opened the first time it is needed (books set up before shops could be linked do not have it). */
+    private function openGroupAccount(): int
+    {
+        $parent = null;
+        foreach (SyscohadaChart::accounts() as [$code, $name, $fr, $up, $type, $normal, $cat]) {
+            if (! in_array($code, ['1', '18', '185'], true)) {
+                continue;
+            }
+            $id = $this->code($code) ?? ChartOfAccount::create(['business_id' => Ledger::businessId(), 'account_code' => $code, 'account_name' => $name, 'account_name_fr' => $fr,
+                'parent_id' => $parent, 'class_number' => 1, 'account_type' => $type, 'account_category' => $cat === 'h' ? 'heading' : 'detail',
+                'cash_flow_category' => SyscohadaChart::cashFlowCategory($code), 'normal_balance' => $normal, 'is_active' => 1, 'is_system' => $cat === 'h', 'display_order' => 14])->id;
+            $this->codes[$code] = $id;
+            $parent = $id;
+        }
+
+        return $this->codes['185'];
     }
 
     private function sale(object $t, bool $return): ?array

@@ -15,12 +15,13 @@ use Illuminate\Support\Facades\Log;
  */
 class OutboxService
 {
-    public function enqueue(int $businessId, array $payload, string $kind = 'report'): Outbox
+    /** A document that carries no month of its own (contract 1.11: trade, stock, move) is given its place in the queue: one waiting there is replaced. */
+    public function enqueue(int $businessId, array $payload, string $kind = 'report', ?string $period = null, ?int $sequence = null): Outbox
     {
         $json = Canonical::encode($payload);
 
         return Outbox::updateOrCreate(
-            ['business_id' => $businessId, 'kind' => $kind, 'period' => $payload['period'] ?? null, 'sequence' => $payload['sequence'] ?? 1],
+            ['business_id' => $businessId, 'kind' => $kind, 'period' => $period ?? $payload['period'] ?? null, 'sequence' => $sequence ?? $payload['sequence'] ?? 1],
             [
                 'payload' => $json,
                 'payload_hash' => hash('sha256', $json),
@@ -39,16 +40,16 @@ class OutboxService
             ->orderByDesc('sequence')->first();
     }
 
-    /** Send what is due, business by business, a bounded number each. */
-    public function flush(?int $businessId = null): array
+    /** Send what is due, business by business, a bounded number each (only these kinds, when given). */
+    public function flush(?int $businessId = null, ?array $kinds = null): array
     {
         $result = ['attempted' => 0, 'delivered' => 0, 'deferred' => 0, 'failed' => 0];
         $per = (int) config('edutrustpay.max_sends_per_business_per_run', 40);
         $businesses = $businessId ? [$businessId]
-            : Outbox::due()->distinct()->pluck('business_id')->map(fn ($b) => (int) $b)->all();
+            : Outbox::due()->when($kinds, fn ($q) => $q->whereIn('kind', $kinds))->distinct()->pluck('business_id')->map(fn ($b) => (int) $b)->all();
 
         foreach ($businesses as $bid) {
-            $due = Outbox::due()->where('business_id', $bid)->limit($per)->get();
+            $due = Outbox::due()->where('business_id', $bid)->when($kinds, fn ($q) => $q->whereIn('kind', $kinds))->limit($per)->get();
             foreach ($due as $item) {
                 $result['attempted']++;
                 $outcome = $this->deliver($item);
@@ -76,6 +77,10 @@ class OutboxService
             'heartbeat' => '/api/v1/heartbeat',
             'daybook' => '/api/v1/daybook',
             'budget_sheet' => '/api/v1/budget-sheet',
+            // contract 1.11, a shop among several of one owner (App\EdutrustPay\Trade)
+            'trade' => '/api/v1/trade',
+            'stock' => '/api/v1/stock',
+            'move' => '/api/v1/moves',
         ][$item->kind] ?? '/api/v1/reports';
 
         $timestamp = gmdate('Y-m-d\TH:i:s\Z');
@@ -103,6 +108,7 @@ class OutboxService
                 'status' => Outbox::DELIVERED, 'delivered_at' => now(),
                 'last_status_code' => $status, 'last_response' => mb_substr($body, 0, 2000),
             ])->save();
+            $this->afterDelivery($item, $body);
 
             return 'delivered';
         }
@@ -113,6 +119,9 @@ class OutboxService
                 'status' => Outbox::FAILED, 'last_status_code' => $status, 'last_response' => mb_substr($body, 0, 2000),
             ])->save();
             Log::warning('EdutrustPay refused a push.', ['business_id' => $item->business_id, 'outbox_id' => $item->id, 'period' => $item->period, 'status' => $status, 'response' => mb_substr($body, 0, 500)]);
+            if ($item->kind === 'move') {
+                app(Trade\Moves::class)->refused($item, $status, (array) json_decode($body, true));
+            }
             if ($status === 409 && ($next = $this->refileAfterConflict($item, $body))) {
                 return $this->deliver($next);
             }
@@ -121,6 +130,15 @@ class OutboxService
         }
 
         return $this->defer($item, $status, $body); // 5xx or 429: try again later
+    }
+
+    private function afterDelivery(Outbox $item, string $body): void
+    {
+        if ($item->kind === 'move') {
+            app(Trade\Moves::class)->delivered($item, (array) json_decode($body, true));
+        } elseif ($item->period === 'now' && in_array($item->kind, ['trade', 'stock'], true)) {
+            Models\Setting::where('business_id', $item->business_id)->update([$item->kind.'_sent_at' => now()]);
+        }
     }
 
     /** The console already holds another version of this month: send ours as the next one. */
@@ -152,7 +170,8 @@ class OutboxService
     private function defer(Outbox $item, ?int $status, string $message): string
     {
         $max = (int) config('edutrustpay.max_attempts', 12);
-        if ($item->attempts >= $max) {
+        // goods on the road between two shops: never given up, however long the Internet is away
+        if ($item->attempts >= $max && $item->kind !== 'move') {
             $item->forceFill(['status' => Outbox::FAILED, 'last_status_code' => $status, 'last_response' => mb_substr($message, 0, 2000)])->save();
             Log::error('EdutrustPay push gave up after repeated failures.', ['business_id' => $item->business_id, 'outbox_id' => $item->id, 'period' => $item->period]);
 

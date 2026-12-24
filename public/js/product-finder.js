@@ -48,6 +48,12 @@
         var locs = r.by_location ? '<div class="pi-fp-locs">' + r.by_location.map(function (l) {
             return '<span class="pi-fp-loc' + (l.qty <= 0 ? ' zero' : '') + '">' + esc(l.name) + ': ' + esc(qty(l.qty)) + '</span>';
         }).join('') + '</div>' : '';
+        // the owner's other shops, each with its own stock
+        if (r.other_shops) {
+            locs += '<div class="pi-fp-locs">' + r.other_shops.map(function (l) {
+                return '<span class="pi-fp-loc shop"><i class="fas fa-store-alt" aria-hidden="true"></i> ' + esc(l.name) + ': ' + esc(qty(l.qty)) + '</span>';
+            }).join('') + '</div>';
+        }
         var img = '<span class="pi-fp-img"' + (r.image ? ' style="background-image:url(\'' + esc(r.image).replace(/'/g, '%27') + '\')"' : '') + '>'
             + (r.image ? '' : '<i class="fas fa-box" aria-hidden="true"></i>') + '</span>';
         // finder-only actions: open "Check stock" / "Change a price" already on this product

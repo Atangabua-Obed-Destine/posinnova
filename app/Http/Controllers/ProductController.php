@@ -1474,7 +1474,12 @@ class ProductController extends Controller
             // can say "Douala has it, we can bring it" (the till shows it under the item, also when it is out of stock here)
             if (! $is_multi_location_search && ! empty($location_id) && count($result) > 0) {
                 try {
-                    $pi_else = \App\Utils\BranchTransfers::elsewhere((int) $business_id, (int) $location_id, collect($result)->pluck('variation_id')->filter()->unique()->values()->all());
+                    $pi_vids = collect($result)->pluck('variation_id')->filter()->unique()->values()->all();
+                    $pi_else = \App\Utils\BranchTransfers::elsewhere((int) $business_id, (int) $location_id, $pi_vids);
+                    // and the owner's other shops, each with its own install (Trade\SisterStock)
+                    foreach (\App\EdutrustPay\Trade\SisterStock::of((int) $business_id, $pi_vids) as $pi_vid => $pi_shops) {
+                        $pi_else[$pi_vid] = array_merge($pi_else[$pi_vid] ?? [], $pi_shops);
+                    }
                     if ($pi_else) {
                         foreach ($result as $item) {
                             if (! empty($pi_else[$item->variation_id])) {

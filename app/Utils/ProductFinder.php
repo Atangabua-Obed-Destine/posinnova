@@ -116,6 +116,13 @@ class ProductFinder
             $pg = 0;
         }
         $today = Carbon::today();
+        // the owner's other shops, each with its own install: what they hold (Trade\SisterStock)
+        $sis = [];
+        try {
+            $sis = \App\EdutrustPay\Trade\SisterStock::of((int) $business_id, $vars->flatten(1)->pluck('id')->all());
+        } catch (\Throwable $e) {
+            $sis = [];
+        }
         $out = [];
         foreach ($rows as $r) {
             $vs = $vars[$r->id] ?? collect();
@@ -130,6 +137,12 @@ class ProductFinder
                     $by[(int) $s->location_id] = (float) $s->q;
                 }
             }
+            $shops = [];
+            foreach ($vs as $v) {
+                foreach ($sis[$v->id] ?? [] as $x) {
+                    $shops[$x['name']] = ($shops[$x['name']] ?? 0) + $x['qty'];
+                }
+            }
             $e = $exp[$r->id] ?? null;
             $code = $vs->count() === 1 ? ($vs->first()->sub_sku ?: $r->sku) : $r->sku;
             $row = [
@@ -142,6 +155,7 @@ class ProductFinder
                 'cost' => $show_cost && $costs->isNotEmpty() ? round($costs->min(), 2) : null,
                 'stock' => $total === null ? null : round($total, 2),
                 'by_location' => $r->enable_stock && count($locs) > 1 ? $locs->map(fn ($n, $id) => ['name' => $n, 'qty' => round($by[$id] ?? 0, 2)])->values()->all() : null,
+                'other_shops' => $shops ? collect($shops)->map(fn ($n, $k) => ['name' => $k, 'qty' => round($n, 2)])->values()->all() : null,
                 'state' => ! $r->enable_stock ? 'no_stock' : ($total <= 0 ? 'out' : ((float) $r->alert_quantity > 0 && $total <= (float) $r->alert_quantity ? 'low' : 'ok')),
                 'expires' => $e ? Carbon::parse($e)->format('Y-m-d') : null,
                 'expiry' => $e ? (Carbon::parse($e)->lt($today) ? 'expired' : (Carbon::parse($e)->lte($today->copy()->addDays(90)) ? 'soon' : 'ok')) : null,
