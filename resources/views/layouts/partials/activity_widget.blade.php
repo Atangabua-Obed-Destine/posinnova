@@ -512,8 +512,9 @@
             var top = clamp(r.top + r.height / 2 - h / 2, 12, window.innerHeight - h - 12);
             panel.style.left = left + 'px'; panel.style.top = top + 'px'; panel.style.right = 'auto'; panel.style.bottom = 'auto';
         }
+        var foldTiles = function () {};   // set below, when there are helpers
         function openPanel() {
-            hidePeek();
+            hidePeek(); foldTiles();
             panel.hidden = false; back.hidden = ! phone();
             btn.setAttribute('aria-expanded', 'true');
             muteLabel(); placePanel();
@@ -709,7 +710,7 @@
             var g = document.createElement('div'); g.className = 'pi-qa'; g.id = 'pi_qa';
             bs[0].parentNode.insertBefore(g, bs[0]);
             bs.forEach(function (b) { g.appendChild(b); });
-            // folded by default so the activity list shows first; the bar opens them, the choice is remembered on this device
+            // always folded when the bubble opens, so the activity list shows first; the bar opens them, nothing is remembered
             var t = document.createElement('button'); t.type = 'button'; t.className = 'pi-qa-tog'; t.id = 'pi_qa_tog';
             t.setAttribute('aria-controls', 'pi_qa');
             t.innerHTML = '<i class="fas fa-bolt" aria-hidden="true"></i><span></span><i class="fas fa-chevron-down pi-qa-chev" aria-hidden="true"></i>';
@@ -717,11 +718,10 @@
             g.parentNode.insertBefore(t, g);
             var setOpen = function (on) {
                 g.hidden = ! on; t.setAttribute('aria-expanded', on ? 'true' : 'false');
-                try { localStorage.setItem('pi_qa_open', on ? '1' : '0'); } catch (e) {}
                 if (typeof placePanel === 'function' && ! panel.hidden) { placePanel(); }
             };
-            var was = null; try { was = localStorage.getItem('pi_qa_open'); } catch (e) {}
-            setOpen(was === '1');
+            foldTiles = function () { if (! g.hidden) { setOpen(false); } };
+            setOpen(false);
             t.addEventListener('click', function () { setOpen(g.hidden); });
         })();
         window.addEventListener('pi:activity', function () { poll(true); });
