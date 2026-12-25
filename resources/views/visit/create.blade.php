@@ -161,6 +161,9 @@
                     <div style="margin-bottom:10px;"></div>
                 @endif
 
+                {{-- PosInnova: here for a consultation, or for a procedure only (no consultation fee) --}}
+                @include('clinic.procedures.partials.checkin')
+
                 @if ($has_plans)
                     {{-- monthly plan of the chosen patient, filled in by the script below --}}
                     <div id="plan_box" style="margin-bottom:10px;"></div>
@@ -170,8 +173,9 @@
                     <div id="cover_box" style="margin-bottom:10px;"></div>
                 @endif
 
+                <div id="ci_consult">
                 @if ($packages->isNotEmpty())
-                    <div class="ci-step">{{ empty($doctors) ? 2 : 3 }}. @lang('clinic.package')</div>
+                    <div class="ci-step">{{ (empty($doctors) ? 2 : 3) + ($procedures->isNotEmpty() ? 1 : 0) }}. @lang('clinic.package')</div>
                     <div class="ci-cards" style="margin-bottom:8px;">
                         @foreach ($packages as $p)
                             <label class="ci-card {{ $old_package == $p->id ? 'is-on' : '' }}">
@@ -190,6 +194,7 @@
                         <span class="js-fee-own" style="display:none;">· <i class="fas fa-user-md"></i> @lang('clinic.fee_doctor_price')</span>
                         <br><small>@lang('clinic.fee_checkin_help')</small></p>
                 @endif
+                </div>
 
                 <p class="help-block">
                     <i class="fas fa-cash-register"></i>
@@ -422,14 +427,17 @@
                 if ($('input[name=doctor_id]').length && ! $('input[name=doctor_id]:checked').length) {
                     e.preventDefault(); toastr.error('{{ __('clinic.choose_doctor') }}'); return false;
                 }
-                if ($('input[name=package_id]').length && ! $('input[name=package_id]:checked').length) {
+                var procOnly = $('input[name=purpose]:checked').val() === 'procedure';   // PosInnova: no consultation, no package
+                if (! procOnly && $('input[name=package_id]').length && ! $('input[name=package_id]:checked').length) {
                     e.preventDefault(); toastr.error('{{ __('clinic.choose_package') }}'); return false;
                 }
                 // "check before recording": the fee goes on the patient's account (a covered or plan visit costs nothing: no question)
                 var vform = this;
                 if (window.PosConfirm && PosConfirm.enabled('checkin') && vform.getAttribute('data-rc-ok') !== '1') {
                     var $pk = $('input[name=package_id]:checked'), fee = 0, pkg = '';
-                    if ($pk.length) {
+                    if (procOnly) {
+                        fee = PkPick.sum(); pkg = PkPick.names().join(', ');
+                    } else if ($pk.length) {
                         var $card = $pk.closest('.ci-card');
                         if ($pk.val() !== 'plan' && $pk.val() !== 'cover') { fee = __number_uf($card.find('.js-fee-price').text()); }
                         pkg = $.trim($card.find('.ci-title').first().text());
@@ -441,7 +449,7 @@
                         var rows = [[@json(__('lang_v1.patient')), $.trim($('#visit_patient_id option:selected').text())]];
                         var doc = $.trim($('input[name=doctor_id]:checked').closest('.ci-card').find('.ci-title').text());
                         if (doc) { rows.push([@json(__('clinic.doctor')), doc]); }
-                        if (pkg) { rows.push([@json(__('clinic.package')), pkg]); }
+                        if (pkg) { rows.push([procOnly ? @json(__('procedures.procedure')) : @json(__('clinic.package')), pkg]); }
                         PosConfirm.ask({ kind: 'checkin', amount: fee, rows: rows }, function () {
                             vform.setAttribute('data-rc-ok', '1');
                             $(vform).trigger('submit');

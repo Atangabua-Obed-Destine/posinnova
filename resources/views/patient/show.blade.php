@@ -78,6 +78,10 @@
                         <i class="fas fa-sign-in-alt"></i> @lang('clinic.check_in_patient')
                     </a>
                 @endcan
+                {{-- PosInnova: a procedure for a patient who came straight to the doctor --}}
+                @if (! optional($pd)->deceased_at && \App\Utils\ClinicProcedures::forVisits((int) $contact->business_id) && \App\Utils\ClinicProcedures::canRecord())
+                    <a href="{{ url('clinic/procedures/new?contact_id='.$contact->id) }}" class="tw-dw-btn tw-dw-btn-sm tw-dw-btn-outline" id="patient_procedure" title="{{ __('procedures.n_btn_help') }}"><i class="fas fa-user-md"></i> @lang('procedures.procedure')</a>
+                @endif
                 @can('patient.view_bill')
                     <a href="{{ action([\App\Http\Controllers\ClinicAccountController::class, 'show'], [$contact->id]) }}" class="tw-dw-btn tw-dw-btn-sm tw-dw-btn-outline">
                         <i class="fas fa-file-invoice-dollar"></i> @lang('clinic.patient_account')

@@ -2471,6 +2471,10 @@ class SellPosController extends Controller
 
                     return $output;
                 }
+                //PosInnova clinic: a patient's bill leaves the list of the visit's charges too
+                if (\Illuminate\Support\Facades\Schema::hasTable('visit_charges')) {
+                    \App\VisitCharge::where('business_id', $business_id)->where('reference_id', $id)->delete();
+                }
 
                 DB::commit();
             } catch (\Exception $e) {

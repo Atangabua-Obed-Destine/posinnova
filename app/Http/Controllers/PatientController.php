@@ -422,6 +422,18 @@ class PatientController extends Controller
         foreach ($admissions as $a) {
             $timeline->push(['t' => $a->admission_date, 'icon' => 'fa-procedures', 'cls' => 'green', 'title' => __('lang_v1.admission') . ' · ' . optional($a->ward)->name, 'sub' => $a->discharge_date ? __('lang_v1.admission_status_' . $a->status) : __('lang_v1.currently_admitted'), 'url' => auth()->user()->can('admission.view') ? action([\App\Http\Controllers\AdmissionController::class, 'show'], [$a->id]) : null]);
         }
+        // PosInnova: procedures done in the room (App\Utils\ClinicProcedures), in a consultation or without one
+        if (\App\Utils\ClinicProcedures::available()) {
+            foreach (\App\PatientProcedure::forBusiness($business_id)->where('contact_id', $contact->id)->whereNotNull('done_at')->whereNull('struck_at')->with('doneBy')->get() as $pp) {
+                $timeline->push(['t' => $pp->done_at, 'icon' => 'fa-user-md', 'cls' => 'rose', 'title' => __('procedures.procedure') . ' · ' . \App\Utils\ClinicProcedures::displayName($pp), 'sub' => trim((string) optional($pp->doneBy)->user_full_name),
+                    'url' => $pp->consultation_id ? (auth()->user()->can('consultation.view_all') || (int) $pp->done_by === (int) auth()->id() ? url('consultations/' . $pp->consultation_id) : null) : ($pp->visit_id && auth()->user()->can('visit.view') ? url('visits/' . $pp->visit_id) : null)]);
+            }
+        }
+        // and those paid, not done yet
+        foreach (\App\Utils\ClinicProcedures::paidWaiting((int) $business_id, (int) $contact->id) as $pp) {
+            $timeline->push(['t' => $pp->booked_at ?: $pp->created_at, 'icon' => 'fa-user-md', 'cls' => 'amber', 'title' => __('procedures.procedure') . ' · ' . \App\Utils\ClinicProcedures::displayName($pp), 'sub' => __('procedures.paid_to_do'),
+                'url' => $pp->visit_id && auth()->user()->can('visit.view') ? url('visits/' . $pp->visit_id) : null]);
+        }
         // PosInnova: operations (App\Utils\TheatreSafety), for those who care for the patient
         if (\App\Utils\TheatreSafety::maySee()) {
             foreach (\App\TheatreBooking::forBusiness($business_id)->where('contact_id', $contact->id)->where('status', '!=', 'cancelled')->with('surgeon')->get() as $op) {

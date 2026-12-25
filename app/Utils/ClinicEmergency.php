@@ -101,8 +101,13 @@ class ClinicEmergency
                 if ($doctor_id) {
                     $fields['doctor_id'] = $doctor_id;
                 }
-                $visit->fill($fields);
+                // PosInnova: here for a procedure only, now an emergency: the doctor consults, at the price of an emergency
+                $was_only = $visit->procedureOnly();
+                $visit->fill($fields + ($was_only ? ['purpose' => null] : []));
                 $visit->save();
+                if ($was_only && ! $visit->fee_transaction_id) {
+                    self::billFee($visit, $user_id);
+                }
 
                 return $visit;
             }
@@ -117,23 +122,30 @@ class ClinicEmergency
                 'ref_no' => $util->generateReferenceNumber('visit', $ref_count, $business_id, 'VIS-'), 'opened_by' => $user_id,
             ]);
 
-            $fee = self::fee($business_id, $doctor_id);
-            if ($fee > 0 && $location_id) {
-                $doctor_name = $doctor_id ? ($doctors[$doctor_id] ?? null) : null;
-                $tx = (new HospitalBillingUtil())->chargePatientFee([
-                    'business_id' => $business_id, 'contact_id' => $patient->id, 'amount' => $fee,
-                    'charge_type' => 'consultation',
-                    'description' => implode(' · ', array_filter([__('emergency.fee_line'), $doctor_name, $visit->ref_no])),
-                    'location_id' => $location_id, 'visit_id' => $visit->id, 'created_by' => $user_id, 'reference_type' => 'visit',
-                ]);
-                if ($tx) {
-                    $visit->fee_transaction_id = $tx->id;
-                    $visit->save();
-                }
-            }
+            self::billFee($visit, $user_id);
 
             return $visit;
         });
+    }
+
+    /** The emergency's fee on the bill, when the clinic asks one. */
+    private static function billFee(Visit $visit, $user_id): void
+    {
+        $fee = self::fee($visit->business_id, $visit->doctor_id);
+        if ($fee <= 0 || ! $visit->location_id) {
+            return;
+        }
+        $doctor_name = $visit->doctor_id ? (ClinicQueue::doctors($visit->business_id)[$visit->doctor_id] ?? null) : null;
+        $tx = (new HospitalBillingUtil())->chargePatientFee([
+            'business_id' => $visit->business_id, 'contact_id' => $visit->contact_id, 'amount' => $fee,
+            'charge_type' => 'consultation',
+            'description' => implode(' · ', array_filter([__('emergency.fee_line'), $doctor_name, $visit->ref_no])),
+            'location_id' => $visit->location_id, 'visit_id' => $visit->id, 'created_by' => $user_id, 'reference_type' => 'visit',
+        ]);
+        if ($tx) {
+            $visit->fee_transaction_id = $tx->id;
+            $visit->save();
+        }
     }
 
     /** A patient who cannot be identified: a file now ("Unidentified male, about 30"), identified later. */

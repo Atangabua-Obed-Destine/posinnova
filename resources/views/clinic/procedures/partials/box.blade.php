@@ -2,7 +2,9 @@
     PosInnova: "Procedures done" - what the doctor did in the room (App\Utils\ClinicProcedures): an endoscopy, a hearing
     test, stitches. Ticked here, billed at the clinic's price, what was found written beside it. Never sent to the lab.
     $pb_consultation: the consultation being continued (or the finished one a procedure is added to), or null.
-    $pb_mode: form (inside the consultation form) | add (the page adding a procedure to a consultation).
+    $pb_mode: form (inside the consultation form) | add (the page adding a procedure to a consultation, and the short page
+    of a visit without a consultation, which shows itself what was asked at the front desk).
+    $pb_visit: the visit, when there is one: a procedure asked at the front desk is already on the bill, never ticked twice.
     Sends proc_ids[], proc_new_findings[id], proc_add[] ("sid:fee"), proc_add_findings[sid], proc_findings[id].
 --}}
 @php
@@ -13,6 +15,11 @@
     $pb_list = $pb_on ? \App\Utils\ClinicProcedures::offered($pb_bid) : collect();
     $pb_done = ($pb_on && ! empty($pb_consultation)) ? \App\Utils\ClinicProcedures::forConsultation($pb_consultation->id)->whereNull('struck_at') : collect();
     $pb_done_ids = $pb_done->pluck('clinic_procedure_id')->filter()->flip()->all();
+    $pb_v = $pb_visit ?? ($pb_mode === 'form' ? ($visit ?? null) : null);
+    $pb_booked = $pb_on && $pb_v && \App\Utils\VisitFee::ready() ? \App\Utils\ClinicProcedures::bookedOf((int) $pb_v->id) : collect();
+    $pb_booked_ids = $pb_booked->pluck('clinic_procedure_id')->filter()->flip()->all();
+    // paid at an earlier visit and never done: ticked here, it is not billed again
+    $pb_paid = $pb_on && $pb_v ? \App\Utils\ClinicProcedures::paidWaiting($pb_bid, (int) $pb_v->contact_id, (int) $pb_v->id)->pluck('clinic_procedure_id')->flip()->all() : [];
     $pb_old = array_map('intval', (array) old('proc_ids', []));
     $pb_groups = $pb_list->count() > 12
         ? $pb_list->sortBy(fn ($p) => mb_strtolower(($p->specialty ?: 'zzz').' '.\App\Utils\ClinicProcedures::displayName($p)))->groupBy(fn ($p) => $p->specialty ?: '')
@@ -21,12 +28,15 @@
         'ask' => __('procedures.ask_manager'), 'add_here' => __('procedures.add_here'), 'remove' => __('procedures.remove'),
         'not_on_list' => __('procedures.not_on_list'), 'already' => __('procedures.already_picked'), 'need_price' => __('procedures.need_price')];
 @endphp
-@if ($pb_on && ($pb_list->isNotEmpty() || $pb_manage || $pb_done->isNotEmpty()))
+@if ($pb_on && ($pb_list->isNotEmpty() || $pb_manage || $pb_done->isNotEmpty() || $pb_booked->isNotEmpty()))
 <div class="cf-sec" id="cf_sec_proc" data-step="{{ __('procedures.step') }}">
-@component('components.widget', ['class' => 'box-solid', 'title' => __('procedures.box_title')])
+@component('components.widget', ['class' => 'box-solid', 'title' => $pb_title ?? __('procedures.box_title')])
     @if ($pb_mode === 'form') @include('clinic.procedures.partials.whats_new') @endif
     <p class="cf-hint" id="pb_hint">@lang('procedures.box_hint')</p>
 
+    @if ($pb_mode === 'form' && $pb_booked->isNotEmpty())
+        @include('clinic.procedures.partials.booked', ['bk_rows' => $pb_booked, 'bk_default' => null])
+    @endif
     @if ($pb_done->isNotEmpty())
         <div class="pb-done" id="pb_done">
             <strong>@lang('procedures.already_done')</strong>
@@ -62,9 +72,11 @@
                 <div class="col-sm-6 col-md-4">
                     <div class="checkbox pb-item" data-find="{{ \App\Utils\ClinicProcedures::findText($p) }}">
                         <label>
-                            <input type="checkbox" name="proc_ids[]" value="{{ $p->id }}" class="pb-tick" data-pp-fee="{{ (float) $p->fee }}" @checked(in_array($p->id, $pb_old, true))>
+                            <input type="checkbox" name="proc_ids[]" value="{{ $p->id }}" class="pb-tick" data-pp-fee="{{ (float) $p->fee }}" @checked(! isset($pb_booked_ids[$p->id]) && in_array($p->id, $pb_old, true)) @disabled(isset($pb_booked_ids[$p->id]))>
                             {{ \App\Utils\ClinicProcedures::displayName($p) }} <small class="text-muted">· @if ((float) $p->fee > 0) @format_currency($p->fee) @else @lang('procedures.free') @endif</small>
                             @if (isset($pb_done_ids[$p->id])) <span class="label label-info">@lang('procedures.done_badge')</span> @endif
+                            @if (isset($pb_booked_ids[$p->id])) <span class="label label-info">@lang('procedures.v_booked')</span>
+                            @elseif (isset($pb_paid[$p->id])) <span class="label label-success">@lang('procedures.paid_to_do')</span> @endif
                         </label>
                         <div class="pb-fwrap" @if (! in_array($p->id, $pb_old, true)) hidden @endif>
                             <textarea name="proc_new_findings[{{ $p->id }}]" class="form-control pb-findings pi-points" rows="2" maxlength="5000"
@@ -96,6 +108,9 @@
 </div>
 
 <style>
+    /* one line per row, whatever the height of each (a badge, the findings open) */
+    #cf_sec_proc .row { display:flex; flex-wrap:wrap; }
+    #cf_sec_proc .row::before, #cf_sec_proc .row::after { display:none; }
     #cf_sec_proc .pb-done { background:#f0fdf4; border:1px solid #bbf7d0; border-radius:8px; padding:8px 12px; margin-bottom:10px; }
     #cf_sec_proc .pb-done-row { border-top:1px dashed #bbf7d0; padding:6px 0; }
     #cf_sec_proc .pb-done-row:first-of-type { border-top:0; }

@@ -54,13 +54,15 @@
                     <span class="label {{ $visit->status == 'open' ? 'label-success' : 'label-default' }}">{{ __('lang_v1.visit_status_' . $visit->status) }}</span>
                 </p>
             </div>
-            <div class="tw-flex tw-items-center tw-gap-2">
+            <div class="tw-flex tw-items-center tw-gap-2" style="flex-wrap:wrap">
                 @php $v_stay = \App\Utils\WardCare::activeAdmission($visit->business_id, $visit->contact_id); @endphp
                 @if ($v_stay && auth()->user()->can('admission.view'))
                     <a href="{{ url('admissions/' . $v_stay->id) }}" class="tw-dw-btn tw-dw-btn-sm tw-bg-sky-600 tw-text-white tw-border-none" id="visit_stay"><i class="fas fa-procedures"></i> {{ __('wardcare.in_bed', ['ward' => optional($v_stay->ward)->name]) }}</a>
                 @elseif (! $v_stay && $visit->status == 'open' && \App\Utils\WardCare::mayAdmit(auth()->user(), $visit->business_id, $visit->contact_id) && \App\Utils\ClinicSettings::sectionOn($visit->business_id, 'wards'))
                     <a href="{{ action([\App\Http\Controllers\AdmissionController::class, 'create'], ['contact_id' => $visit->contact_id, 'visit_id' => $visit->id]) }}" class="tw-dw-btn tw-dw-btn-sm tw-dw-btn-outline" id="visit_admit"><i class="fas fa-procedures"></i> @lang('lang_v1.admit')</a>
                 @endif
+                {{-- PosInnova: a procedure without a consultation, back to the waiting room, undoing a check-in after the call --}}
+                @include('clinic.procedures.partials.visit_actions')
                 @if($visit->status == 'open')
                     @can('consultation.create')
                         @if ($visit->queue_status == 'waiting' && auth()->user()->can('visit.receive_patients'))
@@ -99,6 +101,7 @@
         @php
             $fee = $visit->feeTransaction;
             $fee_paid = $fee ? (float) $fee->payment_lines()->sum('amount') : 0;
+            $pay_state = $fee && $visit->procedureOnly() ? ($fee->payment_status ?: $pay_state) : $pay_state;   // here the fee's own, not the procedures'
             $pay_cls = ['paid' => 'label-success', 'partial' => 'label-warning', 'due' => 'label-danger'][$pay_state] ?? 'label-default';
         @endphp
         <div class="tw-bg-white tw-shadow-sm tw-rounded-xl tw-ring-1 tw-ring-gray-200 tw-p-4 sm:tw-p-5 tw-mb-4" id="checkin_panel">
@@ -136,6 +139,8 @@
                             </div>
                         @endif
                     </div>
+                @elseif ($visit->procedureOnly() || $visit->fee_waived_at)
+                    @include('clinic.procedures.partials.visit_purpose')
                 @elseif ($visit->covered_by_visit_id)
                     <div style="min-width:200px;" id="cover_info">
                         <div class="tw-text-xs tw-uppercase tw-text-gray-500 tw-font-semibold">@lang('clinic.checkin_invoice')</div>
@@ -252,6 +257,9 @@
         @php $visit_comas = \App\Utils\ComaScore::forVisit($visit->id); @endphp
         @if ($visit_comas->count() > 1)@include('clinic.partials.coma_history', ['comas' => $visit_comas, 'id' => 'visit_coma'])@endif
     @endif
+
+    {{-- PosInnova: the procedures without a consultation, and the consultation fee of this patient (App\Utils\VisitFee) --}}
+    @include('clinic.procedures.partials.visit_panel')
 
     @component('components.widget', ['class' => 'box-primary', 'title' => __('lang_v1.consultations')])
         <div class="table-responsive">

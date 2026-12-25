@@ -77,6 +77,9 @@ class VisitController extends Controller
                     'visits.queue_status',
                     'visits.fee_transaction_id',
                     'visits.covered_by_visit_id',
+                    'visits.purpose',
+                    'visits.fee_waived_at',
+                    'visits.contact_id',
                     'visits.vitals_taken_at',
                     'fee.payment_status as fee_payment_status',
                     'fee.final_total as fee_total',
@@ -128,6 +131,8 @@ class VisitController extends Controller
                     $html = e($row->doctor_name ?: '-');
                     if (! empty($row->package_name)) {
                         $html .= '<br><small class="text-muted">'.e($row->package_name).'</small>';
+                    } elseif ($row->procedureOnly()) {
+                        $html .= '<br><small class="text-muted"><i class="fas fa-user-md"></i> '.e(__('procedures.only')).'</small>';
                     }
 
                     return $html;
@@ -135,6 +140,13 @@ class VisitController extends Controller
                 ->addColumn('payment', function ($row) {
                     if (! empty($row->covered_by_visit_id)) {
                         return '<span class="label label-info">'.__('clinic.cover_label').'</span>';
+                    }
+                    // PosInnova: a procedure only: what is paid is the procedures; a consultation made free says so
+                    if ($row->procedureOnly() && ($state = ClinicQueue::payState($row)) !== 'none') {
+                        return '<span class="label '.(['paid' => 'label-success', 'partial' => 'label-warning'][$state] ?? 'label-danger').'">'.__('lang_v1.'.$state).'</span>';
+                    }
+                    if ($row->fee_waived_at) {
+                        return '<span class="label label-default">'.__('visitfee.free').'</span>';
                     }
                     if (empty($row->fee_transaction_id) || $row->fee_total <= 0) {
                         return '<span class="text-muted">-</span>';
@@ -171,6 +183,9 @@ class VisitController extends Controller
                     if ($can_pay && ! empty($row->fee_transaction_id) && $row->fee_total > 0 && $row->fee_payment_status != 'paid') {
                         $html .= '<li><a href="'.action([\App\Http\Controllers\TransactionPaymentController::class, 'addPayment'], [$row->fee_transaction_id]).'?post_to_register=1" class="add_payment_modal"><i class="fas fa-money-bill-alt"></i> '.__('clinic.take_payment').'</a></li>';
                     }
+                    if ($can_pay && $row->procedureOnly() && in_array(ClinicQueue::payState($row), ['due', 'partial']) && auth()->user()->can('patient.view_bill')) {
+                        $html .= '<li><a href="'.action([\App\Http\Controllers\ClinicAccountController::class, 'show'], [$row->contact_id]).'"><i class="fas fa-money-bill-alt"></i> '.__('clinic.take_payment').'</a></li>';
+                    }
                     if ($row->status == 'open' && in_array($row->queue_status, ['waiting', 'with_doctor']) && auth()->user()->can('visit.record_vitals')) {
                         $html .= '<li><a href="'.action([\App\Http\Controllers\VisitController::class, 'vitals'], [$row->id]).'?return=visits"><i class="fas fa-heartbeat"></i> '
                             .($row->vitals_taken_at ? __('clinic.vit_edit') : __('clinic.vit_take')).'</a></li>';
@@ -178,7 +193,8 @@ class VisitController extends Controller
                     if ($row->status == 'open' && empty($row->queue_status) && auth()->user()->can('consultation.create')) {
                         $html .= '<li><a href="'.action([\App\Http\Controllers\ConsultationController::class, 'create']).'?visit_id='.$row->id.'"><i class="fas fa-stethoscope"></i> '.__('lang_v1.new_consultation').'</a></li>';
                     }
-                    if ($row->status == 'open' && in_array($row->queue_status, ['waiting', 'no_show']) && auth()->user()->can('visit.create')) {
+                    // PosInnova: also once called in, while nothing is recorded (cancelCheckIn says why when it cannot be)
+                    if ($row->status == 'open' && in_array($row->queue_status, ['waiting', 'no_show', 'with_doctor']) && auth()->user()->can('visit.create')) {
                         $html .= '<li><a href="'.action([\App\Http\Controllers\VisitController::class, 'cancel'], [$row->id]).'" class="cancel_checkin_button"><i class="fas fa-ban"></i> '.__('clinic.cancel_checkin').'</a></li>';
                     }
                     if ($row->status == 'open' && auth()->user()->can('visit.close')) {
@@ -275,6 +291,8 @@ class VisitController extends Controller
 
         return view('visit.create')->with(compact('business_locations', 'preselected_patient', 'doctors', 'packages',
             'default_fee', 'wards_on', 'pay_first', 'waiting', 'has_plans', 'has_cover', 'appointment', 'specialties'))
+            // PosInnova: a patient may come for a procedure only (no consultation fee)
+            ->with('procedures', \App\Utils\ClinicProcedures::forVisits((int) $business_id) ? \App\Utils\ClinicProcedures::offered((int) $business_id) : collect())
             // doctors' own prices: the cards show the chosen doctor's
             ->with('fee_overrides', \App\Utils\ClinicFees::overrides($business_id));
     }
@@ -350,6 +368,16 @@ class VisitController extends Controller
                 : redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => $why]);
         }
 
+        // PosInnova: a procedure only: no consultation fee; what was ticked is read before anything is saved
+        $procedure_only = $type == 'opd' && $request->input('purpose') === \App\Utils\VisitFee::PROCEDURE && \App\Utils\ClinicProcedures::forVisits((int) $business_id);
+        $proc_plan = null;
+        if ($procedure_only) {
+            [$why, $proc_plan] = \App\Utils\ClinicProcedures::readForm($request, (int) $business_id);
+            if ($why) {
+                return $this->fail($why);
+            }
+        }
+
         $doctor_id = null;
         $package = null;
         $plan_period = null;
@@ -370,7 +398,9 @@ class VisitController extends Controller
                 return $this->fail($coverage['message']);
             }
             $packages = ClinicPackage::forBusiness($business_id)->active()->perVisit()->get()->keyBy('id');
-            if ($request->input('package_id') === 'plan') {
+            if ($procedure_only) {
+                $package = null;   // no plan, cover or package is used: nobody is consulted
+            } elseif ($request->input('package_id') === 'plan') {
                 if (! $coverage['covers']) {
                     return $this->fail($coverage['message'] ?: __('clinic.plan_none'));
                 }
@@ -429,6 +459,7 @@ class VisitController extends Controller
                 'queue_status' => $type == 'opd' ? 'waiting' : null,
                 'checked_in_at' => $type == 'opd' ? now() : null,
                 'type' => $type,
+                'purpose' => $procedure_only ? \App\Utils\VisitFee::PROCEDURE : null,
                 'status' => 'open',
                 'visit_date' => $visit_date,
                 'ref_no' => $ref_no,
@@ -441,7 +472,10 @@ class VisitController extends Controller
             //here are never charged again.
             $fee_transaction = null;
             // a plan visit is already paid for by the month, a covered return visit by the first consultation
-            if ($type == 'opd' && ! empty($location_id) && ! $plan_period && ! $covered_by) {
+            if ($procedure_only) {
+                // PosInnova: the procedures asked go on the bill now, done by the doctor later
+                $proc_before = collect(\App\Utils\ClinicProcedures::book($proc_plan, (int) $business_id, $visit, (int) $patient->id, (int) $user_id, $location_id ?: null))->where('paid_before', true);
+            } elseif ($type == 'opd' && ! empty($location_id) && ! $plan_period && ! $covered_by) {
                 $fee_transaction = $this->chargeVisitFee($visit, $patient, $doctor_id, $package, $location_id, $user_id, $doctors);
             }
             if ($fee_transaction) {
@@ -471,6 +505,9 @@ class VisitController extends Controller
         $msg = $visit->queue_no
             ? __('clinic.checked_in_success', ['no' => $visit->queue_no, 'doctor' => optional($visit->doctor)->user_full_name ?: '-'])
             : __('lang_v1.visit_opened_success');
+        if (! empty($proc_before) && $proc_before->isNotEmpty()) {
+            $msg .= ' '.__('procedures.v_paid_before', ['names' => $proc_before->map(fn ($p) => e(\App\Utils\ClinicProcedures::displayName($p)))->implode(', ')]);
+        }
 
         return redirect()
             ->action([\App\Http\Controllers\VisitController::class, 'show'], [$visit->id])
@@ -833,7 +870,10 @@ class VisitController extends Controller
             DB::beginTransaction();
             $tx = $visit->fee_transaction_id ? Transaction::where('business_id', $business_id)->find($visit->fee_transaction_id) : null;
             $new_fee = \App\Utils\ClinicFees::price($business_id, $doctor_id, $visit->package);
-            if ($tx && ! $visit->subscription_period_id && ! $visit->covered_by_visit_id && abs((float) $tx->final_total - (float) $new_fee) > 0.009) {
+            // PosInnova: a price given to this patient (App\Utils\VisitFee) stays, whoever the doctor is
+            $own_price = $tx && \App\Utils\PatientPrice::available()
+                && DB::table('patient_price_changes')->where('business_id', $business_id)->where('kind', 'consult')->where('transaction_id', $tx->id)->exists();
+            if ($tx && ! $own_price && ! $visit->subscription_period_id && ! $visit->covered_by_visit_id && abs((float) $tx->final_total - (float) $new_fee) > 0.009) {
                 $paid = (float) $tx->payment_lines()->sum('amount');
                 $blocked = $paid > 0.0001 || \App\Utils\ClinicInsurance::voidBlocker($tx->id);
                 if ($blocked) {
@@ -874,21 +914,56 @@ class VisitController extends Controller
 
     private function cancelCheckIn(Visit $visit, $business_id)
     {
-        if ($visit->status != 'open' || ! in_array($visit->queue_status, ['waiting', 'no_show'])) {
+        // PosInnova: read again under lock and decided inside the transaction: the doctor may be saving at this very moment
+        try {
+            DB::beginTransaction();
+            $output = $this->cancelLocked(Visit::lockForUpdate()->findOrFail($visit->id), $business_id);
+            $output['success'] ? DB::commit() : DB::rollBack();
+        } catch (\Exception $e) {
+            DB::rollBack();
+            \Log::emergency('File:'.$e->getFile().'Line:'.$e->getLine().'Message:'.$e->getMessage());
+            $output = ['success' => false, 'msg' => __('messages.something_went_wrong')];
+        }
+
+        return $output;
+    }
+
+    /** Inside the transaction of cancelCheckIn: {success, msg}; anything but success is rolled back. */
+    private function cancelLocked(Visit $visit, $business_id)
+    {
+        // PosInnova: also a patient already called in, as long as nothing was recorded for them
+        if ($visit->status != 'open' || ! in_array($visit->queue_status, ['waiting', 'no_show', 'with_doctor'])) {
             return ['success' => false, 'msg' => __('clinic.cannot_cancel_checkin')];
         }
+        if ($what = \App\Utils\VisitFee::recorded($visit)) {
+            return ['success' => false, 'msg' => __('visitfee.cancel_recorded', ['what' => $what])];
+        }
+        // an emergency already with the doctor: only whoever may cancel charges
+        if ($visit->type === 'emergency' && $visit->queue_status === 'with_doctor' && ! auth()->user()->can('hospital_charge.void')) {
+            return ['success' => false, 'msg' => __('visitfee.cancel_emergency')];
+        }
+        // a procedure paid at an earlier visit goes back there, it is not cancelled with this check-in
+        $asked = \App\Utils\ClinicProcedures::bookedOf($visit->id)->reject(fn ($p) => \App\Utils\ClinicProcedures::giveBack($p))->values();
 
         $transaction = $visit->fee_transaction_id
             ? Transaction::where('business_id', $business_id)->find($visit->fee_transaction_id)
             : null;
+        $refunded = \App\Utils\ClinicProcedures::refunded($transaction);   // its money went back at the cashier: the bill stays with its return
 
-        if ($transaction) {
+        if ($transaction || $asked->whereNotNull('transaction_id')->isNotEmpty()) {
             // PosInnova: the person who made the check-in may undo her own mistake within 30 minutes, nothing paid
             // (checked just below); anyone else needs the right to void charges, and is told so
             $own = (int) $visit->opened_by === (int) auth()->id() && $visit->created_at && $visit->created_at->gt(now()->subMinutes(30));
             if (! auth()->user()->can('hospital_charge.void') && ! $own) {
                 return ['success' => false, 'msg' => __('clinic.void_needs_permission').' '.__('clinic.void_ask_manager')];
             }
+            foreach ($asked as $p) {
+                if ($blocker = \App\Utils\ClinicProcedures::strikeBlocker($p)) {
+                    return ['success' => false, 'msg' => $p->name.': '.$blocker];
+                }
+            }
+        }
+        if ($transaction && ! $refunded) {
             $paid = (float) $transaction->payment_lines()->sum('amount');
             if ($paid - \App\Utils\ClinicInsurance::legacyInsurerPaid($transaction->id) > 0.0001) {
                 return ['success' => false, 'msg' => __('clinic.paid_cannot_void')];
@@ -899,50 +974,42 @@ class VisitController extends Controller
             }
         }
 
-        try {
-            DB::beginTransaction();
-
-            if ($transaction) {
-                $result = \App\Utils\ClinicInsurance::voidFor($business_id, $transaction->id);
-                if ($result !== true) {
-                    DB::rollBack();
-
-                    return $result;
-                }
-                $result = (new TransactionUtil())->deleteSale($business_id, $transaction->id);
-                if (isset($result['success']) && ! $result['success']) {
-                    DB::rollBack();
-
-                    return $result;
-                }
-                VisitCharge::where('business_id', $business_id)->where('reference_id', $transaction->id)
-                    ->where('reference_type', 'visit')->delete();
-                $visit->fee_transaction_id = null;
+        if ($transaction && ! $refunded) {
+            $result = \App\Utils\ClinicInsurance::voidFor($business_id, $transaction->id);
+            if ($result !== true) {
+                return $result;
             }
-
-            if ($visit->appointment_id) {
-                \App\ClinicAppointment::where('id', $visit->appointment_id)->where('status', 'checked_in')
-                    ->update(['status' => 'confirmed', 'visit_id' => null]);
+            $result = (new TransactionUtil())->deleteSale($business_id, $transaction->id);
+            if (isset($result['success']) && ! $result['success']) {
+                return $result;
             }
-
-            $visit->status = 'cancelled';
-            $visit->queue_status = 'cancelled';
-            $visit->closed_by = request()->session()->get('user.id');
-            $visit->closed_at = now();
-            $visit->save();
-
-            $this->commonUtil->activityLog($visit, 'checkin_cancelled', null, [
-                'ref_no' => $visit->ref_no,
-                'voided_invoice' => optional($transaction)->invoice_no,
-            ]);
-
-            DB::commit();
-        } catch (\Exception $e) {
-            DB::rollBack();
-            \Log::emergency('File:'.$e->getFile().'Line:'.$e->getLine().'Message:'.$e->getMessage());
-
-            return ['success' => false, 'msg' => __('messages.something_went_wrong')];
+            VisitCharge::where('business_id', $business_id)->where('reference_id', $transaction->id)
+                ->where('reference_type', 'visit')->delete();
         }
+        if ($transaction) {
+            // nothing is billed any more: should the doctor save after all, the visit is opened again with its fee to type
+            $visit->fee_transaction_id = null;
+            $visit->package_id = $visit->subscription_period_id ? $visit->package_id : null;
+        }
+        foreach ($asked as $p) {
+            \App\Utils\ClinicProcedures::strike($p, __('clinic.checkin_cancelled'), (int) request()->session()->get('user.id'));
+        }
+
+        if ($visit->appointment_id) {
+            \App\ClinicAppointment::where('id', $visit->appointment_id)->where('status', 'checked_in')
+                ->update(['status' => 'confirmed', 'visit_id' => null]);
+        }
+
+        $visit->status = 'cancelled';
+        $visit->queue_status = 'cancelled';
+        $visit->closed_by = request()->session()->get('user.id');
+        $visit->closed_at = now();
+        $visit->save();
+
+        $this->commonUtil->activityLog($visit, 'checkin_cancelled', null, [
+            'ref_no' => $visit->ref_no,
+            'voided_invoice' => $refunded ? null : optional($transaction)->invoice_no,
+        ]);
 
         return ['success' => true, 'msg' => __('clinic.checkin_cancelled')];
     }

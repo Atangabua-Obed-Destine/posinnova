@@ -128,7 +128,8 @@ class ConsultationController extends Controller
 
         $departments = Department::forDropdown($business_id, true);
         // the fee proposed when nothing was billed at check-in: the visit's doctor's own (or this doctor's), else the clinic's
-        $default_fee = $stay ? 0 : \App\Utils\ClinicFees::price($business_id, $visit->doctor_id ?: auth()->id());
+        // PosInnova: nor for a patient here for a procedure only: the doctor types his fee when he did consult too
+        $default_fee = $stay || $visit->procedureOnly() ? 0 : \App\Utils\ClinicFees::price($business_id, $visit->doctor_id ?: auth()->id());
 
         //Lab tests available to request from within the consultation (Phase 4).
         $lab_tests = auth()->user()->can('lab_request.create')
@@ -512,8 +513,20 @@ class ConsultationController extends Controller
             if ($proc_refused) {
                 return $proc_refused;
             }
+            if ($refused = $this->bookedUnsaid($request, $visit, $is_final)) {
+                return $refused;
+            }
+            if ($changed = $this->visitChanged($request, $visit)) {
+                return $changed;
+            }
+            [$fee_refused, $fee_plan] = $this->readFee($request, $visit);
+            if ($fee_refused) {
+                return $fee_refused;
+            }
 
             DB::beginTransaction();
+            $visit = $this->lockVisit($request, $visit);
+            $this->saveFee($fee_plan, $visit);
 
             $ref_count = $this->commonUtil->setAndGetReferenceCount('consultation', $business_id);
             $ref_no = $this->commonUtil->generateReferenceNumber('consultation', $ref_count, $business_id, 'CONS-');
@@ -535,7 +548,7 @@ class ConsultationController extends Controller
             \App\Utils\SharedTests::markAsked((int) $business_id, $this->picksHere, auth()->id());
             $this->saveLabRequest($request, $consultation, $visit);
             $this->saveImagingRequests($request, $consultation, $visit);
-            $this->saveProcedures($proc_plan, $consultation, $visit);
+            $this->saveProcedures($proc_plan, $consultation, $visit, $request, $is_final, $seen);
             $this->saveOutside($request, $consultation, $visit, $outside);
             // PosInnova: the examination form (ENT, eye...) and the photos / videos taken meanwhile
             ConsultationExamController::save($consultation, $request->input('exam'), auth()->id());
@@ -560,7 +573,7 @@ class ConsultationController extends Controller
             return redirect()
                 ->action([\App\Http\Controllers\ConsultationController::class, 'show'], [$consultation->id])
                 ->with('status', $output);
-        } catch (\App\Utils\ClinicAllergyException $e) {
+        } catch (\App\Utils\ClinicAllergyException|\DomainException $e) {
             DB::rollBack();
 
             return redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => $e->getMessage()]);
@@ -611,8 +624,19 @@ class ConsultationController extends Controller
             if ($proc_refused) {
                 return $proc_refused;
             }
+            if ($refused = $this->bookedUnsaid($request, $visit, $is_final)) {
+                return $refused;
+            }
+            if ($changed = $this->visitChanged($request, $visit)) {
+                return $changed;
+            }
+            [$fee_refused, $fee_plan] = $this->readFee($request, $visit);
+            if ($fee_refused) {
+                return $fee_refused;
+            }
 
             DB::beginTransaction();
+            $visit = $this->lockVisit($request, $visit);
             // re-read under lock: two saves at once must not both finish it
             $consultation = Consultation::where('id', $consultation->id)->lockForUpdate()->first();
             if ($consultation->status != 'draft') {
@@ -621,6 +645,7 @@ class ConsultationController extends Controller
                 return redirect()->action([self::class, 'show'], [$consultation->id])
                     ->with('status', ['success' => false, 'msg' => __('clinic.cons_not_editable')]);
             }
+            $this->saveFee($fee_plan, $visit);
             $consultation->fill($this->consultationFields($request, $visit));
             if ($seen = $this->seenAt($request, $visit)) {
                 $consultation->consulted_at = $seen;
@@ -637,7 +662,7 @@ class ConsultationController extends Controller
             \App\Utils\SharedTests::markAsked((int) $business_id, $this->picksHere, auth()->id());
             $this->saveLabRequest($request, $consultation, $visit);
             $this->saveImagingRequests($request, $consultation, $visit);
-            $this->saveProcedures($proc_plan, $consultation, $visit);
+            $this->saveProcedures($proc_plan, $consultation, $visit, $request, $is_final, $seen);
             $this->saveOutside($request, $consultation, $visit, $outside);
             ConsultationExamController::save($consultation, $request->input('exam'), auth()->id());
             $this->saveComa($request, $consultation);
@@ -652,7 +677,7 @@ class ConsultationController extends Controller
 
             return redirect()->action([self::class, 'show'], [$consultation->id])->with('status', ['success' => true,
                 'msg' => $is_final ? __('lang_v1.consultation_finalized_success') : __('lang_v1.consultation_saved_draft')]);
-        } catch (\App\Utils\ClinicAllergyException $e) {
+        } catch (\App\Utils\ClinicAllergyException|\DomainException $e) {
             DB::rollBack();
 
             return redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => $e->getMessage()]);
@@ -755,11 +780,103 @@ class ConsultationController extends Controller
     }
 
     /** Records and bills the procedures ticked (one invoice each), and the findings of those recorded before. */
-    private function saveProcedures($plan, Consultation $consultation, $visit)
+    private function saveProcedures($plan, Consultation $consultation, $visit, ?Request $request = null, bool $is_final = false, $at = null)
     {
         if ($plan) {
+            // those asked at the front desk first: done, or not done after all (said when the consultation is finished)
+            if ($request && $visit) {
+                \App\Utils\ClinicProcedures::finishBooked($visit, $request, $consultation, (int) auth()->id(), $at, $is_final);
+            }
             \App\Utils\ClinicProcedures::saveForm($plan, (int) $consultation->business_id, $consultation, $visit, (int) $consultation->contact_id,
-                (int) auth()->id(), $visit->location_id ?? null);
+                (int) auth()->id(), $visit->location_id ?? null, $at);
+        }
+    }
+
+    /** Finishing a consultation says what became of each procedure asked at the front desk: a redirect back, or null. */
+    private function bookedUnsaid(Request $request, $visit, bool $is_final)
+    {
+        if (! $is_final || ! $visit || ! \App\Utils\ClinicProcedures::available() || ! \App\Utils\ClinicProcedures::canRecord()) {
+            return null;
+        }
+        $say = (array) $request->input('proc_booked', []);
+        foreach (\App\Utils\ClinicProcedures::bookedOf($visit->id) as $p) {
+            if (! in_array($say[$p->id] ?? '', ['done', 'not'], true)) {
+                return redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => __('procedures.err_say_booked', ['name' => \App\Utils\ClinicProcedures::displayName($p)])]);
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * PosInnova: what the front desk did while the doctor was writing: the check-in cancelled, or its fee taken off the
+     * bill ("procedure only"). The form comes back with every word kept, says so, and now has the fee to type: a
+     * consultation is never saved on a cancelled visit, nor free without anybody knowing. A redirect back, or null.
+     */
+    private function visitChanged(Request $request, $visit)
+    {
+        $no = fn ($msg) => redirect()->back()->withInput($request->except(['visit_reopen', 'fee_tx_shown']))->with('status', ['success' => false, 'msg' => $msg]);
+        if ($visit->status === 'cancelled' && ! $request->boolean('visit_reopen')) {
+            return $no(__('visitfee.was_cancelled', ['name' => e(optional(\App\User::find($visit->closed_by))->user_full_name ?: '—'), 'time' => optional($visit->closed_at)->format('H:i')]));
+        }
+
+        return $request->filled('fee_tx_shown') && ! $visit->billedAtCheckin() ? $no(__('visitfee.was_taken_off')) : null;
+    }
+
+    /** Inside the save's transaction: the visit read again under lock; one cancelled meanwhile is opened again. */
+    private function lockVisit(Request $request, $visit)
+    {
+        $v = Visit::lockForUpdate()->findOrFail($visit->id);
+        if (($v->status === 'cancelled' && ! $request->boolean('visit_reopen')) || ($request->filled('fee_tx_shown') && ! $v->billedAtCheckin())) {
+            throw new \DomainException(__('visitfee.was_changed'));
+        }
+        if ($v->status === 'cancelled') {
+            $v->status = 'open';
+            $v->queue_status = 'with_doctor';
+            $v->closed_by = $v->closed_at = null;
+            $v->save();
+            \App\ClinicAppointment::where('id', $v->appointment_id ?: 0)->where('status', 'confirmed')->whereNull('visit_id')->update(['status' => 'checked_in', 'visit_id' => $v->id]);
+            $this->commonUtil->activityLog($v, 'checkin_reopened', null, ['ref_no' => $v->ref_no]);
+        }
+
+        return $v;
+    }
+
+    /**
+     * PosInnova: the consultation fee billed at check-in, made free or changed for this patient in the form
+     * (App\Utils\VisitFee), checked before anything is saved: [a redirect back, or null; {tx, new, reason}, or null].
+     */
+    private function readFee(Request $request, $visit)
+    {
+        $mode = $request->input('vf_mode');
+        if (! $visit || ! in_array($mode, ['free', 'other'], true) || ! \App\Utils\VisitFee::ready()) {
+            return [null, null];
+        }
+        $no = fn ($msg) => [redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => $msg]), null];
+        $b = \App\Utils\VisitFee::bills($visit)->firstWhere('kind', 'checkin');
+        if (! $b) {
+            return [null, null];   // changed or cancelled meanwhile: nothing left to change
+        }
+        if (! \App\Utils\VisitFee::mayChange()) {
+            return $no(__('visitfee.err_perm'));
+        }
+        [$new, $why] = $mode === 'free' ? [0.0, null] : \App\Utils\VisitFee::readAmount($request->input('vf_amount'));
+        $reason = trim((string) $request->input('vf_reason'));
+        if ($why = $why ?: (mb_strlen($reason) < 3 ? __('visitfee.err_reason') : null)) {
+            return $no($why);
+        }
+        if (abs($b->amount - $new) < 0.005) {
+            return [null, null];
+        }
+
+        return ($why = \App\Utils\VisitFee::blocker($b->tx)) ? $no($why) : [null, ['new' => $new, 'reason' => $reason]];
+    }
+
+    /** Inside the save's transaction. $visit is changed in place: the consultation then knows its fee is settled. */
+    private function saveFee($plan, $visit)
+    {
+        if ($plan && ($b = \App\Utils\VisitFee::bills($visit)->firstWhere('kind', 'checkin'))) {
+            \App\Utils\VisitFee::change($visit, $b, $plan['new'], $plan['reason'], (int) auth()->id());
         }
     }
 
@@ -925,6 +1042,10 @@ class ConsultationController extends Controller
             }
 
             $output = ['success' => true, 'msg' => __('lang_v1.consultation_finalized_success')];
+            // PosInnova: a procedure asked at the front desk that nobody said was done
+            if ($consultation->visit_id && ($left = \App\Utils\ClinicProcedures::bookedOf($consultation->visit_id))->isNotEmpty()) {
+                $output['msg'] .= ' '.__('procedures.v_unsaid', ['names' => $left->map(fn ($p) => \App\Utils\ClinicProcedures::displayName($p))->implode(', ')]);
+            }
         } catch (\Exception $e) {
             \Log::emergency('File:'.$e->getFile().'Line:'.$e->getLine().'Message:'.$e->getMessage());
             $output = ['success' => false, 'msg' => __('messages.something_went_wrong')];
@@ -1385,6 +1506,10 @@ class ConsultationController extends Controller
     private function chargeConsultationFee(Consultation $consultation, $visit)
     {
         if ($consultation->fee_charged || $consultation->consultation_fee <= 0) {
+            if ($visit && $visit instanceof Visit) {
+                \App\Utils\VisitFee::consultedToo($visit, $consultation, (int) auth()->id());   // PosInnova: came for a procedure only
+            }
+
             return;
         }
         //Billed at check-in already (clinic phase 2): never charge twice.

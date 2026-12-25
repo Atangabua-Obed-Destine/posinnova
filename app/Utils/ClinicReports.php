@@ -544,7 +544,8 @@ class ClinicReports
         if ($f['doctor_id']) {
             $q->where('v.doctor_id', $f['doctor_id']);
         }
-        $visits = $q->select('v.id', 'v.visit_date', 'v.doctor_id', 'v.queue_status', 'v.checked_in_at', 'v.called_at', 'v.seen_at', 'u.surname', 'u.first_name', 'u.last_name')->get();
+        $visits = $q->select('v.id', 'v.visit_date', 'v.doctor_id', 'v.queue_status', 'v.checked_in_at', 'v.called_at', 'v.seen_at', 'u.surname', 'u.first_name', 'u.last_name')
+            ->when(VisitFee::ready(), fn ($w) => $w->addSelect('v.purpose'))->get();
 
         $waits = [];
         $consults = [];
@@ -565,7 +566,7 @@ class ClinicReports
                 $doc['waits'][] = $w;
                 $d['seen']++;
                 $doc['seen']++;
-                if ($v->seen_at) {
+                if ($v->seen_at && ($v->purpose ?? null) !== VisitFee::PROCEDURE) {   // a procedure only is not a consultation
                     $c = max(0, Carbon::parse($v->called_at)->diffInMinutes(Carbon::parse($v->seen_at), false));
                     $consults[] = $c;
                     $d['consults'][] = $c;

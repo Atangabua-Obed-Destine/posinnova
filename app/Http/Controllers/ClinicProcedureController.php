@@ -169,7 +169,9 @@ class ClinicProcedureController extends Controller
             $p->pay = ClinicProcedures::payState($p);
         }
 
-        return view('clinic.procedures.done', compact('rows', 'from', 'to', 'all'));
+        $waiting = ClinicProcedures::paidWaiting($bid);   // paid, never done: whatever the dates
+
+        return view('clinic.procedures.done', compact('rows', 'from', 'to', 'all', 'waiting'));
     }
 
     /** The doctor's search of the shared list from the form (procedures the clinic has not set up). */
@@ -206,7 +208,10 @@ class ClinicProcedureController extends Controller
                 ->with('status', ['success' => false, 'msg' => __('procedures.none_doctor')]);
         }
 
-        return view('clinic.procedures.add', compact('consultation'));
+        $visit = $consultation->visit_id ? \App\Visit::find($consultation->visit_id) : null;
+        $booked = $visit && \App\Utils\VisitFee::ready() ? ClinicProcedures::bookedOf($visit->id) : collect();   // asked at the front desk, nobody said yet
+
+        return view('clinic.procedures.add', compact('consultation', 'visit', 'booked'));
     }
 
     public function store(Request $request, int $id)
@@ -217,13 +222,20 @@ class ClinicProcedureController extends Controller
         if ($why) {
             return redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => $why]);
         }
-        if (! $plan['ticked'] && ! $plan['add']) {
+        $visit = $c->visit_id ? \App\Visit::find($c->visit_id) : null;
+        $say = $visit && \App\Utils\VisitFee::ready() ? (array) $request->input('proc_booked', []) : [];
+        foreach ($say ? ClinicProcedures::bookedOf($visit->id) : [] as $p) {
+            if (! in_array($say[$p->id] ?? '', ['done', 'not'], true)) {
+                return redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => __('procedures.err_say_booked', ['name' => e(ClinicProcedures::displayName($p))])]);
+            }
+        }
+        if (! $plan['ticked'] && ! $plan['add'] && ! $say) {
             return redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => __('procedures.err_none_ticked')]);
         }
-        $visit = $c->visit_id ? \App\Visit::find($c->visit_id) : null;
         DB::beginTransaction();
         try {
-            $done = ClinicProcedures::saveForm($plan, $bid, $c, $visit, (int) $c->contact_id, (int) auth()->id(), $visit->location_id ?? $c->location_id);
+            $said = $say ? ClinicProcedures::finishBooked($visit, $request, $c, (int) auth()->id()) : ['done' => [], 'off' => [], 'kept' => []];
+            $new = ClinicProcedures::saveForm($plan, $bid, $c, $visit, (int) $c->contact_id, (int) auth()->id(), $visit->location_id ?? $c->location_id, null, array_merge($said['done'], $said['kept']));
             DB::commit();
         } catch (\Throwable $e) {
             DB::rollBack();
@@ -232,8 +244,20 @@ class ClinicProcedureController extends Controller
             return redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => __('messages.something_went_wrong')]);
         }
 
+        $names = fn (array $l) => collect($l)->map(fn ($p) => e(ClinicProcedures::displayName($p)))->unique()->implode(', ');
+        $before = array_filter($new, fn ($p) => $p->paid_before);
+        $billed = array_filter($new, fn ($p) => ! $p->paid_before);
+        $m = array_filter([
+            $billed ? trans_choice('procedures.recorded', count($billed), ['n' => count($billed)]) : null,
+            $said['done'] ? __('procedures.v_recorded', ['names' => $names($said['done'])]) : null,
+            $before ? __('procedures.v_paid_before', ['names' => $names($before)]) : null,
+            $said['off'] ? __('procedures.v_off', ['names' => $names($said['off'])]) : null,
+            $said['kept'] ? __('procedures.v_kept', ['names' => $names($said['kept'])]) : null,
+        ]);
+
+        // the same procedure, already in this consultation: nothing was added, and it says so
         return redirect()->action([ConsultationController::class, 'show'], [$c->id])
-            ->with('status', ['success' => true, 'msg' => trans_choice('procedures.recorded', count($done), ['n' => count($done)])]);
+            ->with('status', ['success' => (bool) $m, 'msg' => $m ? implode(' ', $m) : __('procedures.nothing_new')]);
     }
 
     /** A procedure recorded by mistake: crossed out, its invoice voided (nothing paid). */
@@ -241,7 +265,8 @@ class ClinicProcedureController extends Controller
     {
         $bid = $this->on();
         $p = PatientProcedure::forBusiness($bid)->findOrFail($id);
-        $back = $p->consultation_id ? redirect()->action([ConsultationController::class, 'show'], [$p->consultation_id]) : redirect('clinic/procedures/done');
+        $back = $p->consultation_id ? redirect()->action([ConsultationController::class, 'show'], [$p->consultation_id])
+            : redirect($p->visit_id && auth()->user()->can('visit.view') ? 'visits/'.$p->visit_id : 'clinic/procedures/done');
         if (! ClinicProcedures::mayStrike($p)) {
             return $back->with('status', ['success' => false, 'msg' => __('procedures.err_strike_who')]);
         }
@@ -266,13 +291,18 @@ class ClinicProcedureController extends Controller
         return $back->with('status', ['success' => true, 'msg' => __('procedures.struck', ['name' => $p->name])]);
     }
 
-    /** From the activity log: a procedure opens on its consultation, else in the list. */
+    /** From the activity log: a procedure opens on its consultation, else on its visit, else in the list. */
     public function showDone(int $id)
     {
         $bid = $this->on();
         $p = PatientProcedure::forBusiness($bid)->findOrFail($id);
 
+        if (! $p->consultation_id && $p->visit_id && auth()->user()->can('visit.view')) {
+            return redirect('visits/'.$p->visit_id);
+        }
+        $day = ($p->done_at ?: $p->created_at)->toDateString();
+
         return $p->consultation_id ? redirect()->action([ConsultationController::class, 'show'], [$p->consultation_id])
-            : redirect('clinic/procedures/done?from='.$p->done_at->toDateString().'&to='.$p->done_at->toDateString());
+            : redirect('clinic/procedures/done?from='.$day.'&to='.$day);
     }
 }

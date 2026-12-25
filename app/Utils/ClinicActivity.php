@@ -277,7 +277,7 @@ class ClinicActivity
                 $items[] = [
                     'key' => 'c'.$c['visit_id'], 'kind' => 'resume', 'group' => 'unfinished', 'id' => $c['visit_id'],
                     'icon' => 'fa-stethoscope', 'color' => '#b54708',
-                    'title' => __($draft ? 'clinic.rs_draft' : 'clinic.rs_open').' '.$c['name'],
+                    'title' => __($draft ? 'clinic.rs_draft' : ($c['kind'] === 'procedure' ? 'procedures.rs_procedure' : 'clinic.rs_open')).' '.$c['name'],
                     'sub' => __($draft ? 'clinic.rs_saved_at' : 'clinic.rs_since', ['time' => $c['time']]),
                     'action' => 'link', 'label' => __('clinic.continue'), 'url' => $c['url'],
                 ];

@@ -416,7 +416,7 @@ class AuditReader
         usort($out, fn ($a, $b) => ($a['group'] === 'item') <=> ($b['group'] === 'item'));
         $out = array_merge($out, $pays);
         if (isset($p['from'], $p['to']) && is_scalar($p['from']) && is_scalar($p['to'])) {
-            $f = $r->description === 'doctor_changed' ? 'doctor' : 'status';
+            $f = ['doctor_changed' => 'doctor', 'fee_changed' => 'fee', 'fee_waived' => 'fee', 'procedure_only' => 'fee'][$r->description] ?? 'status';
             $out[] = ['op' => 'changed', 'label' => $this->field($f), 'from' => $this->value($f, $p['from']), 'to' => $this->value($f, $p['to']), 'group' => 'field'];
         }
 
@@ -644,6 +644,9 @@ class AuditReader
         }
         if (in_array($f, ['date', 'dob', 'starts_at', 'ends_at', 'operation_date'], true)) {
             return $this->date($v, $f !== 'dob');
+        }
+        if ($f === 'purpose' && $v === 'procedure') {
+            return __('procedures.only');
         }
         if ($f === 'locations' && $v === 'all') {
             return __('audit.all_locations');

@@ -205,7 +205,9 @@
                         @endif</p>
                 @endif
                 <p><strong>@lang('lang_v1.consulted_by'):</strong> {{ optional($c->consultedBy)->user_full_name ?? '-' }}</p>
-                <p><strong>@lang('lang_v1.consultation_fee'):</strong> <span class="display_currency" data-currency_symbol="true">{{ $c->consultation_fee }}</span></p>
+                <p><strong>@lang('lang_v1.consultation_fee'):</strong> <span class="display_currency" data-currency_symbol="true">{{ $c->consultation_fee }}</span>
+                    {{-- PosInnova: free, or another price for this patient: on the visit's page (App\Utils\VisitFee) --}}
+                    @if ($c->visit_id && auth()->user()->can('visit.view') && \App\Utils\VisitFee::mayChange())<br><a href="{{ url('visits/'.$c->visit_id) }}#visit_fee" id="cons_fee_link"><i class="fas fa-tag"></i> @lang('visitfee.btn_change')</a>@endif</p>
             @endcomponent
         </div>
     </div>

@@ -871,6 +871,16 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::post('visits/{id}/close', [\App\Http\Controllers\VisitController::class, 'close']);
     Route::post('visits/{id}/cancel', [\App\Http\Controllers\VisitController::class, 'cancel']);
     Route::post('visits/{id}/doctor', [\App\Http\Controllers\VisitController::class, 'changeDoctor'])->whereNumber('id'); // PosInnova: another doctor before being seen
+    // PosInnova: a procedure without a consultation, and the consultation fee of one patient (App\Utils\VisitFee)
+    Route::get('visits/{id}/procedure', [\App\Http\Controllers\VisitProcedureController::class, 'form'])->whereNumber('id');
+    Route::post('visits/{id}/procedure', [\App\Http\Controllers\VisitProcedureController::class, 'save'])->whereNumber('id');
+    Route::get('visits/{id}/procedure-only', [\App\Http\Controllers\VisitProcedureController::class, 'changeForm'])->whereNumber('id');
+    Route::post('visits/{id}/procedure-only', [\App\Http\Controllers\VisitProcedureController::class, 'change'])->whereNumber('id');
+    Route::post('visits/{id}/fee', [\App\Http\Controllers\VisitProcedureController::class, 'fee'])->whereNumber('id');
+    Route::get('clinic/procedures/new', [\App\Http\Controllers\VisitProcedureController::class, 'create']);
+    Route::post('clinic/procedures/new', [\App\Http\Controllers\VisitProcedureController::class, 'store']);
+    Route::get('clinic/procedures/patient/{contact}', [\App\Http\Controllers\VisitProcedureController::class, 'patient'])->whereNumber('contact');
+    Route::get('clinic/procedures/paid/{contact}', [\App\Http\Controllers\VisitProcedureController::class, 'paid'])->whereNumber('contact');
     Route::resource('visits', \App\Http\Controllers\VisitController::class)->only(['index', 'create', 'store', 'show']);
 
     //Consultations
@@ -1277,6 +1287,7 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::post('clinic/queue/{id}/let-through', [\App\Http\Controllers\ClinicQueueController::class, 'letThrough']);
     Route::post('clinic/queue/{id}/no-show', [\App\Http\Controllers\ClinicQueueController::class, 'noShow']);
     Route::post('clinic/queue/{id}/requeue', [\App\Http\Controllers\ClinicQueueController::class, 'requeue']);
+    Route::post('clinic/queue/{id}/uncall', [\App\Http\Controllers\ClinicQueueController::class, 'uncall'])->whereNumber('id'); // PosInnova: back to the waiting room
     Route::get('clinic/dispensary', [\App\Http\Controllers\ClinicDispensaryController::class, 'index']);
     Route::get('clinic/dispensary/{id}', [\App\Http\Controllers\ClinicDispensaryController::class, 'show']);
     Route::post('clinic/dispensary/line/{id}/close', [\App\Http\Controllers\ClinicDispensaryController::class, 'close']);

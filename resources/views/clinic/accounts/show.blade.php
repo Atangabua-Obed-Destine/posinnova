@@ -117,7 +117,9 @@
                                     <tr data-id="{{ $inv->id }}" data-due="{{ $inv->due }}">
                                         <td>{{ @format_date($inv->transaction_date) }}</td>
                                         <td><a href="#" class="btn-modal" data-href="{{ action([\App\Http\Controllers\SellController::class, 'show'], [$inv->id]) }}" data-container=".view_modal">{{ $inv->invoice_no }}</a></td>
-                                        <td>{{ \App\Utils\ClinicCashier::describe($inv) }}</td>
+                                        <td>{{ \App\Utils\ClinicCashier::describe($inv) }}
+                                            {{-- PosInnova: the visit, where its consultation fee can be changed or taken off --}}
+                                            @if ($inv->visit_id && auth()->user()->can('visit.view'))<a href="{{ url('visits/'.$inv->visit_id) }}" class="small acc-visit">@lang('procedures.open_visit')</a>@endif</td>
                                         <td class="text-right"><span class="display_currency" data-currency_symbol="true">{{ $inv->final_total }}</span></td>
                                         <td class="text-right text-danger"><span class="display_currency" data-currency_symbol="true">{{ $inv->due }}</span></td>
                                         @if ($can_pay)

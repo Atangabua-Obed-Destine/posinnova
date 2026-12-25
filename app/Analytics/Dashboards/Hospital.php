@@ -167,6 +167,12 @@ class Hospital extends Dashboard
         return $q;
     }
 
+    /** SQL: a visit whose time with the doctor is a consultation's (a patient here for a procedure only is not one). */
+    private function consulted(): string
+    {
+        return Schema::hasColumn('visits', 'purpose') ? "seen_at IS NOT NULL AND (purpose IS NULL OR purpose <> 'procedure')" : 'seen_at IS NOT NULL';
+    }
+
     protected function figures(Carbon $s, Carbon $e)
     {
         $from = $s->copy()->startOfDay()->toDateTimeString();
@@ -184,7 +190,7 @@ class Hospital extends Dashboard
             ->when($this->location_id, fn ($w) => $w->where('v.location_id', $this->location_id))
             ->distinct()->count('v.contact_id');
         $waits = (clone $v)->whereNotNull('called_at')
-            ->selectRaw('AVG(GREATEST(TIMESTAMPDIFF(MINUTE, checked_in_at, called_at), 0)) w, AVG(CASE WHEN seen_at IS NOT NULL THEN GREATEST(TIMESTAMPDIFF(MINUTE, called_at, seen_at), 0) END) c')->first();
+            ->selectRaw('AVG(GREATEST(TIMESTAMPDIFF(MINUTE, checked_in_at, called_at), 0)) w, AVG(CASE WHEN '.$this->consulted().' THEN GREATEST(TIMESTAMPDIFF(MINUTE, called_at, seen_at), 0) END) c')->first();
         $f['wait'] = $waits && $waits->w !== null ? round((float) $waits->w) : null;
         $f['consult'] = $waits && $waits->c !== null ? (int) round((float) $waits->c) : null;
 
@@ -308,6 +314,11 @@ class Hospital extends Dashboard
             $q->leftJoin(DB::raw("(SELECT visit_id, 1 doc FROM clinic_documents WHERE business_id = " . (int) $this->bid . " AND type = 'referral' AND voided_at IS NULL AND visit_id IS NOT NULL GROUP BY visit_id) rd"), 'rd.visit_id', '=', 'v.id')
                 ->selectRaw('COALESCE(rd.doc, 0) refdoc')->groupBy('refdoc');
         }
+        if (\App\Utils\ClinicProcedures::available()) {
+            // here for a procedure only: seen when it was done
+            $q->leftJoin(DB::raw('(SELECT visit_id, 1 pdone FROM patient_procedures WHERE business_id = ' . (int) $this->bid . ' AND done_at IS NOT NULL AND struck_at IS NULL AND visit_id IS NOT NULL GROUP BY visit_id) pr'), 'pr.visit_id', '=', 'v.id')
+                ->selectRaw('COALESCE(pr.pdone, 0) proc')->groupBy('proc');
+        }
         $rows = $q->get();
         $N = fn ($k) => __('dash.j_' . $k);
         $links = [];
@@ -321,7 +332,7 @@ class Hospital extends Dashboard
         foreach ($rows as $r) {
             $n = (int) $r->n;
             $src = $r->src === 'em' ? 'emergency' : 'outpatient';
-            $mid = $r->seen ? 'seen' : ($r->qs === 'no_show' ? 'left' : ($r->adm ? null : 'not_seen'));
+            $mid = $r->seen || ! empty($r->proc) ? 'seen' : ($r->qs === 'no_show' ? 'left' : ($r->adm ? null : 'not_seen'));
             if ($mid) {
                 $add($src, $mid, $n);
             }
@@ -412,7 +423,7 @@ class Hospital extends Dashboard
         $rows = $this->visitScope(DB::table('visits'))->whereNotNull('called_at')
             ->whereBetween('checked_in_at', [$p->start->copy()->startOfDay()->toDateTimeString(), $p->end->copy()->endOfDay()->toDateTimeString()])
             ->groupBy('k')->selectRaw("DATE_FORMAT(checked_in_at, '$fmt') k, COUNT(*) n, SUM(GREATEST(TIMESTAMPDIFF(MINUTE, checked_in_at, called_at), 0)) w,
-                SUM(CASE WHEN seen_at IS NOT NULL THEN GREATEST(TIMESTAMPDIFF(MINUTE, called_at, seen_at), 0) END) c, SUM(seen_at IS NOT NULL) cn")->get();
+                SUM(CASE WHEN {$this->consulted()} THEN GREATEST(TIMESTAMPDIFF(MINUTE, called_at, seen_at), 0) END) c, SUM({$this->consulted()}) cn")->get();
         $n = $w = $c = $cn = [];
         foreach ($rows as $r) {
             $n[$r->k] = (int) $r->n;

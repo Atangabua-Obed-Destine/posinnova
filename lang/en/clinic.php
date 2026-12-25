@@ -97,7 +97,7 @@ return [
         'hospital_charge.void' => 'Void a wrong charge',
         'social_help.ask' => 'Patients who can\'t pay: ask for help, agree a payment plan, see the family\'s situation',
         'social_help.approve' => 'Patients who can\'t pay: approve or refuse a reduction, withdraw it',
-        'clinic.patient_price' => 'Give one patient a different price (procedures, lab tests, scans: more, less or free), with a reason',
+        'clinic.patient_price' => 'Give one patient a different price (consultation, procedures, lab tests, scans: more, less or free), with a reason',
         'clinic_package.manage' => 'Manage consultation packages',
         'clinic_plan.manage' => 'Manage monthly plans',
         'clinic_insurance.manage' => 'Manage insurers and insurance claims',

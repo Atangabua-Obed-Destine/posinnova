@@ -15,7 +15,11 @@ $(document).on('submit', 'form', function (e) {
         $('<input type="hidden" data-pos-submitter="1">').attr('name', submitter.name).val(submitter.value).appendTo(this);
     }
 
-    $(this).find('button[type="submit"]').attr('disabled', true);
+    var $sent = $(this).find('button[type="submit"]').attr('disabled', true);
+    // PosInnova: a form that asks a question first, answered "No": nothing was sent, its button works again
+    if ($(this).is('.js-confirm, .js-asks')) {
+        setTimeout(function () { if (e.isDefaultPrevented()) { $sent.attr('disabled', false); } }, 0);
+    }
 });
 $(document).ready(function () {
     window.addEventListener('online', updateOnlineStatus);

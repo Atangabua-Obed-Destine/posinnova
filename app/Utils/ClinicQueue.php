@@ -111,10 +111,14 @@ class ClinicQueue
 
     /**
      * Payment state of the check-in invoice: 'none' (nothing to pay),
-     * 'paid', 'partial' or 'due'.
+     * 'paid', 'partial' or 'due'. PosInnova: a patient here for a procedure only pays for
+     * the procedures asked at the front desk (App\Utils\ClinicProcedures), not for a consultation.
      */
     public static function payState(Visit $visit)
     {
+        if ($visit->procedureOnly() && ($state = ClinicProcedures::visitPayState((int) $visit->id)) !== 'none') {
+            return $state;
+        }
         if (empty($visit->fee_transaction_id)) {
             return 'none';
         }
@@ -142,6 +146,11 @@ class ClinicQueue
         }
         if (! empty($visit->pay_override_at)) {
             return false;
+        }
+
+        // PosInnova: a procedure only: what was asked and is not done yet; what the doctor adds while he works never shuts him out
+        if ($visit->procedureOnly() && ClinicProcedures::visitPayState((int) $visit->id) !== 'none') {
+            return ClinicProcedures::unpaidToDo((int) $visit->id);
         }
 
         return in_array(self::payState($visit), ['due', 'partial']);
@@ -271,10 +280,17 @@ class ClinicQueue
         return $q->orderBy('visit_date')->orderBy('queue_no')->get();
     }
 
+    /** PosInnova: where a called-in patient is written up: the consultation form, or the short page of a procedure only. */
+    public static function recordUrl(Visit $v): string
+    {
+        return $v->procedureOnly() ? url('visits/'.$v->id.'/procedure')
+            : action([\App\Http\Controllers\ConsultationController::class, 'create'], ['visit_id' => $v->id]);
+    }
+
     /**
      * The consultations a doctor has not finished: saved to go on later (drafts of the last two weeks, visit
      * still open) and patients called in today or yesterday and still "with the doctor" with nothing saved.
-     * For the "Continue" bar shown on every page: [['kind' => draft|open, 'visit_id', 'name', 'time', 'url']].
+     * For the "Continue" bar shown on every page: [['kind' => draft|open|procedure, 'visit_id', 'name', 'time', 'url']].
      */
     public static function openConsultations($business_id, $user_id, $limit = 4)
     {
@@ -294,9 +310,9 @@ class ClinicQueue
             ->with('patient')->orderByDesc('called_at')->limit($limit)->get();
         foreach ($with as $v) {
             $at = $v->called_at ? \Carbon::parse($v->called_at) : null;
-            $out[$v->id] = ['kind' => 'open', 'visit_id' => $v->id, 'name' => optional($v->patient)->name,
+            $out[$v->id] = ['kind' => $v->procedureOnly() ? 'procedure' : 'open', 'visit_id' => $v->id, 'name' => optional($v->patient)->name,
                 'time' => $at ? ($at->isToday() ? $at->format('H:i') : $at->format('d/m H:i')) : '',
-                'url' => action([\App\Http\Controllers\ConsultationController::class, 'create'], ['visit_id' => $v->id])];
+                'url' => self::recordUrl($v)];
         }
 
         return array_slice(array_values($out), 0, $limit);

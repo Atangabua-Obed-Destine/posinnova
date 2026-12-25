@@ -18,6 +18,17 @@
     </div>
 </div>
 
+{{-- PosInnova: procedures done or asked without a consultation (the findings are given by the clinic, not here) --}}
+@php $pv_procs = \App\Utils\ClinicProcedures::ofVisit((int) $visit->id)->whereNull('struck_at'); @endphp
+@if ($pv_procs->isNotEmpty())
+    <div class="tw-rounded-2xl tw-bg-white tw-ring-1 tw-ring-gray-200 tw-p-4 tw-shadow-sm tw-mb-3" id="portal_procedures">
+        <p class="tw-text-sm tw-font-semibold tw-text-gray-800 tw-mb-2">@lang('procedures.tab')</p>
+        @foreach ($pv_procs as $p)
+            <p class="tw-text-sm tw-text-gray-600 tw-mb-1"><strong>{{ \App\Utils\ClinicProcedures::displayName($p) }}</strong>
+                <span class="tw-text-xs tw-text-gray-400">· {{ $p->done_at ? $p->done_at->format('d/m/Y H:i').($p->doneBy ? ' · '.trim($p->doneBy->user_full_name) : '') : __('procedures.to_do') }}</span></p>
+        @endforeach
+    </div>
+@endif
 @forelse($visit->consultations->sortByDesc(fn ($x) => $x->consulted_at ?: $x->created_at) as $c)
     <div class="tw-rounded-2xl tw-bg-white tw-ring-1 tw-ring-gray-200 tw-p-4 tw-shadow-sm tw-mb-3">
         <div class="tw-flex tw-items-center tw-justify-between tw-mb-2">
@@ -62,6 +73,6 @@
         @endif
     </div>
 @empty
-    @include('patient_portal.partials.empty', ['msg' => __('lang_v1.no_consultations'), 'icon' => 'fa-notes-medical'])
+    @if ($pv_procs->isEmpty()) @include('patient_portal.partials.empty', ['msg' => __('lang_v1.no_consultations'), 'icon' => 'fa-notes-medical']) @endif
 @endforelse
 @endsection

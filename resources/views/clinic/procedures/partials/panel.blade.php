@@ -29,7 +29,7 @@
                                 <br><small class="text-muted" title="{{ __('procedures.from_lab_help') }}"><i class="fas fa-exchange-alt"></i> @lang('procedures.from_lab', ['ref' => $p->from_lab_ref])</small>
                             @endif
                             @if ($p->struck_at)
-                                <br><small>@lang('procedures.struck_line', ['why' => $p->struck_reason, 'date' => $p->struck_at->format('d/m/Y H:i')])</small>
+                                <br><small>{{ __('procedures.struck_line', ['why' => $p->struck_reason, 'date' => $p->struck_at->format('d/m/Y H:i')]) }}</small>
                             @endif
                         </td>
                         <td style="white-space:nowrap">@format_currency($p->fee)<br>
@@ -39,10 +39,10 @@
                             @endif
                         </td>
                         <td style="white-space:pre-line;min-width:200px">{{ $p->findings ?: '—' }}</td>
-                        <td><small>{{ optional($p->doneBy)->user_full_name ?? '—' }}<br>{{ $p->done_at->format('d/m/Y H:i') }}</small></td>
+                        <td><small>{{ optional($p->doneBy)->user_full_name ?? '—' }}<br>{{ optional($p->done_at)->format('d/m/Y H:i') }}</small></td>
                         <td>
                             @if (\App\Utils\ClinicProcedures::mayStrike($p) && ! in_array($p->pay, ['paid', 'partial'], true))
-                                <form method="POST" action="{{ url('clinic/procedures/done/'.$p->id.'/strike') }}" class="pp-strike-form" data-name="{{ \App\Utils\ClinicProcedures::displayName($p) }}">
+                                <form method="POST" action="{{ url('clinic/procedures/done/'.$p->id.'/strike') }}" class="pp-strike-form js-asks" data-name="{{ \App\Utils\ClinicProcedures::displayName($p) }}">
                                     @csrf
                                     <input type="hidden" name="reason" value="">
                                     <button type="submit" class="btn btn-xs btn-default"><i class="fas fa-times text-danger" style="font-size:12px"></i> @lang('procedures.strike')</button>
@@ -65,7 +65,11 @@
     document.querySelectorAll('.pp-strike-form').forEach(function (f) {
         f.addEventListener('submit', function (e) {
             var why = window.prompt({!! json_encode(__('procedures.strike_ask')) !!}.replace(':name', f.getAttribute('data-name')));
-            if (! why || why.trim().length < 3) { e.preventDefault(); return; }
+            if (! why || why.trim().length < 3) {
+                e.preventDefault();
+                if (why !== null && window.toastr) { toastr.error({!! json_encode(__('procedures.err_strike_reason')) !!}); }
+                return;
+            }
             f.querySelector('input[name=reason]').value = why.trim();
         });
     });

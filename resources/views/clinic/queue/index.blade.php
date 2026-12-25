@@ -23,6 +23,8 @@
 </section>
 
 <section class="content">
+    {{-- PosInnova: a patient who came straight to the doctor for a procedure --}}
+    @include('clinic.procedures.partials.new_link')
     @if ($see_all)
         <div class="row" style="margin-bottom:10px;">
             <div class="col-sm-4">
@@ -48,12 +50,18 @@
                         <td style="white-space:nowrap;">{{ \Carbon\Carbon::parse($v->visit_date)->locale(app()->getLocale())->isoFormat('ddd D MMM') }}</td>
                         <td>{{ optional($v->patient)->name }} @if (optional(optional($v->patient)->patientDetails)->file_number)<span class="text-muted">· {{ $v->patient->patientDetails->file_number }}</span>@endif</td>
                         @if ($doctor_id === 'all')<td>{{ $v->doctor ? trim($v->doctor->user_full_name) : __('clinic.nr_any_doctor') }}</td>@endif
-                        <td>{{ $v->queue_status === 'with_doctor' ? __('clinic.nr_called') : __('clinic.nr_waited') }}</td>
+                        <td>{{ $v->queue_status === 'with_doctor' ? __('clinic.nr_called') : __('clinic.nr_waited') }}
+                            @if ($v->procedureOnly())<br><small class="text-muted">@lang('procedures.only')</small>@endif</td>
                         <td class="text-right">
                             @can('consultation.create')
-                                <a class="tw-dw-btn tw-dw-btn-xs tw-dw-btn-primary tw-text-white cq-record" href="{{ action([\App\Http\Controllers\ConsultationController::class, 'create']) }}?visit_id={{ $v->id }}">
-                                    <i class="fas fa-pen"></i> @lang('clinic.nr_record')</a>
+                                <a class="tw-dw-btn tw-dw-btn-xs tw-dw-btn-primary tw-text-white cq-record" href="{{ \App\Utils\ClinicQueue::recordUrl($v) }}">
+                                    <i class="fas fa-pen"></i> {{ $v->procedureOnly() ? __('procedures.record_it') : __('clinic.nr_record') }}</a>
+                                {{-- PosInnova: only a procedure was done that day; the fee, or a check-in to cancel: on the visit's page --}}
+                                @if (! $v->procedureOnly() && \App\Utils\ClinicProcedures::forVisits((int) $v->business_id) && ! \App\Utils\VisitFee::procedureOnlyBlocker($v))
+                                    <a class="tw-dw-btn tw-dw-btn-xs tw-dw-btn-outline cq-proc" href="{{ url('visits/'.$v->id.'/procedure') }}" title="{{ __('procedures.only_btn_help') }}">@lang('procedures.only')</a>
+                                @endif
                             @endcan
+                            @can('visit.view')<a class="tw-dw-btn tw-dw-btn-xs tw-dw-btn-outline cq-visit" href="{{ url('visits/'.$v->id) }}">@lang('procedures.open_visit')</a>@endcan
                         </td>
                     </tr>
                 @endforeach

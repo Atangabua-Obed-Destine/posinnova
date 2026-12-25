@@ -176,6 +176,8 @@
                 @endforeach
             </div>
         @endif
+        {{-- PosInnova: the procedures done before, in a consultation or without one --}}
+        @include('clinic.procedures.partials.history')
     </details>
 
     @if ($correcting)
@@ -194,6 +196,8 @@
         {!! Form::open(['url' => action([\App\Http\Controllers\ConsultationController::class, 'store']), 'method' => 'post', 'id' => 'consultation_form']) !!}
     @endif
     {!! Form::hidden('visit_id', $visit->id) !!}
+    {{-- PosInnova: only a procedure today: the short page, without a consultation fee --}}
+    @if (! $correcting) @include('clinic.procedures.partials.consult_top') @endif
     {{-- PosInnova: recording a consultation done on an earlier day (seen without the system) --}}
     @if (! empty($late))
         @php $lateDay = \Carbon\Carbon::parse($late['day'])->locale(app()->getLocale())->isoFormat('dddd D MMMM YYYY'); @endphp
@@ -733,6 +737,8 @@
                     {!! Form::label('consultation_fee', __('lang_v1.consultation_fee') . ':') !!}
                     @if ($correcting)
                         <p class="form-control-static" id="corr_fee"><strong>{{ $num($c_edit->consultation_fee) }}</strong><br><small class="text-muted"><i class="fas fa-lock"></i> @lang('clinic.corr_fee_fixed')</small></p>
+                    @elseif ($visit->fee_waived_at)
+                        @include('clinic.procedures.partials.consult_fee')
                     @elseif (! empty($fee_billed))
                         {{-- PosInnova clinic: billed at check-in, never twice --}}
                         <p class="form-control-static"><i class="fas fa-check-circle text-success"></i>
@@ -741,6 +747,8 @@
                             @else
                                 {{ __('clinic.billed_at_checkin', ['package' => optional($visit->package)->name ?: __('lang_v1.consultation_fee')]) }}</p>
                             @endif
+                        {{-- PosInnova: free, or another price for this patient (App\Utils\VisitFee) --}}
+                        @include('clinic.procedures.partials.consult_fee')
                     @else
                         {!! Form::text('consultation_fee', $c_edit ? $num($c_edit->consultation_fee) : $default_fee, ['class' => 'form-control input_number']) !!}
                     @endif
@@ -1268,6 +1276,12 @@ $(document).ready(function () {
         if (val('vitals_height')) { v.push(val('vitals_height') + ' cm'); }
         return v.join(' · ');
     }
+    // PosInnova: the fee billed at check-in: as it is, free, or the price typed for this patient, and why
+    function feeSays() {
+        var on = document.querySelector('#cf_fee input[name=vf_mode]:checked'), free = document.getElementById('cf_fee_waived');
+        if (!on) { return free ? free.textContent.trim() : ''; }
+        return on.closest('label').textContent.trim() + (on.value === 'other' ? ': ' + val('vf_amount') : '') + (on.value === 'keep' ? '' : ' · ' + val('vf_reason'));
+    }
     function rx() {
         return [].map.call(document.querySelectorAll('#prescription_rows tr'), function (tr) {
             var f = function (n) { var e = tr.querySelector('[name$="[' + n + ']"]'); return e ? e.value.trim() : ''; };
@@ -1305,7 +1319,7 @@ $(document).ready(function () {
                 [K.plan, val('management_plan')],
                 [K.review, val('review_date') ? val('review_date').split('-').reverse().join('/') + (val('review_notes') ? ' · ' + val('review_notes') : '') : ''],
                 [K.referral, val('referral_to')],
-                fee ? null : [K.fee, K.covered],
+                fee ? null : [K.fee, feeSays() || K.covered],
             ].filter(function (r) { return r && r[1] != null && String(r[1]).trim() !== ''; }),
         };
         if (fee) { d.amount = feeV; d.amountLabel = K.fee; }

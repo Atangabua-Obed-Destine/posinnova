@@ -167,6 +167,8 @@
     @endif
 
     @include('clinic.procedures.partials.whats_new')
+    {{-- PosInnova: a patient who came straight to the doctor for a procedure --}}
+    @include('clinic.procedures.partials.new_link')
 
     <div class="mp-grid">
         <div>

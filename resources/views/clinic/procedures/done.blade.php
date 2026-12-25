@@ -17,6 +17,9 @@
             <div><label for="pd_from">@lang('procedures.from')</label><br><input type="date" id="pd_from" name="from" class="form-control" value="{{ $from->toDateString() }}"></div>
             <div><label for="pd_to">@lang('procedures.to')</label><br><input type="date" id="pd_to" name="to" class="form-control" value="{{ $to->toDateString() }}"></div>
             <button type="submit" class="btn btn-primary"><i class="fas fa-filter"></i> @lang('procedures.show')</button>
+            @if (\App\Utils\ClinicProcedures::forVisits((int) session('user.business_id')) && \App\Utils\ClinicProcedures::canRecord())
+                <a href="{{ url('clinic/procedures/new') }}" class="btn btn-default" id="pd_new" title="{{ __('procedures.n_btn_help') }}"><i class="fas fa-plus"></i> @lang('procedures.n_btn')</a>
+            @endif
             @if (\App\Utils\ClinicProcedures::canManage())
                 <a href="{{ url('clinic/procedures') }}" class="btn btn-default"><i class="fas fa-cog"></i> @lang('procedures.title')</a>
             @endif
@@ -39,7 +42,7 @@
                             @if ($p->from_lab_ref) <br><small class="text-muted">@lang('procedures.from_lab', ['ref' => $p->from_lab_ref])</small> @endif</td>
                         <td style="white-space:nowrap">@format_currency($p->fee) <span class="label label-{{ $tone[$p->pay] ?? 'default' }}">@lang('procedures.pay_'.$p->pay)</span></td>
                         <td>{{ optional($p->doneBy)->user_full_name ?? '—' }}</td>
-                        <td>@if ($p->consultation_id)<a href="{{ action([\App\Http\Controllers\ConsultationController::class, 'show'], [$p->consultation_id]) }}" class="btn btn-xs btn-default">@lang('procedures.open_consultation')</a>@endif</td>
+                        <td>@if ($p->consultation_id)<a href="{{ action([\App\Http\Controllers\ConsultationController::class, 'show'], [$p->consultation_id]) }}" class="btn btn-xs btn-default">@lang('procedures.open_consultation')</a>@elseif ($p->visit_id && auth()->user()->can('visit.view'))<a href="{{ url('visits/'.$p->visit_id) }}" class="btn btn-xs btn-default pd-visit">@lang('procedures.open_visit')</a>@endif</td>
                     </tr>
                 @endforeach
                 </tbody>
@@ -47,5 +50,19 @@
             </div>
         @endif
     @endcomponent
+    @if ($waiting->isNotEmpty())
+        @component('components.widget', ['class' => 'box-solid', 'title' => __('procedures.waiting_title')])
+            <p class="text-muted">@lang('procedures.waiting_hint')</p>
+            <div class="table-responsive"><table class="table table-condensed" id="pd_waiting"><tbody>
+                @foreach ($waiting as $p)
+                    <tr><td style="white-space:nowrap">{{ optional($p->booked_at ?: $p->created_at)->format('d/m/Y') }}</td>
+                        <td>{{ optional($p->contact)->name ?? '—' }}</td>
+                        <td>{{ \App\Utils\ClinicProcedures::displayName($p) }}</td>
+                        <td style="white-space:nowrap">@format_currency($p->fee) <span class="label label-{{ $tone[$p->pay] ?? 'default' }}">@lang('procedures.pay_'.$p->pay)</span></td>
+                        <td>@if ($p->visit_id && auth()->user()->can('visit.view'))<a href="{{ url('visits/'.$p->visit_id) }}" class="btn btn-xs btn-default">@lang('procedures.open_visit')</a>@endif</td></tr>
+                @endforeach
+            </tbody></table></div>
+        @endcomponent
+    @endif
 </section>
 @endsection

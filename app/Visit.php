@@ -31,6 +31,7 @@ class Visit extends Model
         'cover_until' => 'date',
         'cover_same_doctor' => 'boolean',
         'vitals_taken_at' => 'datetime',
+        'fee_waived_at' => 'datetime',
     ];
 
     /** Vitals fields shared with consultations (same names, same units). */
@@ -122,10 +123,23 @@ class Visit extends Model
     /**
      * Was the consultation settled at check-in? (an invoice, a package, even
      * a free one, or a monthly plan). Such a consultation is never charged again.
+     * PosInnova: nor one whose fee was made free for this patient (App\Utils\VisitFee).
      */
     public function billedAtCheckin()
     {
-        return ! empty($this->fee_transaction_id) || ! empty($this->subscription_period_id) || ! empty($this->package_id);
+        return ! empty($this->fee_transaction_id) || ! empty($this->subscription_period_id) || ! empty($this->package_id)
+            || ! empty($this->fee_waived_at);
+    }
+
+    /** PosInnova: here for a procedure only, no consultation fee (App\Utils\VisitFee). */
+    public function procedureOnly()
+    {
+        return $this->purpose === 'procedure' && $this->type !== 'emergency';
+    }
+
+    public function procedures()
+    {
+        return $this->hasMany(PatientProcedure::class, 'visit_id');
     }
 
     public function scopeForBusiness($query, $business_id)

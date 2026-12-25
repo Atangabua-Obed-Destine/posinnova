@@ -20,6 +20,9 @@ use Illuminate\Support\Facades\Schema;
  *    and sets its price (clinic_procedures, linked by shared_id), and may add its own.
  *  - At the consultation the doctor ticks what he did and writes what he found. Each procedure goes on the patient's
  *    bill on an invoice of its own (one line, the generic "Procedures" service), on the visit. Nothing goes to the lab.
+ *  - A patient may come for a procedure only (Visit::procedureOnly): asked and billed at the front desk ("booked",
+ *    done_at empty), then said done by the doctor on a short page of its own (VisitProcedureController), without a
+ *    consultation and without its fee.
  *  - A procedure recorded by mistake is crossed out while nothing is paid: its invoice is voided.
  *  - A procedure that a clinic had entered as a lab test (before this list existed) is moved over: the clinic's
  *    procedure is made at the same price, every request of it becomes a procedure done (same invoice, same payments,
@@ -52,6 +55,14 @@ class ClinicProcedures
         $user = $user ?? auth()->user();
 
         return $user && $user->can('consultation.create');
+    }
+
+    /** Who reads what the doctor found: whoever reads consultations or records them. */
+    public static function readsFindings($user = null): bool
+    {
+        $user = $user ?? auth()->user();
+
+        return $user && (self::canRecord($user) || $user->can('consultation.view_all') || $user->can('consultation.view_own'));
     }
 
     // ------------------------------------------------------------------ the shared list
@@ -272,7 +283,7 @@ class ClinicProcedures
     public static function readForm(Request $r, int $bid, ?int $consultation_id = null): array
     {
         $plan = ['ticked' => [], 'add' => [], 'findings' => []];
-        $clip = fn ($t) => ($t = trim(str_replace(["\r\n", "\r"], "\n", (string) $t))) === '' ? null : mb_substr($t, 0, 5000);
+        $clip = fn ($t) => self::clip($t);
         $ids = array_values(array_unique(array_filter(array_map('intval', (array) $r->input('proc_ids', [])))));
         if ($ids) {
             $rows = ClinicProcedure::forBusiness($bid)->where('is_active', 1)->whereIn('id', $ids)->get()->keyBy('id');
@@ -313,8 +324,12 @@ class ClinicProcedures
         return [null, $plan];
     }
 
-    /** Saves what readForm planned (inside the caller's database transaction). Returns the procedures recorded. */
-    public static function saveForm(array $plan, int $bid, ?\App\Consultation $c, $visit, int $contact_id, int $user_id, ?int $location_id): array
+    /**
+     * Saves what readForm planned (inside the caller's database transaction). Returns the procedures recorded.
+     * $at: when it was done (a visit of an earlier day recorded now), else now. $said: the procedures asked at the front
+     * desk that the same form just said done (or kept): ticked a second time by mistake, they are not billed twice.
+     */
+    public static function saveForm(array $plan, int $bid, ?\App\Consultation $c, $visit, int $contact_id, int $user_id, ?int $location_id, $at = null, array $said = []): array
     {
         $done = [];
         foreach ($plan['add'] as $sid => $a) {
@@ -325,11 +340,20 @@ class ClinicProcedures
             $plan['ticked'][] = ['row' => $row, 'findings' => $a['findings']];
         }
         $already = $c ? PatientProcedure::where('consultation_id', $c->id)->whereNull('struck_at')->pluck('clinic_procedure_id')->all() : [];
+        $already = array_merge($already, array_map(fn ($p) => $p->clinic_procedure_id, $said));
         foreach ($plan['ticked'] as $t) {
             if (in_array($t['row']->id, $already)) {
                 continue;   // sent twice (a second save of the same form)
             }
-            $done[] = self::record($bid, $t['row'], $c, $visit, $contact_id, $t['findings'], $user_id, $location_id, $t['price'] ?? null);
+            if ($p = self::waiting($bid, $contact_id, (int) $t['row']->id, $visit)) {
+                // asked at the front desk, or paid at an earlier visit and never done: already on the bill, never billed a second time
+                $p->update(['visit_id' => optional($visit)->id, 'consultation_id' => optional($c)->id, 'done_by' => $user_id, 'done_at' => $at ?? now(), 'findings' => $t['findings'] ?: $p->findings]);
+                $p->paid_before = in_array(self::payState($p), ['paid', 'partial'], true);
+                $done[] = $p;
+                $already[] = $t['row']->id;
+                continue;
+            }
+            $done[] = self::record($bid, $t['row'], $c, $visit, $contact_id, $t['findings'], $user_id, $location_id, $t['price'] ?? null, false, $at);
             $already[] = $t['row']->id;
         }
         if ($c && $plan['findings']) {
@@ -343,20 +367,20 @@ class ClinicProcedures
         return $done;
     }
 
-    /** One procedure done: the record, and its invoice (one line) on the visit. */
-    public static function record(int $bid, ClinicProcedure $row, ?\App\Consultation $c, $visit, int $contact_id, ?string $findings, int $user_id, ?int $location_id, ?array $price = null): PatientProcedure
+    /** One procedure done (or, $booked, asked at the front desk): the record, and its invoice (one line) on the visit. */
+    public static function record(int $bid, ClinicProcedure $row, ?\App\Consultation $c, $visit, int $contact_id, ?string $findings, int $user_id, ?int $location_id, ?array $price = null, bool $booked = false, $at = null): PatientProcedure
     {
         // $price: another price for this patient (PatientPrice::pick), else the clinic's
         $fee = $price ? (float) $price['fee'] : (float) $row->fee;
         $p = PatientProcedure::create([
             'business_id' => $bid, 'consultation_id' => optional($c)->id, 'visit_id' => optional($visit)->id, 'contact_id' => $contact_id,
             'clinic_procedure_id' => $row->id, 'name' => $row->name, 'fee' => $fee, 'findings' => $findings,
-            'done_by' => $user_id, 'done_at' => now(),
-        ]);
+            'done_by' => $booked ? null : $user_id, 'done_at' => $booked ? null : ($at ?? now()),
+        ] + ($booked ? ['booked_by' => $user_id, 'booked_at' => now()] : []));
         if ($fee > 0) {
             $location_id = $location_id ?: \App\BusinessLocation::where('business_id', $bid)->value('id');
             $service = ClinicServices::generic($bid, 'procedure', $user_id);
-            $note = self::lineNote($row->name, $c ? $c->ref_no : null);
+            $note = self::lineNote($row->name, $c ? $c->ref_no : optional($visit)->ref_no);
             $tx = (new HospitalBillingUtil())->chargePatientFee([
                 'business_id' => $bid, 'contact_id' => $contact_id, 'location_id' => $location_id, 'created_by' => $user_id,
                 'visit_id' => optional($visit)->id, 'charge_type' => 'procedure', 'reference_type' => 'patient_procedure',
@@ -372,6 +396,182 @@ class ClinicProcedures
         return $p;
     }
 
+    // ------------------------------------------------------------------ a patient who comes for a procedure only
+
+    /** Can this clinic check a patient in for a procedure only: it has procedures on its list. */
+    public static function forVisits(int $bid): bool
+    {
+        return self::available() && VisitFee::ready() && ClinicProcedure::forBusiness($bid)->where('is_active', 1)->exists();
+    }
+
+    /** Asked at the front desk: each on the bill now, done later by the doctor (inside the caller's transaction). */
+    public static function book(array $plan, int $bid, $visit, int $contact_id, int $user_id, ?int $location_id): array
+    {
+        $have = PatientProcedure::where('visit_id', $visit->id)->booked()->pluck('clinic_procedure_id')->all();
+        $out = [];
+        foreach ($plan['ticked'] as $t) {
+            if (in_array($t['row']->id, $have)) {
+                continue;
+            }
+            $have[] = $t['row']->id;
+            if ($p = self::waiting($bid, $contact_id, (int) $t['row']->id, $visit)) {
+                // paid at an earlier visit and never done: it comes along to this visit, its bill stays where it was paid
+                $p->update(['visit_id' => $visit->id, 'findings' => $t['findings'] ?: $p->findings]);
+                $p->paid_before = true;
+                $out[] = $p;
+                continue;
+            }
+            $out[] = self::record($bid, $t['row'], null, $visit, $contact_id, $t['findings'] ?? null, $user_id, $location_id, $t['price'] ?? null, true);
+        }
+
+        return $out;
+    }
+
+    /** This procedure, already on the patient's bill and still to be done: asked on this visit, else paid at an earlier one. */
+    private static function waiting(int $bid, int $contact_id, int $procedure_id, $visit): ?PatientProcedure
+    {
+        $here = $visit ? PatientProcedure::where('visit_id', $visit->id)->where('clinic_procedure_id', $procedure_id)->booked()->lockForUpdate()->get()
+            ->first(fn ($p) => self::payState($p) !== 'refunded') : null;
+
+        return $here ?: self::paidWaiting($bid, $contact_id, optional($visit)->id)->firstWhere('clinic_procedure_id', $procedure_id);
+    }
+
+    /**
+     * What this patient paid (at least in part) at an earlier visit and never had: kept for the day they come back. Not the
+     * procedures of a check-in still going on today.
+     */
+    public static function paidWaiting(int $bid, ?int $contact_id = null, ?int $not_visit = null)
+    {
+        if (! self::available() || ! VisitFee::ready()) {
+            return collect();
+        }
+
+        return PatientProcedure::forBusiness($bid)->booked()->whereNotNull('transaction_id')
+            ->when($contact_id, fn ($q) => $q->where('contact_id', $contact_id))
+            ->when($not_visit, fn ($q) => $q->where(fn ($w) => $w->whereNull('visit_id')->orWhere('visit_id', '!=', $not_visit)))
+            ->whereDoesntHave('visit', fn ($q) => $q->where('status', 'open')->whereIn('queue_status', ['waiting', 'with_doctor'])->whereDate('visit_date', now()->toDateString()))
+            ->with(['transaction', 'contact'])->orderBy('id')->get()
+            ->filter(function ($p) {
+                $p->pay = self::payState($p);
+
+                return in_array($p->pay, ['paid', 'partial'], true);
+            })->values();
+    }
+
+    /** "Pure-tone audiometry (12/12/2026)": what was paid before and is still to do, or ''. */
+    public static function paidWaitingLine(int $bid, int $contact_id, ?int $not_visit = null): string
+    {
+        return self::paidWaiting($bid, $contact_id, $not_visit)->map(fn ($p) => self::displayName($p).' ('.optional($p->booked_at ?: $p->created_at)->format('d/m/Y').')')->implode(', ');
+    }
+
+    /** A check-in cancelled: a procedure that came along from an earlier visit goes back there. True when it did. */
+    public static function giveBack(PatientProcedure $p): bool
+    {
+        $home = $p->transaction_id ? (int) Transaction::where('id', $p->transaction_id)->value('visit_id') : 0;
+        if (! $home || $home === (int) $p->visit_id) {
+            return false;
+        }
+        $p->update(['visit_id' => $home]);
+
+        return true;
+    }
+
+    /** Did this bill come back whole (a sell return at the cashier)? It stays "paid", but nothing was bought in the end. */
+    public static function refunded(?Transaction $t): bool
+    {
+        if (! $t || (float) $t->final_total <= 0) {
+            return false;
+        }
+        $back = (float) Transaction::where('return_parent_id', $t->id)->where('type', 'sell_return')->where('status', 'final')->sum('final_total');
+
+        return $back > 0 && $back >= (float) $t->final_total - 0.01;
+    }
+
+    /** The procedures of a visit that belong to no consultation (booked, done, crossed out), with their payment state. */
+    public static function ofVisit(int $visit_id)
+    {
+        $rows = self::available() ? PatientProcedure::where('visit_id', $visit_id)->whereNull('consultation_id')->with(['doneBy', 'transaction'])->orderBy('id')->get() : collect();
+        foreach ($rows as $p) {
+            $p->pay = self::payState($p);
+        }
+
+        return $rows;
+    }
+
+    /** Asked at the front desk and still to be done. */
+    public static function bookedOf(int $visit_id)
+    {
+        return self::ofVisit($visit_id)->filter(fn ($p) => ! $p->done_at && ! $p->struck_at)->values();
+    }
+
+    /** "Nasal endoscopy, Audiometry": what a procedure-only visit is for, or '' when nothing was ticked at the front desk. */
+    public static function visitLine(int $visit_id): string
+    {
+        return self::ofVisit($visit_id)->whereNull('struck_at')->map(fn ($p) => self::displayName($p))->unique()->implode(', ');
+    }
+
+    /** paid | partial | due | none: the bills of a visit's procedures together. */
+    public static function visitPayState(int $visit_id): string
+    {
+        $states = self::available() ? PatientProcedure::where('visit_id', $visit_id)->whereNull('struck_at')->whereNotNull('transaction_id')->with('transaction')->get()
+            ->map(fn ($p) => self::payState($p))->filter(fn ($s) => in_array($s, ['paid', 'partial', 'due'], true)) : collect();
+        if ($states->isEmpty()) {
+            return 'none';
+        }
+
+        return $states->every(fn ($s) => $s === 'paid') ? 'paid' : ($states->contains(fn ($s) => $s !== 'due') ? 'partial' : 'due');
+    }
+
+    /** Is something asked at the front desk still to be done and not paid (a clinic that takes the money first)? */
+    public static function unpaidToDo(int $visit_id): bool
+    {
+        return self::bookedOf($visit_id)->contains(fn ($p) => in_array($p->pay, ['due', 'partial'], true));
+    }
+
+    /**
+     * The doctor says what became of the procedures asked at the front desk (proc_booked[id] = done | not | '' to say
+     * nothing yet, proc_booked_findings[id]). Not done and not paid: crossed out, its bill cancelled. Not done and
+     * paid: kept, to be done another day or refunded at the cashier. Inside the caller's transaction.
+     *
+     * @return array{done: array, off: array, kept: array} the procedures, by what became of them
+     */
+    public static function finishBooked($visit, Request $r, ?\App\Consultation $c, int $user_id, $at = null, bool $final = true): array
+    {
+        $out = ['done' => [], 'off' => [], 'kept' => []];
+        $say = (array) $r->input('proc_booked', []);
+        $text = (array) $r->input('proc_booked_findings', []);
+        if (! self::available() || (! $say && ! $text)) {
+            return $out;
+        }
+        foreach (PatientProcedure::where('visit_id', $visit->id)->booked()->lockForUpdate()->get() as $p) {
+            $f = array_key_exists($p->id, $text) ? self::clip($text[$p->id]) : $p->findings;
+            $what = $final ? ($say[$p->id] ?? '') : '';
+            if ($what === 'done' && self::payState($p) === 'refunded') {
+                // the money went back, and it was done after all: a new bill
+                self::strike($p, __('procedures.refunded_reason'), $user_id);
+                $row = ClinicProcedure::forBusiness((int) $p->business_id)->find($p->clinic_procedure_id);
+                $out['done'][] = $row ? self::record((int) $p->business_id, $row, $c, $visit, (int) $p->contact_id, $f, $user_id, $visit->location_id, null, false, $at) : $p;
+            } elseif ($what === 'done') {
+                $p->update(['done_at' => $at ?? now(), 'done_by' => $user_id, 'findings' => $f, 'consultation_id' => optional($c)->id]);
+                $out['done'][] = $p;
+            } elseif ($what === 'not' && ! self::strikeBlocker($p)) {
+                self::strike($p, __('procedures.not_done_reason'), $user_id);
+                $out['off'][] = $p;
+            } elseif ($what === 'not') {
+                $out['kept'][] = $p;
+            } elseif ($f !== $p->findings) {
+                $p->update(['findings' => $f]);   // a consultation saved to go on later keeps what was typed
+            }
+        }
+
+        return $out;
+    }
+
+    private static function clip($t): ?string
+    {
+        return ($t = trim(str_replace(["\r\n", "\r"], "\n", (string) $t))) === '' ? null : mb_substr($t, 0, 5000);
+    }
+
     /** The procedures of a consultation, with their payment state. */
     public static function forConsultation(int $consultation_id)
     {
@@ -383,7 +583,7 @@ class ClinicProcedures
         return $rows;
     }
 
-    /** free | paid | partial | due | void */
+    /** free | paid | partial | due | refunded | void */
     public static function payState(PatientProcedure $p): string
     {
         if ($p->struck_at) {
@@ -397,10 +597,14 @@ class ClinicProcedures
             return 'void';
         }
 
-        return $t->payment_status === 'paid' ? 'paid' : ($t->payment_status === 'partial' ? 'partial' : 'due');
+        if (! in_array($t->payment_status, ['paid', 'partial'], true)) {
+            return 'due';
+        }
+
+        return self::refunded($t) ? 'refunded' : $t->payment_status;
     }
 
-    /** May this user cross it out: the one who did it, the same day; else whoever may void charges. */
+    /** May this user cross it out: the one who did it (or asked it at the front desk), the same day; else whoever may void charges. */
     public static function mayStrike(PatientProcedure $p, $user = null): bool
     {
         $user = $user ?? auth()->user();
@@ -408,7 +612,7 @@ class ClinicProcedures
             return false;
         }
 
-        return $user->can('hospital_charge.void') || ((int) $p->done_by === (int) $user->id && $p->created_at && $p->created_at->isToday());
+        return $user->can('hospital_charge.void') || ((int) ($p->done_by ?: $p->booked_by) === (int) $user->id && $p->created_at && $p->created_at->isToday());
     }
 
     /** Why it cannot be crossed out (something paid, the bill has other items, the insurer's part is claimed), or null. */
@@ -420,6 +624,9 @@ class ClinicProcedures
         $t = Transaction::where('business_id', $p->business_id)->find($p->transaction_id);
         if (! $t) {
             return null;
+        }
+        if (self::refunded($t)) {
+            return null;   // the money went back already: the bill stays with its return, only the procedure is crossed out
         }
         $paid = (float) $t->payment_lines()->sum('amount') - ClinicInsurance::legacyInsurerPaid($t->id);
         if ($paid > 0.0001) {
@@ -435,7 +642,7 @@ class ClinicProcedures
     /** Crosses it out and voids its invoice (call inside a transaction; check strikeBlocker first). */
     public static function strike(PatientProcedure $p, string $reason, int $user_id): void
     {
-        if ($p->transaction_id && ($t = Transaction::where('business_id', $p->business_id)->find($p->transaction_id))) {
+        if ($p->transaction_id && ($t = Transaction::where('business_id', $p->business_id)->find($p->transaction_id)) && ! self::refunded($t)) {
             $ins = ClinicInsurance::voidFor($p->business_id, $t->id);
             if ($ins !== true) {
                 throw new \RuntimeException(is_array($ins) ? ($ins['msg'] ?? 'insurance') : 'insurance');

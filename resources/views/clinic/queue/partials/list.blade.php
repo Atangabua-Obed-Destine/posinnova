@@ -16,6 +16,7 @@
                     {{ optional($v->patient)->name }}
                     @if($em && $v->chief_complaint)<small style="color:#7a271a;font-weight:600;">· {{ $v->chief_complaint }}</small>@endif
                     @if (optional($pd)->file_number)<small class="text-muted">· {{ $pd->file_number }}</small>@endif
+                    @if ($v->procedureOnly())<span class="label label-primary dq-only" style="margin-left:4px;"><i class="fas fa-user-md"></i> {{ ($dq_line = \App\Utils\ClinicProcedures::visitLine($v->id)) ? __('procedures.only_line', ['names' => $dq_line]) : __('procedures.only') }}</span>@endif
                     @if ($v->appointment)<span class="label label-info" style="margin-left:4px;"><i class="fas fa-calendar-check"></i> {{ __('clinic.appt_booked_at', ['time' => $v->appointment->start]) }}</span>@endif
                 </div>
                 <div class="dq-meta">
@@ -64,6 +65,8 @@
                         </button>
                     </form>
                 @endif
+                {{-- PosInnova: a procedure without a consultation; called in by mistake --}}
+                @include('clinic.queue.partials.procedure_buttons')
                 @if ($v->pay_blocks && auth()->user()->can('visit.override_pay_first'))
                     <form method="POST" action="{{ action([\App\Http\Controllers\ClinicQueueController::class, 'letThrough'], [$v->id]) }}" class="js-confirm" data-confirm="{{ __('clinic.let_through_confirm') }}">
                         @csrf
@@ -92,7 +95,7 @@
                     <tr>
                         <td style="width:50px;"><strong>{{ $v->queue_no }}</strong></td>
                         <td>{{ optional($v->patient)->name }}</td>
-                        <td>{{ optional($v->package)->name ?: '-' }}</td>
+                        <td>{{ optional($v->package)->name ?: ($v->procedureOnly() ? __('procedures.only') : '-') }}</td>
                         @if ($show_doctor)<td>{{ optional($v->doctor)->user_full_name ?: '-' }}</td>@endif
                         <td><span class="label {{ ['seen' => 'label-success', 'no_show' => 'label-default', 'cancelled' => 'label-danger'][$v->queue_status] ?? 'label-default' }}">{{ __('clinic.queue_' . ($v->queue_status ?: 'seen')) }}</span></td>
                         <td>{{ $v->seen_at ? $v->seen_at->format('H:i') : '' }}</td>

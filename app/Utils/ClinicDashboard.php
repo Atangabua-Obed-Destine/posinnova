@@ -72,6 +72,10 @@ class ClinicDashboard
         if (! $front_desk && $user->can('visit.receive_patients')) {
             $d['actions'][] = ['url' => action([\App\Http\Controllers\ClinicQueueController::class, 'index']), 'label' => $is_doctor ? __('clinic.dash_open_queue') : __('clinic.doctor_queue'), 'icon' => 'list-numbers', 'primary' => true];
         }
+        // PosInnova: a patient who came straight to the doctor for a procedure
+        if ($is_doctor && ClinicProcedures::canRecord($user) && ClinicProcedures::forVisits((int) $business_id)) {
+            $d['actions'][] = ['url' => url('clinic/procedures/new'), 'label' => __('procedures.n_btn'), 'icon' => 'stethoscope'];
+        }
         if (! $front_desk && $user->can('prescription.dispense')) {
             $d['actions'][] = ['url' => action([\App\Http\Controllers\ClinicDispensaryController::class, 'index']), 'label' => __('clinic.dispensary'), 'icon' => 'pill', 'primary' => true];
         }

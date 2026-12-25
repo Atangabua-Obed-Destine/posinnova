@@ -28,7 +28,7 @@ return [
 
     // the page
     'title' => 'Prices changed for a patient',
-    'intro' => 'Procedures, lab tests and scans billed to one patient at another price than the clinic\'s, with who did it and why. The clinic\'s prices themselves did not change.',
+    'intro' => 'Consultations, procedures, lab tests and scans billed to one patient at another price than the clinic\'s, with who did it and why. The clinic\'s prices themselves did not change.',
     'intro_own' => 'The prices you changed for a patient.',
     'f_from' => 'From',
     'f_to' => 'To',
@@ -40,6 +40,7 @@ return [
     'k_proc' => 'Procedure',
     'k_lab' => 'Lab test',
     'k_imaging' => 'Scan',
+    'k_consult' => 'Consultation',
     'c_when' => 'When',
     'c_patient' => 'Patient',
     'c_item' => 'What',

@@ -3,7 +3,7 @@
 
 {{-- PosInnova: every procedure, lab test and scan billed to one patient at another price than the clinic's (App\Utils\PatientPrice). --}}
 @php
-    $kinds = ['proc' => __('pprice.k_proc'), 'lab' => __('pprice.k_lab'), 'imaging' => __('pprice.k_imaging')];
+    $kinds = ['proc' => __('pprice.k_proc'), 'lab' => __('pprice.k_lab'), 'imaging' => __('pprice.k_imaging'), 'consult' => __('pprice.k_consult')];
 @endphp
 
 @section('content')
@@ -65,6 +65,7 @@
                             <td style="white-space:nowrap">
                                 @if ($r->transaction_id)<a href="#" class="btn-modal" data-href="{{ action([\App\Http\Controllers\SellController::class, 'show'], [$r->transaction_id]) }}" data-container=".view_modal">{{ $r->invoice_no }}</a>@else — @endif
                                 @if ($r->consultation_id)<br><a href="{{ action([\App\Http\Controllers\ConsultationController::class, 'show'], [$r->consultation_id]) }}" class="small">@lang('procedures.open_consultation')</a>@endif
+                                @if ($r->kind === 'consult' && auth()->user()->can('visit.view'))<br><a href="{{ url('visits/'.$r->item_id) }}#visit_fee" class="small pp-visit">@lang('procedures.open_visit')</a>@endif
                             </td>
                             @if ($all)<td class="small">@if ($r->seen_at)<span class="text-success"><i class="fas fa-check"></i> {{ __('pprice.seen_by', ['who' => $r->seen_name ?: '—']) }}</span>@endif</td>@endif
                         </tr>

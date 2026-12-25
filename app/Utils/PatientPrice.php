@@ -16,10 +16,13 @@ use Illuminate\Support\Facades\Schema;
  *
  * Form fields, for a ticked item only:  pp[kind][id] = the price   ppr[kind][id] = why
  *   kind  proc (clinic_procedures.id) | lab (lab_tests.id) | imaging (imaging_catalogue.id)
+ *
+ * A consultation fee made free, lower or higher for one patient is kept here too (kind consult, item_id = the visit):
+ * see App\Utils\VisitFee.
  */
 class PatientPrice
 {
-    public const KINDS = ['proc', 'lab', 'imaging'];
+    public const KINDS = ['proc', 'lab', 'imaging', 'consult'];
 
     public const FEE_MAX = 100000000;
 

@@ -98,6 +98,9 @@ $(function () {
         $('.specialty_field').toggle($('#consultation_type').val() === 'specialist');
         $('.vitals-bmi').first().trigger('input');
         if (window.PiPoints) { window.PiPoints.init(form); } // the text boxes take the height of what came back
+        // the procedures and the fee open or close their own boxes with what was chosen
+        [].forEach.call(form.querySelectorAll('.pb-tick'), function (cb) { var w = cb.closest('.pb-item').querySelector('.pb-fwrap'); if (w) { w.hidden = !cb.checked; } });
+        [].forEach.call(form.querySelectorAll('.bk-row, .vf-fields'), function (el) { el.dispatchEvent(new Event('change', { bubbles: true })); });
         if (snap.dx && CF.setDx) {
             CF.setDx(snap.dx);
         }

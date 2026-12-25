@@ -132,7 +132,51 @@ class ClinicQueueController extends Controller
             $visit->save();
         }
 
-        return redirect()->action([\App\Http\Controllers\ConsultationController::class, 'create'], ['visit_id' => $visit->id]);
+        // PosInnova: here for a procedure only: the short page, not the consultation form
+        return redirect()->to(ClinicQueue::recordUrl($visit));
+    }
+
+    /**
+     * PosInnova: called in by mistake (the wrong patient, or not paid yet): back to the waiting room. Only while
+     * nothing is written about the visit; the check-in can then be cancelled as usual.
+     */
+    public function uncall($id)
+    {
+        $this->checkHospitalEnabled();
+        if (! auth()->user()->can('visit.receive_patients') && ! auth()->user()->can('visit.create')) {
+            abort(403, 'Unauthorized action.');
+        }
+        $this->queuedVisit($id);
+        // read under lock: the doctor may be saving at this very moment
+        [$visit, $why] = \DB::transaction(function () use ($id) {
+            $visit = Visit::with('patient')->lockForUpdate()->findOrFail((int) $id);
+            if ($visit->status != 'open' || $visit->queue_status != 'with_doctor') {
+                return [$visit, __('visitfee.uncall_not_in')];
+            }
+            if ($what = \App\Utils\VisitFee::recorded($visit)) {
+                return [$visit, __('visitfee.uncall_recorded', ['what' => $what])];
+            }
+            $visit->queue_status = 'waiting';
+            $visit->called_at = null;
+            if ($visit->type === 'emergency') {
+                $visit->doctor_id = null;   // the call-in gave it to this doctor: every doctor is called again
+            }
+            $visit->save();
+            $this->commonUtil->activityLog($visit, 'called_back', null, ['ref_no' => $visit->ref_no, 'queue_no' => $visit->queue_no]);
+
+            return [$visit, null];
+        });
+        if ($why) {
+            return $this->back(false, $why);
+        }
+        // (the page of the consultation or the procedure would call the patient in again)
+        $output = ['success' => true, 'msg' => __('visitfee.uncall_done', ['name' => e(optional($visit->patient)->name)])];
+        if (request()->ajax()) {
+            return $output;
+        }
+
+        return auth()->user()->can('visit.receive_patients') ? redirect()->action([self::class, 'index'])->with('status', $output)
+            : redirect()->action([VisitController::class, 'show'], [$visit->id])->with('status', $output);
     }
 
     /** Let an unpaid patient see the doctor when the clinic takes payment first. */

@@ -9,11 +9,28 @@ class PatientProcedure extends Model
 {
     protected $guarded = ['id'];
 
-    protected $casts = ['fee' => 'float', 'done_at' => 'datetime', 'struck_at' => 'datetime'];
+    /** Its payment state (ClinicProcedures::payState), worked out for the page: not a column, never saved. */
+    public $pay = null;
+
+    /** Paid at an earlier visit and done (or asked) now: not billed again. Not a column. */
+    public $paid_before = false;
+
+    protected $casts = ['fee' => 'float', 'done_at' => 'datetime', 'struck_at' => 'datetime', 'booked_at' => 'datetime'];
 
     public function scopeForBusiness($q, $business_id)
     {
         return $q->where('business_id', $business_id);
+    }
+
+    /** Asked at the front desk and billed, not done yet. */
+    public function scopeBooked($q)
+    {
+        return $q->whereNull('done_at')->whereNull('struck_at');
+    }
+
+    public function visit()
+    {
+        return $this->belongsTo(Visit::class, 'visit_id');
     }
 
     public function contact()

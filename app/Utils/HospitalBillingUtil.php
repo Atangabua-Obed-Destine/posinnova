@@ -41,7 +41,10 @@ class HospitalBillingUtil extends Util
      *                        admission_id (null), created_by, reference_type
      *                        (default 'transaction'), lines (optional),
      *                        no_insurance (true: the patient pays it all),
-     *                        no_index (true: no visit_charge row).
+     *                        no_index (true: no visit_charge row),
+     *                        transaction_date (a bill made again keeps its day),
+     *                        cover (['insurer', 'pct'], or false: the insurance of the bill it replaces, not today's),
+     *                        keep_admission (true: admission_id exactly as given, null too).
      *                        An insured patient's charge is split between
      *                        their invoice (returned) and the insurer's
      *                        (App\Utils\ClinicInsurance).
@@ -90,7 +93,10 @@ class HospitalBillingUtil extends Util
         // invoice carries the real lines at their part of each price; the
         // insurer's part is an invoice on the insurer's own account, owed
         // until the insurer pays (nothing is booked as paid in advance).
-        $cover = empty($opts['no_insurance']) ? ClinicInsurance::coverFor($business_id, $contact_id) : null;
+        $cover = empty($opts['no_insurance']) ? ClinicInsurance::coverFor($business_id, $contact_id, $opts['transaction_date'] ?? null) : null;
+        if (array_key_exists('cover', $opts)) {
+            $cover = $opts['cover'] ?: null;
+        }
         $insurer_total = 0;
         $detail = [];
         $patient_lines = $lines;
@@ -104,13 +110,13 @@ class HospitalBillingUtil extends Util
         $patient_amount = $cover ? round($amount - $insurer_total, 4) : $amount;
         $sale_note = $cover ? $description.' · '.__('clinic.ins_sale_note', ['insurer' => $cover['insurer']->name, 'pct' => ClinicInsurance::pct($cover['pct'])]) : $description;
 
-        $transaction = $this->makeInvoice($business_id, $contact_id, $location_id, $user_id, $patient_lines, $patient_amount, $sale_note);
+        $transaction = $this->makeInvoice($business_id, $contact_id, $location_id, $user_id, $patient_lines, $patient_amount, $sale_note, $opts['transaction_date'] ?? null);
 
         // Stamp the hospital links (columns added in earlier phases).
         $transaction->visit_id = $opts['visit_id'] ?? null;
         // PosInnova: a patient in a bed: whatever is charged now is of the stay (an operation booked from the menu, a
         // scan, a test were missing from the bill at discharge)
-        $transaction->admission_id = ($opts['admission_id'] ?? null) ?: optional(WardCare::activeAdmission($business_id, $contact_id))->id;
+        $transaction->admission_id = ($opts['admission_id'] ?? null) ?: (empty($opts['keep_admission']) ? optional(WardCare::activeAdmission($business_id, $contact_id))->id : null);
         $transaction->save();
 
         if ($cover) {
@@ -121,9 +127,9 @@ class HospitalBillingUtil extends Util
             $insurer_tx = $this->makeInvoice($business_id, $insurer->contact_id, $location_id, $user_id, [[
                 'variation_id' => $service->id, 'product_id' => $service->product_id,
                 'quantity' => 1, 'unit_price' => $insurer_total, 'note' => $insurer_note,
-            ]], $insurer_total, $insurer_note);
+            ]], $insurer_total, $insurer_note, $opts['transaction_date'] ?? null);
 
-            \App\ClinicInsuranceShare::create([
+            $share = \App\ClinicInsuranceShare::create([
                 'business_id' => $business_id,
                 'insurer_id' => $insurer->id,
                 'contact_id' => $contact_id,
@@ -135,11 +141,12 @@ class HospitalBillingUtil extends Util
                 'amount' => $insurer_total,
                 'lines' => $detail,
             ]);
+            $this->onDay($share, $opts['transaction_date'] ?? null);
         }
 
         // Index row for the per-visit/admission running bill + reports.
         if (empty($opts['no_index'])) {
-            VisitCharge::record([
+            $charge = VisitCharge::record([
                 'business_id' => $business_id,
                 'visit_id' => $opts['visit_id'] ?? null,
                 'admission_id' => $opts['admission_id'] ?? null,
@@ -154,9 +161,20 @@ class HospitalBillingUtil extends Util
                 'is_paid' => 0,
                 'created_by' => $user_id,
             ]);
+            $this->onDay($charge, $opts['transaction_date'] ?? null);
         }
 
         return $transaction;
+    }
+
+    /** A bill made again for an earlier day: its rows are of that day too (reports read them by their date). */
+    private function onDay($row, $date): void
+    {
+        if ($date) {
+            $row->timestamps = false;
+            $row->forceFill(['created_at' => \Carbon::parse($date)])->save();
+            $row->timestamps = true;
+        }
     }
 
     /** PosInnova: one line billed to somebody else than the patient: who takes a part of a bill (App\Utils\SocialHelp). */
@@ -173,14 +191,14 @@ class HospitalBillingUtil extends Util
      * A finished, unpaid sell with the given lines on non-stock services. A
      * zero total (the insurer pays everything) is created as paid.
      */
-    private function makeInvoice($business_id, $contact_id, $location_id, $user_id, array $lines, $amount, $note)
+    private function makeInvoice($business_id, $contact_id, $location_id, $user_id, array $lines, $amount, $note, $date = null)
     {
         $input = [
             'type' => 'sell',
             'status' => 'final',
             'contact_id' => $contact_id,
             'location_id' => $location_id,
-            'transaction_date' => \Carbon::now()->toDateTimeString(),
+            'transaction_date' => $date ? \Carbon::parse($date)->toDateTimeString() : \Carbon::now()->toDateTimeString(),
             'discount_amount' => 0,
             'final_total' => $amount,
             'sale_note' => $note,

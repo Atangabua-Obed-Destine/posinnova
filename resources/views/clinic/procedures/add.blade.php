@@ -10,7 +10,11 @@
 <section class="content">
     <form method="POST" action="{{ url('consultations/'.$consultation->id.'/procedures') }}" id="pb_add_form">
         @csrf
-        @include('clinic.procedures.partials.box', ['pb_consultation' => $consultation, 'pb_mode' => 'add'])
+        {{-- asked at the front desk, and nobody said whether it was done --}}
+        @if ($booked->isNotEmpty())
+            @include('clinic.procedures.partials.booked', ['bk_rows' => $booked, 'bk_default' => null])
+        @endif
+        @include('clinic.procedures.partials.box', ['pb_consultation' => $consultation, 'pb_mode' => 'add', 'pb_visit' => $visit])
         @include('clinic.partials.patient_price')
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:20px">
             <button type="submit" class="btn btn-primary" id="pb_save"><i class="fas fa-check"></i> @lang('procedures.save_bill')</button>

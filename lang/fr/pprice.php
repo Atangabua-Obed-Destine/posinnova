@@ -25,7 +25,7 @@ return [
     'act_peek' => 'Des médecins ont facturé un patient à un autre prix que celui de la clinique. Regardez-les et marquez-les vus.',
 
     'title' => 'Prix changés pour un patient',
-    'intro' => 'Actes, analyses et examens d\'imagerie facturés à un patient à un autre prix que celui de la clinique, avec qui l\'a fait et pourquoi. Les prix de la clinique eux-mêmes n\'ont pas changé.',
+    'intro' => 'Consultations, actes, analyses et examens d\'imagerie facturés à un patient à un autre prix que celui de la clinique, avec qui l\'a fait et pourquoi. Les prix de la clinique eux-mêmes n\'ont pas changé.',
     'intro_own' => 'Les prix que vous avez changés pour un patient.',
     'f_from' => 'Du',
     'f_to' => 'Au',
@@ -37,6 +37,7 @@ return [
     'k_proc' => 'Acte',
     'k_lab' => 'Analyse',
     'k_imaging' => 'Imagerie',
+    'k_consult' => 'Consultation',
     'c_when' => 'Quand',
     'c_patient' => 'Patient',
     'c_item' => 'Quoi',
