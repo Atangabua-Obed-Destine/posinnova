@@ -4,9 +4,24 @@
 <div class="row">
 	<div class="col-md-12">
 		<h4>{{$stock_details['variation']}}</h4>
+		@if($differs)
+			@php $q = fn ($n) => '<span class="display_currency" data-is_quantity="true">' . (float) $n . '</span> ' . e($stock_details['unit']); @endphp
+			<div class="sb-differs" role="status">
+				<div>
+					<strong>@lang('stockbook.differs')</strong>
+					<div>{!! __('stockbook.differs_say', ['was' => $q($stock_details['current_stock']), 'now' => $q($stock_details['right'])]) !!}</div>
+				</div>
+				@if($may_correct)
+					<button type="button" class="btn btn-primary sb-correct" data-variation="{{ $variation_id }}" data-location="{{ $location_id }}"
+						data-was="{{ $stock_details['current_stock'] }}" data-now="{{ $stock_details['right'] }}">{!! __('stockbook.correct', ['now' => $q($stock_details['right'])]) !!}</button>
+				@else
+					<span class="text-muted">@lang('stockbook.ask')</span>
+				@endif
+			</div>
+		@endif
 	</div>
-	<div class="col-md-4 col-xs-4">
-		<strong>@lang('lang_v1.quantities_in')</strong>
+	<div class="col-md-4 col-sm-4 col-xs-12">
+		<strong>@lang('stockbook.g_in')</strong>
 		<table class="table table-condensed">
 			<tr>
 				<th>@lang('report.total_purchase')</th>
@@ -21,21 +36,37 @@
 				</td>
 			</tr>
 			<tr>
-				<th>@lang('lang_v1.total_sell_return')</th>
+				<th>@lang('stockbook.t_sell_return')</th>
 				<td>
 					<span class="display_currency" data-is_quantity="true">{{$stock_details['total_sell_return']}}</span> {{$stock_details['unit']}}
 				</td>
 			</tr>
 			<tr>
-				<th>@lang('lang_v1.stock_transfers') (@lang('lang_v1.in'))</th>
+				<th>@lang('stockbook.t_transfer_in')</th>
 				<td>
 					<span class="display_currency" data-is_quantity="true">{{$stock_details['total_purchase_transfer']}}</span> {{$stock_details['unit']}}
 				</td>
 			</tr>
+			@if((float) $stock_details['total_ward_back'] != 0)
+			<tr>
+				<th>@lang('stockbook.t_ward_back')</th>
+				<td>
+					<span class="display_currency" data-is_quantity="true">{{$stock_details['total_ward_back']}}</span> {{$stock_details['unit']}}
+				</td>
+			</tr>
+			@endif
+			@if((float) $stock_details['total_made'] != 0)
+			<tr>
+				<th>@lang('stockbook.t_made')</th>
+				<td>
+					<span class="display_currency" data-is_quantity="true">{{$stock_details['total_made']}}</span> {{$stock_details['unit']}}
+				</td>
+			</tr>
+			@endif
 		</table>
 	</div>
-	<div class="col-md-4 col-xs-4">
-		<strong>@lang('lang_v1.quantities_out')</strong>
+	<div class="col-md-4 col-sm-4 col-xs-12">
+		<strong>@lang('stockbook.g_out')</strong>
 		<table class="table table-condensed">
 			<tr>
 				<th>@lang('lang_v1.total_sold')</th>
@@ -44,28 +75,44 @@
 				</td>
 			</tr>
 			<tr>
-				<th>@lang('report.total_stock_adjustment')</th>
+				<th>@lang('stockbook.t_adjusted')</th>
 				<td>
 					<span class="display_currency" data-is_quantity="true">{{$stock_details['total_adjusted']}}</span> {{$stock_details['unit']}}
 				</td>
 			</tr>
 			<tr>
-				<th>@lang('lang_v1.total_purchase_return')</th>
+				<th>@lang('stockbook.t_purchase_return')</th>
 				<td>
 					<span class="display_currency" data-is_quantity="true">{{$stock_details['total_purchase_return']}}</span> {{$stock_details['unit']}}
 				</td>
 			</tr>
 			
 			<tr>
-				<th>@lang('lang_v1.stock_transfers') (@lang('lang_v1.out'))</th>
+				<th>@lang('stockbook.t_transfer_out')</th>
 				<td>
 					<span class="display_currency" data-is_quantity="true">{{$stock_details['total_sell_transfer']}}</span> {{$stock_details['unit']}}
 				</td>
 			</tr>
+			@if((float) $stock_details['total_issued'] != 0)
+			<tr>
+				<th>@lang('stockbook.t_issue')</th>
+				<td>
+					<span class="display_currency" data-is_quantity="true">{{$stock_details['total_issued']}}</span> {{$stock_details['unit']}}
+				</td>
+			</tr>
+			@endif
+			@if((float) $stock_details['total_used'] != 0)
+			<tr>
+				<th>@lang('stockbook.t_used')</th>
+				<td>
+					<span class="display_currency" data-is_quantity="true">{{$stock_details['total_used']}}</span> {{$stock_details['unit']}}
+				</td>
+			</tr>
+			@endif
 		</table>
 	</div>
 
-	<div class="col-md-4 col-xs-4">
+	<div class="col-md-4 col-sm-4 col-xs-12">
 		<strong>@lang('lang_v1.totals')</strong>
 		<table class="table table-condensed">
 			<tr>
@@ -74,12 +121,21 @@
 					<span class="display_currency" data-is_quantity="true">{{$stock_details['current_stock']}}</span> {{$stock_details['unit']}}
 				</td>
 			</tr>
+			@if($differs)
+			<tr>
+				<th>@lang('stockbook.by_moves')</th>
+				<td>
+					<span class="display_currency" data-is_quantity="true">{{$stock_details['right']}}</span> {{$stock_details['unit']}}
+				</td>
+			</tr>
+			@endif
 		</table>
 	</div>
 </div>
 <div class="row">
 	<div class="col-md-12">
 		<hr>
+		<div class="sb-scroll">
 		<table class="table table-slim" id="stock_history_table">
 			<thead>
 			<tr>
@@ -100,7 +156,11 @@
 			<tbody>
 			@forelse($stock_history as $history)
 				<tr>
-					<td>{{$history['type_label']}}</td>
+					<td>{{$history['type_label']}}
+						@if($history['elsewhere'] !== '')
+							<div class="sb-away"><i class="fas fa-map-marker-alt" aria-hidden="true"></i> {{ $history['elsewhere'] }}</div>
+						@endif
+					</td>
 					@if($history['quantity_change'] > 0 )
 						<td class="text-success"> +<span class="display_currency" data-is_quantity="true">{{$history['quantity_change']}}</span>
 						</td>
@@ -160,5 +220,27 @@
 			@endforelse
 			</tbody>
 		</table>
+		</div>
 	</div>
 </div>
+@if(count($sent_elsewhere))
+	<div class="sb-elsewhere">
+		<strong>@lang('stockbook.elsewhere_t')</strong>
+		<ul>
+			@foreach($sent_elsewhere as $x)
+				<li><span class="text-muted">{{@format_date($x->date)}} · {{ $x->ref_no }}</span>
+					{!! __('stockbook.elsewhere_l', ['qty' => '<span class="display_currency" data-is_quantity="true">' . (float) $x->q . '</span> ' . e($stock_details['unit']), 'to' => '<b>' . e($x->to) . '</b>']) !!}</li>
+			@endforeach
+		</ul>
+	</div>
+@endif
+<style>
+	.sb-differs{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;border:1px solid #f0c36d;background:#fff8e6;color:#5c4100;border-radius:8px;padding:12px 14px;margin:4px 0 14px}
+	.sb-differs > div{flex:1 1 280px;min-width:0}
+	.sb-differs .btn{white-space:normal}
+	.sb-away{font-size:12px;color:#5b6472;margin-top:2px}
+	.sb-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+	@media (max-width:767px){.sb-scroll th,.sb-scroll td{padding-right:14px !important}.sb-away{min-width:150px}}
+	.sb-elsewhere{margin-top:14px;font-size:13px}
+	.sb-elsewhere ul{margin:6px 0 0;padding-left:18px}
+</style>

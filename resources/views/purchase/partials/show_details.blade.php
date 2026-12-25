@@ -172,6 +172,7 @@
           </thead>
           @php 
             $total_before_tax = 0.00;
+            $line_places = \App\BusinessLocation::where('business_id', $purchase->business_id)->pluck('name', 'id');
           @endphp
           @foreach($purchase->purchase_lines as $purchase_line)
             <tr>
@@ -181,6 +182,11 @@
                  @if( $purchase_line->product->type == 'variable')
                   - {{ $purchase_line->variations->product_variation->name}}
                   - {{ $purchase_line->variations->name}}
+                 @endif
+                 {{-- PosInnova: a product sent somewhere else than the place of the purchase --}}
+                 @if($purchase_line->location_id && $purchase_line->location_id != $purchase->location_id)
+                  <div><span class="label label-warning" style="display:inline-block;white-space:normal;text-align:left"><i class="fas fa-map-marker-alt" aria-hidden="true"></i>
+                    {{ __($purchase->type == 'purchase' && $purchase->status == 'received' ? 'stockbook.went_to' : 'stockbook.goes_to', ['place' => $line_places[$purchase_line->location_id] ?? '']) }} ({{ __('stockbook.not_here', ['place' => $purchase->location->name]) }})</span></div>
                  @endif
               </td>
               <td>

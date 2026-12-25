@@ -963,14 +963,15 @@ class ProductUtil extends Util
     {
         if ($status_before == 'final' && $transaction->status == 'draft') {
             foreach ($input['products'] as $product) {
+                $at = ! empty($product['location_id']) ? (int) $product['location_id'] : $input['location_id']; // PosInnova: the line's own place
                 if (! empty($product['transaction_sell_lines_id'])) {
-                    $this->updateProductQuantity($input['location_id'], $product['product_id'], $product['variation_id'], $product['quantity'], 0, null, false);
+                    $this->updateProductQuantity($at, $product['product_id'], $product['variation_id'], $product['quantity'], 0, null, false);
 
                     //Adjust quantity for combo items.
                     if (isset($product['product_type']) && $product['product_type'] == 'combo') {
                         //Giving quantity in minus will increase the qty
                         foreach ($product['combo'] as $value) {
-                            $this->updateProductQuantity($input['location_id'], $value['product_id'], $value['variation_id'], $value['quantity'], 0, null, false);
+                            $this->updateProductQuantity($at, $value['product_id'], $value['variation_id'], $value['quantity'], 0, null, false);
                         }
 
                         // $this->updateEditedSellLineCombo($product['combo'], $input['location_id']);
@@ -979,36 +980,38 @@ class ProductUtil extends Util
             }
         } elseif ($status_before == 'draft' && $transaction->status == 'final') {
             foreach ($input['products'] as $product) {
+                $at = ! empty($product['location_id']) ? (int) $product['location_id'] : $input['location_id']; // PosInnova: the line's own place
                 $uf_quantity = $uf_data ? $this->num_uf($product['quantity']) : $product['quantity'];
 
                 $this->decreaseProductQuantity(
                     $product['product_id'],
                     $product['variation_id'],
-                    $input['location_id'],
+                    $at,
                     $uf_quantity
                 );
 
                 //Adjust quantity for combo items.
                 if (isset($product['product_type']) && $product['product_type'] == 'combo') {
-                    $this->decreaseProductQuantityCombo($product['combo'], $input['location_id']);
+                    $this->decreaseProductQuantityCombo($product['combo'], $at);
 
                     //$this->decreaseProductQuantityCombo($product['variation_id'], $input['location_id'], $uf_quantity);
                 }
             }
         } elseif ($status_before == 'final' && $transaction->status == 'final') {
             foreach ($input['products'] as $product) {
+                $at = ! empty($product['location_id']) ? (int) $product['location_id'] : $input['location_id']; // PosInnova: the line's own place
                 if (empty($product['transaction_sell_lines_id'])) {
                     $uf_quantity = $uf_data ? $this->num_uf($product['quantity']) : $product['quantity'];
                     $this->decreaseProductQuantity(
                         $product['product_id'],
                         $product['variation_id'],
-                        $input['location_id'],
+                        $at,
                         $uf_quantity
                     );
 
                     //Adjust quantity for combo items.
                     if (isset($product['product_type']) && $product['product_type'] == 'combo') {
-                        $this->decreaseProductQuantityCombo($product['combo'], $input['location_id']);
+                        $this->decreaseProductQuantityCombo($product['combo'], $at);
 
                         //$this->decreaseProductQuantityCombo($product['variation_id'], $input['location_id'], $uf_quantity);
                     }
@@ -1757,7 +1760,8 @@ class ProductUtil extends Util
         TransactionSellLinesPurchaseLines::where('purchase_line_id', 0)
                 ->join('transaction_sell_lines as tsl', 'tsl.id', '=', 'transaction_sell_lines_purchase_lines.sell_line_id')
                 ->join('transactions as t', 'tsl.transaction_id', '=', 't.id')
-                ->where('t.location_id', $transaction->location_id)
+                // PosInnova: sold where this line's goods arrived (both have their own place)
+                ->whereRaw('COALESCE(tsl.location_id, t.location_id) = ?', [$transaction->type !== 'purchase_transfer' && $purchase_line->location_id ? $purchase_line->location_id : $transaction->location_id])
                 ->where('tsl.variation_id', $purchase_line->variation_id)
                 ->where('tsl.product_id', $purchase_line->product_id)
 
@@ -2157,7 +2161,8 @@ class ProductUtil extends Util
     }
 
     /**
-     * PosInnova: the stock report's per-product totals as SQL, for a location and a variation given as
+     * PosInnova: the stock report's per-product totals as SQL (a line counts at its own place when it has one, as in
+     * App\Utils\StockBook), for a location and a variation given as
      * SQL expressions (columns of the main query, or plain numbers for one row).
      *
      * @return array alias => SQL sub-query
@@ -2168,7 +2173,7 @@ class ProductUtil extends Util
         $sql = [
             'total_sold' => "(SELECT SUM(TSL.quantity - TSL.quantity_returned) FROM transactions
                   JOIN transaction_sell_lines AS TSL ON transactions.id=TSL.transaction_id
-                  WHERE transactions.status='final' AND transactions.type='sell' AND transactions.location_id=$location_expr
+                  WHERE transactions.status='final' AND transactions.type='sell' AND COALESCE(TSL.location_id, transactions.location_id)=$location_expr
                   AND TSL.variation_id=$variation_expr)",
             'total_transfered' => "(SELECT SUM(IF(transactions.type='sell_transfer', TSL.quantity, 0) ) FROM transactions
                   JOIN transaction_sell_lines AS TSL ON transactions.id=TSL.transaction_id
@@ -2179,7 +2184,8 @@ class ProductUtil extends Util
                     AND (SAL.variation_id=$variation_expr))",
             'stock_price' => "(SELECT SUM( COALESCE(pl.quantity - ($pl_query_string), 0) * purchase_price_inc_tax) FROM transactions
                   JOIN purchase_lines AS pl ON transactions.id=pl.transaction_id
-                  WHERE (transactions.status='received' OR transactions.type='purchase_return')  AND transactions.location_id=$location_expr
+                  WHERE (transactions.status='received' OR transactions.type='purchase_return')
+                  AND IF(transactions.type='purchase_transfer', transactions.location_id, COALESCE(pl.location_id, transactions.location_id))=$location_expr
                   AND (pl.variation_id=$variation_expr))",
         ];
         if ($with_mfg) {
@@ -2236,414 +2242,107 @@ class ProductUtil extends Util
         return $combo_variations;
     }
 
-    public function getVariationStockDetails($business_id, $variation_id, $location_id)
+    /**
+     * PosInnova: the totals above a product's stock history. They are added up from the same movements as the history
+     * (App\Utils\StockBook), so the page always agrees with itself. 'right' is what the movements add up to,
+     * 'current_stock' the quantity kept; nothing is changed here.
+     *
+     * @param  array|null  $moves  the movements, when the caller has read them already
+     */
+    public function getVariationStockDetails($business_id, $variation_id, $location_id, $moves = null)
     {
-        $purchase_details = Variation::join('products as p', 'p.id', '=', 'variations.product_id')
-                    ->join('units', 'p.unit_id', '=', 'units.id')
-                    ->leftjoin('units as u', 'p.secondary_unit_id', '=', 'u.id')
-                    ->leftjoin('product_variations as pv', 'variations.product_variation_id', '=', 'pv.id')
-                    ->leftjoin('purchase_lines as pl', 'pl.variation_id', '=', 'variations.id')
-                    ->leftjoin('transactions as t', 'pl.transaction_id', '=', 't.id')
-                    ->where('t.location_id', $location_id)
-                    //->where('t.status', 'received')
-                    ->where('p.business_id', $business_id)
-                    ->where('variations.id', $variation_id)
-                    ->select(
-                        DB::raw("SUM(IF(t.type='purchase' AND t.status='received', pl.quantity, 0)) as total_purchase"),
-                        DB::raw("SUM(IF(t.type='purchase' OR t.type='purchase_return', pl.quantity_returned, 0)) as total_purchase_return"),
-                        DB::raw('SUM(pl.quantity_adjusted) as total_adjusted'),
-                        DB::raw("SUM(IF(t.type='opening_stock', pl.quantity, 0)) as total_opening_stock"),
-                        DB::raw("SUM(IF(t.type='purchase_transfer', pl.quantity, 0)) as total_purchase_transfer"),
-                        'variations.sub_sku as sub_sku',
-                        'p.name as product',
-                        'p.type',
-                        'p.sku',
-                        'p.id as product_id',
-                        'units.short_name as unit',
-                        'u.short_name as second_unit',
-                        'pv.name as product_variation',
-                        'variations.name as variation_name',
-                        'variations.id as variation_id'
-                    )
-                  ->get()->first();
-
-        $sell_details = Variation::join('products as p', 'p.id', '=', 'variations.product_id')
-                    ->leftjoin('transaction_sell_lines as sl', 'sl.variation_id', '=', 'variations.id')
-                    ->join('transactions as t', 'sl.transaction_id', '=', 't.id')
-                    ->where('t.location_id', $location_id)
-                    ->where('t.status', 'final')
-                    ->where('p.business_id', $business_id)
-                    ->where('variations.id', $variation_id)
-                    ->select(
-                        DB::raw("SUM(IF(t.type='sell', sl.quantity, 0)) as total_sold"),
-                        DB::raw("SUM(IF(t.type='sell', sl.quantity_returned, 0)) as total_sell_return"),
-                        DB::raw("SUM(IF(t.type='sell_transfer', sl.quantity, 0)) as total_sell_transfer")
-                    )
-                  ->get()->first();
-
-        $current_stock = VariationLocationDetails::where('variation_id',
-                                            $variation_id)
-                                        ->where('location_id', $location_id)
-                                        ->first();
-
-        if ($purchase_details->type == 'variable') {
-            $product_name = $purchase_details->product.' - '.$purchase_details->product_variation.' - '.$purchase_details->variation_name.' ('.$purchase_details->sub_sku.')';
-        } else {
-            $product_name = $purchase_details->product.' ('.$purchase_details->sku.')';
-        }
-
-        $output = [
-            'variation' => $product_name,
-            'unit' => $purchase_details->unit,
-            'second_unit' => $purchase_details->second_unit,
-            'total_purchase' => $purchase_details->total_purchase,
-            'total_purchase_return' => $purchase_details->total_purchase_return,
-            'total_adjusted' => $purchase_details->total_adjusted,
-            'total_opening_stock' => $purchase_details->total_opening_stock,
-            'total_purchase_transfer' => $purchase_details->total_purchase_transfer,
-            'total_sold' => $sell_details->total_sold,
-            'total_sell_return' => $sell_details->total_sell_return,
-            'total_sell_transfer' => $sell_details->total_sell_transfer,
-            'current_stock' => $current_stock->qty_available ?? 0,
-        ];
-
-        return $output;
-    }
-
-    public function getVariationStockHistory($business_id, $variation_id, $location_id)
-    {
-        $stock_history = Transaction::leftjoin('transaction_sell_lines as sl',
-            'sl.transaction_id', '=', 'transactions.id')
-                                ->leftjoin('purchase_lines as pl',
-                                    'pl.transaction_id', '=', 'transactions.id')
-                                ->leftjoin('stock_adjustment_lines as al',
-                                    'al.transaction_id', '=', 'transactions.id')
-                                ->leftjoin('transactions as return', 'transactions.return_parent_id', '=', 'return.id')
-                                ->leftjoin('purchase_lines as rpl',
-                                    'rpl.transaction_id', '=', 'return.id')
-                                ->leftjoin('transaction_sell_lines as rsl',
-                                        'rsl.transaction_id', '=', 'return.id')
-                                ->leftjoin('contacts as c', 'transactions.contact_id', '=', 'c.id')
-                                ->where('transactions.location_id', $location_id)
-                                ->where(function ($q) use ($variation_id) {
-                                    $q->where('sl.variation_id', $variation_id)
-                                        ->orWhere('pl.variation_id', $variation_id)
-                                        ->orWhere('al.variation_id', $variation_id)
-                                        ->orWhere('rpl.variation_id', $variation_id)
-                                        ->orWhere('rsl.variation_id', $variation_id);
-                                })
-                                ->whereIn('transactions.type', ['sell', 'purchase', 'stock_adjustment', 'opening_stock', 'sell_transfer', 'purchase_transfer', 'production_purchase', 'purchase_return', 'sell_return', 'production_sell'])
-                                ->select(
-                                    'transactions.id as transaction_id',
-                                    'transactions.type as transaction_type',
-                                    'sl.quantity as sell_line_quantity',
-                                    'pl.quantity as purchase_line_quantity',
-                                    'rsl.quantity_returned as sell_return',
-                                    'rpl.quantity_returned as purchase_return',
-                                    'al.quantity as stock_adjusted',
-                                    'pl.quantity_returned as combined_purchase_return',
-                                    'transactions.return_parent_id',
-                                    'transactions.transaction_date',
-                                    'transactions.status',
-                                    'transactions.invoice_no',
-                                    'transactions.ref_no',
-                                    'transactions.additional_notes',
-                                    'c.name as contact_name',
-                                    'c.supplier_business_name',
-                                    'pl.secondary_unit_quantity as purchase_secondary_unit_quantity',
-                                    'sl.secondary_unit_quantity as sell_secondary_unit_quantity'
-                                )
-                                ->orderBy('transactions.transaction_date', 'asc')
-                                ->get();
-
-        $stock_history_array = [];
-        $stock = 0;
-        $stock_in_second_unit = 0;
-        foreach ($stock_history as $stock_line) {
-            $temp_array = [
-                'date' => $stock_line->transaction_date,
-                'transaction_id' => $stock_line->transaction_id,
-                'contact_name' => $stock_line->contact_name,
-                'supplier_business_name' => $stock_line->supplier_business_name,
-            ];
-            if ($stock_line->transaction_type == 'sell') {
-                if ($stock_line->status != 'final') {
-                    continue;
-                }
-                $quantity_change = -1 * $stock_line->sell_line_quantity;
-                $stock += $quantity_change;
-
-                $stock_in_second_unit -= $stock_line->sell_secondary_unit_quantity;
-                $stock_history_array[] = array_merge($temp_array, [
-                    'quantity_change' => $quantity_change,
-                    'stock' => $this->roundQuantity($stock),
-                    'type' => 'sell',
-                    'type_label' => __('sale.sale'),
-                    'ref_no' => $stock_line->invoice_no,
-                    'sell_secondary_unit_quantity' => ! empty($stock_line->sell_secondary_unit_quantity) ? $this->roundQuantity($stock_line->sell_secondary_unit_quantity) : 0,
-                    'stock_in_second_unit' => $this->roundQuantity($stock_in_second_unit),
-                ]);
-            } elseif ($stock_line->transaction_type == 'purchase') {
-                if ($stock_line->status != 'received') {
-                    continue;
-                }
-                $quantity_change = $stock_line->purchase_line_quantity;
-                $stock += $quantity_change;
-                $stock_in_second_unit += $stock_line->purchase_secondary_unit_quantity;
-                $stock_history_array[] = array_merge($temp_array, [
-                    'quantity_change' => $quantity_change,
-                    'stock' => $this->roundQuantity($stock),
-                    'type' => 'purchase',
-                    'type_label' => __('lang_v1.purchase'),
-                    'ref_no' => $stock_line->ref_no,
-                    'purchase_secondary_unit_quantity' => ! empty($stock_line->purchase_secondary_unit_quantity) ? $this->roundQuantity($stock_line->purchase_secondary_unit_quantity) : 0,
-                    'stock_in_second_unit' => $this->roundQuantity($stock_in_second_unit),
-                ]);
-            } elseif ($stock_line->transaction_type == 'stock_adjustment') {
-                $quantity_change = -1 * $stock_line->stock_adjusted;
-                $stock += $quantity_change;
-                $stock_history_array[] = array_merge($temp_array, [
-                    'quantity_change' => $quantity_change,
-                    'stock' => $this->roundQuantity($stock),
-                    'type' => 'stock_adjustment',
-                    'type_label' => __('stock_adjustment.stock_adjustment'),
-                    'ref_no' => $stock_line->ref_no,
-                    'stock_in_second_unit' => $this->roundQuantity($stock_in_second_unit),
-                ]);
-            } elseif ($stock_line->transaction_type == 'opening_stock') {
-                $quantity_change = $stock_line->purchase_line_quantity;
-                $stock += $quantity_change;
-                $stock_in_second_unit += $stock_line->purchase_secondary_unit_quantity;
-                $stock_history_array[] = array_merge($temp_array, [
-                    'quantity_change' => $quantity_change,
-                    'stock' => $this->roundQuantity($stock),
-                    'type' => 'opening_stock',
-                    'type_label' => __('report.opening_stock'),
-                    'ref_no' => $stock_line->ref_no ?? '',
-                    'additional_notes' => $stock_line->additional_notes,
-                    'purchase_secondary_unit_quantity' => ! empty($stock_line->purchase_secondary_unit_quantity) ? $this->roundQuantity($stock_line->purchase_secondary_unit_quantity) : 0,
-                    'stock_in_second_unit' => $this->roundQuantity($stock_in_second_unit),
-                ]);
-            } elseif ($stock_line->transaction_type == 'sell_transfer') {
-                if ($stock_line->status != 'final') {
-                    continue;
-                }
-                $quantity_change = -1 * $stock_line->sell_line_quantity;
-                $stock += $quantity_change;
-                $stock_history_array[] = array_merge($temp_array, [
-                    'quantity_change' => $quantity_change,
-                    'stock' => $this->roundQuantity($stock),
-                    'type' => 'sell_transfer',
-                    'type_label' => __('lang_v1.stock_transfers').' ('.__('lang_v1.out').')',
-                    'ref_no' => $stock_line->ref_no,
-                    'stock_in_second_unit' => $this->roundQuantity($stock_in_second_unit),
-                ]);
-            } elseif ($stock_line->transaction_type == 'purchase_transfer') {
-                if ($stock_line->status != 'received') {
-                    continue;
-                }
-
-                $quantity_change = $stock_line->purchase_line_quantity;
-                $stock += $quantity_change;
-                $stock_history_array[] = array_merge($temp_array, [
-                    'quantity_change' => $quantity_change,
-                    'stock' => $this->roundQuantity($stock),
-                    'type' => 'purchase_transfer',
-                    'type_label' => __('lang_v1.stock_transfers').' ('.__('lang_v1.in').')',
-                    'ref_no' => $stock_line->ref_no,
-                    'stock_in_second_unit' => $this->roundQuantity($stock_in_second_unit),
-                ]);
-            } elseif ($stock_line->transaction_type == 'production_sell') {
-                if ($stock_line->status != 'final') {
-                    continue;
-                }
-                $quantity_change = -1 * $stock_line->sell_line_quantity;
-                $stock += $quantity_change;
-                $stock_history_array[] = array_merge($temp_array, [
-                    'quantity_change' => $quantity_change,
-                    'stock' => $this->roundQuantity($stock),
-                    'type' => 'sell',
-                    'type_label' => __('manufacturing::lang.ingredient'),
-                    'ref_no' => '',
-                    'stock_in_second_unit' => $this->roundQuantity($stock_in_second_unit),
-                ]);
-            } elseif ($stock_line->transaction_type == 'production_purchase') {
-
-                // ISSUE: There is a data mismatch between the stock calculation in product history and the fix mismatch functionality because in getVariationStockMisMatch only received transactions are considered 
-                if ($stock_line->status != 'received') {
-                    continue;
-                }
-
-                $quantity_change = $stock_line->purchase_line_quantity;
-                $stock += $quantity_change;
-                $stock_history_array[] = array_merge($temp_array, [
-                    'quantity_change' => $quantity_change,
-                    'stock' => $this->roundQuantity($stock),
-                    'type' => 'production_purchase',
-                    'type_label' => __('manufacturing::lang.manufactured'),
-                    'ref_no' => $stock_line->ref_no,
-                    'stock_in_second_unit' => $this->roundQuantity($stock_in_second_unit),
-                ]);
-            } elseif ($stock_line->transaction_type == 'purchase_return') {
-                $quantity_change = -1 * ($stock_line->combined_purchase_return + $stock_line->purchase_return);
-                $stock += $quantity_change;
-                $stock_history_array[] = array_merge($temp_array, [
-                    'quantity_change' => $quantity_change,
-                    'stock' => $this->roundQuantity($stock),
-                    'type' => 'purchase_return',
-                    'type_label' => __('lang_v1.purchase_return'),
-                    'ref_no' => $stock_line->ref_no,
-                    'stock_in_second_unit' => $this->roundQuantity($stock_in_second_unit),
-                ]);
-            } elseif ($stock_line->transaction_type == 'sell_return') {
-                $quantity_change = $stock_line->sell_return;
-                $stock += $quantity_change;
-                $stock_history_array[] = array_merge($temp_array, [
-                    'quantity_change' => $quantity_change,
-                    'stock' => $this->roundQuantity($stock),
-                    'type' => 'purchase_transfer',
-                    'type_label' => __('lang_v1.sell_return'),
-                    'ref_no' => $stock_line->invoice_no,
-                    'stock_in_second_unit' => $this->roundQuantity($stock_in_second_unit),
-                ]);
+        $moves = $moves ?? StockBook::movements((int) $business_id, (int) $variation_id, (int) $location_id);
+        $of = function (...$kinds) use ($moves) {
+            $n = 0;
+            foreach ($moves as $m) {
+                $n += in_array($m->kind, $kinds, true) ? (float) $m->q : 0;
             }
-        }
 
-        return array_reverse($stock_history_array);
+            return round($n, 4) + 0;
+        };
+        $v = Variation::join('products as p', 'p.id', '=', 'variations.product_id')
+            ->leftjoin('units', 'p.unit_id', '=', 'units.id')
+            ->leftjoin('units as u', 'p.secondary_unit_id', '=', 'u.id')
+            ->leftjoin('product_variations as pv', 'variations.product_variation_id', '=', 'pv.id')
+            ->where('p.business_id', $business_id)
+            ->where('variations.id', $variation_id)
+            ->select('variations.sub_sku', 'p.name as product', 'p.type', 'p.sku', 'units.short_name as unit', 'u.short_name as second_unit', 'pv.name as product_variation', 'variations.name as variation_name')
+            ->firstOrFail();
+
+        return [
+            'variation' => $v->type == 'variable' ? $v->product.' - '.$v->product_variation.' - '.$v->variation_name.' ('.$v->sub_sku.')' : $v->product.' ('.$v->sku.')',
+            'unit' => $v->unit,
+            'second_unit' => $v->second_unit,
+            'total_purchase' => $of('purchase'),
+            'total_purchase_return' => -$of('purchase_return') + 0,
+            'total_adjusted' => -$of('stock_adjustment') + 0,
+            'total_opening_stock' => $of('opening_stock'),
+            'total_purchase_transfer' => $of('purchase_transfer'),
+            'total_sold' => -$of('sell') + 0,
+            'total_sell_return' => $of('sell_return'),
+            'total_sell_transfer' => -$of('sell_transfer') + 0,
+            'total_issued' => -$of('department_issue') + 0,
+            'total_ward_back' => $of('ward_back'),
+            'total_made' => $of('production_purchase'),
+            'total_used' => -$of('production_sell') + 0,
+            'current_stock' => round((float) VariationLocationDetails::where('variation_id', $variation_id)->where('location_id', $location_id)->sum('qty_available'), 4),
+            'right' => round(array_sum(array_map(fn ($m) => (float) $m->q, $moves)), 4),
+        ];
     }
 
     /**
-     * Function to calculate stock mismatches for all the variations or
-     * the given variation in a location
+     * PosInnova: a product's movements at a place, newest first, each with the quantity it left. A line counts at the
+     * place its stock really went to or came from: a purchase recorded for the warehouse can send a product straight to
+     * the shop, and the till can sell from another branch (App\Utils\StockBook). 'elsewhere' is then the place of the document.
+     *
+     * @param  array|null  $moves  the movements, when the caller has read them already
      */
-    public function getVariationStockMisMatch($business_id, $variation_id, $location_id)
+    public function getVariationStockHistory($business_id, $variation_id, $location_id, $moves = null)
     {
-        $query = Variation::leftjoin('products as p', 'p.id', '=', 'variations.product_id')
-                    ->leftjoin('units', 'p.unit_id', '=', 'units.id')
-                    ->leftjoin('variation_location_details as vld', 'variations.id', '=', 'vld.variation_id')
-                    ->leftjoin('product_variations as pv', 'variations.product_variation_id', '=', 'pv.id')
-                    ->where('p.business_id', $business_id)
-                    ->where('vld.location_id', $location_id);
-
-        if (! is_null($variation_id)) {
-            $query->where('variations.id', $variation_id);
+        $moves = $moves ?? StockBook::movements((int) $business_id, (int) $variation_id, (int) $location_id);
+        $names = DB::table('business_locations')->where('business_id', $business_id)->pluck('name', 'id');
+        $label = [
+            'sell' => __('sale.sale'), 'purchase' => __('lang_v1.purchase'), 'stock_adjustment' => __('stock_adjustment.stock_adjustment'), 'opening_stock' => __('report.opening_stock'),
+            'sell_transfer' => __('stockbook.k_out'), 'purchase_transfer' => __('stockbook.k_in'),
+            'production_sell' => __('stockbook.t_used'), 'production_purchase' => __('stockbook.t_made'), 'purchase_return' => __('lang_v1.purchase_return'),
+            'sell_return' => __('lang_v1.sell_return'), 'department_issue' => __('stockbook.t_issue'), 'ward_back' => __('stockbook.t_ward_back'),
+        ];
+        $history = [];
+        $stock = 0;
+        $second = 0;
+        foreach ($moves as $m) {
+            $stock += (float) $m->q;
+            if (in_array($m->kind, ['purchase', 'opening_stock'], true)) {
+                $second += (float) $m->second;
+            } elseif ($m->kind === 'sell') {
+                $second -= (float) $m->second;
+            }
+            $away = (int) $m->doc_loc !== (int) $location_id ? ($names[$m->doc_loc] ?? '') : '';
+            $row = [
+                'date' => $m->date,
+                'transaction_id' => $m->transaction_id,
+                'contact_name' => $m->contact_name,
+                'supplier_business_name' => $m->supplier_business_name,
+                'quantity_change' => $this->roundQuantity((float) $m->q),
+                'stock' => $this->roundQuantity($stock),
+                'type' => $m->kind,
+                'type_label' => $label[$m->kind] ?? $m->kind,
+                'ref_no' => (string) (in_array($m->kind, ['sell', 'sell_return'], true) ? $m->invoice_no : $m->ref_no),
+                'stock_in_second_unit' => $this->roundQuantity($second),
+                'elsewhere' => $away !== '' ? __('stockbook.for_'.(in_array($m->kind, ['sell', 'sell_return'], true) ? 'sale' : 'purchase'), ['place' => $away]) : '',
+            ];
+            if (in_array($m->kind, ['opening_stock', 'ward_back'], true)) {
+                $row['additional_notes'] = $m->additional_notes;
+            }
+            if (in_array($m->kind, ['purchase', 'opening_stock'], true)) {
+                $row['purchase_secondary_unit_quantity'] = ! empty((float) $m->second) ? $this->roundQuantity($m->second) : 0;
+            } elseif ($m->kind === 'sell') {
+                $row['sell_secondary_unit_quantity'] = ! empty((float) $m->second) ? $this->roundQuantity($m->second) : 0;
+            }
+            $history[] = $row;
         }
 
-        $stock_details = $query->select(
-            DB::raw("(SELECT SUM(COALESCE(TSL.quantity, 0)) FROM transactions 
-                    LEFT JOIN transaction_sell_lines AS TSL ON transactions.id=TSL.transaction_id
-                    WHERE transactions.status='final' AND transactions.type='sell' AND transactions.location_id=$location_id 
-                    AND TSL.variation_id=variations.id) as total_sold"),
-            DB::raw("(SELECT SUM(COALESCE(TSL.quantity_returned, 0)) FROM transactions 
-                    LEFT JOIN transaction_sell_lines AS TSL ON transactions.id=TSL.transaction_id
-                    WHERE transactions.status='final' AND transactions.type='sell' AND transactions.location_id=$location_id 
-                    AND TSL.variation_id=variations.id) as total_sell_return"),
-            DB::raw("(SELECT SUM(COALESCE(TSL.quantity,0)) FROM transactions 
-                    LEFT JOIN transaction_sell_lines AS TSL ON transactions.id=TSL.transaction_id
-                    WHERE transactions.status='final' AND transactions.type='sell_transfer' AND transactions.location_id=$location_id 
-                    AND TSL.variation_id=variations.id) as total_sell_transfered"),
-            DB::raw("(SELECT SUM(COALESCE(PL.quantity,0)) FROM transactions 
-                    LEFT JOIN purchase_lines AS PL ON transactions.id=PL.transaction_id
-                    WHERE transactions.status='received' AND transactions.type='purchase_transfer' AND transactions.location_id=$location_id 
-                    AND PL.variation_id=variations.id) as total_purchase_transfered"),
-            DB::raw("(SELECT SUM(COALESCE(SAL.quantity, 0)) FROM transactions 
-                    LEFT JOIN stock_adjustment_lines AS SAL ON transactions.id=SAL.transaction_id
-                    WHERE transactions.type='stock_adjustment' AND transactions.location_id=$location_id 
-                    AND SAL.variation_id=variations.id) as total_adjusted"),
-            DB::raw("(SELECT SUM(COALESCE(PL.quantity, 0)) FROM transactions 
-                    LEFT JOIN purchase_lines AS PL ON transactions.id=PL.transaction_id
-                    WHERE transactions.status='received' AND transactions.type='purchase' AND transactions.location_id=$location_id
-                    AND PL.variation_id=variations.id) as total_purchased"),
-            DB::raw("(SELECT SUM(COALESCE(PL.quantity_returned, 0)) FROM transactions 
-                    LEFT JOIN purchase_lines AS PL ON transactions.id=PL.transaction_id
-                    WHERE transactions.status='received' AND transactions.type='purchase' AND transactions.location_id=$location_id
-                    AND PL.variation_id=variations.id) as total_purchase_return"),
-            DB::raw("(SELECT SUM(COALESCE(PL.quantity_returned, 0)) FROM transactions 
-                    LEFT JOIN purchase_lines AS PL ON transactions.id=PL.transaction_id
-                    WHERE transactions.type='purchase_return' AND transactions.location_id=$location_id
-                    AND PL.variation_id=variations.id) as total_combined_purchase_return"),
-            DB::raw("(SELECT SUM(COALESCE(PL.quantity, 0)) FROM transactions 
-                    LEFT JOIN purchase_lines AS PL ON transactions.id=PL.transaction_id
-                    WHERE transactions.type='opening_stock' AND transactions.status='received' AND transactions.location_id=$location_id
-                    AND PL.variation_id=variations.id) as total_opening_stock"),
-            DB::raw("(SELECT SUM(COALESCE(PL.quantity, 0)) FROM transactions 
-                    LEFT JOIN purchase_lines AS PL ON transactions.id=PL.transaction_id
-                    WHERE transactions.status='received' AND transactions.type='production_purchase' AND transactions.location_id=$location_id
-                    AND PL.variation_id=variations.id) as total_manufactured"),
-            DB::raw("(SELECT SUM(COALESCE(TSL.quantity, 0)) FROM transactions 
-                    LEFT JOIN transaction_sell_lines AS TSL ON transactions.id=TSL.transaction_id
-                    WHERE transactions.status='final' AND transactions.type='production_sell' AND transactions.location_id=$location_id 
-                    AND TSL.variation_id=variations.id) as total_ingredients_used"),
-            DB::raw('SUM(vld.qty_available) as stock'),
-            'variations.sub_sku as sub_sku',
-            'p.name as product',
-            'p.id as product_id',
-            'p.type',
-            'p.sku as sku',
-            'units.short_name as unit',
-            'p.enable_stock as enable_stock',
-            'variations.sell_price_inc_tax as unit_price',
-            'pv.name as product_variation',
-            'variations.name as variation_name',
-            'variations.id as variation_id'
-        )
-        ->groupBy('variations.id')
-        ->get();
-
-        foreach ($stock_details as $index => $row) {
-            $total_sold = $row->total_sold ?: 0;
-            $total_sell_return = $row->total_sell_return ?: 0;
-            $total_sell_transfered = $row->total_sell_transfered ?: 0;
-
-            $total_purchase_transfered = $row->total_purchase_transfered ?: 0;
-            $total_adjusted = $row->total_adjusted ?: 0;
-            $total_purchased = $row->total_purchased ?: 0;
-            $total_purchase_return = $row->total_purchase_return ?: 0;
-            $total_combined_purchase_return = $row->total_combined_purchase_return ?: 0;
-            $total_opening_stock = $row->total_opening_stock ?: 0;
-            $total_manufactured = $row->total_manufactured ?: 0;
-            $total_ingredients_used = $row->total_ingredients_used ?: 0;
-
-            $total_stock_calculated = $total_opening_stock + $total_purchased + $total_purchase_transfered + $total_sell_return + $total_manufactured
-            - ($total_sold + $total_sell_transfered + $total_adjusted + $total_purchase_return + $total_combined_purchase_return + $total_ingredients_used);
-
-            $stock_details[$index]->total_stock_calculated = $total_stock_calculated;
-        }
-
-        return $stock_details;
-    }
-
-    public function fixVariationStockMisMatch($business_id, $variation_id, $location_id, $stock)
-    {
-        $vld = VariationLocationDetails::join(
-            'business_locations as bl',
-            'bl.id',
-            '=',
-            'variation_location_details.location_id'
-        )
-                ->where('variation_location_details.location_id', $location_id)
-                    ->where('variation_id', $variation_id)
-                    ->where('bl.business_id', $business_id)
-                    ->select('variation_location_details.*')
-                    ->first();
-
-        if (! empty($vld)) {
-            $vld->qty_available = $stock;
-            $vld->save();
-        }
-
-        //check if there are more such rows then delete it because one location can have only one variation_location_details
-        $vld_duplicate = VariationLocationDetails::join(
-            'business_locations as bl',
-            'bl.id',
-            '=',
-            'variation_location_details.location_id'
-        )
-                ->where('variation_location_details.location_id', $location_id)
-                ->where('variation_id', $variation_id)
-                ->where('bl.business_id', $business_id)
-                ->where('variation_location_details.id', '!=', $vld->id)
-                ->delete();
+        return array_reverse($history);
     }
 
     /**

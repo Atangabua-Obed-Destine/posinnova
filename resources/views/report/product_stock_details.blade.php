@@ -1,222 +1,117 @@
 @extends('layouts.app')
-@section('title', __('lang_v1.product_stock_details'))
+@section('title', __('stockbook.title'))
 
 @section('content')
-
-<!-- Content Header (Page header) -->
+@php $out = ['sell', 'sell_transfer', 'department_issue', 'production_sell', 'stock_adjustment', 'purchase_return']; @endphp
 <section class="content-header">
-    <h1 class="tw-text-xl md:tw-text-3xl tw-font-bold tw-text-black">{{ __('lang_v1.product_stock_details')}}</h1>
+    <h1 class="tw-text-xl md:tw-text-3xl tw-font-bold tw-text-black">@lang('stockbook.title')</h1>
+    <p class="text-muted" style="max-width:760px;margin:6px 0 0">@lang('stockbook.intro')</p>
 </section>
 
-<!-- Main content -->
 <section class="content">
-    <div class="row">
-        <div class="col-md-12">
-            <div class="box box-primary" id="accordion">
-              <div class="box-header with-border">
-                <h3 class="box-title">
-                  <a data-toggle="collapse" data-parent="#accordion" href="#collapseFilter">
-                    <i class="fa fa-filter" aria-hidden="true"></i> @lang('report.filters')
-                  </a>
-                </h3>
-              </div>
-              <div id="collapseFilter" class="panel-collapse active collapse in" aria-expanded="true">
-                <div class="box-body">
-                    <div class="row">
-                        {!! Form::open(['url' => action([\App\Http\Controllers\ReportController::class, 'productStockDetails']), 'method' => 'get' ]) !!}
-                        <div class="col-md-4">
-                            <div class="form-group">
-                            {!! Form::label('search_product', __('lang_v1.search_product') . ':') !!}
-                                <div class="input-group">
-                                    <span class="input-group-addon">
-                                        <i class="fa fa-search"></i>
-                                    </span>
-                                    {!! Form::select('variation_id', [], null, ['class' => 'form-control', 'id' => 'variation_id', 'placeholder' => __('lang_v1.search_product_placeholder')]); !!}
-                                </div>
-                            </div>
-                        </div>
-                        
-                        <div class="col-md-4">
-                            <div class="form-group">
-                                {!! Form::label('location_id', __('purchase.business_location').':') !!}
-                                <div class="input-group">
-                                    <span class="input-group-addon">
-                                        <i class="fa fa-map-marker"></i>
-                                    </span>
-                                    {!! Form::select('location_id', $business_locations, (!empty($location) ? $location->id: null), ['class' => 'form-control select2', 'placeholder' => __('messages.please_select'), 'required']); !!}
-                                </div>
-                            </div>
-                        </div>
-                        <div class="col-md-4">
-                            <div class="form-group">
-                                <br>
-                                <button type="submit" class="tw-dw-btn tw-dw-btn-primary tw-text-white">@lang('lang_v1.search')</button>
-                            </div>
-                        </div>
-                        {!! Form::close() !!}
-                    </div>
+    @component('components.widget')
+        <form method="get" action="{{ action([\App\Http\Controllers\ReportController::class, 'productStockDetails']) }}" id="sb_place_form" style="max-width:420px">
+            {!! Form::label('location_id', __('purchase.business_location').':') !!}
+            {!! Form::select('location_id', $business_locations, $location->id ?? null, ['class' => 'form-control select2', 'style' => 'width:100%', 'placeholder' => __('messages.please_select')]) !!}
+        </form>
+    @endcomponent
 
-                    @if(!empty($stock_details))
-                        <div class="col-md-12">
-                        <hr>
-                        <div class="row">
-                            <div class="table-responsive">
-                            <table class="table">
-                                <tr>
-                                    <th>
-                                        Product
-                                    </th>
-                                    <th>
-                                        {{ __('report.opening_stock') }}
-                                    </th>
-                                    <th>
-                                        {{ __('home.total_purchase') }}:
-                                    </th>
-                                    <th>
-                                        {{ __('lang_v1.total_purchase_return') }}
-                                    </th>
-                                    <th>
-                                        {{ __('report.total_stock_adjustment') }}
-                                    </th>
-                                    <th>
-                                        {{ __('lang_v1.total_stock_transfered_to_the_location') }}
-                                    </th>
-                                    <th>
-                                        {{ __('lang_v1.total_sold') }}
-                                    </th>
-                                    <th>
-                                        {{ __('lang_v1.total_sell_return') }}
-                                    </th>
-                                    <th>
-                                        {{ __('lang_v1.total_stock_transfered_from_the_location') }}
-                                    </th>
-                                    <th>
-                                        Total Manufactured
-                                    </th>
-                                    <th>
-                                        Total Used For Production
-                                    </th>
-                                    <th>
-                                        Correct Stock
-                                        <small>({{ __('lang_v1.total_stock_calculated') }})</small>
-                                    </th>
-                                    <th>
-                                        Incorrect Stock
-                                        <small>({{ __('lang_v1.total_stock_available') }})</small>
-                                    </th>
-                                    <th>
-                                        Fix
-                                    </th>
-                                </tr>
-
-                            @foreach($stock_details as $row)
-                                @php
-                                    $stock_mismatch = round($row->stock) - round($row->total_stock_calculated);
-                                @endphp
-                                @if($stock_mismatch == 0)
-                                    @continue
-                                @endif
-
-                                <tr>
-                                    <td>
-                                        {{$row->product}} 
-                                        @if($row->type == "variable")     
-                                            {{$row->product_variation}} - {{$row->variation_name}} ({{$row->sub_sku}}) 
-                                        @else 
-                                            ({{$row->sku}}) 
-                                        @endif
-                                    </td>
-
-                                    <td>
-                                        {{$row->total_opening_stock}}
-                                    </td>
-                                    <td>
-                                        {{$row->total_purchased}}
-                                    </td>
-                                    <td>
-                                        {{$row->total_purchase_return}}
-                                    </td>
-                                    <td>
-                                        {{$row->total_adjusted}}
-                                    </td>
-                                    <td>
-                                        {{$row->total_sell_transfered}}
-                                    </td>
-                                    <td>
-                                        {{$row->total_sold}}
-                                    </td>
-                                    <td>
-                                        {{$row->total_sell_return}}
-                                    </td>
-                                    <td>
-                                        {{$row->total_sell_transfered}}
-                                    </td>
-                                    <td>
-                                        {{$row->total_manufactured}}
-                                    </td>
-                                    <td>
-                                        {{$row->total_ingredients_used}}
-                                    </td>
-                                    <td>
-                                        {{$row->total_stock_calculated}}
-                                    </td>
-                                    <td>
-                                        {{$row->stock}}
-                                    </td>
-                                    <td>
-                                        <a href="{{action([\App\Http\Controllers\ReportController::class, 'adjustProductStock'])}}?location_id={{$location->id}}&variation_id={{$row->variation_id}}&stock={{$row->total_stock_calculated}}" class="btn btn-primary">Fix</a>
-                                    </td>
-                                </tr>
-                            @endforeach
-                            </table>
-                        </div>
-                        </div>
-                        </div>
-                    @endif
-                </div>
-              </div>
+    @component('components.widget')
+        @if(! $location)
+            <p class="text-muted" style="margin:0">@lang('stockbook.choose')</p>
+        @elseif(! count($rows))
+            <p style="margin:0"><i class="fas fa-check-circle text-success" aria-hidden="true"></i> @lang('stockbook.all_good', ['place' => $location->name])</p>
+        @else
+            <div class="sbl-head">
+                <strong>{{ trans_choice('stockbook.found', count($rows), ['n' => count($rows), 'place' => $location->name]) }}</strong>
+                @if(count($rows) > 1)
+                    <form method="post" action="{{ action([\App\Http\Controllers\ReportController::class, 'adjustProductStock']) }}" class="sb-fix"
+                        data-say="{{ __('stockbook.all_sure', ['n' => count($rows), 'place' => $location->name]) }}">
+                        @csrf
+                        <input type="hidden" name="location_id" value="{{ $location->id }}">
+                        <input type="hidden" name="all" value="1">
+                        <button type="submit" class="btn btn-primary">@lang('stockbook.all_btn', ['n' => count($rows)])</button>
+                    </form>
+                @endif
             </div>
-        </div>
-    </div>
+            @if($blocked)
+                <p class="text-warning"><i class="fas fa-info-circle" aria-hidden="true"></i> {{ $blocked }}</p>
+            @endif
+            <div class="table-responsive">
+                <table class="table sbl">
+                    <thead>
+                        <tr>
+                            <th>@lang('stockbook.c_product')</th>
+                            <th class="text-right">@lang('stockbook.c_in')</th>
+                            <th class="text-right">@lang('stockbook.c_out')</th>
+                            <th class="text-right">@lang('stockbook.c_right')</th>
+                            <th class="text-right">@lang('stockbook.c_stock')</th>
+                            <th class="text-right">@lang('stockbook.c_gap')</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    @foreach($rows as $r)
+                        @php
+                            $went = -array_sum(array_intersect_key($r['sums'], array_flip($out))) + 0;
+                            $came = $r['right'] + $went;
+                            $gap = $r['stock'] - $r['right'];
+                        @endphp
+                        <tr>
+                            <td>{{ $r['name'] }}
+                                <div class="text-muted sbl-small">{{ $r['sku'] }} · <a href="{{ url('/products/stock-history/' . $r['product_id'] . '?location_id=' . $location->id . '&variation_id=' . $r['variation_id']) }}">@lang('stockbook.history')</a></div>
+                            </td>
+                            <td class="text-right" data-l="@lang('stockbook.c_in')">{{ @num_format($came) }}</td>
+                            <td class="text-right" data-l="@lang('stockbook.c_out')">{{ @num_format($went) }}</td>
+                            <td class="text-right" data-l="@lang('stockbook.c_right')"><span><strong>{{ @num_format($r['right']) }}</strong> {{ $r['unit'] }}</span></td>
+                            <td class="text-right" data-l="@lang('stockbook.c_stock')">{{ @num_format($r['stock']) }} {{ $r['unit'] }}</td>
+                            <td class="text-right" data-l="@lang('stockbook.c_gap')"><span class="{{ $gap < 0 ? 'text-danger' : 'text-warning' }}">{{ $gap > 0 ? '+' : '' }}{{ @num_format($gap) }}</span></td>
+                            <td class="text-right">
+                                <form method="post" action="{{ action([\App\Http\Controllers\ReportController::class, 'adjustProductStock']) }}" class="sb-fix"
+                                    data-say="{{ __('stockbook.sure', ['was' => (new \App\Utils\Util())->num_f($r['stock'], false, null, true), 'now' => (new \App\Utils\Util())->num_f($r['right'], false, null, true)]) }}">
+                                    @csrf
+                                    <input type="hidden" name="location_id" value="{{ $location->id }}">
+                                    <input type="hidden" name="variation_id" value="{{ $r['variation_id'] }}">
+                                    <button type="submit" class="btn btn-default btn-sm">@lang('stockbook.correct', ['now' => (new \App\Utils\Util())->num_f($r['right'], false, null, true)])</button>
+                                </form>
+                            </td>
+                        </tr>
+                    @endforeach
+                    </tbody>
+                </table>
+            </div>
+        @endif
+    @endcomponent
 </section>
-<!-- /.content -->
-<div class="modal fade view_register" tabindex="-1" role="dialog" 
-    aria-labelledby="gridSystemModalLabel">
-</div>
-
+<style>
+    .sbl-head{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:10px}
+    .sbl-small{font-size:12px}
+    .sbl td{vertical-align:middle !important}
+    @media (max-width:767px){
+        .sbl thead{display:none}
+        .sbl,.sbl tbody,.sbl tr,.sbl td{display:block;width:100%}
+        .table-responsive{border:0}
+        .sbl tr{border:1px solid #e3e6ea;border-radius:8px;margin-bottom:10px;padding:6px 4px}
+        .sbl td{border:0 !important;padding:4px 10px !important}
+        .sbl td[data-l]{display:flex;justify-content:space-between;gap:12px;text-align:left !important}
+        .sbl td[data-l]::before{content:attr(data-l);color:#5b6472}
+        .sbl .sb-fix .btn{width:100%;margin-top:4px}
+    }
+</style>
 @endsection
 
 @section('javascript')
-    <script src="{{ asset('js/report.js?v=' . $asset_v) }}"></script>
-    <script type="text/javascript">
-        $(document).ready( function () {
-            //get customer
-            $('#variation_id').select2({
-                ajax: {
-                    url: '/purchases/get_products',
-                    dataType: 'json',
-                    delay: 250,
-                    data: function (params) {
-                        return {
-                          term: params.term, // search term
-                        };
-                    },
-                    processResults: function (data) {
-                        var data_formated = [];
-                        data.forEach(function (item) {
-                            var temp = {
-                                'id': item.variation_id,
-                                'text': item.text
-                            }
-                            data_formated.push(temp);
-                        });
-                        return {
-                            results: data_formated
-                        };
-                    }
-                },
-                minimumInputLength: 1,
+<script type="text/javascript">
+    $(document).ready(function () {
+        $('#location_id').on('change', function () { if (this.value) { $('#sb_place_form').submit(); } });
+        $(document).on('submit', '.sb-fix', function (e) {
+            var form = this;
+            if (form.sure) { return; }
+            e.preventDefault();
+            swal({title: LANG.sure, text: $(form).data('say'), icon: 'warning', buttons: [LANG.cancel, 'OK']}).then(function (ok) {
+                if (ok) { form.sure = true; $(form).find('button').prop('disabled', true); form.submit(); }
             });
         });
-    </script>
+    });
+</script>
 @endsection

@@ -62,6 +62,9 @@
         </div>
     </div>
     @include('report.partials.export_buttons', ['export_base' => '/reports/export/stock-report', 'export_map_id' => 'stockReport'])
+    @can('report.stock_details')
+        <p class="no-print" style="margin:0 0 12px"><a href="{{ url('/reports/product-stock-details') }}"><i class="fas fa-clipboard-check" aria-hidden="true"></i> @lang('stockbook.link')</a></p>
+    @endcan
 
     @can('view_product_stock_value')
     <div class="row">

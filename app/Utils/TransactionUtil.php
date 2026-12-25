@@ -620,6 +620,7 @@ class TransactionUtil extends Util
                 'discount_id' => null,
                 'parent_sell_line_id' => $parent_sell_line->id,
                 'children_type' => 'combo',
+                'location_id' => $parent_sell_line->location_id, // PosInnova: taken from the same place as the set
             ]);
         }
 
@@ -650,10 +651,20 @@ class TransactionUtil extends Util
             : (! empty($sell_line->location_id) ? (int) $sell_line->location_id : (int) $location_id);
 
         //Adjust quanity
+        $was_at = StockBook::lineAt($sell_line, $location_id);
+        $moved = $status_before != 'draft' && $was_at !== (int) $line_location_id;
         if ($status_before != 'draft') {
             $new_qty = $this->num_uf($product['quantity']) * $multiplier;
-            $difference = $sell_line->quantity - $new_qty;
-            $this->adjustQuantity($line_location_id, $product['product_id'], $product['variation_id'], $difference);
+            if ($moved) {
+                // PosInnova: sold from another place now: all of it goes back where it was taken, and leaves the new place
+                // (only the difference used to move, at the new place). Its links to the purchases are made again there.
+                $this->adjustQuantity($was_at, $sell_line->product_id, $sell_line->variation_id, $sell_line->quantity);
+                (new ProductUtil())->decreaseProductQuantity($product['product_id'], $product['variation_id'], $line_location_id, $new_qty);
+                $this->mapDecrementPurchaseQuantity($sell_line->id, TransactionSellLinesPurchaseLines::where('sell_line_id', $sell_line->id)->sum('quantity'));
+            } else {
+                $difference = $sell_line->quantity - $new_qty;
+                $this->adjustQuantity($line_location_id, $product['product_id'], $product['variation_id'], $difference);
+            }
         }
 
         $uf_unit_price = $uf_data ? $this->num_uf($product['unit_price']) : $product['unit_price'];
@@ -726,7 +737,12 @@ class TransactionUtil extends Util
             }
 
             $adjust_stock = ($status_before != 'draft');
-            $this->updateEditedSellLineCombo($product['combo'], $location_id, $adjust_stock);
+            if ($moved) {
+                foreach ($product['combo'] as $combo_line) {
+                    $this->mapDecrementPurchaseQuantity($combo_line['transaction_sell_lines_id'], TransactionSellLinesPurchaseLines::where('sell_line_id', $combo_line['transaction_sell_lines_id'])->sum('quantity'));
+                }
+            }
+            $this->updateEditedSellLineCombo($product['combo'], $line_location_id, $adjust_stock, $was_at);
         }
 
         $this->updateSalesOrderLine($sell_line->so_line_id, $sell_line->quantity, $old_qty);
@@ -751,7 +767,8 @@ class TransactionUtil extends Util
 
             foreach ($sell_lines as $line) {
                 if ($adjust_qty) {
-                    $this->adjustQuantity($location_id, $line->product_id, $line->variation_id, $line->quantity);
+                    // PosInnova: back to the place it was taken from (a line can be sold from another branch)
+                    $this->adjustQuantity(StockBook::lineAt($line, $location_id), $line->product_id, $line->variation_id, $line->quantity);
                 }
 
                 //Update purchase order line quantity received
@@ -3981,8 +3998,9 @@ class TransactionUtil extends Util
                 $row->save();
                 $decrement_qty = 0;
             } else {
+                // PosInnova: what this purchase gave, no more: a sale taken from two purchases used to give one of them too much back
                 PurchaseLine::where('id', $row->purchase_line_id)
-                    ->decrement('quantity_sold', $decrement_qty);
+                    ->decrement('quantity_sold', $row->quantity);
                 $row->delete();
             }
 
@@ -6869,7 +6887,8 @@ class TransactionUtil extends Util
                 $this->updateQuantitySoldFromSellLine($sell_line, $quantity, $quantity_before, false);
 
                 // Update quantity in variation location details
-                $productUtil->updateProductQuantity($sell_return->location_id, $sell_line->product_id, $sell_line->variation_id, $quantity, $quantity_before, null, false);
+                // PosInnova: back to the place it was sold from, as its links to the purchases are
+                $productUtil->updateProductQuantity(StockBook::lineAt($sell_line, $sell_return->location_id), $sell_line->product_id, $sell_line->variation_id, $quantity, $quantity_before, null, false);
             }
         }
 

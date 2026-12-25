@@ -105,6 +105,7 @@ return [
     'money_opening_balance_changed' => 'Solde d\'ouverture modifié',
     'way_in' => 'entrée d\'argent',
     'way_out' => 'sortie d\'argent',
+    't_stock_corrected' => 'Stock corrigé',
     't_login' => 'Connexion',
     't_logout' => 'Déconnexion',
     't_login_failed' => 'Connexion refusée',

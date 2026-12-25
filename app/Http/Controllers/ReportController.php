@@ -3072,29 +3072,31 @@ class ReportController extends Controller
             abort(403, 'Unauthorized action.');
         }
 
-        $business_id = request()->session()->get('user.business_id');
-
-        $variation_id = request()->get('variation_id', null);
-        $location_id = request()->input('location_id');
-
-        $location = null;
-        $stock_details = [];
-
-        if (! empty(request()->input('location_id'))) {
-            $location = BusinessLocation::where('business_id', $business_id)
-                                        ->where('id', $location_id)
-                                        ->first();
-            $stock_details = $this->productUtil->getVariationStockMisMatch($business_id, $variation_id, $location_id);
+        $business_id = (int) request()->session()->get('user.business_id');
+        $variation_id = (int) request()->input('variation_id') ?: null;
+        $location_id = (int) request()->input('location_id');
+        $business_locations = BusinessLocation::forDropdown($business_id);
+        if (! $location_id && count($business_locations) === 1) {
+            $location_id = (int) $business_locations->keys()->first();
         }
 
-        $business_locations = BusinessLocation::forDropdown($business_id);
+        // PosInnova: worked out by App\Utils\StockBook, as the stock history of each product is
+        $location = null;
+        $rows = [];
+        $blocked = null;
+        if ($location_id && isset($business_locations[$location_id])) {
+            $location = BusinessLocation::where('business_id', $business_id)->find($location_id);
+            $rows = \App\Utils\StockBook::place($business_id, $location_id, $variation_id);
+            $blocked = $rows ? \App\Utils\StockBook::blocked($location_id) : null;
+        }
 
         return view('report.product_stock_details')
-            ->with(compact('stock_details', 'business_locations', 'location'));
+            ->with(compact('rows', 'business_locations', 'location', 'variation_id', 'blocked'));
     }
 
     /**
-     * Adjusts stock availability mismatch if found
+     * PosInnova: puts right the quantity of one product at a place, or of every product listed there ('all'). The right
+     * quantity is worked out here from the movements; the page only says which product and place.
      *
      * @return \Illuminate\Http\Response
      */
@@ -3103,18 +3105,25 @@ class ReportController extends Controller
         if (! auth()->user()->can('report.stock_details')) {
             abort(403, 'Unauthorized action.');
         }
-
-        if (! empty(request()->input('variation_id'))
-            && ! empty(request()->input('location_id'))
-            && request()->has('stock')) {
-            $business_id = request()->session()->get('user.business_id');
-
-            $this->productUtil->fixVariationStockMisMatch($business_id, request()->input('variation_id'), request()->input('location_id'), request()->input('stock'));
+        $business_id = (int) request()->session()->get('user.business_id');
+        $location_id = (int) request()->input('location_id');
+        abort_unless(isset(BusinessLocation::forDropdown($business_id)[$location_id]), 404);
+        $vid = (int) request()->input('variation_id');
+        $ids = request()->boolean('all') ? array_column(\App\Utils\StockBook::place($business_id, $location_id), 'variation_id') : array_filter([$vid]);
+        $n = 0;
+        $counting = 0;
+        foreach ($ids as $id) {
+            if (\App\Utils\StockBook::blocked($location_id, $id)) {
+                $counting++;
+            } elseif (\App\Utils\StockBook::correct($business_id, $id, $location_id)) {
+                $n++;
+            }
         }
+        $msg = $n ? trans_choice('stockbook.done_n', $n, ['n' => $n]) : ($counting ? '' : __('stockbook.nothing'));
 
         return redirect()->back()->with(['status' => [
-            'success' => 1,
-            'msg' => __('lang_v1.updated_succesfully'),
+            'success' => $n || ! $counting ? 1 : 0,
+            'msg' => trim($msg.' '.($counting ? __('stockbook.counting') : '')),
         ]]);
     }
 

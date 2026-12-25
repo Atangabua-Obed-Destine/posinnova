@@ -892,7 +892,7 @@ function pi_open_purchase_location_picker(opts) {
         $modal.modal('show');
         if (!resp || !resp.success || !resp.locations || !resp.locations.length) {
             $list.append('<div class="alert alert-warning" style="margin-bottom:0;">'
-                + '<i class="fa fa-exclamation-triangle"></i> No locations available.'
+                + '<i class="fa fa-exclamation-triangle"></i> ' + $modal.data('none')
                 + '</div>');
             return;
         }
@@ -900,13 +900,21 @@ function pi_open_purchase_location_picker(opts) {
             $('#pi_purchase_loc_product_name').text(resp.product_name || '');
         }
         var unit = resp.unit || '';
-        resp.locations.forEach(function(l) {
+        // the purchase's own place first and marked; choosing another one sends the goods there with no transfer
+        var here = String($('#location_id').val() || '');
+        var places = here ? resp.locations.filter(function(l) { return String(l.location_id) === here; })
+            .concat(resp.locations.filter(function(l) { return String(l.location_id) !== here; })) : resp.locations;
+        places.forEach(function(l) {
             var qtyLabelClass = l.qty_available > 0 ? 'success' : 'default';
-            var $btn = $('<button type="button" class="list-group-item"></button>')
+            var own = String(l.location_id) === here;
+            var $btn = $('<button type="button" class="list-group-item pi-place"></button>')
                 .css('cursor', 'pointer')
-                .html('<strong>' + l.name + '</strong> '
-                    + '<span class="pull-right label label-' + qtyLabelClass + '">'
-                    + 'In stock: ' + l.formatted + ' ' + unit + '</span>');
+                .toggleClass('pi-place-own', own)
+                .append($('<span class="pull-right label label-' + qtyLabelClass + '"></span>').text($modal.data('in-stock') + ': ' + l.formatted + ' ' + unit))
+                .append($('<strong></strong>').text(l.name));
+            if (here) {
+                $btn.append($('<div class="pi-place-say"></div>').text($modal.data(own ? 'own' : 'other')));
+            }
             $btn.on('click', function() {
                 $modal.modal('hide');
                 pi_apply_purchase_location_choice(l.location_id, l.name);
@@ -916,7 +924,7 @@ function pi_open_purchase_location_picker(opts) {
     }).fail(function() {
         $modal.modal('show');
         $list.html('<div class="alert alert-danger" style="margin-bottom:0;">'
-            + '<i class="fa fa-times-circle"></i> Failed to load locations.'
+            + '<i class="fa fa-times-circle"></i> ' + $modal.data('failed')
             + '</div>');
     });
 }
@@ -932,6 +940,7 @@ function pi_apply_purchase_location_choice(target_location_id, target_location_n
             $row.find('input.pi-row-location-id').val(target_location_id);
             $row.attr('data-target_location_id', target_location_id);
             $row.find('.pi-row-location-name').text(target_location_name);
+            pi_mark_other_places();
         }
         return;
     }
@@ -941,6 +950,27 @@ function pi_apply_purchase_location_choice(target_location_id, target_location_n
         get_purchase_entry_row(product_id, variation_id, target_location_id);
     }
 }
+
+//PosInnova: a product that goes somewhere else than the place of the purchase stands out in the list
+//("Goes to: Shop, not Warehouse"): one tap on the wrong place used to go unseen.
+function pi_mark_other_places() {
+    var here = String($('#location_id').val() || '');
+    var name = $.trim($('#location_id option:selected').text());
+    var not = $('#pi_purchase_location_picker_modal').data('not') || '';
+    $('#purchase_entry_table tbody tr').each(function() {
+        var $badge = $(this).find('.pi-row-location-badge');
+        if (!$badge.length) return;
+        var at = String($(this).find('input.pi-row-location-id').val() || '');
+        var away = !!here && !!at && at !== here;
+        $badge.toggleClass('label-info', !away).toggleClass('label-warning', away);
+        $badge.find('.pi-row-not').remove();
+        if (away) {
+            $badge.append($('<span class="pi-row-not"></span>').text(' (' + not.replace(':place', name) + ')'));
+        }
+    });
+}
+$(document).on('change', '#location_id', pi_mark_other_places);
+$(document).ready(function() { if ($('.pi-row-location-badge').length) { pi_mark_other_places(); } });
 
 //PosInnova: clicking the "Edit" link on an existing row opens the picker for that row.
 $(document).on('click', '.pi-row-change-location', function() {
@@ -987,6 +1017,7 @@ function append_purchase_lines(data, row_count, trigger_change = false) {
             $(data).find('.purchase_quantity').length + parseInt(row_count)
         );
     }
+    pi_mark_other_places();
 }
 
 function update_purchase_entry_row_values(row) {
@@ -1674,7 +1705,7 @@ function pi_purchase_preview() {
         var exp = $.trim($tr.find('.exp_date').val() || '');
         if (exp) { sub.push(L('p_exp') + ': ' + exp); }
         var goes = $.trim($tr.find('.pi-row-location-name').text());
-        if (goes) { sub.push(L('goes_to') + ': ' + goes); }
+        if (goes) { sub.push(L('goes_to') + ': ' + goes + ($tr.find('.pi-row-not').text() || '')); }
         lines.push({
             name: name, sub: sub, qty: numf(qty) + (unit ? ' ' + unit : ''),
             cost: __read_number($tr.find('.purchase_unit_cost_without_discount'), true) || 0,

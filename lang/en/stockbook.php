@@ -1,0 +1,63 @@
+<?php
+
+// PosInnova: a product's stock history, and the quantities that do not agree with it (App\Utils\StockBook)
+return [
+    'g_in' => 'Came in',
+    'g_out' => 'Went out',
+    't_sell_return' => 'Returned by customers',
+    't_transfer_in' => 'Transfers received',
+    't_transfer_out' => 'Transfers sent',
+    't_adjusted' => 'Stock adjustments',
+    't_purchase_return' => 'Returned to suppliers',
+    'k_in' => 'Transfer received',
+    'k_out' => 'Transfer sent',
+    't_issue' => 'Given to a department',
+    't_ward_back' => 'Sent back by a ward',
+    't_made' => 'Produced',
+    't_used' => 'Used in production',
+    'for_purchase' => 'Came straight here, on a purchase recorded for :place',
+    'for_sale' => 'Taken from here by a sale of :place',
+    'by_moves' => 'Total of the movements',
+
+    // the notice on the history page
+    'differs' => 'The stock shown for this product does not match its history.',
+    'differs_say' => 'The program shows <b>:was</b> in stock, but the movements listed below add up to <b>:now</b>. Count the shelf before you change it.',
+    'correct' => 'Set the stock to :now',
+    'ask' => 'Ask an administrator to put it right.',
+    'sure' => 'The stock of this product here goes from :was to :now. It will be written in the activity log with your name.',
+    'done' => 'The stock was put right: :was → :now.',
+    'done_n' => '{1} The stock of 1 product was put right.|[2,*] The stock of :n products was put right.',
+    'nothing' => 'Nothing to put right: the stock already matches the history.',
+    'counting' => 'A stock count is going on here with this product in it. Finish or cancel the count first.',
+    'log' => 'Stock at :place set to the total of its movements: :was → :now',
+    'elsewhere_t' => 'Bought on a purchase of this place, but sent straight somewhere else',
+    'elsewhere_l' => ':qty went to :to',
+
+    // the list of a place
+    'title' => 'Stock that does not match its history',
+    'intro' => 'For each product, the program compares the stock it shows with everything bought, sold, moved and adjusted. Only the products where the two differ are listed.',
+    'choose' => 'Choose a place to check.',
+    'all_good' => 'Everything matches at :place.',
+    'found' => '{1} 1 product does not match at :place.|[2,*] :n products do not match at :place.',
+    'c_product' => 'Product',
+    'c_in' => 'Came in',
+    'c_out' => 'Went out',
+    'c_right' => 'History says',
+    'c_stock' => 'Program shows',
+    'c_gap' => 'Difference',
+    'history' => 'See its history',
+    'all_btn' => 'Put all :n right',
+    'all_sure' => 'The stock of :n products at :place will be set to what their history says. Each change is written in the activity log with your name.',
+    'link' => 'Stock that does not match its history',
+
+    // purchases
+    'goes_to' => 'Goes to :place',
+    'went_to' => 'Went to :place',
+    'this_purchase' => 'Place of this purchase',
+    'other_place' => 'Straight there, with no transfer',
+    'pick' => 'Where does this product go?',
+    'pick_say' => 'Its stock goes up at the place you choose.',
+    'in_stock' => 'In stock',
+    'no_place' => 'No place to choose.',
+    'not_here' => 'not :place',
+];

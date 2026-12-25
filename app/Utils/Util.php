@@ -1258,7 +1258,7 @@ class Util
      * @param  bool  $adjust_stock = true
      * @return void
      */
-    public function updateEditedSellLineCombo($lines, $location_id, $adjust_stock = true)
+    public function updateEditedSellLineCombo($lines, $location_id, $adjust_stock = true, $was_at = null)
     {
         if (empty($lines)) {
             return true;
@@ -1268,6 +1268,19 @@ class Util
 
         foreach ($lines as $key => $line) {
             $prev_line = TransactionSellLine::find($line['transaction_sell_lines_id']);
+
+            // PosInnova: the set is sold from another place now: its products go back there, and leave the new one
+            $moved = $was_at && (int) $was_at !== (int) $location_id;
+            if ($moved && $adjust_stock) {
+                $pu = new ProductUtil();
+                $pu->updateProductQuantity($was_at, $prev_line->product_id, $prev_line->variation_id, $prev_line->quantity, 0, null, false);
+                $pu->decreaseProductQuantity($line['product_id'], $line['variation_id'], $location_id, $line['quantity']);
+            }
+            if ($moved) {
+                $prev_line->location_id = $location_id;
+                $prev_line->quantity = $line['quantity'];
+                $prev_line->save();
+            }
 
             $difference = $prev_line->quantity - $line['quantity'];
             if ($difference != 0) {

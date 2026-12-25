@@ -106,6 +106,23 @@
             });
        }
 
+       // PosInnova: puts the stock right when it does not match the history; the figure is worked out by the server
+       $(document).on('click', '.sb-correct', function () {
+            var $b = $(this);
+            var say = @json(__('stockbook.sure')).replace(':was', __currency_trans_from_en($b.data('was'), false, false, __currency_precision, true)).replace(':now', __currency_trans_from_en($b.data('now'), false, false, __currency_precision, true));
+            swal({title: LANG.sure, text: say, icon: 'warning', buttons: [LANG.cancel, 'OK']}).then(function (ok) {
+                if (!ok) { return; }
+                $b.prop('disabled', true);
+                $.ajax({method: 'POST', url: '/products/stock-history/' + $b.data('variation') + '/correct', dataType: 'json', data: {location_id: $b.data('location')}}).done(function (r) {
+                    r.success ? toastr.success(r.msg) : toastr.error(r.msg);
+                    load_stock_history($b.data('variation'), $b.data('location'));
+                }).fail(function () {
+                    toastr.error(LANG.something_went_wrong);
+                    $b.prop('disabled', false);
+                });
+            });
+       });
+
        $(document).on('change', '#variation_id, #location_id', function(){
             load_stock_history($('#variation_id').val(), $('#location_id').val());
        });

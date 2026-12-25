@@ -2742,22 +2742,21 @@ class ProductController extends Controller
         $business_id = request()->session()->get('user.business_id');
 
         if (request()->ajax()) {
-
             //for ajax call $id is variation id else it is product id
-            $stock_details = $this->productUtil->getVariationStockDetails($business_id, $id, request()->input('location_id'));
-            $stock_history = $this->productUtil->getVariationStockHistory($business_id, $id, request()->input('location_id'));
-
-            //if mismach found update stock in variation location details
-            if (isset($stock_history[0]) && (float) $stock_details['current_stock'] != (float) $stock_history[0]['stock']) {
-                VariationLocationDetails::where('variation_id',
-                                            $id)
-                                    ->where('location_id', request()->input('location_id'))
-                                    ->update(['qty_available' => $stock_history[0]['stock']]);
-                $stock_details['current_stock'] = $stock_history[0]['stock'];
-            }
+            $location_id = (int) request()->input('location_id');
+            abort_unless(array_key_exists($location_id, BusinessLocation::forDropdown($business_id)->toArray()), 404);
+            // PosInnova: looking at the history never changes the stock (it used to put its own total in place of the
+            // quantity kept). A difference is shown, and whoever may corrects it: correctStock().
+            $moves = \App\Utils\StockBook::movements($business_id, (int) $id, $location_id);
+            $stock_details = $this->productUtil->getVariationStockDetails($business_id, $id, $location_id, $moves);
+            $stock_history = $this->productUtil->getVariationStockHistory($business_id, $id, $location_id, $moves);
+            $sent_elsewhere = \App\Utils\StockBook::sentElsewhere($business_id, (int) $id, $location_id);
+            $differs = abs($stock_details['right'] - $stock_details['current_stock']) >= \App\Utils\StockBook::TINY;
+            $may_correct = auth()->user()->can('report.stock_details');
+            $variation_id = (int) $id;
 
             return view('product.stock_history_details')
-                ->with(compact('stock_details', 'stock_history'));
+                ->with(compact('stock_details', 'stock_history', 'sent_elsewhere', 'differs', 'may_correct', 'variation_id', 'location_id'));
         }
 
         $product = Product::where('business_id', $business_id)
@@ -2769,6 +2768,28 @@ class ProductController extends Controller
 
         return view('product.stock_history')
                 ->with(compact('product', 'business_locations'));
+    }
+
+    /**
+     * PosInnova: sets the quantity kept for one product at one place to what its movements add up to (from its history
+     * page). Worked out here, never taken from the page, and written in the activity log.
+     */
+    public function correctStock($id)
+    {
+        if (! auth()->user()->can('product.view') || ! auth()->user()->can('report.stock_details')) {
+            abort(403, 'Unauthorized action.');
+        }
+        $business_id = (int) request()->session()->get('user.business_id');
+        $location_id = (int) request()->input('location_id');
+        abort_unless(array_key_exists($location_id, BusinessLocation::forDropdown($business_id)->toArray()), 404);
+        if ($why = \App\Utils\StockBook::blocked($location_id, (int) $id)) {
+            return ['success' => 0, 'msg' => $why];
+        }
+        $done = \App\Utils\StockBook::correct($business_id, (int) $id, $location_id);
+
+        return ['success' => 1, 'msg' => $done
+            ? __('stockbook.done', ['was' => $this->productUtil->num_f($done[0], false, null, true), 'now' => $this->productUtil->num_f($done[1], false, null, true)])
+            : __('stockbook.nothing')];
     }
 
     /**

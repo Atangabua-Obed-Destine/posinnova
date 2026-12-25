@@ -105,6 +105,7 @@ return [
     'money_opening_balance_changed' => 'Opening balance changed',
     'way_in' => 'money in',
     'way_out' => 'money out',
+    't_stock_corrected' => 'Stock put right',
     't_login' => 'Signed in',
     't_logout' => 'Signed out',
     't_login_failed' => 'Sign-in refused',

@@ -445,7 +445,8 @@ class PurchaseReturnController extends Controller
 
                     $updated_purchase_lines = $parent_purchase->purchase_lines;
                     foreach ($updated_purchase_lines as $purchase_line) {
-                        $this->productUtil->updateProductQuantity($parent_purchase->location_id, $purchase_line->product_id, $purchase_line->variation_id, $purchase_line->quantity_returned, 0, null, false);
+                        // PosInnova: back to the place it was sent back from (a bought line has its own place)
+                        $this->productUtil->updateProductQuantity($purchase_line->location_id ?: $parent_purchase->location_id, $purchase_line->product_id, $purchase_line->variation_id, $purchase_line->quantity_returned, 0, null, false);
                         $purchase_line->quantity_returned = 0;
                         $purchase_line->save();
                     }

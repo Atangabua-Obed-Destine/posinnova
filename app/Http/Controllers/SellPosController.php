@@ -3736,12 +3736,13 @@ class SellPosController extends Controller
             //update product stock
             foreach ($transaction->sell_lines as $sell_line) {
                 $decrease_qty = $sell_line->quantity;
+                $line_at = \App\Utils\StockBook::lineAt($sell_line, $transaction->location_id); // PosInnova: the line's own place
 
                 if ($sell_line->product->enable_stock == 1) {
                     $this->productUtil->decreaseProductQuantity(
                         $sell_line->product_id,
                         $sell_line->variation_id,
-                        $transaction->location_id,
+                        $line_at,
                         $decrease_qty
                     );
                 }
@@ -3765,7 +3766,7 @@ class SellPosController extends Controller
                     $this->productUtil
                         ->decreaseProductQuantityCombo(
                             $combo_variations,
-                            $transaction->location_id
+                            $line_at
                         );
                 }
             }
