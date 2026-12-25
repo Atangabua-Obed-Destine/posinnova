@@ -20,17 +20,18 @@
         @if(! $location)
             <p class="text-muted" style="margin:0">@lang('stockbook.choose')</p>
         @elseif(! count($rows))
-            <p style="margin:0"><i class="fas fa-check-circle text-success" aria-hidden="true"></i> @lang('stockbook.all_good', ['place' => $location->name])</p>
+            <p style="margin:0" class="sbl-good"><i class="fas fa-check-circle text-success" aria-hidden="true"></i> @lang('stockbook.all_good', ['place' => $location->name])</p>
         @else
             <div class="sbl-head">
                 <strong>{{ trans_choice('stockbook.found', count($rows), ['n' => count($rows), 'place' => $location->name]) }}</strong>
-                @if(count($rows) > 1)
+                @php $sure = count(array_filter($rows, fn ($r) => $r['say'] === 'fix')); @endphp
+                @if($sure > 1)
                     <form method="post" action="{{ action([\App\Http\Controllers\ReportController::class, 'adjustProductStock']) }}" class="sb-fix"
-                        data-say="{{ __('stockbook.all_sure', ['n' => count($rows), 'place' => $location->name]) }}">
+                        data-say="{{ __('stockbook.all_sure', ['n' => $sure, 'place' => $location->name]) }}">
                         @csrf
                         <input type="hidden" name="location_id" value="{{ $location->id }}">
                         <input type="hidden" name="all" value="1">
-                        <button type="submit" class="btn btn-primary">@lang('stockbook.all_btn', ['n' => count($rows)])</button>
+                        <button type="submit" class="btn btn-primary">@lang('stockbook.all_btn', ['n' => $sure])</button>
                     </form>
                 @endif
             </div>
@@ -60,6 +61,9 @@
                         <tr>
                             <td>{{ $r['name'] }}
                                 <div class="text-muted sbl-small">{{ $r['sku'] }} · <a href="{{ url('/products/stock-history/' . $r['product_id'] . '?location_id=' . $location->id . '&variation_id=' . $r['variation_id']) }}">@lang('stockbook.history')</a></div>
+                                @if($r['say'] === 'count')
+                                    <div class="sbl-small sbl-count"><i class="fas fa-exclamation-circle" aria-hidden="true"></i> @lang('stockbook.count_row', ['left' => (new \App\Utils\Util())->num_f($r['left'], false, null, true)])</div>
+                                @endif
                             </td>
                             <td class="text-right" data-l="@lang('stockbook.c_in')">{{ @num_format($came) }}</td>
                             <td class="text-right" data-l="@lang('stockbook.c_out')">{{ @num_format($went) }}</td>
@@ -81,11 +85,28 @@
                 </table>
             </div>
         @endif
+        @if(count($kept))
+            <details class="sbl-kept">
+                <summary>{{ trans_choice('stockbook.kept_n', count($kept), ['n' => count($kept)]) }}</summary>
+                <p class="text-muted">@lang('stockbook.kept_why')</p>
+                <ul>
+                    @foreach($kept as $r)
+                        <li><a href="{{ url('/products/stock-history/' . $r['product_id'] . '?location_id=' . $location->id . '&variation_id=' . $r['variation_id']) }}">{{ $r['name'] }}</a>:
+                            @lang('stockbook.kept_row', ['was' => (new \App\Utils\Util())->num_f($r['stock'], false, null, true), 'now' => (new \App\Utils\Util())->num_f($r['right'], false, null, true)])</li>
+                    @endforeach
+                </ul>
+            </details>
+        @endif
     @endcomponent
 </section>
 <style>
     .sbl-head{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:10px}
     .sbl-small{font-size:12px}
+    .sbl-count{color:#8a5a00;margin-top:2px}
+    .sbl-kept{margin-top:14px;border-top:1px solid #e3e6ea;padding-top:12px}
+    .sbl-kept summary{cursor:pointer;font-weight:600;display:list-item}
+    .sbl-kept ul{padding-left:18px;margin:6px 0 0}
+    .sbl-kept li{padding:3px 0}
     .sbl td{vertical-align:middle !important}
     @media (max-width:767px){
         .sbl thead{display:none}

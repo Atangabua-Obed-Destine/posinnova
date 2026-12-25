@@ -20,6 +20,9 @@ use Illuminate\Support\Facades\Schema;
  *  - returns: the place of the line that is returned;
  *  - goods a ward sends back to the pharmacy have no document of their own: they are read from the ward's requests.
  *
+ * The movements are not proof enough by themselves: old repairs wrote opening stock on paper only, to give a sale something
+ * to be taken from. What is left on the purchases is the second witness, and say() compares the three figures.
+ *
  * Reading never changes a quantity. correct() does, asked for by somebody who may, and it is written in the activity log.
  */
 class StockBook
@@ -131,6 +134,37 @@ class StockBook
         return round(array_sum(array_map(fn ($r) => (float) $r->q, self::movements($business_id, $vid, $location_id))), 4);
     }
 
+    /** What is left of what came in at a place (bought less sold, adjusted, sent back, used), per product: [variation => quantity]. */
+    public static function left(int $business_id, int $location_id, ?int $vid = null): array
+    {
+        return DB::table('purchase_lines as pl')->join('transactions as t', 't.id', '=', 'pl.transaction_id')->where('t.business_id', $business_id)
+            ->where(fn ($q) => $q->where(fn ($w) => $w->where('t.status', 'received')->whereIn('t.type', self::IN))->orWhere(fn ($w) => $w->where('t.type', 'purchase_return')->whereNull('t.return_parent_id')))
+            ->whereRaw(self::BOUGHT_AT.' = ?', [$location_id])->when($vid, fn ($q) => $q->where('pl.variation_id', $vid))
+            ->groupBy('pl.variation_id')->selectRaw('pl.variation_id as v, SUM(pl.quantity - pl.quantity_sold - pl.quantity_adjusted - pl.quantity_returned - COALESCE(pl.mfg_quantity_used, 0)) as q')
+            ->pluck('q', 'v')->map(fn ($q) => round((float) $q, 4))->all();
+    }
+
+    /**
+     * What to think of a quantity kept, from what its movements add up to and what is left on its purchases:
+     *  'same'  it matches its history;
+     *  'kept'  its purchases agree with it: the mistake is in the history, the quantity stays;
+     *  'fix'   history and purchases agree against it: it can be put right;
+     *  'count' the three differ: only the shelf can tell.
+     */
+    public static function say(float $stock, float $right, float $left): string
+    {
+        $eq = fn ($a, $b) => abs($a - $b) < self::TINY;
+        if ($eq($stock, $right)) {
+            return 'same';
+        }
+        if ($eq($stock, $left)) {
+            return 'kept';
+        }
+
+        // a history below zero lacks something that came in: never put a stock there by itself
+        return $right > -self::TINY && $eq($right, $left) ? 'fix' : 'count';
+    }
+
     /** What was bought on a document of this place but sent straight to another one: [ref_no, transaction_id, date, q, to]. */
     public static function sentElsewhere(int $business_id, int $vid, int $location_id): array
     {
@@ -155,8 +189,8 @@ class StockBook
 
     /**
      * Every stocked product of a place with its totals per kind of movement ('in' and 'out' figures are positive), what
-     * they add up to and the quantity kept: product_id, variation_id, name, sku, unit, sums[kind], right, stock.
-     * Only the ones that do not agree, unless $all.
+     * they add up to, the quantity kept, what is left on the purchases and what to think of it (say()): product_id,
+     * variation_id, name, sku, unit, sums[kind], right, stock, left, say. Only the ones that do not agree, unless $all.
      */
     public static function place(int $business_id, int $location_id, ?int $vid = null, bool $all = false): array
     {
@@ -172,6 +206,7 @@ class StockBook
             ->when($vid, fn ($q) => $q->where('v.id', $vid))
             ->groupBy('v.id', 'p.id', 'p.name', 'p.type', 'p.sku', 'v.sub_sku', 'pv.name', 'v.name', 'u.short_name')->orderBy('p.name')
             ->selectRaw('v.id as variation_id, p.id as product_id, p.name as product, p.type, p.sku, v.sub_sku, pv.name as pv, v.name as v, u.short_name as unit, SUM(d.qty_available) as stock')->get();
+        $left = self::left($business_id, $location_id, $vid);
         $out = [];
         foreach ($rows as $r) {
             $s = $sums[$r->variation_id] ?? [];
@@ -181,7 +216,8 @@ class StockBook
             }
             $out[] = ['variation_id' => (int) $r->variation_id, 'product_id' => (int) $r->product_id,
                 'name' => $r->type === 'variable' ? trim($r->product.' - '.$r->pv.' - '.$r->v) : $r->product, 'sku' => $r->type === 'variable' ? $r->sub_sku : $r->sku,
-                'unit' => (string) $r->unit, 'sums' => $s, 'right' => $right, 'stock' => (float) $r->stock, ];
+                'unit' => (string) $r->unit, 'sums' => $s, 'right' => $right, 'stock' => (float) $r->stock,
+                'left' => $left[$r->variation_id] ?? 0.0, 'say' => self::say((float) $r->stock, $right, $left[$r->variation_id] ?? 0.0), ];
         }
 
         return $out;
@@ -204,7 +240,8 @@ class StockBook
 
     /**
      * Sets the quantity kept for a product at a place to what its movements add up to, and writes it in the activity log.
-     * Returns [before, after], or null when there was nothing to put right (or the product is not of this business).
+     * Returns [before, after], or null when there was nothing to put right: it matches, its purchases agree with it (the
+     * mistake is then in the history), or the product is not of this business.
      */
     public static function correct(int $business_id, int $vid, int $location_id): ?array
     {
@@ -218,7 +255,8 @@ class StockBook
             $kept = VariationLocationDetails::where('variation_id', $v->id)->where('location_id', $location_id)->orderBy('id')->lockForUpdate()->get();
             $before = round((float) $kept->sum('qty_available'), 4);
             $right = self::sum($business_id, (int) $v->id, $location_id);
-            if (abs($right - $before) < self::TINY && $kept->count() < 2) {
+            $say = self::say($before, $right, self::left($business_id, $location_id, (int) $v->id)[$v->id] ?? 0.0);
+            if ($say === 'kept' || ($say === 'same' && $kept->count() < 2)) {
                 return null;
             }
             if ($kept->isEmpty()) {

@@ -2751,12 +2751,13 @@ class ProductController extends Controller
             $stock_details = $this->productUtil->getVariationStockDetails($business_id, $id, $location_id, $moves);
             $stock_history = $this->productUtil->getVariationStockHistory($business_id, $id, $location_id, $moves);
             $sent_elsewhere = \App\Utils\StockBook::sentElsewhere($business_id, (int) $id, $location_id);
-            $differs = abs($stock_details['right'] - $stock_details['current_stock']) >= \App\Utils\StockBook::TINY;
+            $left = \App\Utils\StockBook::left($business_id, $location_id, (int) $id)[(int) $id] ?? 0.0;
+            $say = \App\Utils\StockBook::say((float) $stock_details['current_stock'], (float) $stock_details['right'], $left);
             $may_correct = auth()->user()->can('report.stock_details');
             $variation_id = (int) $id;
 
             return view('product.stock_history_details')
-                ->with(compact('stock_details', 'stock_history', 'sent_elsewhere', 'differs', 'may_correct', 'variation_id', 'location_id'));
+                ->with(compact('stock_details', 'stock_history', 'sent_elsewhere', 'say', 'left', 'may_correct', 'variation_id', 'location_id'));
         }
 
         $product = Product::where('business_id', $business_id)

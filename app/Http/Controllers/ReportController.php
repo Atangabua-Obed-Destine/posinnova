@@ -3083,19 +3083,23 @@ class ReportController extends Controller
         // PosInnova: worked out by App\Utils\StockBook, as the stock history of each product is
         $location = null;
         $rows = [];
+        $kept = [];
         $blocked = null;
         if ($location_id && isset($business_locations[$location_id])) {
             $location = BusinessLocation::where('business_id', $business_id)->find($location_id);
-            $rows = \App\Utils\StockBook::place($business_id, $location_id, $variation_id);
+            $all = \App\Utils\StockBook::place($business_id, $location_id, $variation_id);
+            $rows = array_values(array_filter($all, fn ($r) => $r['say'] !== 'kept'));
+            $kept = array_values(array_filter($all, fn ($r) => $r['say'] === 'kept')); // right as they are: the mistake is in their history
             $blocked = $rows ? \App\Utils\StockBook::blocked($location_id) : null;
         }
 
         return view('report.product_stock_details')
-            ->with(compact('rows', 'business_locations', 'location', 'variation_id', 'blocked'));
+            ->with(compact('rows', 'kept', 'business_locations', 'location', 'variation_id', 'blocked'));
     }
 
     /**
-     * PosInnova: puts right the quantity of one product at a place, or of every product listed there ('all'). The right
+     * PosInnova: puts right the quantity of one product at a place, or ('all') of every product there whose history and
+     * purchases agree against it; the ones that must be counted first are done one by one. The right
      * quantity is worked out here from the movements; the page only says which product and place.
      *
      * @return \Illuminate\Http\Response
@@ -3109,7 +3113,7 @@ class ReportController extends Controller
         $location_id = (int) request()->input('location_id');
         abort_unless(isset(BusinessLocation::forDropdown($business_id)[$location_id]), 404);
         $vid = (int) request()->input('variation_id');
-        $ids = request()->boolean('all') ? array_column(\App\Utils\StockBook::place($business_id, $location_id), 'variation_id') : array_filter([$vid]);
+        $ids = request()->boolean('all') ? array_column(array_filter(\App\Utils\StockBook::place($business_id, $location_id), fn ($r) => $r['say'] === 'fix'), 'variation_id') : array_filter([$vid]);
         $n = 0;
         $counting = 0;
         foreach ($ids as $id) {

@@ -4,12 +4,18 @@
 <div class="row">
 	<div class="col-md-12">
 		<h4>{{$stock_details['variation']}}</h4>
-		@if($differs)
+		@if($say === 'kept')
+			@php $q = fn ($n) => '<span class="display_currency" data-is_quantity="true">' . (float) $n . '</span> ' . e($stock_details['unit']); @endphp
+			<div class="sb-kept" role="status">
+				<strong>@lang('stockbook.kept')</strong>
+				<div>{!! __('stockbook.kept_say', ['was' => $q($stock_details['current_stock']), 'now' => $q($stock_details['right'])]) !!}</div>
+			</div>
+		@elseif($say !== 'same')
 			@php $q = fn ($n) => '<span class="display_currency" data-is_quantity="true">' . (float) $n . '</span> ' . e($stock_details['unit']); @endphp
 			<div class="sb-differs" role="status">
 				<div>
 					<strong>@lang('stockbook.differs')</strong>
-					<div>{!! __('stockbook.differs_say', ['was' => $q($stock_details['current_stock']), 'now' => $q($stock_details['right'])]) !!}</div>
+					<div>{!! __($say === 'fix' ? 'stockbook.differs_say' : 'stockbook.count_say', ['was' => $q($stock_details['current_stock']), 'now' => $q($stock_details['right']), 'left' => $q($left)]) !!}</div>
 				</div>
 				@if($may_correct)
 					<button type="button" class="btn btn-primary sb-correct" data-variation="{{ $variation_id }}" data-location="{{ $location_id }}"
@@ -121,7 +127,7 @@
 					<span class="display_currency" data-is_quantity="true">{{$stock_details['current_stock']}}</span> {{$stock_details['unit']}}
 				</td>
 			</tr>
-			@if($differs)
+			@if($say !== 'same')
 			<tr>
 				<th>@lang('stockbook.by_moves')</th>
 				<td>
@@ -236,11 +242,11 @@
 @endif
 <style>
 	.sb-differs{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;border:1px solid #f0c36d;background:#fff8e6;color:#5c4100;border-radius:8px;padding:12px 14px;margin:4px 0 14px}
+	.sb-kept{border:1px solid #b7d9c2;background:#f1faf4;color:#1d4d2f;border-radius:8px;padding:12px 14px;margin:4px 0 14px}
 	.sb-differs > div{flex:1 1 280px;min-width:0}
 	.sb-differs .btn{white-space:normal}
 	.sb-away{font-size:12px;color:#5b6472;margin-top:2px}
-	.sb-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
-	@media (max-width:767px){.sb-scroll th,.sb-scroll td{padding-right:14px !important}.sb-away{min-width:150px}}
+	@media (max-width:767px){.sb-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}.sb-scroll th,.sb-scroll td{padding-right:14px !important}.sb-away{min-width:150px}}
 	.sb-elsewhere{margin-top:14px;font-size:13px}
 	.sb-elsewhere ul{margin:6px 0 0;padding-left:18px}
 </style>
