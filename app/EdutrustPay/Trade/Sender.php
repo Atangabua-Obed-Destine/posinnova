@@ -9,6 +9,7 @@ use App\EdutrustPay\Models\Setting;
 use App\EdutrustPay\OutboxService;
 use App\EdutrustPay\Settings;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -17,7 +18,7 @@ use Illuminate\Support\Facades\DB;
  *
  *  - Nothing is sent before the console says it follows shops: a question first (GET moves). A diocese's console, or an
  *    older one, says no, and the question is put again the next day.
- *  - The last days and the position go when they changed, and at least once an hour; the stock list when it changed, and at
+ *  - The last days and the position go when they changed (a new sale within two minutes), and at least once an hour; the stock list when it changed, and at
  *    least once a day. Each night the last 31 days go again (a sale corrected later), and each week the months before are
  *    looked at again: a month goes when its figures are no longer the ones that were sent.
  *  - Without Internet the documents wait in the outbox; each new one takes the place of the one waiting, so nothing piles up.
@@ -43,6 +44,17 @@ class Sender
     public static function isShop(int $bid): bool
     {
         return HealthFigures::type($bid) === null;
+    }
+
+    /** Was anything sold, paid, bought or moved here since the last look? (by the newest numbers only: a quick question) */
+    public static function news(int $bid): bool
+    {
+        $was = Cache::get('edutrustpay_news_'.$bid);
+        $tx = (int) DB::table('transactions')->where('business_id', $bid)->max('id');
+        $pay = (int) DB::table('transaction_payments')->max('id');
+        Cache::put('edutrustpay_news_'.$bid, [$tx, $pay], now()->addDay());
+
+        return ! is_array($was) || $was[0] !== $tx || ($pay > $was[1] && DB::table('transaction_payments')->where('id', '>', $was[1])->where('business_id', $bid)->exists());
     }
 
     /** Everything due for this shop. @return array<string, mixed> what was done, for the command's lines */

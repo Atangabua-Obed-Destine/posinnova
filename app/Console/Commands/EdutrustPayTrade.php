@@ -22,8 +22,9 @@ class EdutrustPayTrade extends Command
     public function handle(Sender $sender): int
     {
         $only = $this->option('business') ? [(int) $this->option('business')] : Sender::shops();
-        // movements are looked at every five minutes, the figures every fifteen
-        $figures = (bool) $this->option('now') || (int) now()->format('i') % 15 < 5;
+        // a new sale or payment goes within two minutes; with nothing new, movements are looked at every six and the figures (a sale corrected) every eighteen
+        $now = (bool) $this->option('now');
+        $minute = (int) now()->format('i');
         foreach ($only as $bid) {
             if (! Settings::isReporting($bid) || ! Sender::isShop($bid)) {
                 $this->line("$bid: not a connected shop");
@@ -31,7 +32,11 @@ class EdutrustPayTrade extends Command
                 continue;
             }
             try {
-                $r = $sender->run($bid, (bool) $this->option('now'), $figures);
+                $news = Sender::news($bid);
+                if (! $now && ! $news && $minute % 6 > 1) {
+                    continue;
+                }
+                $r = $sender->run($bid, $now, $now || $news || $minute % 18 < 2);
                 $this->line("$bid: ".json_encode($r));
             } catch (\Throwable $e) {
                 \Log::error('Sending a shop\'s figures failed.', ['business_id' => $bid, 'error' => $e->getMessage(), 'at' => $e->getFile().':'.$e->getLine()]);
