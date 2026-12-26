@@ -1,0 +1,366 @@
+<#
+  I-NNOVA POS on Windows, part 2: sets up a computer from nothing, without XAMPP. The database (MariaDB), the web server (Apache
+  with PHP) and the tunnel (cloudflared) are Windows services: they start with the computer, before anybody signs in.
+  Run in PowerShell as administrator:   powershell -ExecutionPolicy Bypass -File setup.ps1 -From E:\innova-save
+  -From is the folder made by save-old.ps1. It can be run again: what is done is kept.
+#>
+param(
+    [string]$From = '',
+    [string]$Root = 'C:\innova',
+    [string]$TunnelToken = '',
+    [string]$Branch = 'clinic-phases-1-5',
+    [string]$Repo = 'https://github.com/Atangabua-Obed-Destine/posinnova.git',
+    [int]$WebPort = 80,
+    [int]$DbPort = 3306,
+    [switch]$Rehearse   # tries everything without services, in another folder and on other ports
+)
+$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+$MariaV = '10.11.11'; $PhpV = '8.2.29'
+$dl = "$Root\downloads"; $maria = "$Root\mariadb"; $data = "$Root\data"; $php = "$Root\php"; $apache = "$Root\apache"; $app = "$Root\www\posinnova"; $bk = "$Root\backups"
+$r = $Root -replace '\\', '/'
+
+function Say($t) { Write-Host "`n== $t" -ForegroundColor Cyan }
+function Die($t) { Write-Host "`nSTOP: $t" -ForegroundColor Red; exit 1 }
+function Must($what) { if ($LASTEXITCODE -ne 0) { Die "$what did not work (see the message above). Fix it, then run this again." } }
+function Get-File($urls, $file) {
+    if ((Test-Path $file) -and (Get-Item $file).Length -gt 1000) { return }
+    foreach ($u in $urls) {
+        Write-Host "   $u"
+        curl.exe -fL --retry 5 --retry-delay 3 -A 'Mozilla/5.0' -sS -o "$file.part" $u
+        if ($LASTEXITCODE -eq 0) { Move-Item "$file.part" $file -Force; return }
+    }
+    Die "Could not download $([IO.Path]::GetFileName($file)). Check the internet connection, then run this again."
+}
+function Write-Text($file, $text) { [IO.File]::WriteAllText($file, $text, (New-Object Text.UTF8Encoding $false)) }
+function New-Password { $b = New-Object byte[] 18; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); ([Convert]::ToBase64String($b) -replace '[^A-Za-z0-9]', 'x') }
+function EnvOf($file, $key) { $l = Select-String -Path $file -Pattern "^\s*$key\s*=(.*)$" | Select-Object -Last 1; if ($l) { $l.Matches[0].Groups[1].Value.Trim().Trim('"').Trim("'") } else { '' } }
+function Set-EnvKey($file, $key, $value) {
+    $lines = @([IO.File]::ReadAllLines($file) | Where-Object { $_ -notmatch "^\s*$key\s*=" }) + "$key=$value"
+    Write-Text $file (($lines -join "`r`n") + "`r`n")
+}
+function Sql($q) {
+    $env:MYSQL_PWD = $rootPw; $out = & "$maria\bin\mysql.exe" -h 127.0.0.1 -P $DbPort -u root -N -B -e $q; $c = $LASTEXITCODE; $env:MYSQL_PWD = $null
+    if ($c -ne 0) { Die 'The database refused (see the message above).' }
+    $out
+}
+
+if (-not $Rehearse) {
+    $me = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
+    if (-not $me.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { Die 'Open PowerShell with "Run as administrator", then run this again.' }
+}
+if ($Root -match '\s') { Die 'The folder must have no space in its name.' }
+if ($From -and -not (Test-Path "$From\database.sql")) { Die "No database.sql in $From." }
+if ($From -and -not (Test-Path "$From\env.txt")) { Die "No env.txt in $From (the old .env)." }
+New-Item -ItemType Directory -Force $dl, $bk, "$Root\www", "$Root\web", "$Root\logs" | Out-Null
+
+Say '1/9  Microsoft Visual C++ and Git'
+if (-not $Rehearse) {
+    Get-File @('https://aka.ms/vs/17/release/vc_redist.x64.exe') "$dl\vc_redist.exe"
+    $p = Start-Process "$dl\vc_redist.exe" '/install /quiet /norestart' -Wait -PassThru
+    if ($p.ExitCode -notin 0, 1638, 3010) { Die "Visual C++ could not be installed (code $($p.ExitCode))." }
+}
+if (-not (Get-Command git -ErrorAction SilentlyContinue) -and -not (Test-Path 'C:\Program Files\Git\cmd\git.exe')) {
+    Get-File @('https://github.com/git-for-windows/git/releases/download/v2.47.1.windows.1/Git-2.47.1-64-bit.exe') "$dl\git.exe"
+    Start-Process "$dl\git.exe" '/VERYSILENT /NORESTART /SUPPRESSMSGBOXES' -Wait
+}
+$env:Path = "$php;$maria\bin;C:\Program Files\Git\cmd;$env:Path"
+
+Say '2/9  Database (MariaDB)'
+if (-not (Test-Path "$maria\bin\mysqld.exe")) {
+    Get-File @("https://archive.mariadb.org/mariadb-$MariaV/winx64-packages/mariadb-$MariaV-winx64.zip") "$dl\mariadb.zip"
+    Expand-Archive "$dl\mariadb.zip" "$Root\tmp-maria" -Force
+    Move-Item "$Root\tmp-maria\mariadb-$MariaV-winx64" $maria; Remove-Item "$Root\tmp-maria" -Recurse -Force
+}
+$pwFile = "$Root\database-root-password.txt"
+if (-not (Test-Path $pwFile)) { Write-Text $pwFile (New-Password) }
+$rootPw = [IO.File]::ReadAllText($pwFile).Trim()
+if (-not (Test-Path "$data\my.ini")) {
+    $a = @("--datadir=$data", "--password=$rootPw", "--port=$DbPort"); if (-not $Rehearse) { $a += '--service=InnovaDB' }
+    & "$maria\bin\mysql_install_db.exe" @a; Must 'Preparing the database'
+    $ram = (Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB
+    $pool = if ($Rehearse) { '256M' } elseif ($ram -ge 14) { '3G' } elseif ($ram -ge 7) { '1G' } else { '384M' }
+    # Every payment is on the disk before the screen says so (flush 1, doublewrite): what a power cut must not take away.
+    Write-Text "$data\my.ini" @"
+[mysqld]
+datadir=$r/data
+port=$DbPort
+bind-address=127.0.0.1
+character-set-server=utf8mb4
+collation-server=utf8mb4_unicode_ci
+sql_mode=NO_ZERO_IN_DATE,NO_ZERO_DATE,NO_ENGINE_SUBSTITUTION
+innodb_buffer_pool_size=$pool
+innodb_flush_log_at_trx_commit=1
+innodb_doublewrite=1
+max_allowed_packet=512M
+max_connections=150
+log_error=database.log
+[client]
+port=$DbPort
+"@
+}
+if ($Rehearse) {
+    if (-not (Get-NetTCPConnection -LocalPort $DbPort -State Listen -ErrorAction SilentlyContinue)) { Start-Process "$maria\bin\mysqld.exe" "--defaults-file=$data\my.ini" -WindowStyle Hidden }
+} else {
+    Set-Service InnovaDB -StartupType Automatic
+    sc.exe failure InnovaDB reset= 86400 actions= restart/5000/restart/15000/restart/60000 | Out-Null
+    Start-Service InnovaDB
+}
+$up = $false; $env:MYSQL_PWD = $rootPw
+foreach ($i in 1..60) { & cmd /c "`"$maria\bin\mysqladmin.exe`" -h 127.0.0.1 -P $DbPort -u root ping >nul 2>&1"; if ($LASTEXITCODE -eq 0) { $up = $true; break }; Start-Sleep 1 }
+$env:MYSQL_PWD = $null
+if (-not $up) { Die "The database did not start. See $data\database.log" }
+$v = Sql 'SELECT VERSION()'; Write-Host "   $v"
+if ($v -notmatch 'MariaDB') { Die "Another database already uses port $DbPort on this computer." }
+
+Say '3/9  PHP'
+if (-not (Test-Path "$php\php.exe")) {
+    $z = "php-$PhpV-Win32-vs16-x64.zip"
+    Get-File @("https://downloads.php.net/~windows/releases/archives/$z", "https://windows.php.net/downloads/releases/archives/$z") "$dl\php.zip"
+    Expand-Archive "$dl\php.zip" $php -Force
+}
+Get-File @('https://curl.se/ca/cacert.pem') "$dl\cacert.pem"; Copy-Item "$dl\cacert.pem" "$php\cacert.pem" -Force
+Write-Text "$php\php.ini" ([IO.File]::ReadAllText("$php\php.ini-production") + @"
+
+; I-NNOVA POS
+extension_dir="$php\ext"
+extension=bz2
+extension=curl
+extension=fileinfo
+extension=gd
+extension=gettext
+extension=intl
+extension=mbstring
+extension=exif
+extension=mysqli
+extension=openssl
+extension=pdo_mysql
+extension=sodium
+extension=zip
+zend_extension=opcache
+opcache.enable=1
+opcache.memory_consumption=192
+opcache.max_accelerated_files=30000
+memory_limit=1024M
+max_execution_time=300
+max_input_vars=5000
+post_max_size=128M
+upload_max_filesize=64M
+date.timezone=Africa/Douala
+curl.cainfo="$php\cacert.pem"
+openssl.cafile="$php\cacert.pem"
+error_log="$Root\logs\php.log"
+"@)
+Write-Text "$Root\logs\php-check.php" "<?php foreach (['bcmath','curl','fileinfo','gd','intl','mbstring','openssl','pdo_mysql','zip'] as `$e) { if (! extension_loaded(`$e)) { echo 'missing: '.`$e.PHP_EOL; exit(1); } } echo '   PHP '.PHP_VERSION.PHP_EOL;"
+& "$php\php.exe" "$Root\logs\php-check.php"; Must 'PHP'
+
+Say '4/9  The program (several minutes)'
+$git = (Get-Command git).Source
+if (-not (Test-Path "$app\artisan")) { & $git clone --quiet --branch $Branch $Repo $app; Must 'Getting the program' }
+if (-not $Rehearse) { & $git config --system --add safe.directory ($app -replace '\\', '/') }   # updates may be run by any administrator
+Get-File @('https://getcomposer.org/download/latest-stable/composer.phar') "$php\composer.phar"
+Write-Text "$php\composer.bat" "@php `"%~dp0composer.phar`" %*`r`n"
+Push-Location $app
+if (-not (Test-Path "$app\vendor\autoload.php")) { & "$php\php.exe" -d memory_limit=-1 "$php\composer.phar" install --no-dev --no-interaction --optimize-autoloader --no-scripts --quiet; Must 'Getting the libraries' }
+if (-not $From) { Write-Host "`nNo saved installation given. For a new business, now run:  cd $app ; php artisan innova:install" -ForegroundColor Yellow }
+
+if ($From) {
+    Say '5/9  Settings'
+    $envFile = "$app\.env"
+    if (-not (Test-Path $envFile)) { Copy-Item "$From\env.txt" $envFile }
+    $db = EnvOf "$From\env.txt" 'DB_DATABASE'
+    $dbPw = if ((EnvOf $envFile 'DB_USERNAME') -eq 'innova' -and (EnvOf $envFile 'DB_PASSWORD')) { EnvOf $envFile 'DB_PASSWORD' } else { New-Password }
+    foreach ($x in @(@('DB_HOST', '127.0.0.1'), @('DB_PORT', $DbPort), @('DB_USERNAME', 'innova'), @('DB_PASSWORD', $dbPw), @('APP_ENV', 'production'), @('APP_DEBUG', 'false'), @('BACKUP_DISK', 'backups'), @('DB_DUMP_BINARY_PATH', "$r/mariadb/bin"))) { Set-EnvKey $envFile $x[0] $x[1] }
+    Sql "CREATE DATABASE IF NOT EXISTS $db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+    foreach ($h in 'localhost', '127.0.0.1') { Sql "CREATE USER IF NOT EXISTS 'innova'@'$h'; ALTER USER 'innova'@'$h' IDENTIFIED BY '$dbPw'; GRANT ALL ON $db.* TO 'innova'@'$h'" }
+
+    Say '6/9  The data (this can take several minutes)'
+    if (Test-Path "$Root\data-is-in.txt") { Write-Host '   Already there: kept as it is.' }
+    else {
+        # Anything here is an import that stopped half-way: nothing was ever sold on it.
+        Sql "DROP DATABASE $db; CREATE DATABASE $db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+        Write-Text "$Root\logs\import.cmd" "@`"$maria\bin\mysql.exe`" -h 127.0.0.1 -P $DbPort -u root --max-allowed-packet=512M --default-character-set=utf8mb4 $db < `"$From\database.sql`"`r`n"
+        $env:MYSQL_PWD = $rootPw; & cmd /c "$Root\logs\import.cmd"; $c = $LASTEXITCODE; $env:MYSQL_PWD = $null
+        if ($c -ne 0) { Die 'The data could not be read completely (see the message above). The saved folder is untouched.' }
+        Write-Text "$Root\data-is-in.txt" (Get-Date).ToString()
+    }
+    if (Test-Path "$From\uploads") { robocopy "$From\uploads" "$app\public\uploads" /E /R:1 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null }
+    if (Test-Path "$From\storage-app") { robocopy "$From\storage-app" "$app\storage\app" /E /R:1 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null }
+    if (Test-Path "$From\oauth-private.key") { Copy-Item "$From\oauth-*.key" "$app\storage" -Force }
+
+    Say '7/9  Bringing the data up to the present version'
+    foreach ($f in 'config', 'routes-v7', 'packages', 'services') { Remove-Item "$app\bootstrap\cache\$f.php" -ErrorAction SilentlyContinue }
+    & "$php\php.exe" artisan package:discover --quiet; Must 'Preparing the program'
+    & "$php\php.exe" artisan innova:update --no-pull; Must 'Updating the data'
+    if (-not (Test-Path "$app\public\storage")) { & "$php\php.exe" artisan storage:link }
+}
+Pop-Location
+
+Say '8/9  Web server (Apache)'
+if (-not (Test-Path "$apache\bin\httpd.exe")) {
+    if (-not (Test-Path "$dl\apache.zip")) {
+        # Its site keeps only the newest version, so the address is asked there, and to Windows' own installer.
+        $u = @()
+        $page = (curl.exe -fsSL -A 'Mozilla/5.0' https://www.apachelounge.com/download/) -join "`n"
+        $u += @([regex]::Matches($page, '/download/VS\d+/binaries/httpd-[\d.]+-\d+-[Ww]in64-VS\d+\.zip') | ForEach-Object { 'https://www.apachelounge.com' + $_.Value } | Select-Object -Unique)
+        if (Get-Command winget -ErrorAction SilentlyContinue) { $u += @(winget show --id ApacheLounge.httpd -e --accept-source-agreements --disable-interactivity | Select-String 'https://\S+[Ww]in64\S+\.zip' | ForEach-Object { $_.Matches[0].Value }) }
+        if (-not $u) { Die "Download the Win64 zip of Apache from www.apachelounge.com/download by hand, save it as $dl\apache.zip, then run this again." }
+        Get-File $u "$dl\apache.zip"
+    }
+    Expand-Archive "$dl\apache.zip" "$Root\tmp-apache" -Force
+    Move-Item "$Root\tmp-apache\Apache24" $apache; Remove-Item "$Root\tmp-apache" -Recurse -Force
+}
+# Only the public folder is served, at the address the computers and the tunnel already use.
+Write-Text "$Root\web\index.html" '<!doctype html><meta http-equiv="refresh" content="0;url=/posinnova/public/">'
+Write-Text "$apache\conf\httpd.conf" @"
+ServerRoot "$r/apache"
+Listen $WebPort
+ServerName localhost
+LoadModule access_compat_module modules/mod_access_compat.so
+LoadModule alias_module modules/mod_alias.so
+LoadModule authz_core_module modules/mod_authz_core.so
+LoadModule authz_host_module modules/mod_authz_host.so
+LoadModule deflate_module modules/mod_deflate.so
+LoadModule dir_module modules/mod_dir.so
+LoadModule env_module modules/mod_env.so
+LoadModule filter_module modules/mod_filter.so
+LoadModule headers_module modules/mod_headers.so
+LoadModule log_config_module modules/mod_log_config.so
+LoadModule mime_module modules/mod_mime.so
+LoadModule negotiation_module modules/mod_negotiation.so
+LoadModule rewrite_module modules/mod_rewrite.so
+LoadModule setenvif_module modules/mod_setenvif.so
+LoadFile "$r/php/php8ts.dll"
+LoadModule php_module "$r/php/php8apache2_4.dll"
+PHPIniDir "$r/php"
+AddHandler application/x-httpd-php .php
+TypesConfig conf/mime.types
+AddType application/manifest+json .webmanifest
+AddOutputFilterByType DEFLATE text/html text/css text/plain application/javascript text/javascript application/json image/svg+xml
+ServerTokens Prod
+ServerSignature Off
+TraceEnable Off
+Timeout 300
+KeepAlive On
+AcceptFilter http none
+EnableSendfile Off
+EnableMMAP Off
+DirectoryIndex index.php index.html
+<IfModule mpm_winnt_module>
+    ThreadsPerChild 150
+    ThreadStackSize 8388608
+</IfModule>
+ErrorLog "|bin/rotatelogs.exe -n 7 $r/logs/web-error.log 20M"
+LogLevel warn
+<Directory />
+    AllowOverride None
+    Require all denied
+</Directory>
+DocumentRoot "$r/web"
+<Directory "$r/web">
+    Require all granted
+</Directory>
+Alias /posinnova/public "$r/www/posinnova/public"
+<Directory "$r/www/posinnova/public">
+    Options FollowSymLinks
+    AllowOverride All
+    Require all granted
+    RewriteEngine On
+    RewriteBase /posinnova/public/
+</Directory>
+<Directory "$r/www/posinnova/storage/app/public">
+    Require all granted
+</Directory>
+<FilesMatch "^\.">
+    Require all denied
+</FilesMatch>
+"@
+& "$apache\bin\httpd.exe" -t; Must 'The web server settings'
+if ($Rehearse) { Start-Process "$apache\bin\httpd.exe" -WindowStyle Hidden }
+else {
+    if (-not (Get-Service InnovaWeb -ErrorAction SilentlyContinue)) { & "$apache\bin\httpd.exe" -k install -n InnovaWeb }
+    if (-not (Get-Service InnovaWeb -ErrorAction SilentlyContinue)) { Die 'The web server service could not be made.' }
+    Set-Service InnovaWeb -StartupType Automatic
+    sc.exe config InnovaWeb depend= Tcpip/Afd/InnovaDB | Out-Null
+    sc.exe failure InnovaWeb reset= 86400 actions= restart/5000/restart/15000/restart/60000 | Out-Null
+    try { Restart-Service InnovaWeb } catch { Die "The web server did not start. Another program may use port $WebPort. See $Root\logs" }
+}
+
+Say '9/9  Every day by itself: backups, reminders, start with Windows, remote access'
+Write-Text "$Root\backup.ps1" @"
+# A copy of the database in $bk (30 days), and in the folder "innova-backups" of every other disk that has one (a USB disk).
+`$e = @{}; foreach (`$l in [IO.File]::ReadAllLines('$app\.env')) { if (`$l -match '^\s*(DB_[A-Z]+)\s*=(.*)$') { `$e[`$Matches[1]] = `$Matches[2].Trim().Trim('"') } }
+`$f = '$bk\' + `$e.DB_DATABASE + '_' + (Get-Date -Format yyyyMMdd_HHmmss) + '.sql'
+`$env:MYSQL_PWD = `$e.DB_PASSWORD
+& '$maria\bin\mysqldump.exe' -h 127.0.0.1 -P `$e.DB_PORT -u `$e.DB_USERNAME --single-transaction --quick --no-tablespaces --hex-blob --max-allowed-packet=512M "--result-file=`$f" `$e.DB_DATABASE
+if (`$LASTEXITCODE -ne 0 -or -not ((Get-Content `$f -Tail 3) -match 'Dump completed')) { Add-Content '$Root\logs\backup.log' "`$(Get-Date) FAILED"; exit 1 }
+Compress-Archive `$f "`$f.zip" -Force; Remove-Item `$f
+Get-ChildItem '$bk' -Filter *.zip | Where-Object { `$_.LastWriteTime -lt (Get-Date).AddDays(-30) } | Remove-Item
+`$to = ''
+foreach (`$d in (Get-PSDrive -PSProvider FileSystem)) { `$x = `$d.Root + 'innova-backups'; if (Test-Path `$x) { Copy-Item "`$f.zip" `$x -Force; `$to += " `$x"; Get-ChildItem `$x -Filter *.zip | Where-Object { `$_.LastWriteTime -lt (Get-Date).AddDays(-90) } | Remove-Item } }
+Add-Content '$Root\logs\backup.log' "`$(Get-Date) ok `$f.zip`$to"
+exit 0
+"@
+if ($Rehearse) { powershell -NoProfile -ExecutionPolicy Bypass -File "$Root\backup.ps1"; Must 'The backup' }
+else {
+    $who = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
+    $set = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Hours 1)
+    if ($From) {
+        $act = New-ScheduledTaskAction -Execute "$php\php.exe" -Argument 'artisan schedule:run' -WorkingDirectory $app
+        $tr = New-ScheduledTaskTrigger -Once -At (Get-Date).Date -RepetitionInterval (New-TimeSpan -Minutes 1)
+        Register-ScheduledTask 'Innova every minute' -Action $act -Trigger $tr -Principal $who -Settings $set -Force | Out-Null
+        $act = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -ExecutionPolicy Bypass -File $Root\backup.ps1"
+        Register-ScheduledTask 'Innova backup' -Action $act -Trigger @((New-ScheduledTaskTrigger -Daily -At '13:00'), (New-ScheduledTaskTrigger -Daily -At '20:00')) -Principal $who -Settings $set -Force | Out-Null
+        Start-ScheduledTask 'Innova backup'
+    }
+    if (-not (Get-NetFirewallRule -DisplayName 'I-NNOVA POS' -ErrorAction SilentlyContinue)) { New-NetFirewallRule -DisplayName 'I-NNOVA POS' -Direction Inbound -Protocol TCP -LocalPort $WebPort -Action Allow -Profile Any | Out-Null }
+    powercfg /change standby-timeout-ac 0; powercfg /change hibernate-timeout-ac 0; powercfg /hibernate off
+    try { Add-MpPreference -ExclusionPath $data } catch { Write-Host "Exclude this folder from the antivirus by hand: $data" -ForegroundColor Yellow }
+    # The passwords and the backups are for administrators only.
+    icacls $pwFile /inheritance:r /grant '*S-1-5-32-544:F' '*S-1-5-18:F' | Out-Null
+    icacls $bk /inheritance:r /grant '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-18:(OI)(CI)F' | Out-Null
+    $mp = [Environment]::GetEnvironmentVariable('Path', 'Machine'); foreach ($x in $php, "$maria\bin") { if (($mp -split ';') -notcontains $x) { $mp = "$mp;$x" } }; [Environment]::SetEnvironmentVariable('Path', $mp, 'Machine')
+
+    $cfd = "$Root\cloudflared"; $cf = "$cfd\cloudflared.exe"; New-Item -ItemType Directory -Force $cfd | Out-Null
+    Get-File @('https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe') $cf
+    if (-not (Get-Service Cloudflared -ErrorAction SilentlyContinue)) {
+        if (-not $TunnelToken -and $From -and (Test-Path "$From\cloudflared-service.txt") -and ((Get-Content "$From\cloudflared-service.txt" -Raw) -match '--token[\s=]+"?([A-Za-z0-9_\-=]+)')) { $TunnelToken = $Matches[1] }
+        $yml = if ($From -and (Test-Path "$From\cloudflared")) { Get-ChildItem "$From\cloudflared" -Recurse -Include *.yml, *.yaml | Select-Object -First 1 }
+        if (-not $TunnelToken -and -not $yml) { $TunnelToken = (Read-Host 'Tunnel key from the Cloudflare dashboard (Enter = later)').Trim() }
+        if ($TunnelToken -match '(eyJ[A-Za-z0-9_\-=]+)') { $TunnelToken = $Matches[1] }   # the whole command was pasted
+        if ($TunnelToken) { & $cf service install $TunnelToken; Must 'The tunnel' }
+        elseif ($yml) {
+            Copy-Item "$($yml.DirectoryName)\*" $cfd -Force; $c = "$cfd\$($yml.Name)"; $t = [IO.File]::ReadAllText($c)
+            if ($t -match '(?m)^\s*credentials-file:\s*(.+?)\s*$') { $t = $t.Replace($Matches[1], "$r/cloudflared/" + [IO.Path]::GetFileName($Matches[1].Trim('"', "'"))) }
+            Write-Text $c $t
+            & $cf service install; Must 'The tunnel'
+            Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\Cloudflared' ImagePath "`"$cf`" --config=`"$c`" tunnel run"
+        }
+    }
+    if (Get-Service Cloudflared -ErrorAction SilentlyContinue) {
+        Set-Service Cloudflared -StartupType Automatic
+        sc.exe failure Cloudflared reset= 86400 actions= restart/5000/restart/15000/restart/60000 | Out-Null
+        Restart-Service Cloudflared
+    } else { Write-Host "No tunnel yet. Later:  $cf service install THE-KEY" -ForegroundColor Yellow }
+}
+
+Say 'Check'
+Start-Sleep 3
+$script:bad = 0
+function Check($name, $ok) { if ($ok) { Write-Host "   OK    $name" -ForegroundColor Green } else { Write-Host "   NOT   $name" -ForegroundColor Red; $script:bad++ } }
+$base = "http://127.0.0.1:$WebPort/posinnova/public"
+if ($From) {
+    $code = curl.exe -s -o "$Root\logs\check.html" -w '%{http_code}' -m 90 "$base/login"
+    Check 'the sign-in page opens' ($code -eq '200' -and (Select-String -Path "$Root\logs\check.html" -Pattern 'type="password"' -Quiet))
+    Check "sales in the database: $(Sql "SELECT CONCAT(COUNT(*), ', the last on ', IFNULL(MAX(transaction_date), '-')) FROM $db.transactions WHERE type='sell'")" $true
+}
+Check 'the settings cannot be read from outside' ((curl.exe -s -o NUL -w '%{http_code}' "http://127.0.0.1:$WebPort/posinnova/.env") -in '403', '404')
+if (-not $Rehearse) {
+    foreach ($s in 'InnovaDB', 'InnovaWeb', 'Cloudflared') { $v = Get-Service $s -ErrorAction SilentlyContinue; Check "$s runs and starts with Windows" ($v -and $v.Status -eq 'Running' -and $v.StartType -eq 'Automatic') }
+    if ($From) { foreach ($i in 1..30) { if (@(Get-ChildItem $bk -Filter *.zip).Count) { break }; Start-Sleep 2 }; Check 'a backup was made' (@(Get-ChildItem $bk -Filter *.zip).Count -gt 0) }
+    $ip = (Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -match '^(192\.168|10\.|172\.)' } | Select-Object -First 1).IPAddress
+    Write-Host "`n   In the shop:  http://$ip/posinnova/public"
+}
+if ($From) { Write-Host "   Address in the settings:  $(EnvOf "$app\.env" 'APP_URL')" }
+if ($script:bad) { Write-Host "`n$($script:bad) thing(s) to look at, above. Send a photo of this screen to support." -ForegroundColor Yellow; exit 1 }
+Write-Host "`nREADY. Restart the computer once and check that it all comes back by itself." -ForegroundColor Green
