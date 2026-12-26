@@ -356,7 +356,7 @@ class TransactionPaymentController extends Controller
                 $payment = TransactionPayment::where('business_id', request()->session()->get('user.business_id'))->findOrFail($id);
 
                 // PosInnova: a deposit on a sales order already used on its invoice, or given back
-                if ($why = \App\Utils\OrderDeposits::paymentBlocker($payment)) {
+                if ($why = \App\Utils\OrderDeposits::paymentBlocker($payment) ?: \App\Utils\TheatreCosts::paymentBlocker($payment)) {
                     return ['success' => false, 'msg' => $why];
                 }
 

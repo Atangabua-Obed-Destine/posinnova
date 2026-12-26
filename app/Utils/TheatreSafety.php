@@ -328,6 +328,7 @@ class TheatreSafety
                 'procedure_id' => $procedure->id, 'procedure_name' => $procedure->name, 'fee' => $procedure->fee, 'anaesthesia_fee' => $procedure->anaesthesia_fee,
                 'scheduled_at' => $at, 'status' => 'scheduled', 'ref_no' => $util->generateReferenceNumber('theatre', $n, $business_id, 'THT-'), 'created_by' => $user_id,
             ]);
+            TheatreCosts::giveKit($b); // what this operation needs
 
             return $b;
         });
@@ -366,7 +367,11 @@ class TheatreSafety
             } elseif ($moved && ! $at->isSameDay($b->scheduled_at)) {
                 $b->checks()->get()->each->delete(); // another day: fasting, washing... are done again; the consent stays
             }
+            $another = (int) $procedure->id !== (int) $b->procedure_id;
             $b->update($d + ['scheduled_at' => $at]);
+            if ($another) {
+                TheatreCosts::giveKit($b);
+            }
 
             return $b;
         });
@@ -503,6 +508,10 @@ class TheatreSafety
             $at = $old && empty($in['at']) ? $old->done_at : self::time($in['at'] ?? null); // corrected: the time stays unless another is given
             self::timeFits($b, $step, $at);
 
+            // the deposit of a planned operation, when the hospital wants a word about it: asked once
+            if (! $old && ($step === 'ready' || ($step === 'sign_in' && ! isset($checks['ready']))) && ($w = TheatreCosts::depositWorry($b))) {
+                $bad[] = $w;
+            }
             if ($step === 'sign_in' && ! $b->consent_by) {
                 $bad[] = __('theatre.w_consent');
             }
@@ -530,6 +539,9 @@ class TheatreSafety
                 $check = $old;
             } else {
                 $check = TheatreCheck::create($row + ['business_id' => $b->business_id, 'theatre_booking_id' => $b->id, 'step' => $step]);
+            }
+            if ($step === 'ready' && ($answers['kit'] ?? '') === 'yes' && TheatreCosts::ready() && $b->kitLines()->whereNull('got_at')->exists()) {
+                TheatreCosts::got($b, null, true, $user_id); // "the kit is here": all of it
             }
             if ($step === 'time_out') {
                 $b->update(['status' => 'in_progress', 'started_at' => $at] + self::people($b, $in));
@@ -649,10 +661,15 @@ class TheatreSafety
             $total = $in['charge'] === 'none' ? 0.0 : ($in['charge'] === 'part' ? min($total, max(0, (float) (new Util())->num_uf($in['charge_amount'] ?? 0))) : $total);
         }
         if ($total > 0) {
-            $stay = $b->admission_id ? Admission::find($b->admission_id) : WardCare::activeAdmission($b->business_id, $b->contact_id);
+            // the stay it was done in; not one that ended before (came for tests, went home, came back for the day)
+            $stay = $b->admission_id ? Admission::find($b->admission_id) : null;
+            if (! $stay || ($stay->status !== 'active' && $stay->discharge_date && $b->started_at && $stay->discharge_date->lt($b->started_at))) {
+                $stay = WardCare::activeAdmission($b->business_id, $b->contact_id);
+                $b->admission_id = optional($stay)->id;
+            }
             $location_id = $stay ? (new AdmissionBill())->locationFor($stay) : \App\BusinessLocation::where('business_id', $b->business_id)->value('id');
             if ($location_id) {
-                (new HospitalBillingUtil())->chargePatientFee([
+                $invoice = (new HospitalBillingUtil())->chargePatientFee([
                     'business_id' => $b->business_id, 'contact_id' => $b->contact_id, 'amount' => $total, 'charge_type' => 'procedure', 'description' => $b->procedure_name.' · '.$b->ref_no,
                     'location_id' => $location_id, 'visit_id' => $b->visit_id ?: optional($stay)->visit_id, 'admission_id' => optional($stay)->id, 'created_by' => $user_id, 'reference_type' => 'theatre_booking',
                 ]);
@@ -663,7 +680,13 @@ class TheatreSafety
         }
         $b->fee_charged = 1;
         $b->charged_amount = $total;
+        if (TheatreCosts::ready()) {
+            $b->fee_transaction_id = isset($invoice) ? optional($invoice)->id : null;
+        }
         $b->save();
+        if (empty($stay)) {
+            TheatreCosts::useHeld($b, $user_id); // the deposit pays it at once
+        }
     }
 
     // ------------------------------------------------------------------ readings, recovery
@@ -844,7 +867,7 @@ class TheatreSafety
 
     // ------------------------------------------------------------------ the programme
 
-    const WITH = ['patient.patientDetails', 'surgeon', 'anaesthetist', 'checks.by', 'admission.ward', 'admission.bed'];
+    const WITH = ['patient.patientDetails', 'surgeon', 'anaesthetist', 'checks.by', 'admission.ward', 'admission.bed', 'kitLines', 'money'];
 
     /** A day: the operations, and what was planned before and never happened. */
     public static function programme($business_id, Carbon $day): array

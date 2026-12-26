@@ -666,6 +666,9 @@ class AuditReader
         if ($op && is_string($v) && is_string($t = __($k = 'theatre.' . $op . $v)) && $t !== $k) {
             return $t;
         }
+        if ($f === 'kit_mode' && in_array($v, \App\Utils\TheatreCosts::MODES, true)) {
+            return __('opcost.mode_' . $v);
+        }
         // the registers (App\Utils\Registers): their codes in words
         $op = ['cause' => 'ca_', 'handed_as' => 'ha_', 'police' => 'yn_', 'vaccine' => 'v_', 'status' => 'end_'][$f] ?? null;
         if ($op && is_string($v) && is_string($t = __($k = 'reg.' . $op . $v)) && $t !== $k) {

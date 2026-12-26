@@ -724,15 +724,20 @@ class WardStock
      * Items used for a patient. $lines: [[v, qty, how (bill|lend|free)], ...]. What is billed goes on one invoice of his
      * visit / stay at the pharmacy's price; lent: the family brings the same back (or it is billed later); free: only
      * what the ward does not charge. A medicine the patient is allergic to needs a reason ($why).
+     * $op: used during this operation (App\Utils\TheatreCosts): the patient is in care, even without a visit; 'free' may
+     * then be said of anything (the price of the operation includes it).
      * Returns ['invoice' => Transaction|null, 'moves' => [...], 'total' => float].
      */
-    public static function useFor(Ward $w, $contact_id, array $lines, $note, $why, $user_id, $token = null, $at = null): array
+    public static function useFor(Ward $w, $contact_id, array $lines, $note, $why, $user_id, $token = null, $at = null, ?\App\TheatreBooking $op = null, $included = false): array
     {
         $care = self::careOf($w->business_id, $contact_id);
+        if (! $care && $op) {
+            $care = ['contact' => $op->patient, 'admission' => null, 'visit' => $op->visit_id ? Visit::find($op->visit_id) : null];
+        }
         if (! $care) {
             throw new WardStockException(__('wardstock.not_in_care'));
         }
-        if (optional(optional($care['contact'])->patientDetails)->deceased_at) {
+        if (! $op && optional(optional($care['contact'])->patientDetails)->deceased_at) { // (what an operation used is written, even when the patient died of it)
             throw new WardStockException(__('wardstock.deceased'));
         }
         $at = self::when($at);
@@ -767,7 +772,7 @@ class WardStock
             throw WardStockException::ask($hits);
         }
 
-        return DB::transaction(function () use ($w, $care, $want, $note, $why, $hits, $user_id, $token, $at) {
+        return DB::transaction(function () use ($w, $care, $want, $note, $why, $hits, $user_id, $token, $at, $op, $included) {
             Ward::where('id', $w->id)->lockForUpdate()->first();
             $items = WardStockItem::where('ward_id', $w->id)->get()->keyBy('variation_id');
             $a = $care['admission'];
@@ -780,7 +785,7 @@ class WardStock
             $generic = null;
             foreach ($want as [$v, $q, $how, $name]) {
                 $i = $items->get($v->id);
-                if ($how === 'free' && (! $i || $i->bill)) {
+                if ($how === 'free' && ! $included && (! $i || $i->bill)) {
                     $errors[] = __('wardstock.not_free', ['item' => $name]);
 
                     continue;
@@ -801,7 +806,7 @@ class WardStock
                 $moves[] = self::move($w, $v, ['kind' => $how === 'lend' ? 'lend' : 'use', 'units' => $q, 'qty' => -$q, 'owed' => $how === 'lend' ? $q : null,
                     'unit_cost' => $cost, 'unit_price' => $how === 'bill' ? $price : null, 'expiry' => $exp, 'taken' => $taken, 'reason' => $how,
                     'contact_id' => $care['contact']->id, 'admission_id' => optional($a)->id, 'visit_id' => optional($vis)->id,
-                    'note' => $full !== '' ? mb_substr($full, 0, 500) : null, 'done_by' => $user_id, 'done_at' => $at, 'token' => $token ? mb_substr($token, 0, 60) : null]);
+                    'note' => $full !== '' ? mb_substr($full, 0, 500) : null, 'done_by' => $user_id, 'done_at' => $at, 'token' => $token ? mb_substr($token, 0, 60) : null] + ($op ? ['theatre_booking_id' => $op->id] : []));
                 if ($how === 'bill') {
                     $generic = $generic ?: ClinicServices::generic($w->business_id, 'ward_dispense', $user_id);
                     $bill[] = ['variation_id' => $generic->id, 'product_id' => $generic->product_id, 'quantity' => $q, 'unit_price' => $price, 'note' => $name];

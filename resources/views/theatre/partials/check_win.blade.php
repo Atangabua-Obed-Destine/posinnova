@@ -17,6 +17,7 @@
                 @php $was = $old ? ($old->answers[$item] ?? '') : ''; $words = $old ? ($old->notes[$item] ?? '') : ''; $t = $tell[$item] ?? ($item === 'bleeding' && $step === 'sign_in' ? [] : array_fill_keys(array_intersect($choices, $S::BAD), 't_any')); @endphp
                 <div class="th-q" data-f="{{ $item }}" role="radiogroup" aria-labelledby="{{ $step . $item }}q">
                     <div class="q" id="{{ $step . $item }}q">{{ __('theatre.i_' . $step . '_' . $item, ['n' => $b->blood_units]) }}</div>
+                    @if ($step === 'ready' && $item === 'kit' && \App\Utils\TheatreCosts::ready() && ($th_miss = \App\Utils\TheatreCosts::kit($b)['missing']))<div class="mc-amber th-kit-miss" style="margin-top:4px">{{ __('opcost.still_missing', ['list' => implode(', ', $th_miss)]) }}</div>@endif
                     <div class="mc-ch">
                         @foreach ($choices as $v)<label class="{{ in_array($v, $S::BAD, true) ? 'b' : 'g' }}"><input type="radio" name="a[{{ $item }}]" value="{{ $v }}" {{ $was === $v ? 'checked' : '' }}>{{ __('theatre.a_' . $v) }}</label>@endforeach
                     </div>

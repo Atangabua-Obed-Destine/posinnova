@@ -13,6 +13,7 @@
         <div class="th-op">{{ $b->procedure_name }} @if ($b->side && $b->side !== 'none')<span class="th-tag side">{{ mb_strtoupper(__('theatre.side_' . $b->side)) }}</span>@endif @if ($b->urgency !== 'planned')<span class="th-tag {{ $b->urgency }}">{{ __('theatre.urg_' . $b->urgency) }}</span>@endif</div>
         <div><b>{{ optional($b->patient)->name }}</b> <span class="mc-mute">{{ collect([optional($pd)->file_number, optional($pd)->sex, optional($pd)->date_of_birth ? __('theatre.p_age', ['n' => \Carbon\Carbon::parse($pd->date_of_birth)->age]) : null])->filter()->implode(' · ') }}</span></div>
         <div class="mc-mute">{{ collect([$b->room, $b->admission ? optional($b->admission->ward)->name . ($b->admission->bed ? ', ' . __('theatre.bed', ['bed' => $b->admission->bed->bed_number]) : '') : null, $b->surgeon ? trim($b->surgeon->user_full_name) : null, $b->anaesthetist ? trim($b->anaesthetist->user_full_name) : null])->filter()->implode(' · ') }}</div>
+        @foreach (\App\Utils\TheatreCosts::badges($b) as [$cw, $cc])<span class="{{ $cc }}" style="font-weight:600;margin-right:10px;white-space:nowrap">{{ $cw }}</span>@endforeach
         @if ($warn && $b->status !== 'completed')<div class="mc-red" style="font-weight:600"><i class="fas fa-exclamation-triangle" aria-hidden="true"></i> {{ implode(' · ', $warn) }}</div>@endif
     </div>
     <div class="x">

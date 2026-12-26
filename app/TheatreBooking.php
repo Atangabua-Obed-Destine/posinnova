@@ -58,6 +58,22 @@ class TheatreBooking extends Model
         return $this->hasMany(ClinicAttachment::class, 'attachable_id')->where('attachable_type', 'theatre_booking')->orderBy('id');
     }
 
+    /** What the operation needs, what was told to the family, what was received (App\Utils\TheatreCosts). */
+    public function kitLines()
+    {
+        return $this->hasMany(TheatreKitLine::class, 'theatre_booking_id')->orderBy('id');
+    }
+
+    public function money()
+    {
+        return $this->hasMany(TheatreMoney::class, 'theatre_booking_id')->orderBy('id');
+    }
+
+    public function estimates()
+    {
+        return $this->hasMany(TheatreEstimate::class, 'theatre_booking_id')->orderByDesc('id');
+    }
+
     public function reporter()
     {
         return $this->belongsTo(User::class, 'reported_by');

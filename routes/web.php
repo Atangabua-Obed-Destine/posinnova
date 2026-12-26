@@ -1032,6 +1032,23 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::get('theatre-procedures/{id}/edit', [\App\Http\Controllers\TheatreController::class, 'editProcedure']);
     Route::put('theatre-procedures/{id}', [\App\Http\Controllers\TheatreController::class, 'updateProcedure']);
     Route::delete('theatre-procedures/{id}', [\App\Http\Controllers\TheatreController::class, 'destroyProcedure']);
+    // PosInnova: what an operation costs and needs: kit, estimate, deposit, what was used (App\Utils\TheatreCosts)
+    Route::get('theatre/money', [\App\Http\Controllers\TheatreCostController::class, 'board']);
+    Route::post('theatre/money/settings', [\App\Http\Controllers\TheatreCostController::class, 'settings']);
+    Route::get('theatre/items', [\App\Http\Controllers\TheatreCostController::class, 'items']);
+    Route::get('theatre-procedures/{id}/kit', [\App\Http\Controllers\TheatreCostController::class, 'template'])->whereNumber('id');
+    Route::post('theatre-procedures/{id}/kit', [\App\Http\Controllers\TheatreCostController::class, 'saveTemplate'])->whereNumber('id');
+    Route::post('theatre-procedures/{id}/kit/copy', [\App\Http\Controllers\TheatreCostController::class, 'copyTemplate'])->whereNumber('id');
+    Route::get('theatre/{id}/costs', [\App\Http\Controllers\TheatreCostController::class, 'show'])->whereNumber('id');
+    Route::post('theatre/{id}/kit', [\App\Http\Controllers\TheatreCostController::class, 'saveKit'])->whereNumber('id');
+    Route::post('theatre/{id}/kit/here/{line?}', [\App\Http\Controllers\TheatreCostController::class, 'got'])->whereNumber('id')->whereNumber('line');
+    Route::post('theatre/{id}/estimate/preview', [\App\Http\Controllers\TheatreCostController::class, 'preview'])->whereNumber('id');
+    Route::post('theatre/{id}/estimate', [\App\Http\Controllers\TheatreCostController::class, 'estimate'])->whereNumber('id');
+    Route::post('theatre/{id}/deposit', [\App\Http\Controllers\TheatreCostController::class, 'deposit'])->whereNumber('id');
+    Route::post('theatre/{id}/give-back', [\App\Http\Controllers\TheatreCostController::class, 'refund'])->whereNumber('id');
+    Route::post('theatre/{id}/used', [\App\Http\Controllers\TheatreCostController::class, 'used'])->whereNumber('id');
+    Route::post('theatre/{id}/used/{move}/cross', [\App\Http\Controllers\TheatreCostController::class, 'cross'])->whereNumber('id')->whereNumber('move');
+    Route::get('theatre/{id}/costs/paper/{what}', [\App\Http\Controllers\TheatreCostController::class, 'paper'])->whereNumber('id')->whereIn('what', ['estimate', 'list', 'receipt']);
     // PosInnova: the operation step by step (App\Utils\TheatreSafety)
     Route::get('theatre/all', [\App\Http\Controllers\TheatreController::class, 'all']);
     Route::get('theatre/follow-up', [\App\Http\Controllers\TheatreController::class, 'followUp']);

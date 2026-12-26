@@ -184,6 +184,7 @@
         </div>
 
         <div class="col-md-4">
+            @if (\App\Utils\TheatreCosts::ready())@include('theatre.costs.card')@endif
             @include('blood.partials.of_patient', ['contact_id' => $b->contact_id])
             <div class="th-card" style="margin-top:10px"><h3>@lang('theatre.facts')</h3>
                 <dl class="th-facts" style="margin:10px 0 0">

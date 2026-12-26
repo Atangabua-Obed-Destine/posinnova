@@ -457,16 +457,21 @@ class AdmissionBill
         });
     }
 
-    /** Money held before it can pay an invoice: an advance on the patient's contact (as Contacts › Pay does). */
     private function recordAdvance(Admission $a, $amount, $method, $note, $user_id, array $extra)
     {
-        $contact = Contact::findOrFail($a->contact_id);
-        $ref_count = $this->tu->setAndGetReferenceCount('sell_payment', $a->business_id);
+        return $this->holdMoney($a->business_id, $a->contact_id, $amount, $method, $note, $user_id, $extra);
+    }
+
+    /** Money held before it can pay an invoice: an advance on the patient's contact (as Contacts › Pay does). */
+    public function holdMoney($business_id, $contact_id, $amount, $method, $note, $user_id, array $extra = [])
+    {
+        $contact = Contact::findOrFail($contact_id);
+        $ref_count = $this->tu->setAndGetReferenceCount('sell_payment', $business_id);
         $inputs = array_merge(array_intersect_key($extra, array_flip(['card_number', 'card_transaction_number', 'cheque_number', 'bank_account_number', 'account_id', 'transaction_no'])), [
             'amount' => $amount, 'method' => $method, 'note' => mb_substr($note, 0, 180),
             'paid_on' => now()->toDateTimeString(), 'created_by' => $user_id, 'payment_for' => $contact->id,
-            'business_id' => $a->business_id, 'is_advance' => 1, 'payment_type' => 'credit',
-            'payment_ref_no' => $this->tu->generateReferenceNumber('sell_payment', $ref_count, $a->business_id),
+            'business_id' => $business_id, 'is_advance' => 1, 'payment_type' => 'credit',
+            'payment_ref_no' => $this->tu->generateReferenceNumber('sell_payment', $ref_count, $business_id),
         ]);
         $p = TransactionPayment::create($inputs);
         event(new TransactionPaymentAdded($p, array_merge($inputs, ['transaction_type' => 'sell'])));
@@ -489,14 +494,7 @@ class AdmissionBill
             if ($take <= 0.004) {
                 break;
             }
-            $ref_count = $this->tu->setAndGetReferenceCount('sell_payment', $a->business_id);
-            $p = TransactionPayment::create([
-                'transaction_id' => $tx->id, 'business_id' => $a->business_id, 'amount' => $take, 'method' => 'advance',
-                'paid_on' => now()->toDateTimeString(), 'created_by' => $user_id, 'payment_for' => $a->contact_id,
-                'note' => $a->ref_no, 'payment_ref_no' => $this->tu->generateReferenceNumber('sell_payment', $ref_count, $a->business_id),
-            ]);
-            event(new TransactionPaymentAdded($p, ['transaction_type' => 'sell', 'amount' => $take]));
-            $this->tu->updatePaymentStatus($tx->id, $tx->final_total);
+            $this->payFromHeld($tx, $take, $a->ref_no, $user_id);
             $used = round($used + $take, 4);
         }
         if ($used > 0) {
@@ -506,6 +504,43 @@ class AdmissionBill
         }
 
         return $used;
+    }
+
+    /** Pays an invoice with money held on the patient's account (payment method "advance"). */
+    public function payFromHeld($tx, $amount, $note, $user_id)
+    {
+        $ref_count = $this->tu->setAndGetReferenceCount('sell_payment', $tx->business_id);
+        $p = TransactionPayment::create([
+            'transaction_id' => $tx->id, 'business_id' => $tx->business_id, 'amount' => $amount, 'method' => 'advance',
+            'paid_on' => now()->toDateTimeString(), 'created_by' => $user_id, 'payment_for' => $tx->contact_id,
+            'note' => $note, 'payment_ref_no' => $this->tu->generateReferenceNumber('sell_payment', $ref_count, $tx->business_id),
+        ]);
+        event(new TransactionPaymentAdded($p, ['transaction_type' => 'sell', 'amount' => $amount]));
+        $this->tu->updatePaymentStatus($tx->id, $tx->final_total);
+
+        return $p;
+    }
+
+    /** Money held given back: out of the open register, off the patient's account. */
+    public function giveBack($business_id, Contact $contact, $amount, $method, $note, $user_id)
+    {
+        $ref_count = $this->tu->setAndGetReferenceCount('sell_payment', $business_id);
+        $p = TransactionPayment::create([
+            'business_id' => $business_id, 'payment_for' => $contact->id, 'amount' => $amount, 'method' => $method,
+            'paid_on' => now()->toDateTimeString(), 'created_by' => $user_id, 'is_advance' => 0, 'payment_type' => 'debit',
+            'note' => mb_substr($note, 0, 180),
+            'payment_ref_no' => $this->tu->generateReferenceNumber('sell_payment', $ref_count, $business_id),
+        ]);
+        $this->tu->updateContactBalance($contact, $amount, 'deduct');
+        $register = ClinicCashier::openRegister($user_id);
+        if ($register) {
+            CashRegisterTransaction::create([
+                'cash_register_id' => $register->id, 'amount' => $amount, 'pay_method' => $method,
+                'type' => 'debit', 'transaction_type' => 'refund', 'transaction_id' => null,
+            ]);
+        }
+
+        return $p;
     }
 
     /**
@@ -528,21 +563,7 @@ class AdmissionBill
             if ($amount > round((float) $a->credit, 4) + 0.004 || $amount > round((float) $contact->balance, 4) + 0.004) {
                 throw new AdmissionBillException(__('inpatient.err_refund_more', ['amount' => $this->tu->num_f(min((float) $a->credit, (float) $contact->balance))]));
             }
-            $ref_count = $this->tu->setAndGetReferenceCount('sell_payment', $a->business_id);
-            $p = TransactionPayment::create([
-                'business_id' => $a->business_id, 'payment_for' => $a->contact_id, 'amount' => $amount, 'method' => $method,
-                'paid_on' => now()->toDateTimeString(), 'created_by' => $user_id, 'is_advance' => 0, 'payment_type' => 'debit',
-                'note' => mb_substr(__('inpatient.money_refund').' · '.$a->ref_no.($note ? ' · '.$note : ''), 0, 180),
-                'payment_ref_no' => $this->tu->generateReferenceNumber('sell_payment', $ref_count, $a->business_id),
-            ]);
-            $this->tu->updateContactBalance($contact, $amount, 'deduct');
-            $register = ClinicCashier::openRegister($user_id);
-            if ($register) {
-                CashRegisterTransaction::create([
-                    'cash_register_id' => $register->id, 'amount' => $amount, 'pay_method' => $method,
-                    'type' => 'debit', 'transaction_type' => 'refund', 'transaction_id' => null,
-                ]);
-            }
+            $p = $this->giveBack($a->business_id, $contact, $amount, $method, __('inpatient.money_refund').' · '.$a->ref_no.($note ? ' · '.$note : ''), $user_id);
             $a->credit = round((float) $a->credit - $amount, 4);
             $a->save();
             AdmissionMoney::create([

@@ -54,6 +54,7 @@
                 @endif
             </div>
 
+            @include('theatre.costs.of_patient', ['contact_id' => $patient->id])
             @include('clinic.social.partials.cant_pay', ['contact_id' => $patient->id, 'owes' => $balance > 0.004])
 
             @if ($can_pay && $balance > 0)

@@ -73,6 +73,9 @@ class TheatreController extends Controller
                 })
                 ->addColumn('action', function ($row) {
                     $html = '<button data-href="'.action([\App\Http\Controllers\TheatreController::class, 'editProcedure'], [$row->id]).'" class="tw-dw-btn tw-dw-btn-xs tw-dw-btn-outline tw-dw-btn-primary edit_procedure_button"><i class="glyphicon glyphicon-edit"></i> '.__('messages.edit').'</button>';
+                    if (\App\Utils\TheatreCosts::ready()) { // PosInnova: what this operation needs
+                        $html .= ' <a href="'.url('theatre-procedures/'.$row->id.'/kit').'" class="tw-dw-btn tw-dw-btn-xs tw-dw-btn-outline"><i class="fas fa-briefcase-medical"></i> '.__('opcost.kit').'</a>';
+                    }
                     $html .= ' <button data-href="'.action([\App\Http\Controllers\TheatreController::class, 'destroyProcedure'], [$row->id]).'" class="tw-dw-btn tw-dw-btn-outline tw-dw-btn-xs tw-dw-btn-error delete_procedure_button"><i class="glyphicon glyphicon-trash"></i> '.__('messages.delete').'</button>';
 
                     return $html;

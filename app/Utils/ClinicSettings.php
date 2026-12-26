@@ -65,6 +65,8 @@ class ClinicSettings
         'fp_ward_id' => null,
         // The labour ward (App\Utils\Partograph): the ward cupboard oxytocin and the delivery medicines come from (none: the ward she is admitted in)
         'labour_ward_id' => null,
+        // operations (App\Utils\TheatreCosts): the theatre's cupboard, who brings the kit, the deposit asked (% of the estimate), a word when it is missing
+        'theatre_ward_id' => null, 'theatre_kit_mode' => 'family', 'theatre_deposit_pct' => 50, 'theatre_deposit_ask' => false,
         // Emergency (App\Utils\ClinicEmergency): the fee of an emergency visit; 0 = the consultation price
         'emergency_fee' => 0,
         // Tests and scans done in another facility (App\Utils\OutsideTests): a fee for the request slip; 0 = free
@@ -197,6 +199,9 @@ class ClinicSettings
         $s['fluid_drops_ml'] = array_key_exists('fluid_drops_ml', $input) && in_array((int) $input['fluid_drops_ml'], [15, 20], true) ? (int) $input['fluid_drops_ml'] : (int) self::get($business_id, 'fluid_drops_ml');
         $s['fp_ward_id'] = array_key_exists('fp_ward_id', $input) ? ((int) $input['fp_ward_id'] ?: null) : self::get($business_id, 'fp_ward_id');
         $s['labour_ward_id'] = array_key_exists('labour_ward_id', $input) ? ((int) $input['labour_ward_id'] ?: null) : self::get($business_id, 'labour_ward_id');
+        foreach (['theatre_ward_id', 'theatre_kit_mode', 'theatre_deposit_pct', 'theatre_deposit_ask'] as $k) { // set on their own page (Theatre > Money and kits)
+            $s[$k] = self::get($business_id, $k);
+        }
         foreach (['discharge_needs_payment', 'morgue_release_needs_payment', 'icd_required'] as $k) {
             $s[$k] = array_key_exists($k, $input) ? ! empty($input[$k]) : (bool) self::get($business_id, $k);
         }
@@ -205,6 +210,14 @@ class ClinicSettings
         unset(self::$cache[$business_id]);
 
         return $s;
+    }
+
+    /** Some settings only, without disturbing any other (keys of DEFAULTS). */
+    public static function put($business_id, array $some)
+    {
+        $all = array_merge(self::all($business_id), $some);
+        Business::where('id', $business_id)->update(['hospital_settings' => json_encode($all)]);
+        unset(self::$cache[$business_id]);
     }
 
     /** The family planning cupboard (a ward id, or null), without disturbing any other setting. */

@@ -57,6 +57,7 @@ class AuditSweep
         'App\FluidOrder' => ['App\Admission', 'admission_id', 1], 'App\FluidDrip' => ['App\Admission', 'admission_id', 1], 'App\FluidEntry' => ['App\Admission', 'admission_id', 1],
         'App\WardStockItem' => ['App\Ward', 'ward_id', 0], 'App\WardStockMove' => ['App\Ward', 'ward_id', 0], 'App\WardStockBatch' => ['App\Ward', 'ward_id', 0], 'App\WardStockRequestLine' => ['App\WardStockRequest', 'request_id', 0],
         'App\TheatreCheck' => ['App\TheatreBooking', 'theatre_booking_id', 1], 'App\TheatreTeamMember' => ['App\TheatreBooking', 'theatre_booking_id', 1], 'App\TheatreReading' => ['App\TheatreBooking', 'theatre_booking_id', 1], 'App\TheatreNote' => ['App\TheatreBooking', 'theatre_booking_id', 1],
+        'App\TheatreKitLine' => ['App\TheatreBooking', 'theatre_booking_id', 0], 'App\TheatreEstimate' => ['App\TheatreBooking', 'theatre_booking_id', 0], 'App\TheatreMoney' => ['App\TheatreBooking', 'theatre_booking_id', 0], 'App\ProcedureKit' => ['App\Procedure', 'procedure_id', 0],
         'App\BloodIssue' => ['App\BloodRequest', 'request_id', 1], 'App\BloodReading' => ['App\BloodRequest', 'request_id', 1], 'App\BloodDonation' => ['App\BloodDonor', 'donor_id', 1],
         'App\CareVisit' => ['App\CareCase', 'case_id', 1], 'App\CareResult' => ['App\CareCase', 'case_id', 1], 'App\CarePerson' => ['App\CareCase', 'case_id', 1],
         'App\AntenatalVisit' => ['App\AntenatalRecord', 'antenatal_record_id', 1], 'App\MorgueFamilyVisit' => ['App\MorgueRecord', 'morgue_record_id', 1], 'App\VisitCharge' => ['App\Visit', 'visit_id', 1], 'App\VisitCheck' => ['App\Visit', 'visit_id', 1], 'App\LabourCheck' => ['App\LabourWatch', 'labour_watch_id', 1], 'App\PostnatalCheck' => ['App\DeliveryRecord', 'delivery_record_id', 1],
@@ -76,7 +77,7 @@ class AuditSweep
         'from_ward_id', 'to_ward_id', 'from_bed_id', 'to_bed_id', 'voided_by', 'prints', 'queue_no', 'review_date', 'result_date',
         'void_reason', 'cancel_reason', 'discharge_balance_reason', 'legal_hold_reason', 'unpaid_ack_due', 'unpaid_ack_reason', 'unpaid_print_due', 'unpaid_print_reason',
         'debt', 'ask_reduction', 'ask_sponsor', 'sponsor_name', 'reduction', 'sponsor_amount', 'may_leave', 'decision_note', 'plan_down', 'plan_count', 'plan_every', 'plan_first', 'plan_total', 'plan_ended_why',
-        'urgency', 'room', 'side', 'est_minutes', 'anaesthesia', 'blood_units', 'consent_by', 'outcome', 'charged_amount', 'step', 'skipped', 'why_anyway', 'cancel_note', 'cancelled_by',
+        'urgency', 'room', 'side', 'est_minutes', 'anaesthesia', 'blood_units', 'consent_by', 'outcome', 'charged_amount', 'kit_mode', 'deposit_asked', 'step', 'skipped', 'why_anyway', 'cancel_note', 'cancelled_by',
         'product', 'units', 'crossmatch', 'taken_by', 'out_at', 'back_at', 'back_why', 'needed_at', 'expires_on', 'collected_on', 'facility', 'paid_elsewhere', 'reduced', 'second_id', 'second_name', 'ml',
         'happened_on', 'happened_time', 'police', 'requisition_no', 'requisition_on', 'handed_at', 'handed_as', 'handed_to', 'handed_why', 'entered_on', 'treatment_on', 'next_on', 'ended_on', 'to_facility', 'from_facility', 'vaccine', 'dose', 'given_on', 'batch_no', 'doses', 'thrown', 'closed_on', ];
 

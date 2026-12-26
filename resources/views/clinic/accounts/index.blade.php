@@ -10,6 +10,9 @@
 
 <section class="content">
     @include('clinic.accounts.partials.register_bar')
+    @if (\App\Utils\TheatreCosts::ready() && \App\Utils\ClinicSettings::sectionOn(session('user.business_id'), 'theatre') && \App\Utils\TheatreCosts::mayCash())
+        <p><a href="{{ url('theatre/money') }}" class="btn btn-default" id="acc_theatre"><i class="fas fa-procedures" aria-hidden="true"></i> @lang('opcost.tab')</a></p>
+    @endif
     <form method="GET" class="row" style="margin-bottom:12px;">
         <div class="col-sm-6">
             <div class="input-group">

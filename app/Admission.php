@@ -20,6 +20,12 @@ class Admission extends Model
         'deposit_amount' => 'decimal:4',
     ];
 
+    /** PosInnova: an operation planned before the patient came to stay is of this stay, with the money held for it. */
+    protected static function booted()
+    {
+        static::created(fn (Admission $a) => \App\Utils\TheatreCosts::toStay($a));
+    }
+
     public function business()
     {
         return $this->belongsTo(Business::class, 'business_id');
