@@ -87,7 +87,7 @@ class StockCheckAssistant
     protected function batches($business_id, $vid, $location_id)
     {
         $q = DB::table('purchase_lines as pl')->join('transactions as t', 't.id', '=', 'pl.transaction_id')
-            ->where('t.business_id', $business_id)->whereRaw('COALESCE(pl.location_id, t.location_id) = ?', [$location_id])
+            ->where('t.business_id', $business_id)->whereRaw(StockBook::BOUGHT_AT.' = ?', [$location_id])
             ->whereIn('t.type', ['purchase', 'purchase_transfer', 'opening_stock', 'production_purchase'])->where('t.status', 'received')
             ->where('pl.variation_id', $vid)
             ->whereRaw('(pl.quantity_sold + pl.quantity_adjusted + pl.quantity_returned) < pl.quantity');

@@ -701,7 +701,7 @@ class BusinessReview
             ->join('products as p', 'p.id', '=', 'pl.product_id')
             ->where('t.business_id', $business_id)->whereIn('t.type', ['purchase', 'opening_stock', 'purchase_transfer', 'production_purchase'])
             ->where('t.status', 'received')->where('p.enable_stock', 1)->whereNotNull('pl.exp_date')->whereRaw($remaining . ' > 0');
-        $this->scoped($x, 't.location_id', $location_id, $permitted);
+        $this->scoped($x, DB::raw(StockBook::BOUGHT_AT), $location_id, $permitted); // where the goods are
         $today = Carbon::today()->format('Y-m-d');
         $soon = Carbon::today()->addDays($days)->format('Y-m-d');
         $r = $x->selectRaw('SUM(IF(pl.exp_date < ?, ' . $remaining . ' * pl.purchase_price_inc_tax, 0)) expired_value,

@@ -26,7 +26,6 @@ use App\Warranty;
 use DB;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Artisan;
 use Spatie\Activitylog\Models\Activity;
 use Yajra\DataTables\Facades\DataTables;
 
@@ -1091,8 +1090,8 @@ class SellController extends Controller
                             'pv.id'
                         )
                         ->leftjoin('variation_location_details AS vld', function ($join) use ($location_id) {
-                            $join->on('variations.id', '=', 'vld.variation_id')
-                                ->where('vld.location_id', '=', $location_id);
+                            $join->on('variations.id', '=', 'vld.variation_id') // PosInnova: at the place the line is sold from
+                                ->on('vld.location_id', '=', DB::raw('COALESCE(transaction_sell_lines.location_id, '.(int) $location_id.')'));
                         })
                         ->leftjoin('units', 'units.id', '=', 'p.unit_id')
                         ->leftjoin('units as u', 'p.secondary_unit_id', '=', 'u.id')
@@ -1133,7 +1132,8 @@ class SellController extends Controller
                             'units.id as unit_id',
                             'transaction_sell_lines.sub_unit_id',
                             'transaction_sell_lines.so_line_id',
-                            DB::raw('vld.qty_available + transaction_sell_lines.quantity AS qty_available')
+                            'transaction_sell_lines.location_id as sold_at',
+                            DB::raw('COALESCE(vld.qty_available, 0) + transaction_sell_lines.quantity AS qty_available')
                         )
                         ->get();
 
@@ -1156,7 +1156,7 @@ class SellController extends Controller
                     $sell_details[$key]->formatted_qty_available = $this->productUtil->num_f($value->qty_available, false, null, true);
                     $lot_numbers = [];
                     if (request()->session()->get('business.enable_lot_number') == 1) {
-                        $lot_number_obj = $this->transactionUtil->getLotNumbersFromVariation($value->variation_id, $business_id, $location_id);
+                        $lot_number_obj = $this->transactionUtil->getLotNumbersFromVariation($value->variation_id, $business_id, $value->sold_at ?: $location_id);
                         foreach ($lot_number_obj as $lot_number) {
                             //If lot number is selected added ordered quantity to lot quantity available
                             if ($value->lot_no_line_id == $lot_number->purchase_line_id) {
@@ -1833,18 +1833,6 @@ class SellController extends Controller
 
             return view('sell.view_media')->with(compact('medias', 'title'));
         }
-    }
-
-    public function resetMapping()
-    {
-        if (! auth()->user()->can('superadmin')) {
-            abort(403, 'Unauthorized action.');
-        }
-
-        Artisan::call('pos:mapPurchaseSell');
-
-        echo 'Mapping reset success';
-        exit;
     }
 
     /**

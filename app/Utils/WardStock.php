@@ -1151,7 +1151,7 @@ class WardStock
         $rows = DB::table('transaction_sell_lines_purchase_lines as m')
             ->join('transaction_sell_lines as sl', 'sl.id', '=', 'm.sell_line_id')
             ->join('ward_stock_requests as r', 'r.transaction_id', '=', 'sl.transaction_id')
-            ->join('purchase_lines as pl', 'pl.id', '=', 'm.purchase_line_id')
+            ->leftJoin('purchase_lines as pl', 'pl.id', '=', 'm.purchase_line_id') // none: given before it was bought (App\Utils\StockLinks)
             ->where('r.business_id', $business_id)->where('r.ward_id', $ward_id)->where('sl.variation_id', $variation_id)
             ->whereRaw('m.quantity - m.qty_returned > 0')
             ->orderByRaw($exps ? 'pl.exp_date IN ('.implode(',', array_fill(0, count($exps), '?')).') DESC' : '1', $exps)

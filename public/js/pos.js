@@ -1837,6 +1837,11 @@ $(document).ready(function() {
         if (!variation_id || !location_id) {
             return;
         }
+        // PosInnova: the lots listed are those of the place before: a lot is not taken from another branch
+        tr.find('select.lot_number, select.combo_lot_number').each(function() {
+            $(this).find('option').filter(function() { return this.value !== ''; }).remove();
+            $(this).val('');
+        });
         $.getJSON('/sells/pos/get-variation-location-qty/' + variation_id + '/' + location_id, function(resp) {
             if (!resp || !resp.success) {
                 return;

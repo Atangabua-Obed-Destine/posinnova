@@ -24,6 +24,7 @@ return [
     'correct' => 'Mettre le stock à :now',
     'count_say' => 'Le programme affiche <b>:was</b>, les mouvements ci-dessous donnent <b>:now</b>, et il reste <b>:left</b> sur ses achats. Comptez le rayon, et n\'appuyez sur le bouton que si vous trouvez :now.',
     'count_row' => 'Il reste :left sur ses achats. Comptez d\'abord le rayon.',
+    'paper_say' => 'Une ancienne réparation leur a ajouté :n sur papier, sans aucun produit derrière.',
     'kept' => 'Le stock affiché est juste. L\'erreur est dans l\'historique.',
     'kept_say' => 'Le programme affiche <b>:was</b>, et il reste autant sur ses achats. Les mouvements ci-dessous donnent <b>:now</b> à cause d\'une ancienne ligne sans marchandise. Il n\'y a rien à changer.',
     'kept_n' => '{1} 1 produit est juste, seul son historique ne l\'est pas : laissez-le tel quel|[2,*] :n produits sont justes, seul leur historique ne l\'est pas : laissez-les tels quels',
@@ -62,6 +63,15 @@ return [
     'pick' => 'Où va ce produit ?',
     'pick_say' => 'Son stock augmente au lieu que vous choisissez.',
     'in_stock' => 'En stock',
+
+    'short' => 'Pas assez de :product à :place : il manque :qty.',
+    'short_expired' => 'Pas assez de :product à :place : il manque :qty. Le reste y est périmé.',
+    'short_lot' => 'Le lot choisi pour :product à :place est trop petit : il manque :qty. Choisissez un autre lot, ou aucun.',
+    'already_out' => ':qty de :product sont déjà sortis de :place, et aucun autre achat ne les couvre là-bas. Modifiez d\'abord cette vente, ce transfert ou cet ajustement, ou laissez la quantité ici.',
+    'return_gone' => 'Le produit :product rapporté à :place a été revendu depuis : il manque :qty. Il ne peut pas sortir du stock une deuxième fois.',
+    'nothing_left' => 'Il ne reste rien de cette ligne d\'achat.',
+    'mended' => 'Les achats de :place avaient :qty de moins que le stock affiché, à cause d\'un ancien écart : ils ont été corrigés pour que le produit puisse être vendu. Le stock affiché n\'a pas changé.',
+    'paper_note' => 'Écrit par le programme, sur papier seulement : les achats avaient moins que le stock affiché. Aucun produit n\'est entré.',
     'no_place' => 'Aucun lieu à choisir.',
     'not_here' => 'pas :place',
 ];

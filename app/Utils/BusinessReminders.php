@@ -205,7 +205,7 @@ class BusinessReminders
             ->where('t.status', 'received')->where('p.enable_stock', 1)->whereNull('v.deleted_at')
             ->whereNotNull('pl.exp_date')->whereDate('pl.exp_date', '<=', $today->copy()->addDays($days)->format('Y-m-d'))
             ->whereRaw($remaining . ' > 0');
-        $this->scoped($q, 't.location_id', $location_id, $permitted);
+        $this->scoped($q, DB::raw(StockBook::BOUGHT_AT), $location_id, $permitted); // where the goods are
         $lots = $q->orderBy('pl.exp_date')->get(['pl.id', 'pl.variation_id as vid', 'p.id as pid', 'p.name', 'v.name as vname', 'p.type', 'v.sub_sku as sku',
             DB::raw('COALESCE(NULLIF(TRIM(BOTH "." FROM TRIM(u.short_name)), ""), u.actual_name) unit'), 'pl.exp_date', 'pl.lot_number',
             'pl.purchase_price_inc_tax as cost', DB::raw($remaining . ' as qty')]);

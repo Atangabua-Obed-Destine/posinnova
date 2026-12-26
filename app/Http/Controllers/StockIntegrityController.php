@@ -2,8 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\PurchaseLine;
-use App\Transaction;
 use App\Utils\ProductUtil;
 use DB;
 use Illuminate\Http\Request;
@@ -20,12 +18,13 @@ use Illuminate\Http\Request;
  * When (1) > (2) a product looks in-stock but refuses to sell (GHOST stock).
  *
  * scan()  — read-only; lists ghost rows for the current business.
- * heal()  — creates a backing opening_stock PurchaseLine for each gap so the
- *           product becomes sellable immediately. It NEVER changes
+ * heal()  — puts the purchases right for each gap (App\Utils\StockLinks::back) so
+ *           the product becomes sellable immediately. It NEVER changes
  *           qty_available, so the numbers cashiers see stay identical.
  *
- * This mirrors the logic proven in app/Console/Commands/StockAudit.php
- * (pos:stockAudit fix-ghost) but exposes it as an in-POS, one-click action.
+ * Since December 2026 a sale does the same by itself when it meets such a
+ * product (StockLinks::mend), and the screens that made the two ledgers differ
+ * are corrected: this button shows what is left of older differences.
  */
 class StockIntegrityController extends Controller
 {
@@ -82,7 +81,6 @@ class StockIntegrityController extends Controller
     public function heal(Request $request)
     {
         $business_id = $request->session()->get('user.business_id');
-        $user_id = $request->session()->get('user.id');
 
         // Optional list of variation ids for a targeted (per-product) heal.
         $only_variations = $request->input('variation_ids', []);
@@ -113,48 +111,8 @@ class StockIntegrityController extends Controller
                     continue;
                 }
 
-                $cost = $this->resolveCost($r);
-
-                // One tidy opening_stock transaction per (business,location,product,day).
-                $ref_no = 'SD-FIX-'.$business_id.'-'.$r->location_id.'-'.$r->product_id.'-'.date('Ymd');
-
-                $txn = Transaction::firstOrCreate(
-                    [
-                        'business_id' => $business_id,
-                        'location_id' => $r->location_id,
-                        'type' => 'opening_stock',
-                        'ref_no' => $ref_no,
-                    ],
-                    [
-                        'opening_stock_product_id' => $r->product_id,
-                        'status' => 'received',
-                        'transaction_date' => now(),
-                        'total_before_tax' => 0,
-                        'final_total' => 0,
-                        'payment_status' => 'paid',
-                        'additional_notes' => 'Stock Doctor: auto back-fill of display/purchase drift.',
-                        'created_by' => $user_id,
-                    ]
-                );
-
-                $line = new PurchaseLine();
-                $line->transaction_id = $txn->id;
-                $line->product_id = $r->product_id;
-                $line->variation_id = $r->variation_id;
-                $line->location_id = $r->location_id;
-                $line->quantity = $gap;
-                $line->pp_without_discount = $cost;
-                $line->purchase_price = $cost;
-                $line->purchase_price_inc_tax = $cost;
-                $line->item_tax = 0;
-                $line->quantity_sold = 0;
-                $line->quantity_adjusted = 0;
-                $line->quantity_returned = 0;
-                $line->save();
-
-                $txn->total_before_tax = (float) $txn->total_before_tax + ($cost * $gap);
-                $txn->final_total = (float) $txn->final_total + ($cost * $gap);
-                $txn->save();
+                // PosInnova: the same repair as the one a sale makes by itself (App\Utils\StockLinks)
+                \App\Utils\StockLinks::back((int) $business_id, (int) $r->location_id, (int) $r->product_id, (int) $r->variation_id, $gap);
 
                 $healed_rows++;
                 $healed_units += $gap;
@@ -190,14 +148,14 @@ class StockIntegrityController extends Controller
      */
     protected function ghostRows($business_id, array $only_variations = [])
     {
-        $subSql = '(SELECT pl.variation_id, COALESCE(pl.location_id, t.location_id) AS location_id, '
-            .'SUM(pl.quantity - pl.quantity_sold - pl.quantity_adjusted - pl.quantity_returned) AS real_remaining '
+        $subSql = '(SELECT pl.variation_id, '.\App\Utils\StockBook::BOUGHT_AT.' AS location_id, '
+            .'SUM(pl.quantity - pl.quantity_sold - pl.quantity_adjusted - pl.quantity_returned - pl.mfg_quantity_used) AS real_remaining '
             .'FROM purchase_lines pl '
             .'JOIN transactions t ON t.id = pl.transaction_id '
             // PosInnova: only this business's purchases (it summed every business's on each till opening)
             .'WHERE t.business_id = '.(int) $business_id.' '
             .'AND t.type IN ("purchase","opening_stock","purchase_transfer","production_purchase") AND t.status = "received" '
-            .'GROUP BY pl.variation_id, COALESCE(pl.location_id, t.location_id))';
+            .'GROUP BY pl.variation_id, '.\App\Utils\StockBook::BOUGHT_AT.')';
 
         $q = DB::table('variation_location_details as vld')
             ->join('variations as v', 'v.id', '=', 'vld.variation_id')
@@ -210,7 +168,7 @@ class StockIntegrityController extends Controller
             ->where('p.business_id', $business_id)
             ->where('p.enable_stock', 1)
             ->where('vld.qty_available', '>', 0)
-            ->whereRaw('IFNULL(stock_calc.real_remaining, 0) < vld.qty_available')
+            ->whereRaw('IFNULL(stock_calc.real_remaining, 0) + ? <= vld.qty_available', [\App\Utils\StockLinks::TINY])
             ->select(
                 'p.business_id',
                 'vld.location_id',
@@ -229,27 +187,5 @@ class StockIntegrityController extends Controller
         }
 
         return $q->orderBy('p.name')->orderBy('v.sub_sku')->get();
-    }
-
-    /**
-     * Defensible unit cost for the back-fill line:
-     * last purchase at that location → variation default → 0.
-     */
-    protected function resolveCost($row)
-    {
-        $last = DB::table('purchase_lines as pl')
-            ->join('transactions as t', 't.id', '=', 'pl.transaction_id')
-            ->where('pl.variation_id', $row->variation_id)
-            ->whereRaw('COALESCE(pl.location_id, t.location_id) = ?', [$row->location_id])
-            ->whereIn('t.type', ['purchase', 'opening_stock', 'purchase_transfer', 'production_purchase'])
-            ->orderByDesc('t.transaction_date')
-            ->orderByDesc('pl.id')
-            ->value('pl.purchase_price');
-
-        if ((float) $last > 0) {
-            return (float) $last;
-        }
-
-        return (float) $row->default_purchase_price;
     }
 }

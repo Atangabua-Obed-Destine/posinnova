@@ -343,7 +343,7 @@ class PurchaseReturnController extends Controller
             \Log::emergency('File:'.$e->getFile().'Line:'.$e->getLine().'Message:'.$e->getMessage());
 
             $output = ['success' => 0,
-                'msg' => __('messages.something_went_wrong'),
+                'msg' => $e instanceof \App\Exceptions\RefusedEntry ? $e->getMessage() : __('messages.something_went_wrong'),
             ];
         }
 
@@ -446,7 +446,9 @@ class PurchaseReturnController extends Controller
                     $updated_purchase_lines = $parent_purchase->purchase_lines;
                     foreach ($updated_purchase_lines as $purchase_line) {
                         // PosInnova: back to the place it was sent back from (a bought line has its own place)
-                        $this->productUtil->updateProductQuantity($purchase_line->location_id ?: $parent_purchase->location_id, $purchase_line->product_id, $purchase_line->variation_id, $purchase_line->quantity_returned, 0, null, false);
+                        if ($parent_purchase->status === 'received') { // else its goods, these included, are not in stock
+                            $this->productUtil->updateProductQuantity($purchase_line->location_id ?: $parent_purchase->location_id, $purchase_line->product_id, $purchase_line->variation_id, $purchase_line->quantity_returned, 0, null, false);
+                        }
                         $purchase_line->quantity_returned = 0;
                         $purchase_line->save();
                     }
@@ -469,7 +471,7 @@ class PurchaseReturnController extends Controller
             \Log::emergency('File:'.$e->getFile().'Line:'.$e->getLine().'Message:'.$e->getMessage());
 
             $output = ['success' => false,
-                'msg' => __('messages.something_went_wrong'),
+                'msg' => $e instanceof \App\Exceptions\RefusedEntry ? $e->getMessage() : __('messages.something_went_wrong'),
             ];
         }
 

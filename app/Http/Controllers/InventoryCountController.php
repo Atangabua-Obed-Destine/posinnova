@@ -13,6 +13,7 @@ use App\Transaction;
 use App\Unit;
 use App\Utils\ModuleUtil;
 use App\Utils\ProductUtil;
+use App\Utils\StockLinks;
 use App\Utils\TransactionUtil;
 use App\TaxRate;
 use App\Variation;
@@ -1177,7 +1178,7 @@ class InventoryCountController extends Controller
         if ($lot_in !== null) {
             $on_sheet = InventoryCountSessionLine::where('session_id', $session->id)->whereNotNull('purchase_line_id')->pluck('purchase_line_id')->all();
             $linked = DB::table('purchase_lines as pl')->join('transactions as t', 't.id', '=', 'pl.transaction_id')
-                ->where('t.business_id', $business_id)->whereRaw('COALESCE(pl.location_id, t.location_id) = ?', [$session->location_id])
+                ->where('t.business_id', $business_id)->whereRaw(\App\Utils\StockBook::BOUGHT_AT.' = ?', [$session->location_id])
                 ->whereIn('t.type', ['purchase', 'purchase_transfer', 'opening_stock', 'production_purchase'])->where('t.status', 'received')
                 ->where('pl.variation_id', (int) $request->input('variation_id'))->where('pl.lot_number', $lot_in)
                 ->when($exp_date, fn ($q) => $q->whereDate('pl.exp_date', $exp_date))
@@ -1593,7 +1594,7 @@ class InventoryCountController extends Controller
                     $existing_pl_qty = (float) DB::table('purchase_lines as pl')
                         ->join('transactions as t', 't.id', '=', 'pl.transaction_id')
                         ->where('pl.variation_id', $p['variation_id'])
-                        ->whereRaw('COALESCE(pl.location_id, t.location_id) = ?', [$location_id])
+                        ->whereRaw(\App\Utils\StockBook::BOUGHT_AT.' = ?', [$location_id])
                         ->whereIn('t.type', ['purchase', 'opening_stock', 'purchase_transfer', 'production_purchase'])
                         ->whereRaw('COALESCE(pl.quantity, 0) - COALESCE(pl.quantity_sold, 0) - COALESCE(pl.quantity_adjusted, 0) - COALESCE(pl.quantity_returned, 0) > 0')
                         ->sum(DB::raw('COALESCE(pl.quantity, 0) - COALESCE(pl.quantity_sold, 0) - COALESCE(pl.quantity_adjusted, 0) - COALESCE(pl.quantity_returned, 0)'));
@@ -2109,8 +2110,10 @@ class InventoryCountController extends Controller
 
         $total_value = 0.0;
         $adj_lines = [];
+        $extra = []; // what the system had without a batch behind it, before the count, per product
 
         foreach ($lines as $l) {
+            $extra[$l['variation_id']] ??= max(0.0, StockLinks::gap($business_id, $location_id, $l['variation_id']));
             // Prefer the snapshotted batch cost (matches the lot being decremented);
             // fall back to last-purchase lookup when no batch is tied.
             $cost = isset($l['unit_cost']) && (float) $l['unit_cost'] > 0
@@ -2155,10 +2158,14 @@ class InventoryCountController extends Controller
         // the truth, so the approval must never be refused because the batches moved since the line was counted:
         //  - from the counted batch, at most what it still holds (sales since the count may have used it up);
         //  - the rest from the product's other batches (earliest first, as a sale takes them);
-        //  - whatever no batch holds (stock the system had without a batch behind it) only lowers that stock.
+        //  - whatever no batch holds (stock the system had without a batch behind it) only lowers that stock. A line that
+        //    names no batch starts with it: what was never behind a batch is the first thing the shelf does not have.
         // Mapping it all on the line's own batch used to throw "Mismatch between stock adjustment and purchase
         // quantity" and left the whole count unapprovable.
         foreach ($txn->stock_adjustment_lines()->get() as $adj) {
+            $none = empty($adj->lot_no_line_id) ? min((float) $adj->quantity, $extra[$adj->variation_id] ?? 0) : 0;
+            $extra[$adj->variation_id] = ($extra[$adj->variation_id] ?? 0) - $none;
+            $adj->quantity = (float) $adj->quantity - $none; // not saved: what the batches give
             $this->mapShortageLine($business, $adj, $location_id);
         }
 
@@ -2274,6 +2281,7 @@ class InventoryCountController extends Controller
         $txn->total_before_tax = $total_value;
         $txn->final_total = $total_value;
         $txn->save();
+        $this->productUtil->adjustStockOverSelling($txn); // PosInnova: what was sold before it was bought is taken from these goods
 
         return [$txn->id, $total_value];
     }
@@ -2286,7 +2294,7 @@ class InventoryCountController extends Controller
         $row = DB::table('purchase_lines as pl')
             ->join('transactions as t', 't.id', '=', 'pl.transaction_id')
             ->where('pl.variation_id', $variation_id)
-            ->whereRaw('COALESCE(pl.location_id, t.location_id) = ?', [$location_id])
+            ->whereRaw(\App\Utils\StockBook::BOUGHT_AT.' = ?', [$location_id])
             ->whereIn('t.type', ['purchase', 'opening_stock', 'purchase_transfer', 'production_purchase'])
             ->orderByDesc('t.transaction_date')
             ->orderByDesc('pl.id')
@@ -2366,7 +2374,7 @@ class InventoryCountController extends Controller
             ->whereIn('t.adjustment_type', ['recount_shortage', 'recount_migration'])->where('t.created_at', '>', $since)
             ->when($session->shortage_transaction_id, fn ($q) => $q->where('t.id', '!=', $session->shortage_transaction_id));
         $surplus = DB::table('purchase_lines as pl')->join('transactions as t', 't.id', '=', 'pl.transaction_id')
-            ->where('t.business_id', $bid)->whereRaw('COALESCE(pl.location_id, t.location_id) = ?', [$loc])
+            ->where('t.business_id', $bid)->whereRaw(\App\Utils\StockBook::BOUGHT_AT.' = ?', [$loc])
             ->where('t.type', 'opening_stock')->where('t.ref_no', 'like', 'RC+/%')->where('t.created_at', '>', $since)
             ->where('pl.variation_id', $line->variation_id)
             ->when($session->surplus_transaction_id, fn ($q) => $q->where('t.id', '!=', $session->surplus_transaction_id));
@@ -2431,7 +2439,7 @@ class InventoryCountController extends Controller
         if ($line->exp_date !== null) {
             // unlabelled batches of the same expiry, merged into this one row
             return (float) DB::table('purchase_lines as pl')->join('transactions as t', 't.id', '=', 'pl.transaction_id')
-                ->where('t.business_id', $session->business_id)->whereRaw('COALESCE(pl.location_id, t.location_id) = ?', [$loc])
+                ->where('t.business_id', $session->business_id)->whereRaw(\App\Utils\StockBook::BOUGHT_AT.' = ?', [$loc])
                 ->whereIn('t.type', ['purchase', 'purchase_transfer', 'opening_stock', 'production_purchase'])->where('t.status', 'received')
                 ->where('pl.variation_id', $line->variation_id)->where(fn ($q) => $q->whereNull('pl.lot_number')->orWhere('pl.lot_number', ''))
                 ->whereDate('pl.exp_date', substr((string) $line->exp_date, 0, 10))
@@ -2454,7 +2462,7 @@ class InventoryCountController extends Controller
         $q = DB::table('purchase_lines as pl')
             ->join('transactions as t', 't.id', '=', 'pl.transaction_id')
             ->where('t.business_id', $business_id)
-            ->whereRaw('COALESCE(pl.location_id, t.location_id) = ?', [$location_id])
+            ->whereRaw(\App\Utils\StockBook::BOUGHT_AT.' = ?', [$location_id])
             ->whereIn('t.type', ['purchase', 'purchase_transfer', 'opening_stock', 'production_purchase'])
             ->where('t.status', 'received')
             ->whereIn('pl.variation_id', $variation_ids)

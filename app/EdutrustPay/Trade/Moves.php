@@ -9,9 +9,7 @@ use App\EdutrustPay\Models\Setting;
 use App\EdutrustPay\Models\SisterMove;
 use App\EdutrustPay\OutboxService;
 use App\EdutrustPay\Settings;
-use App\PurchaseLine;
 use App\Transaction;
-use App\TransactionSellLinesPurchaseLines;
 use App\User;
 use App\Utils\BranchTransfers;
 use App\Utils\ProductAssistant;
@@ -540,11 +538,8 @@ class Moves
                 $this->pu->decreaseProductQuantity($p->product_id, $p->variation_id, $tx->location_id, $p->quantity);
             }
         }
+        \App\Utils\StockLinks::release($tx->sell_lines->pluck('id')->all());
         foreach ($tx->sell_lines as $l) {
-            foreach (TransactionSellLinesPurchaseLines::where('sell_line_id', $l->id)->get() as $sp) {
-                PurchaseLine::where('id', $sp->purchase_line_id)->decrement('quantity_sold', (float) $sp->quantity);
-                $sp->delete();
-            }
             $this->pu->updateProductQuantity($tx->location_id, $l->product_id, $l->variation_id, (float) $l->quantity, 0, null, false);
         }
         $this->tu->activityLog($tx, 'stock_transfer_deleted', null, ['id' => $tx->id, 'ref_no' => $tx->ref_no, 'final_total' => (float) $tx->final_total, 'location_id' => $tx->location_id,

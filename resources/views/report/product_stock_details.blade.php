@@ -62,7 +62,9 @@
                             <td>{{ $r['name'] }}
                                 <div class="text-muted sbl-small">{{ $r['sku'] }} · <a href="{{ url('/products/stock-history/' . $r['product_id'] . '?location_id=' . $location->id . '&variation_id=' . $r['variation_id']) }}">@lang('stockbook.history')</a></div>
                                 @if($r['say'] === 'count')
-                                    <div class="sbl-small sbl-count"><i class="fas fa-exclamation-circle" aria-hidden="true"></i> @lang('stockbook.count_row', ['left' => (new \App\Utils\Util())->num_f($r['left'], false, null, true)])</div>
+                                    <div class="sbl-small sbl-count"><i class="fas fa-exclamation-circle" aria-hidden="true"></i> @lang('stockbook.count_row', ['left' => (new \App\Utils\Util())->num_f($r['left'], false, null, true)])
+                                        @if ($r['paper'] > 0) @lang('stockbook.paper_say', ['n' => (new \App\Utils\Util())->num_f($r['paper'], false, null, true)]) @endif
+                                    </div>
                                 @endif
                             </td>
                             <td class="text-right" data-l="@lang('stockbook.c_in')">{{ @num_format($came) }}</td>

@@ -179,7 +179,7 @@ class StockAdjustmentController extends Controller
         }
 
         try {
-            DB::beginTransaction();
+            \App\Utils\StockLinks::begin((array) $request->input('products', []));
 
             $input_data = $request->only(['location_id', 'transaction_date', 'adjustment_type', 'additional_notes', 'total_amount_recovered', 'final_total', 'ref_no']);
             $business_id = $request->session()->get('user.business_id');
@@ -357,7 +357,7 @@ class StockAdjustmentController extends Controller
         }
         try {
             if (request()->ajax()) {
-                DB::beginTransaction();
+                \App\Utils\StockLinks::begin([], [$id]);
 
                 // PosInnova: only an adjustment of this business (any business's used to be deleted)
                 $stock_adjustment = Transaction::where('id', $id)
@@ -377,7 +377,7 @@ class StockAdjustmentController extends Controller
                             $stock_adjustment->location_id,
                             $stock_adjustment_line->product_id,
                             $stock_adjustment_line->variation_id,
-                            $this->productUtil->num_f($stock_adjustment_line->quantity)
+                            $stock_adjustment_line->quantity, 0, null, false // PosInnova: the quantity itself, not as it is printed
                         );
                         $line_ids[] = $stock_adjustment_line->id;
                     }
@@ -471,14 +471,19 @@ class StockAdjustmentController extends Controller
         }
 
         try {
+            // PosInnova: goods of this business, in stock; taken from the place they are at (a bought line has its own)
             $purchase_line = PurchaseLine::where('id', $purchase_line_id)
+                                    ->whereHas('transaction', fn ($q) => $q->where('business_id', request()->session()->get('user.business_id'))
+                                        ->where('status', 'received')->whereIn('type', \App\Utils\StockBook::IN))
                                     ->with(['transaction'])
                                     ->first();
+            $qty_unsold = $purchase_line ? round((float) $purchase_line->quantity_remaining, 4) : 0;
+            $output = ['success' => 0, 'msg' => __('stockbook.nothing_left')];
 
-            if (! empty($purchase_line)) {
+            if (! empty($purchase_line) && $qty_unsold > 0) {
+                $line_at = (int) ($purchase_line->transaction->type !== 'purchase_transfer' && $purchase_line->location_id ? $purchase_line->location_id : $purchase_line->transaction->location_id);
                 DB::beginTransaction();
 
-                $qty_unsold = $purchase_line->quantity - $purchase_line->quantity_sold - $purchase_line->quantity_adjusted - $purchase_line->quantity_returned;
                 $final_total = $purchase_line->purchase_price_inc_tax * $qty_unsold;
 
                 $user_id = request()->session()->get('user.id');
@@ -493,7 +498,7 @@ class StockAdjustmentController extends Controller
                     'created_by' => $user_id,
                     'transaction_date' => \Carbon::now()->format('Y-m-d'),
                     'total_amount_recovered' => 0,
-                    'location_id' => $purchase_line->transaction->location_id,
+                    'location_id' => $line_at,
                     'adjustment_type' => 'normal',
                     'final_total' => $final_total,
                     'ref_no' => $this->productUtil->generateReferenceNumber('stock_adjustment', $ref_count),
@@ -517,14 +522,14 @@ class StockAdjustmentController extends Controller
                 $this->productUtil->decreaseProductQuantity(
                     $purchase_line->product_id,
                     $purchase_line->variation_id,
-                    $purchase_line->transaction->location_id,
+                    $line_at,
                     $qty_unsold
                 );
 
                 //Map Stock adjustment & Purchase.
                 $business = ['id' => $business_id,
                     'accounting_method' => request()->session()->get('business.accounting_method'),
-                    'location_id' => $purchase_line->transaction->location_id,
+                    'location_id' => $line_at,
                 ];
                 $this->transactionUtil->mapPurchaseSell($business, $stock_adjustment->stock_adjustment_lines, 'stock_adjustment', false, $purchase_line->id);
 

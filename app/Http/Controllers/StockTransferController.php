@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\BusinessLocation;
 use App\PurchaseLine;
 use App\Transaction;
-use App\TransactionSellLinesPurchaseLines;
 use App\Utils\ModuleUtil;
 use App\Utils\ProductUtil;
 use App\Utils\TransactionUtil;
@@ -258,7 +257,7 @@ class StockTransferController extends Controller
                 return $this->moduleUtil->expiredResponse(action([\App\Http\Controllers\StockTransferController::class, 'index']));
             }
 
-            DB::beginTransaction();
+            \App\Utils\StockLinks::begin((array) $request->input('products', []));
 
             $input_data = $request->only(['location_id', 'ref_no', 'transaction_date', 'additional_notes', 'shipping_charges', 'final_total']);
             $status = $request->input('status');
@@ -402,43 +401,9 @@ class StockTransferController extends Controller
             //Decrease product stock from sell location
             //And increase product stock at purchase location
             if ($status == 'completed') {
-                foreach ($products as $product) {
-                    if ($product['enable_stock']) {
-                        $decrease_qty = $this->productUtil
-                                    ->num_uf($product['quantity']);
-                        if (! empty($product['base_unit_multiplier'])) {
-                            $decrease_qty = $decrease_qty * $product['base_unit_multiplier'];
-                        }
-
-                        $this->productUtil->decreaseProductQuantity(
-                            $product['product_id'],
-                            $product['variation_id'],
-                            $sell_transfer->location_id,
-                            $decrease_qty
-                        );
-
-                        $this->productUtil->updateProductQuantity(
-                            $purchase_transfer->location_id,
-                            $product['product_id'],
-                            $product['variation_id'],
-                            $decrease_qty,
-                            0,
-                            null,
-                            false
-                        );
-                    }
-                }
-
-                //Adjust stock over selling if found
-                $this->productUtil->adjustStockOverSelling($purchase_transfer);
-                \App\Utils\BranchTransfers::sellHere($purchase_transfer); // PosInnova: sold where it arrived
-
-                //Map sell lines with purchase lines
-                $business = ['id' => $business_id,
-                    'accounting_method' => $request->session()->get('business.accounting_method'),
-                    'location_id' => $sell_transfer->location_id,
-                ];
-                $this->transactionUtil->mapPurchaseSell($business, $sell_transfer->sell_lines, 'purchase');
+                // PosInnova: the lines as they were saved, the same on both sides (App\Utils\BranchTransfers)
+                \App\Utils\BranchTransfers::move($sell_transfer, $purchase_transfer, $this->productUtil, $this->transactionUtil,
+                    ['id' => $business_id, 'accounting_method' => $request->session()->get('business.accounting_method')]);
             } elseif ($status == 'in_transit') {
                 // PosInnova (BranchTransfers): on the truck = out of the sender's stock now, into the receiver's when it confirms
                 \App\Utils\BranchTransfers::dispatch($sell_transfer->fresh(), $purchase_transfer, $this->productUtil, $this->transactionUtil,
@@ -584,7 +549,7 @@ class StockTransferController extends Controller
                 //Check if any transfer stock is deleted and delete purchase lines
                 $purchase_lines = $purchase_transfer->purchase_lines;
                 foreach ($purchase_lines as $purchase_line) {
-                    if ($purchase_line->quantity_sold > 0) {
+                    if ($purchase_line->quantity_used > 0) { // PosInnova: sold, adjusted or sent back there
                         return ['success' => 0,
                             'msg' => __('lang_v1.stock_transfer_cannot_be_deleted'),
                         ];
@@ -593,61 +558,17 @@ class StockTransferController extends Controller
 
                 event( new StockTransferCreatedOrModified($sell_transfer, 'deleted'));
 
-                DB::beginTransaction();
-                //Get purchase lines from transaction_sell_lines_purchase_lines and decrease quantity_sold
-                $sell_lines = $sell_transfer->sell_lines;
-                $deleted_sell_purchase_ids = [];
-                $products = []; //variation_id as array
-
-                foreach ($sell_lines as $sell_line) {
-                    $purchase_sell_line = TransactionSellLinesPurchaseLines::where('sell_line_id', $sell_line->id)->first();
-
-                    if (! empty($purchase_sell_line)) {
-                        //Decrease quntity sold from purchase line
-                        PurchaseLine::where('id', $purchase_sell_line->purchase_line_id)
-                                ->decrement('quantity_sold', $sell_line->quantity);
-
-                        $deleted_sell_purchase_ids[] = $purchase_sell_line->id;
-
-                        //variation details
-                        if (isset($products[$sell_line->variation_id])) {
-                            $products[$sell_line->variation_id]['quantity'] += $sell_line->quantity;
-                            $products[$sell_line->variation_id]['product_id'] = $sell_line->product_id;
-                        } else {
-                            $products[$sell_line->variation_id]['quantity'] = $sell_line->quantity;
-                            $products[$sell_line->variation_id]['product_id'] = $sell_line->product_id;
+                \App\Utils\StockLinks::begin([], [$id]);
+                // PosInnova: what moved comes back, all of it, to the purchases it was taken from (App\Utils\StockLinks)
+                if ($sell_transfer->status === 'final') {
+                    foreach ($sell_transfer->sell_lines as $sell_line) {
+                        if (! $on_road) { // not when it never arrived there
+                            $this->productUtil->updateProductQuantity($purchase_transfer->location_id, $sell_line->product_id, $sell_line->variation_id, 0, $sell_line->quantity, null, false);
                         }
+                        $this->productUtil->updateProductQuantity($sell_transfer->location_id, $sell_line->product_id, $sell_line->variation_id, $sell_line->quantity, 0, null, false);
                     }
                 }
-
-                //Update quantity available in both location
-                if (! empty($products)) {
-                    foreach ($products as $key => $value) {
-                        //Decrease from location 2 (PosInnova: not when it never arrived there)
-                        if (! $on_road) {
-                            $this->productUtil->decreaseProductQuantity(
-                                $products[$key]['product_id'],
-                                $key,
-                                $purchase_transfer->location_id,
-                                $products[$key]['quantity']
-                            );
-                        }
-
-                        //Increase in location 1
-                        $this->productUtil->updateProductQuantity(
-                            $sell_transfer->location_id,
-                            $products[$key]['product_id'],
-                            $key,
-                            $products[$key]['quantity']
-                        );
-                    }
-                }
-
-                //Delete sale line purchase line
-                if (! empty($deleted_sell_purchase_ids)) {
-                    TransactionSellLinesPurchaseLines::whereIn('id', $deleted_sell_purchase_ids)
-                        ->delete();
-                }
+                \App\Utils\StockLinks::release($sell_transfer->sell_lines->pluck('id')->all());
 
                 // PosInnova: a deleted transfer leaves a trace
                 $this->transactionUtil->activityLog($sell_transfer, 'stock_transfer_deleted', null, ['id' => $sell_transfer->id, 'ref_no' => $sell_transfer->ref_no,
@@ -668,7 +589,7 @@ class StockTransferController extends Controller
             \Log::emergency('File:'.$e->getFile().'Line:'.$e->getLine().'Message:'.$e->getMessage());
 
             $output = ['success' => 0,
-                'msg' => __('messages.something_went_wrong'),
+                'msg' => $e instanceof \App\Exceptions\RefusedEntry ? $e->getMessage() : __('messages.something_went_wrong'),
             ];
         }
 
@@ -719,7 +640,7 @@ class StockTransferController extends Controller
             \Log::emergency('File:'.$e->getFile().'Line:'.$e->getLine().'Message:'.$e->getMessage());
 
             $output = ['success' => 0,
-                'msg' => __('messages.something_went_wrong'),
+                'msg' => $e instanceof \App\Exceptions\RefusedEntry ? $e->getMessage() : __('messages.something_went_wrong'),
             ];
         }
 
@@ -822,7 +743,7 @@ class StockTransferController extends Controller
             $business_id = request()->session()->get('user.business_id');
 
             // PosInnova: begun here so the rollBack of the catch below always undoes this edit's own transaction
-            DB::beginTransaction();
+            \App\Utils\StockLinks::begin((array) $request->input('products', []), [$id]);
 
             // PosInnova (safety step 1): a completed transfer cannot be edited (the screen hid it; a direct post
             // moved its stock a second time).
@@ -930,7 +851,8 @@ class StockTransferController extends Controller
                     $purchase_line = [];
                     //check if purchase_line for the variation exists else create new
                     foreach ($purchase_transfer->purchase_lines as $pl) {
-                        if ($pl->variation_id == $purchase_line_arr['variation_id']) {
+                        // PosInnova: each one once: a product on two lines used to arrive as its last line only
+                        if ($pl->variation_id == $purchase_line_arr['variation_id'] && ! in_array($pl->id, $edited_purchase_lines)) {
                             $pl->update($purchase_line_arr);
                             $edited_purchase_lines[] = $pl->id;
                             $purchase_line = $pl;
@@ -964,54 +886,19 @@ class StockTransferController extends Controller
 
             //Purchase product in second location
             if (! empty($purchase_lines)) {
-                if (! empty($edited_purchase_lines)) {
-                    PurchaseLine::where('transaction_id', $purchase_transfer->id)
+                // PosInnova: also when every product was replaced by another
+                PurchaseLine::where('transaction_id', $purchase_transfer->id)
                     ->whereNotIn('id', $edited_purchase_lines)
                     ->delete();
-                }
                 $purchase_transfer->purchase_lines()->saveMany($purchase_lines);
             }
 
             //Decrease product stock from sell location
             //And increase product stock at purchase location
             if ($status == 'completed') {
-                foreach ($products as $product) {
-                    if ($product['enable_stock']) {
-                        $decrease_qty = $this->productUtil
-                                    ->num_uf($product['quantity']);
-                        if (! empty($product['base_unit_multiplier'])) {
-                            $decrease_qty = $decrease_qty * $product['base_unit_multiplier'];
-                        }
-
-                        $this->productUtil->decreaseProductQuantity(
-                            $product['product_id'],
-                            $product['variation_id'],
-                            $sell_transfer->location_id,
-                            $decrease_qty
-                        );
-
-                        $this->productUtil->updateProductQuantity(
-                            $purchase_transfer->location_id,
-                            $product['product_id'],
-                            $product['variation_id'],
-                            $decrease_qty,
-                            0,
-                            null,
-                            false
-                        );
-                    }
-                }
-
-                //Adjust stock over selling if found
-                $this->productUtil->adjustStockOverSelling($purchase_transfer);
-                \App\Utils\BranchTransfers::sellHere($purchase_transfer); // PosInnova: sold where it arrived
-
-                //Map sell lines with purchase lines
-                $business = ['id' => $business_id,
-                    'accounting_method' => $request->session()->get('business.accounting_method'),
-                    'location_id' => $sell_transfer->location_id,
-                ];
-                $this->transactionUtil->mapPurchaseSell($business, $sell_transfer->sell_lines, 'purchase');
+                // PosInnova: the lines as they were saved, the same on both sides (App\Utils\BranchTransfers)
+                \App\Utils\BranchTransfers::move($sell_transfer, $purchase_transfer, $this->productUtil, $this->transactionUtil,
+                    ['id' => $business_id, 'accounting_method' => $request->session()->get('business.accounting_method')]);
             } elseif ($dispatch_now) {
                 // PosInnova (BranchTransfers): sent now: out of the sender's stock, waiting for the receiver
                 \App\Utils\BranchTransfers::dispatch($sell_transfer->fresh(), $purchase_transfer->fresh(), $this->productUtil, $this->transactionUtil,
@@ -1077,7 +964,7 @@ class StockTransferController extends Controller
                 if (! $bt::mine($me, $purchase_transfer->location_id)) {
                     return ['success' => 0, 'msg' => __('branchx.receiver_confirms', ['to' => (string) optional($purchase_transfer->location)->name])];
                 }
-                DB::beginTransaction();
+                \App\Utils\StockLinks::begin([], [$sell_transfer->id]);
                 $bt::receive($sell_transfer, $purchase_transfer, $this->productUtil, mb_substr((string) $request->input('note'), 0, 500), $me);
                 $this->transactionUtil->activityLog($sell_transfer, 'stock_transfer_received', null, ['ref_no' => $sell_transfer->ref_no, 'note' => (string) $request->input('note')], false);
                 DB::commit();
@@ -1116,7 +1003,7 @@ class StockTransferController extends Controller
                 if ($refused = \App\Utils\EntryChecks::stockShortfall($wanted, $business_id, $sell_transfer->location_id, $this->productUtil)) {
                     return ['success' => 0, 'msg' => $refused];
                 }
-                DB::beginTransaction();
+                \App\Utils\StockLinks::begin([], [$sell_transfer->id]);
                 $bt::dispatch($sell_transfer, $purchase_transfer, $this->productUtil, $this->transactionUtil,
                     ['id' => $business_id, 'accounting_method' => $request->session()->get('business.accounting_method')]);
                 $this->transactionUtil->activityLog($sell_transfer, 'stock_transfer_sent', null, ['ref_no' => $sell_transfer->ref_no], false);
@@ -1134,39 +1021,11 @@ class StockTransferController extends Controller
                 }
             }
 
-            DB::beginTransaction();
+            \App\Utils\StockLinks::begin([], [$sell_transfer->id]);
             if ($status == 'completed' && $sell_transfer->status != 'final') {
-                foreach ($sell_transfer->sell_lines as $sell_line) {
-                    if ($sell_line->product->enable_stock) {
-                        $this->productUtil->decreaseProductQuantity(
-                            $sell_line->product_id,
-                            $sell_line->variation_id,
-                            $sell_transfer->location_id,
-                            $sell_line->quantity
-                        );
-
-                        $this->productUtil->updateProductQuantity(
-                            $purchase_transfer->location_id,
-                            $sell_line->product_id,
-                            $sell_line->variation_id,
-                            $sell_line->quantity,
-                            0,
-                            null,
-                            false
-                        );
-                    }
-                }
-
-                //Adjust stock over selling if found
-                $this->productUtil->adjustStockOverSelling($purchase_transfer);
-                \App\Utils\BranchTransfers::sellHere($purchase_transfer); // PosInnova: sold where it arrived
-
-                //Map sell lines with purchase lines
-                $business = ['id' => $business_id,
-                    'accounting_method' => $request->session()->get('business.accounting_method'),
-                    'location_id' => $sell_transfer->location_id,
-                ];
-                $this->transactionUtil->mapPurchaseSell($business, $sell_transfer->sell_lines, 'purchase');
+                // PosInnova: the lines as they were saved, the same on both sides (App\Utils\BranchTransfers)
+                $bt::move($sell_transfer, $purchase_transfer, $this->productUtil, $this->transactionUtil,
+                    ['id' => $business_id, 'accounting_method' => $request->session()->get('business.accounting_method')]);
             }
             $purchase_transfer->status = $status == 'completed' ? 'received' : $status;
             $purchase_transfer->save();
@@ -1183,7 +1042,7 @@ class StockTransferController extends Controller
             \Log::emergency('File:'.$e->getFile().'Line:'.$e->getLine().'Message:'.$e->getMessage());
 
             $output = ['success' => 0,
-                'msg' => 'File:'.$e->getFile().'Line:'.$e->getLine().'Message:'.$e->getMessage(),
+                'msg' => $e instanceof \App\Exceptions\RefusedEntry ? $e->getMessage() : __('messages.something_went_wrong'),
             ];
         }
 

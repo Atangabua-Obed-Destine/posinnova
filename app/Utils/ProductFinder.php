@@ -100,7 +100,7 @@ class ProductFinder
         $units = DB::table('units')->whereIn('id', $rows->pluck('unit_id')->unique()->all())->pluck('short_name', 'id');
         // the nearest expiry of what is left (any branch this person works at)
         $exp = DB::table('purchase_lines as pl')->join('transactions as t', 't.id', '=', 'pl.transaction_id')
-            ->whereIn('pl.product_id', $ids)->where('t.business_id', $business_id)->whereIn('t.location_id', $locs->keys()->all())
+            ->whereIn('pl.product_id', $ids)->where('t.business_id', $business_id)->whereIn(DB::raw(StockBook::BOUGHT_AT), $locs->keys()->all())->where('t.status', 'received')
             ->whereIn('t.type', ['purchase', 'opening_stock', 'purchase_transfer', 'production_purchase'])->whereNotNull('pl.exp_date')
             ->whereRaw('(pl.quantity - pl.quantity_sold - pl.quantity_adjusted - pl.quantity_returned) > 0')
             ->groupBy('pl.product_id')->selectRaw('pl.product_id, MIN(pl.exp_date) as e')->pluck('e', 'product_id');

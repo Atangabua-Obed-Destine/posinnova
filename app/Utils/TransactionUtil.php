@@ -12,7 +12,6 @@ use App\Events\TransactionPaymentAdded;
 use App\Events\TransactionPaymentDeleted;
 use App\Events\TransactionPaymentUpdated;
 use App\Exceptions\AdvanceBalanceNotAvailable;
-use App\Exceptions\PurchaseSellMismatch;
 use App\InvoiceScheme;
 use App\Product;
 use App\PurchaseLine;
@@ -21,7 +20,6 @@ use App\TaxRate;
 use App\Transaction;
 use App\TransactionPayment;
 use App\TransactionSellLine;
-use App\TransactionSellLinesPurchaseLines;
 use App\Variation;
 use App\VariationLocationDetails;
 use Illuminate\Support\Facades\DB;
@@ -370,6 +368,7 @@ class TransactionUtil extends Util
         $modifiers_formatted = [];
         $combo_lines = [];
         $products_modified_combo = [];
+        StockLinks::forget();
         foreach ($products as $product) {
             $multiplier = 1;
             if (isset($product['sub_unit_id']) && $product['sub_unit_id'] == $product['product_unit_id']) {
@@ -660,10 +659,11 @@ class TransactionUtil extends Util
                 // (only the difference used to move, at the new place). Its links to the purchases are made again there.
                 $this->adjustQuantity($was_at, $sell_line->product_id, $sell_line->variation_id, $sell_line->quantity);
                 (new ProductUtil())->decreaseProductQuantity($product['product_id'], $product['variation_id'], $line_location_id, $new_qty);
-                $this->mapDecrementPurchaseQuantity($sell_line->id, TransactionSellLinesPurchaseLines::where('sell_line_id', $sell_line->id)->sum('quantity'));
+                StockLinks::release([$sell_line->id]);
             } else {
                 $difference = $sell_line->quantity - $new_qty;
                 $this->adjustQuantity($line_location_id, $product['product_id'], $product['variation_id'], $difference);
+                StockLinks::lineWas($sell_line->id, (float) $sell_line->quantity);
             }
         }
 
@@ -712,6 +712,8 @@ class TransactionUtil extends Util
         // select stays disabled, leaving the stored lot untouched.
         if (isset($product['lot_no_line_id'])) {
             $sell_line->lot_no_line_id = ! empty($product['lot_no_line_id']) ? $product['lot_no_line_id'] : null;
+        } elseif ($moved) {
+            $sell_line->lot_no_line_id = null; // PosInnova: that lot stays at the place before
         }
 
         $sell_line->save();
@@ -738,9 +740,7 @@ class TransactionUtil extends Util
 
             $adjust_stock = ($status_before != 'draft');
             if ($moved) {
-                foreach ($product['combo'] as $combo_line) {
-                    $this->mapDecrementPurchaseQuantity($combo_line['transaction_sell_lines_id'], TransactionSellLinesPurchaseLines::where('sell_line_id', $combo_line['transaction_sell_lines_id'])->sum('quantity'));
-                }
+                StockLinks::release(array_column($product['combo'], 'transaction_sell_lines_id'));
             }
             $this->updateEditedSellLineCombo($product['combo'], $line_location_id, $adjust_stock, $was_at);
         }
@@ -2583,7 +2583,7 @@ class TransactionUtil extends Util
                 $scheme = $this->getInvoiceScheme($business_id, $location_id);
             } else {
                 $scheme = InvoiceScheme::where('business_id', $business_id)
-                                        ->find($invoice_scheme_id);
+                                        ->find($invoice_scheme_id) ?: $this->getInvoiceScheme($business_id, $location_id);
             }
 
             // PosInnova: the number used to be read, incremented in PHP and
@@ -2668,13 +2668,13 @@ class TransactionUtil extends Util
                     ->first()
                     ->invoice_scheme_id;
         if (! empty($scheme_id) && $scheme_id != 0) {
-            $scheme = InvoiceScheme::find($scheme_id);
+            $scheme = InvoiceScheme::where('business_id', $business_id)->find($scheme_id); // PosInnova: of this business; an old branch can hold another's
         }
 
         //Check if scheme is not found then return default scheme
         if (empty($scheme)) {
             $scheme = InvoiceScheme::where('business_id', $business_id)
-                    ->where('is_default', 1)
+                    ->orderByDesc('is_default')
                     ->first();
         }
 
@@ -3646,214 +3646,17 @@ class TransactionUtil extends Util
             return false;
         }
 
-        if (! empty($business['pos_settings']) && ! is_array($business['pos_settings'])) {
-            $business['pos_settings'] = json_decode($business['pos_settings'], true);
-        }
-        $allow_overselling = ! empty($business['pos_settings']['allow_overselling']) ?
-                            true : false;
-
-        //Set flag to check for expired items during SELLING only.
-        $stop_selling_expired = false;
-        if ($check_expiry) {
-            if (session()->has('business') && request()->session()->get('business')['enable_product_expiry'] == 1 && request()->session()->get('business')['on_product_expiry'] == 'stop_selling') {
-                if ($mapping_type == 'purchase') {
-                    $stop_selling_expired = true;
-                }
+        // expired goods are refused while SELLING only
+        $good_after = null;
+        if ($check_expiry && $mapping_type == 'purchase' && empty($purchase_line_id) && session()->has('business')) {
+            $settings = request()->session()->get('business');
+            if ($settings['enable_product_expiry'] == 1 && $settings['on_product_expiry'] == 'stop_selling') {
+                $good_after = \Carbon::today()->addDays((int) $settings['stop_selling_before'])->toDateString();
             }
         }
 
-        $qty_selling = null;
-        foreach ($transaction_lines as $line) {
-            //Check if stock is not enabled then no need to assign purchase & sell
-            $product = Product::find($line->product_id);
-            if (empty($product) || $product->enable_stock != 1) {
-                continue;
-            }
-
-            $qty_sum_query = $this->get_pl_quantity_sum_string('PL');
-
-            // PosInnova multi-location sale: prefer the per-line location if set,
-            // otherwise fall back to the transaction header location.
-            $line_location_id = !empty($line->location_id) ? $line->location_id : $business['location_id'];
-
-            //Get purchase lines, only for products with enable stock.
-            //PosInnova: respect per-line location override on purchase_lines
-            //(multi-location purchase form). Falls back to the transaction's
-            //header location when PL.location_id is NULL (legacy rows).
-            $query = Transaction::join('purchase_lines AS PL', 'transactions.id', '=', 'PL.transaction_id')
-                ->where('transactions.business_id', $business['id'])
-                ->whereRaw('COALESCE(PL.location_id, transactions.location_id) = ?', [$line_location_id])
-                ->whereIn('transactions.type', ['purchase', 'purchase_transfer',
-                    'opening_stock', 'production_purchase', ])
-                ->where('transactions.status', 'received')
-                ->whereRaw("( $qty_sum_query ) < PL.quantity")
-                ->where('PL.product_id', $line->product_id)
-                ->where('PL.variation_id', $line->variation_id);
-
-            //If product expiry is enabled then check for on expiry conditions
-            if ($stop_selling_expired && empty($purchase_line_id)) {
-                $stop_before = request()->session()->get('business')['stop_selling_before'];
-                $expiry_date = \Carbon::today()->addDays($stop_before)->toDateString();
-                $query->where(function ($q) use ($expiry_date) {
-                    $q->whereNull('PL.exp_date')
-                        ->orWhereRaw('PL.exp_date > ?', [$expiry_date]);
-                });
-            }
-
-            //If lot number present consider only lot number purchase line
-            if (! empty($line->lot_no_line_id)) {
-                $query->where('PL.id', $line->lot_no_line_id);
-            }
-
-            //If purchase_line_id is given consider only that purchase line
-            if (! empty($purchase_line_id)) {
-                $query->where('PL.id', $purchase_line_id);
-            }
-
-            //Sort according to LIFO or FIFO
-            if ($business['accounting_method'] == 'lifo') {
-                $query = $query->orderBy('transaction_date', 'desc');
-            } else {
-                $query = $query->orderBy('transaction_date', 'asc');
-            }
-
-            $rows = $query->select(
-                'PL.id as purchase_lines_id',
-                DB::raw("(PL.quantity - ( $qty_sum_query )) AS quantity_available"),
-                'PL.quantity_sold as quantity_sold',
-                'PL.quantity_adjusted as quantity_adjusted',
-                'PL.quantity_returned as quantity_returned',
-                'PL.mfg_quantity_used as mfg_quantity_used',
-                'transactions.invoice_no'
-                    )->get();
-
-            $purchase_sell_map = [];
-            // PosInnova: start each line with an empty adjustment map too. It used to keep every earlier
-            // line's rows and insert them all again after each line, so an adjustment of N lines wrote the
-            // first line's links N times (inventory counts left hundreds of thousands of duplicates, which
-            // made stock reports crawl and made deleting an adjustment take far too much stock back).
-            $purchase_adjustment_map = [];
-
-            //Iterate over the rows, assign the purchase line to sell lines.
-            $qty_selling = $line->quantity;
-            foreach ($rows as $k => $row) {
-                $qty_allocated = 0;
-
-                //Check if qty_available is more or equal
-                if ($qty_selling <= $row->quantity_available) {
-                    $qty_allocated = $qty_selling;
-                    $qty_selling = 0;
-                } else {
-                    $qty_selling = $qty_selling - $row->quantity_available;
-                    $qty_allocated = $row->quantity_available;
-                }
-
-                //Check for sell mapping or stock adjsutment mapping
-                if ($mapping_type == 'stock_adjustment') {
-                    //Mapping of stock adjustment
-                    if ($qty_allocated != 0) {
-                        $purchase_adjustment_map[] =
-                            ['stock_adjustment_line_id' => $line->id,
-                                'purchase_line_id' => $row->purchase_lines_id,
-                                'quantity' => $qty_allocated,
-                                'created_at' => \Carbon::now(),
-                                'updated_at' => \Carbon::now(),
-                            ];
-
-                        //Update purchase line
-                        PurchaseLine::where('id', $row->purchase_lines_id)
-                            ->update(['quantity_adjusted' => $row->quantity_adjusted + $qty_allocated]);
-                    }
-                } elseif ($mapping_type == 'purchase') {
-                    //Mapping of purchase
-                    if ($qty_allocated != 0) {
-                        $purchase_sell_map[] = ['sell_line_id' => $line->id,
-                            'purchase_line_id' => $row->purchase_lines_id,
-                            'quantity' => $qty_allocated,
-                            'created_at' => \Carbon::now(),
-                            'updated_at' => \Carbon::now(),
-                        ];
-                        //Update purchase line
-                        PurchaseLine::where('id', $row->purchase_lines_id)
-                            ->update(['quantity_sold' => $row->quantity_sold + $qty_allocated]);
-                    }
-                } elseif ($mapping_type == 'production_purchase') {
-                    //Mapping of purchase
-                    if ($qty_allocated != 0) {
-                        $purchase_sell_map[] = ['sell_line_id' => $line->id,
-                            'purchase_line_id' => $row->purchase_lines_id,
-                            'quantity' => $qty_allocated,
-                            'created_at' => \Carbon::now(),
-                            'updated_at' => \Carbon::now(),
-                        ];
-
-                        //Update purchase line
-                        PurchaseLine::where('id', $row->purchase_lines_id)
-                            ->update(['mfg_quantity_used' => $row->mfg_quantity_used + $qty_allocated]);
-                    }
-                }
-
-                if ($qty_selling == 0) {
-                    break;
-                }
-            }
-
-            if (! ($qty_selling == 0 || is_null($qty_selling))) {
-                //If overselling not allowed through exception else create mapping with blank purchase_line_id
-                if (! $allow_overselling) {
-                    $variation = Variation::find($line->variation_id);
-                    $mismatch_name = $product->name;
-                    if (! empty($variation->sub_sku)) {
-                        $mismatch_name .= ' '.'SKU: '.$variation->sub_sku;
-                    }
-                    if (! empty($qty_selling)) {
-                        $mismatch_name .= ' '.'Quantity: '.abs($qty_selling);
-                    }
-
-                    if ($mapping_type == 'purchase') {
-                        $mismatch_error = trans(
-                            'messages.purchase_sell_mismatch_exception',
-                            ['product' => $mismatch_name]
-                        );
-
-                        if ($stop_selling_expired) {
-                            $mismatch_error .= __('lang_v1.available_stock_expired');
-                        }
-                    } elseif ($mapping_type == 'stock_adjustment') {
-                        $mismatch_error = trans(
-                            'messages.purchase_stock_adjustment_mismatch_exception',
-                            ['product' => $mismatch_name]
-                        );
-                    } else {
-                        $mismatch_error = trans(
-                            'lang_v1.quantity_mismatch_exception',
-                            ['product' => $mismatch_name]
-                        );
-                    }
-
-                    $business_name = optional(Business::find($business['id']))->name;
-                    $location_name = optional(BusinessLocation::find($business['location_id']))->name;
-                    \Log::emergency($mismatch_error.' Business: '.$business_name.' Location: '.$location_name);
-                    throw new PurchaseSellMismatch($mismatch_error);
-                } else {
-                    //Mapping with no purchase line
-                    $purchase_sell_map[] = ['sell_line_id' => $line->id,
-                        'purchase_line_id' => 0,
-                        'quantity' => $qty_selling,
-                        'created_at' => \Carbon::now(),
-                        'updated_at' => \Carbon::now(),
-                    ];
-                }
-            }
-
-            //Insert the mapping
-            if (! empty($purchase_adjustment_map)) {
-                TransactionSellLinesPurchaseLines::insert($purchase_adjustment_map);
-            }
-            if (! empty($purchase_sell_map)) {
-                TransactionSellLinesPurchaseLines::insert($purchase_sell_map);
-            }
-        }
+        // PosInnova: the rules of what is taken from which purchase, and when it is refused (App\Utils\StockLinks)
+        StockLinks::link(is_array($business) ? $business : $business->toArray(), $transaction_lines, ['kind' => $mapping_type, 'good_after' => $good_after, 'line' => $purchase_line_id]);
     }
 
     /**
@@ -3873,142 +3676,16 @@ class TransactionUtil extends Util
         $business,
         $deleted_line_ids = []
     ) {
+        // PosInnova: each line once, whatever number of purchases it was taken from (App\Utils\StockLinks)
         if ($status_before == 'final' && $transaction->status == 'draft') {
-            //Get sell lines used for the transaction.
-            $sell_purchases = Transaction::join('transaction_sell_lines AS SL', 'transactions.id', '=', 'SL.transaction_id')
-                    ->join('transaction_sell_lines_purchase_lines as TSP', 'SL.id', '=', 'TSP.sell_line_id')
-                    ->where('transactions.id', $transaction->id)
-                    ->select('TSP.purchase_line_id', 'TSP.quantity', 'TSP.id')
-                    ->get()
-                    ->toArray();
-
-            //Included the deleted sell lines
-            if (! empty($deleted_line_ids)) {
-                $deleted_sell_purchases = TransactionSellLinesPurchaseLines::whereIn('sell_line_id', $deleted_line_ids)
-                            ->select('purchase_line_id', 'quantity', 'id')
-                            ->get()
-                            ->toArray();
-
-                $sell_purchases = $sell_purchases + $deleted_sell_purchases;
-            }
-
-            //TODO: Optimize the query to take our of loop.
-            $sell_purchase_ids = [];
-            if (! empty($sell_purchases)) {
-                //Decrease the quantity sold of products
-                foreach ($sell_purchases as $row) {
-                    PurchaseLine::where('id', $row['purchase_line_id'])
-                        ->decrement('quantity_sold', $row['quantity']);
-
-                    $sell_purchase_ids[] = $row['id'];
-                }
-
-                //Delete the lines.
-                TransactionSellLinesPurchaseLines::whereIn('id', $sell_purchase_ids)
-                    ->delete();
-            }
+            $ids = TransactionSellLine::where('transaction_id', $transaction->id)->pluck('id')->all();
+            StockLinks::release(array_merge($ids, (array) $deleted_line_ids));
         } elseif ($status_before == 'draft' && $transaction->status == 'final') {
-            $this->mapPurchaseSell($business, $transaction->sell_lines, 'purchase');
+            $this->mapPurchaseSell($business, $transaction->sell_lines()->get(), 'purchase');
         } elseif ($status_before == 'final' && $transaction->status == 'final') {
-            //Handle deleted line
-            if (! empty($deleted_line_ids)) {
-                $deleted_sell_purchases = TransactionSellLinesPurchaseLines::whereIn('sell_line_id', $deleted_line_ids)
-                            ->select('sell_line_id', 'quantity')
-                            ->get();
-                if (! empty($deleted_sell_purchases)) {
-                    foreach ($deleted_sell_purchases as $value) {
-                        $this->mapDecrementPurchaseQuantity($value->sell_line_id, $value->quantity);
-                    }
-                }
-            }
-
-            //Check for update quantity, new added rows, deleted rows.
-            $sell_purchases = Transaction::join('transaction_sell_lines AS SL', 'transactions.id', '=', 'SL.transaction_id')
-                    ->leftjoin('transaction_sell_lines_purchase_lines as TSP', 'SL.id', '=', 'TSP.sell_line_id')
-                    ->where('transactions.id', $transaction->id)
-                    ->select(
-                        'TSP.id as slpl_id',
-                        'TSP.purchase_line_id',
-                        'TSP.quantity AS tsp_quantity',
-                        'TSP.id as tsp_id',
-                        'SL.*'
-                    )
-                    ->get();
-
-            $deleted_sell_lines = [];
-            $new_sell_lines = [];
-            $processed_sell_lines = [];
-
-            foreach ($sell_purchases as $line) {
-                if (empty($line->slpl_id)) {
-                    $new_sell_lines[] = $line;
-                } else {
-                    //Skip if already processed.
-                    if (in_array($line->slpl_id, $processed_sell_lines)) {
-                        continue;
-                    }
-                    $processed_sell_lines[] = $line->slpl_id;
-
-                    $total_sold_entry = TransactionSellLinesPurchaseLines::where('sell_line_id', $line->id)
-                        ->select(DB::raw('SUM(quantity) AS quantity'))
-                        ->first();
-
-                    if ($total_sold_entry->quantity != $line->quantity) {
-                        if ($line->quantity > $total_sold_entry->quantity) {
-                            //If quantity is increased add it to new sell lines by decreasing tsp_quantity
-                            $line_temp = $line;
-                            $line_temp->quantity = $line_temp->quantity - $total_sold_entry->quantity;
-                            $new_sell_lines[] = $line_temp;
-                        } elseif ($line->quantity < $total_sold_entry->quantity) {
-                            $decrement_qty = $total_sold_entry->quantity - $line->quantity;
-
-                            $this->mapDecrementPurchaseQuantity($line->id, $decrement_qty);
-                        }
-                    }
-                }
-            }
-
-            //Add mapping for new sell lines and for incremented quantity
-            if (! empty($new_sell_lines)) {
-                $this->mapPurchaseSell($business, $new_sell_lines);
-            }
+            $this->mapPurchaseSell($business, StockLinks::saleEdited($transaction->id, (array) $deleted_line_ids));
         }
-    }
-
-    /**
-     * Decrease the purchase quantity from
-     * transaction_sell_lines_purchase_lines and purchase_lines.quantity_sold
-     *
-     * @param  int  $sell_line_id
-     * @param  int  $decrement_qty
-     * @return void
-     */
-    private function mapDecrementPurchaseQuantity($sell_line_id, $decrement_qty)
-    {
-        $sell_purchase_line = TransactionSellLinesPurchaseLines::where('sell_line_id', $sell_line_id)
-                                ->orderBy('id', 'desc')
-                                ->get();
-
-        foreach ($sell_purchase_line as $row) {
-            if ($row->quantity > $decrement_qty) {
-                PurchaseLine::where('id', $row->purchase_line_id)
-                    ->decrement('quantity_sold', $decrement_qty);
-
-                $row->quantity = $row->quantity - $decrement_qty;
-                $row->save();
-                $decrement_qty = 0;
-            } else {
-                // PosInnova: what this purchase gave, no more: a sale taken from two purchases used to give one of them too much back
-                PurchaseLine::where('id', $row->purchase_line_id)
-                    ->decrement('quantity_sold', $row->quantity);
-                $row->delete();
-            }
-
-            $decrement_qty = $decrement_qty - $row->quantity;
-            if ($decrement_qty <= 0) {
-                break;
-            }
-        }
+        StockLinks::forget();
     }
 
     /**
@@ -4025,18 +3702,7 @@ class TransactionUtil extends Util
             return true;
         }
 
-        $map_line = TransactionSellLinesPurchaseLines::whereIn('stock_adjustment_line_id', $line_ids)
-                            ->orderBy('id', 'desc')
-                            ->get();
-
-        foreach ($map_line as $row) {
-            PurchaseLine::where('id', $row->purchase_line_id)
-                ->decrement('quantity_adjusted', $row->quantity);
-        }
-
-        //Delete the tslp line.
-        TransactionSellLinesPurchaseLines::whereIn('stock_adjustment_line_id', $line_ids)
-            ->delete();
+        StockLinks::release((array) $line_ids, 'stock_adjustment_line_id');
 
         return true;
     }
@@ -4052,164 +3718,9 @@ class TransactionUtil extends Util
      */
     public function adjustMappingPurchaseSellAfterEditingPurchase($before_status, $transaction, $delete_purchase_lines)
     {
-        if ($before_status == 'received' && $transaction->status == 'received') {
-            //Check if there is some irregularities between purchase & sell and make appropiate adjustment.
-
-            //Get all purchase line having irregularities.
-            $purchase_lines = Transaction::join(
-                'purchase_lines AS PL',
-                'transactions.id',
-                '=',
-                'PL.transaction_id'
-            )
-                    ->join(
-                        'transaction_sell_lines_purchase_lines AS TSPL',
-                        'PL.id',
-                        '=',
-                        'TSPL.purchase_line_id'
-                    )
-                    ->groupBy('TSPL.purchase_line_id')
-                    ->where('transactions.id', $transaction->id)
-                    ->havingRaw('SUM(TSPL.quantity) > MAX(PL.quantity)')
-                    ->select(['TSPL.purchase_line_id AS id',
-                        DB::raw('SUM(TSPL.quantity) AS tspl_quantity'),
-                        DB::raw('MAX(PL.quantity) AS pl_quantity'),
-                    ])
-                    ->get()
-                    ->toArray();
-        } elseif ($before_status == 'received' && $transaction->status != 'received') {
-            //Delete sell for those & add new sell or throw error.
-            $purchase_lines = Transaction::join(
-                'purchase_lines AS PL',
-                'transactions.id',
-                '=',
-                'PL.transaction_id'
-            )
-                    ->join(
-                        'transaction_sell_lines_purchase_lines AS TSPL',
-                        'PL.id',
-                        '=',
-                        'TSPL.purchase_line_id'
-                    )
-                    ->groupBy('TSPL.purchase_line_id')
-                    ->where('transactions.id', $transaction->id)
-                    ->select(['TSPL.purchase_line_id AS id',
-                        DB::raw('MAX(PL.quantity) AS pl_quantity'),
-                    ])
-                    ->get()
-                    ->toArray();
-        } else {
-            return true;
-        }
-
-        //Get detail of purchase lines deleted
-        if (! empty($delete_purchase_lines)) {
-            $purchase_lines = $delete_purchase_lines->toArray() + $purchase_lines;
-        }
-
-        //All sell lines & Stock adjustment lines.
-        $sell_lines = [];
-        $stock_adjustment_lines = [];
-        foreach ($purchase_lines as $purchase_line) {
-            $tspl_quantity = isset($purchase_line['tspl_quantity']) ? $purchase_line['tspl_quantity'] : 0;
-            $pl_quantity = isset($purchase_line['pl_quantity']) ? $purchase_line['pl_quantity'] : $purchase_line['quantity'];
-
-            $extra_sold = abs($tspl_quantity - $pl_quantity);
-
-            //Decrease the quantity from transaction_sell_lines_purchase_lines or delete it if zero
-            $tspl = TransactionSellLinesPurchaseLines::where('purchase_line_id', $purchase_line['id'])
-                ->leftjoin(
-                    'transaction_sell_lines AS SL',
-                    'transaction_sell_lines_purchase_lines.sell_line_id',
-                    '=',
-                    'SL.id'
-                )
-                ->leftjoin(
-                    'stock_adjustment_lines AS SAL',
-                    'transaction_sell_lines_purchase_lines.stock_adjustment_line_id',
-                    '=',
-                    'SAL.id'
-                )
-                ->orderBy('transaction_sell_lines_purchase_lines.id', 'desc')
-                ->select(['SL.product_id AS sell_product_id',
-                    'SL.variation_id AS sell_variation_id',
-                    'SL.id AS sell_line_id',
-                    'SAL.product_id AS adjust_product_id',
-                    'SAL.variation_id AS adjust_variation_id',
-                    'SAL.id AS adjust_line_id',
-                    'transaction_sell_lines_purchase_lines.quantity',
-                    'transaction_sell_lines_purchase_lines.purchase_line_id', 'transaction_sell_lines_purchase_lines.id as tslpl_id', ])
-                ->get();
-
-            foreach ($tspl as $row) {
-                if ($row->quantity <= $extra_sold) {
-                    if (! empty($row->sell_line_id)) {
-                        $sell_lines[] = (object) ['id' => $row->sell_line_id,
-                            'quantity' => $row->quantity,
-                            'product_id' => $row->sell_product_id,
-                            'variation_id' => $row->sell_variation_id,
-                        ];
-                        PurchaseLine::where('id', $row->purchase_line_id)
-                            ->decrement('quantity_sold', $row->quantity);
-                    } else {
-                        $stock_adjustment_lines[] =
-                            (object) ['id' => $row->adjust_line_id,
-                                'quantity' => $row->quantity,
-                                'product_id' => $row->adjust_product_id,
-                                'variation_id' => $row->adjust_variation_id,
-                            ];
-                        PurchaseLine::where('id', $row->purchase_line_id)
-                            ->decrement('quantity_adjusted', $row->quantity);
-                    }
-
-                    $extra_sold = $extra_sold - $row->quantity;
-                    TransactionSellLinesPurchaseLines::where('id', $row->tslpl_id)->delete();
-                } else {
-                    if (! empty($row->sell_line_id)) {
-                        $sell_lines[] = (object) ['id' => $row->sell_line_id,
-                            'quantity' => $extra_sold,
-                            'product_id' => $row->sell_product_id,
-                            'variation_id' => $row->sell_variation_id,
-                        ];
-                        PurchaseLine::where('id', $row->purchase_line_id)
-                            ->decrement('quantity_sold', $extra_sold);
-                    } else {
-                        $stock_adjustment_lines[] =
-                            (object) ['id' => $row->adjust_line_id,
-                                'quantity' => $extra_sold,
-                                'product_id' => $row->adjust_product_id,
-                                'variation_id' => $row->adjust_variation_id,
-                            ];
-
-                        PurchaseLine::where('id', $row->purchase_line_id)
-                            ->decrement('quantity_adjusted', $extra_sold);
-                    }
-
-                    TransactionSellLinesPurchaseLines::where('id', $row->tslpl_id)->update(['quantity' => $row->quantity - $extra_sold]);
-
-                    $extra_sold = 0;
-                }
-
-                if ($extra_sold == 0) {
-                    break;
-                }
-            }
-        }
-
-        $business = Business::find($transaction->business_id)->toArray();
-        $business['location_id'] = $transaction->location_id;
-
-        //Allocate the sold lines to purchases.
-        if (! empty($sell_lines)) {
-            $sell_lines = (object) $sell_lines;
-            $this->mapPurchaseSell($business, $sell_lines, 'purchase');
-        }
-
-        //Allocate the stock adjustment lines to purchases.
-        if (! empty($stock_adjustment_lines)) {
-            $stock_adjustment_lines = (object) $stock_adjustment_lines;
-            $this->mapPurchaseSell($business, $stock_adjustment_lines, 'stock_adjustment');
-        }
+        // PosInnova: what was sold from lines that are gone, smaller now, or sent to another place is taken from
+        // other purchases of the place where it was sold (App\Utils\StockLinks)
+        StockLinks::afterPurchase($before_status, $transaction, $delete_purchase_lines);
     }
 
     /**
@@ -4512,29 +4023,19 @@ class TransactionUtil extends Util
      */
     public function getLotNumbersFromVariation($variation_id, $business_id, $location_id, $exclude_empty_lot = false)
     {
-        $query = PurchaseLine::join(
-            'transactions as T',
-            'purchase_lines.transaction_id',
-            '=',
-            'T.id'
-        )
-                                        ->where('T.business_id', $business_id)
-                                        ->where('T.location_id', $location_id)
-                                        ->where('purchase_lines.variation_id', $variation_id);
+        // PosInnova: the batches that are at this place (a bought line has its own), and that have arrived
+        $left = 'pl.quantity - pl.quantity_sold - pl.quantity_adjusted - pl.quantity_returned - COALESCE(pl.mfg_quantity_used, 0)';
+        $query = PurchaseLine::from('purchase_lines as pl')->join('transactions as t', 't.id', '=', 'pl.transaction_id')
+            ->where('t.business_id', $business_id)->where('t.status', 'received')->whereIn('t.type', StockBook::IN)
+            ->whereRaw(StockBook::BOUGHT_AT.' = ?', [$location_id])->where('pl.variation_id', $variation_id)
+            ->whereRaw($exclude_empty_lot ? "$left >= ".StockLinks::TINY : "$left >= 0");
 
         //If expiry is disabled
         if (request()->session()->get('business.enable_product_expiry') == 0) {
-            $query->whereNotNull('purchase_lines.lot_number');
-        }
-        if ($exclude_empty_lot) {
-            $query->whereRaw('(purchase_lines.quantity_sold + purchase_lines.quantity_adjusted + purchase_lines.quantity_returned) < purchase_lines.quantity');
-        } else {
-            $query->whereRaw('(purchase_lines.quantity_sold + purchase_lines.quantity_adjusted + purchase_lines.quantity_returned) <= purchase_lines.quantity');
+            $query->whereNotNull('pl.lot_number');
         }
 
-        $purchase_lines = $query->select('purchase_lines.id as purchase_line_id', 'lot_number', 'purchase_lines.exp_date as exp_date', DB::raw('(purchase_lines.quantity - (purchase_lines.quantity_sold + purchase_lines.quantity_adjusted + purchase_lines.quantity_returned)) AS qty_available'))->get();
-
-        return $purchase_lines;
+        return $query->select('pl.id as purchase_line_id', 'pl.lot_number', 'pl.exp_date', DB::raw("$left AS qty_available"))->get();
     }
 
     /**
@@ -4650,68 +4151,10 @@ class TransactionUtil extends Util
      */
     public function updateQuantitySoldFromSellLine($sell_line, $new_quantity, $old_quantity, $uf_number = true)
     {
-        $new_quantity = $uf_number ? $this->num_uf($new_quantity) : $new_quantity;
-        $old_quantity = $uf_number ? $this->num_uf($old_quantity) : $old_quantity;
-        $qty_difference = $new_quantity - $old_quantity;
-
-        if ($qty_difference != 0) {
-            $qty_left_to_update = $qty_difference;
-            $sell_line_purchase_lines = TransactionSellLinesPurchaseLines::where('sell_line_id', $sell_line->id)->get();
-
-            //Return from each purchase line
-            foreach ($sell_line_purchase_lines as $tslpl) {
-                //If differnce is +ve decrease quantity sold
-                if ($qty_difference > 0) {
-                    if ($tslpl->qty_returned < $tslpl->quantity) {
-                        //Quantity that can be returned from sell line purchase line
-                        $tspl_qty_left_to_return = $tslpl->quantity - $tslpl->qty_returned;
-
-                        $purchase_line = PurchaseLine::find($tslpl->purchase_line_id);
-                        if ($qty_left_to_update <= $tspl_qty_left_to_return) {
-                            if (! empty($purchase_line)) {
-                                $purchase_line->quantity_sold -= $qty_left_to_update;
-                                $purchase_line->save();
-                            }
-
-                            $tslpl->qty_returned += $qty_left_to_update;
-                            $tslpl->save();
-                            break;
-                        } else {
-                            if (! empty($purchase_line)) {
-                                $purchase_line->quantity_sold -= $tspl_qty_left_to_return;
-                                $purchase_line->save();
-                            }
-
-                            $tslpl->qty_returned += $tspl_qty_left_to_return;
-                            $tslpl->save();
-                            $qty_left_to_update -= $tspl_qty_left_to_return;
-                        }
-                    }
-                } //If differnce is -ve increase quantity sold
-                elseif ($qty_difference < 0) {
-                    $purchase_line = PurchaseLine::find($tslpl->purchase_line_id);
-
-                    if (! empty($purchase_line)) {
-                        $tspl_qty_to_return = $tslpl->qty_returned + $qty_left_to_update;
-                        if ($tspl_qty_to_return >= 0) {
-                            $purchase_line->quantity_sold -= $qty_left_to_update;
-                            $purchase_line->save();
-
-                            $tslpl->qty_returned += $qty_left_to_update;
-                            $tslpl->save();
-                            break;
-                        } else {
-                            $purchase_line->quantity_sold += $tslpl->quantity;
-                            $purchase_line->save();
-
-                            $tslpl->qty_returned = 0;
-                            $tslpl->save();
-                            $qty_left_to_update += $tslpl->quantity;
-                        }
-                    }
-                }
-            }
-        }
+        // PosInnova: call it after the quantity shown was changed (App\Utils\StockLinks)
+        $business = (array) DB::table('transactions as t')->join('business as b', 'b.id', '=', 't.business_id')->where('t.id', $sell_line->transaction_id)
+            ->first(['t.business_id as id', 't.location_id', 'b.accounting_method', 'b.pos_settings']);
+        StockLinks::returned($sell_line, (float) ($uf_number ? $this->num_uf($new_quantity) : $new_quantity), (float) ($uf_number ? $this->num_uf($old_quantity) : $old_quantity), $business);
     }
 
     /**
@@ -6883,12 +6326,12 @@ class TransactionUtil extends Util
                 $sell_line->quantity_returned = $quantity;
                 $sell_line->save();
 
-                //update quantity sold in corresponding purchase lines
-                $this->updateQuantitySoldFromSellLine($sell_line, $quantity, $quantity_before, false);
-
                 // Update quantity in variation location details
                 // PosInnova: back to the place it was sold from, as its links to the purchases are
                 $productUtil->updateProductQuantity(StockBook::lineAt($sell_line, $sell_return->location_id), $sell_line->product_id, $sell_line->variation_id, $quantity, $quantity_before, null, false);
+
+                //update quantity sold in corresponding purchase lines
+                $this->updateQuantitySoldFromSellLine($sell_line, $quantity, $quantity_before, false);
             }
         }
 

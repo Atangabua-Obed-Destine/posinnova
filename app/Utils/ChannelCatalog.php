@@ -211,7 +211,7 @@ class ChannelCatalog
         }
 
         $has_line_loc = \Illuminate\Support\Facades\Schema::hasColumn('purchase_lines', 'location_id');
-        $loc = $has_line_loc ? 'COALESCE(pl.location_id, t.location_id)' : 't.location_id';
+        $loc = $has_line_loc ? StockBook::BOUGHT_AT : 't.location_id';
         $left = '(pl.quantity - pl.quantity_sold - pl.quantity_adjusted - pl.quantity_returned)';
 
         $rows = DB::table('purchase_lines as pl')

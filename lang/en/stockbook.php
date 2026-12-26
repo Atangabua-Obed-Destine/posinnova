@@ -25,6 +25,7 @@ return [
     'correct' => 'Set the stock to :now',
     'count_say' => 'The program shows <b>:was</b>, the movements listed below add up to <b>:now</b>, and its purchases have <b>:left</b> left. Count the shelf, and press the button only if you find :now.',
     'count_row' => 'Its purchases have :left left. Count the shelf first.',
+    'paper_say' => 'An earlier repair added :n to them on paper, with no goods behind it.',
     'kept' => 'The stock shown is right. The mistake is in the history.',
     'kept_say' => 'The program shows <b>:was</b>, and the same is left on its purchases. The movements listed below add up to <b>:now</b> because of an old line with no goods behind it. There is nothing to change.',
     'kept_n' => '{1} 1 product is right, only its history is not: leave it as it is|[2,*] :n products are right, only their history is not: leave them as they are',
@@ -65,6 +66,16 @@ return [
     'pick' => 'Where does this product go?',
     'pick_say' => 'Its stock goes up at the place you choose.',
     'in_stock' => 'In stock',
+
+    // when goods cannot be taken from the purchases (App\Utils\StockLinks)
+    'short' => 'Not enough :product at :place: :qty missing.',
+    'short_expired' => 'Not enough :product at :place: :qty missing. The rest there has expired.',
+    'short_lot' => 'The batch chosen for :product at :place is too small: :qty missing. Choose another batch, or no batch.',
+    'already_out' => ':qty of :product already left :place, and no other purchase there covers it. Change that sale, transfer or adjustment first, or leave the quantity here.',
+    'return_gone' => 'The :product brought back to :place was sold again since: :qty missing. It cannot be taken out of the stock a second time.',
+    'nothing_left' => 'Nothing is left of this purchase line.',
+    'mended' => 'The purchases of :place had :qty less than the stock shown, from an older difference: they were put right so that it can be sold. The stock shown did not change.',
+    'paper_note' => 'Written by the program, on paper only: the purchases had less than the stock shown. No goods came in.',
     'no_place' => 'No place to choose.',
     'not_here' => 'not :place',
 ];

@@ -20,8 +20,9 @@ use Illuminate\Support\Facades\Schema;
  *  - returns: the place of the line that is returned;
  *  - goods a ward sends back to the pharmacy have no document of their own: they are read from the ward's requests.
  *
- * The movements are not proof enough by themselves: old repairs wrote opening stock on paper only, to give a sale something
- * to be taken from. What is left on the purchases is the second witness, and say() compares the three figures.
+ * The movements are not proof enough by themselves. What is left on the purchases is the second witness, and say()
+ * compares the three figures. Opening stock written on paper only, to give a sale something to be taken from
+ * (App\Utils\StockLinks), is not a movement: no goods came in.
  *
  * Reading never changes a quantity. correct() does, asked for by somebody who may, and it is written in the activity log.
  */
@@ -58,6 +59,8 @@ class StockBook
         $bought = DB::table('purchase_lines as pl')->join('transactions as t', 't.id', '=', 'pl.transaction_id')
             ->where('t.business_id', $business_id)->where('t.status', 'received')->whereIn('t.type', self::IN)
             ->selectRaw('t.type as kind, pl.variation_id as vid, '.self::BOUGHT_AT.' as loc, pl.quantity as q');
+
+        StockLinks::real($bought, 't.ref_no');
 
         $adjusted = DB::table('stock_adjustment_lines as al')->join('transactions as t', 't.id', '=', 'al.transaction_id')
             ->where('t.business_id', $business_id)->where('t.type', 'stock_adjustment')
@@ -134,14 +137,23 @@ class StockBook
         return round(array_sum(array_map(fn ($r) => (float) $r->q, self::movements($business_id, $vid, $location_id))), 4);
     }
 
-    /** What is left of what came in at a place (bought less sold, adjusted, sent back, used), per product: [variation => quantity]. */
-    public static function left(int $business_id, int $location_id, ?int $vid = null): array
+    /** What is left of what came in at a place (bought less sold, adjusted, sent back, used), per product: [variation => quantity]. $now: what others have just saved too. */
+    public static function left(int $business_id, int $location_id, ?int $vid = null, bool $now = false): array
     {
         return DB::table('purchase_lines as pl')->join('transactions as t', 't.id', '=', 'pl.transaction_id')->where('t.business_id', $business_id)
             ->where(fn ($q) => $q->where(fn ($w) => $w->where('t.status', 'received')->whereIn('t.type', self::IN))->orWhere(fn ($w) => $w->where('t.type', 'purchase_return')->whereNull('t.return_parent_id')))
-            ->whereRaw(self::BOUGHT_AT.' = ?', [$location_id])->when($vid, fn ($q) => $q->where('pl.variation_id', $vid))
+            ->whereRaw(self::BOUGHT_AT.' = ?', [$location_id])->when($vid, fn ($q) => $q->where('pl.variation_id', $vid))->when($now, fn ($q) => $q->sharedLock())
             ->groupBy('pl.variation_id')->selectRaw('pl.variation_id as v, SUM(pl.quantity - pl.quantity_sold - pl.quantity_adjusted - pl.quantity_returned - COALESCE(pl.mfg_quantity_used, 0)) as q')
             ->pluck('q', 'v')->map(fn ($q) => round((float) $q, 4))->all();
+    }
+
+    /** What was written on paper only at a place, to give sales something to be taken from, per product: [variation => quantity]. */
+    public static function paper(int $business_id, int $location_id, ?int $vid = null): array
+    {
+        return DB::table('purchase_lines as pl')->join('transactions as t', 't.id', '=', 'pl.transaction_id')->where('t.business_id', $business_id)->where('t.type', 'opening_stock')->where('t.status', 'received')
+            ->where(fn ($q) => $q->where('t.ref_no', 'like', StockLinks::PAPER[0])->orWhere('t.ref_no', 'like', StockLinks::PAPER[1]))
+            ->whereRaw(self::BOUGHT_AT.' = ?', [$location_id])->when($vid, fn ($q) => $q->where('pl.variation_id', $vid))
+            ->groupBy('pl.variation_id')->selectRaw('pl.variation_id as v, SUM(pl.quantity) as q')->pluck('q', 'v')->map(fn ($q) => round((float) $q, 4))->all();
     }
 
     /**
@@ -149,16 +161,17 @@ class StockBook
      *  'same'  it matches its history;
      *  'kept'  its purchases agree with it: the mistake is in the history, the quantity stays;
      *  'fix'   history and purchases agree against it: it can be put right;
-     *  'count' the three differ: only the shelf can tell.
+     *  'count' the three differ: only the shelf can tell. So it is when purchases filled up on paper agree with it: they
+     *          were made to ($paper: that quantity, if any).
      */
-    public static function say(float $stock, float $right, float $left): string
+    public static function say(float $stock, float $right, float $left, float $paper = 0): string
     {
         $eq = fn ($a, $b) => abs($a - $b) < self::TINY;
         if ($eq($stock, $right)) {
             return 'same';
         }
         if ($eq($stock, $left)) {
-            return 'kept';
+            return $paper < self::TINY ? 'kept' : 'count';
         }
 
         // a history below zero lacks something that came in: never put a stock there by itself
@@ -190,7 +203,7 @@ class StockBook
     /**
      * Every stocked product of a place with its totals per kind of movement ('in' and 'out' figures are positive), what
      * they add up to, the quantity kept, what is left on the purchases and what to think of it (say()): product_id,
-     * variation_id, name, sku, unit, sums[kind], right, stock, left, say. Only the ones that do not agree, unless $all.
+     * variation_id, name, sku, unit, sums[kind], right, stock, left, paper, say. Only the ones that do not agree, unless $all.
      */
     public static function place(int $business_id, int $location_id, ?int $vid = null, bool $all = false): array
     {
@@ -207,6 +220,7 @@ class StockBook
             ->groupBy('v.id', 'p.id', 'p.name', 'p.type', 'p.sku', 'v.sub_sku', 'pv.name', 'v.name', 'u.short_name')->orderBy('p.name')
             ->selectRaw('v.id as variation_id, p.id as product_id, p.name as product, p.type, p.sku, v.sub_sku, pv.name as pv, v.name as v, u.short_name as unit, SUM(d.qty_available) as stock')->get();
         $left = self::left($business_id, $location_id, $vid);
+        $paper = self::paper($business_id, $location_id, $vid);
         $out = [];
         foreach ($rows as $r) {
             $s = $sums[$r->variation_id] ?? [];
@@ -217,7 +231,8 @@ class StockBook
             $out[] = ['variation_id' => (int) $r->variation_id, 'product_id' => (int) $r->product_id,
                 'name' => $r->type === 'variable' ? trim($r->product.' - '.$r->pv.' - '.$r->v) : $r->product, 'sku' => $r->type === 'variable' ? $r->sub_sku : $r->sku,
                 'unit' => (string) $r->unit, 'sums' => $s, 'right' => $right, 'stock' => (float) $r->stock,
-                'left' => $left[$r->variation_id] ?? 0.0, 'say' => self::say((float) $r->stock, $right, $left[$r->variation_id] ?? 0.0), ];
+                'left' => $left[$r->variation_id] ?? 0.0, 'paper' => $paper[$r->variation_id] ?? 0.0,
+                'say' => self::say((float) $r->stock, $right, $left[$r->variation_id] ?? 0.0, $paper[$r->variation_id] ?? 0.0), ];
         }
 
         return $out;
@@ -255,7 +270,7 @@ class StockBook
             $kept = VariationLocationDetails::where('variation_id', $v->id)->where('location_id', $location_id)->orderBy('id')->lockForUpdate()->get();
             $before = round((float) $kept->sum('qty_available'), 4);
             $right = self::sum($business_id, (int) $v->id, $location_id);
-            $say = self::say($before, $right, self::left($business_id, $location_id, (int) $v->id)[$v->id] ?? 0.0);
+            $say = self::say($before, $right, self::left($business_id, $location_id, (int) $v->id)[$v->id] ?? 0.0, self::paper($business_id, $location_id, (int) $v->id)[$v->id] ?? 0.0);
             if ($say === 'kept' || ($say === 'same' && $kept->count() < 2)) {
                 return null;
             }
@@ -272,6 +287,8 @@ class StockBook
                 AuditLog::write($product, 'stock_corrected', __('stockbook.log', ['place' => $place, 'was' => $u->num_f($before, false, null, true), 'now' => $u->num_f($right, false, null, true)]),
                     ['name' => $product->name, 'sku' => $v->sub_sku ?: $product->sku, 'location_id' => $location_id, 'was' => $before, 'now' => $right], $business_id);
             }
+
+            StockLinks::agree($business_id, $location_id, (int) $v->product_id, (int) $v->id);
 
             return [$before, $right];
         });

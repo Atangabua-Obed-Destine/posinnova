@@ -1525,6 +1525,8 @@ class ReportController extends Controller
 
         //Return the details in ajax call
         if ($request->ajax()) {
+            // PosInnova: where the goods are (a bought line has its own place), once they have arrived
+            $at = str_replace('pl.', 'purchase_lines.', \App\Utils\StockBook::BOUGHT_AT);
             $query = PurchaseLine::leftjoin(
                 'transactions as t',
                 'purchase_lines.transaction_id',
@@ -1549,9 +1551,10 @@ class ReportController extends Controller
                                 '=',
                                 'pv.id'
                             )
-                            ->leftjoin('business_locations as l', 't.location_id', '=', 'l.id')
+                            ->leftjoin('business_locations as l', DB::raw($at), '=', 'l.id')
                             ->leftjoin('units as u', 'p.unit_id', '=', 'u.id')
                             ->where('t.business_id', $business_id)
+                            ->where('t.status', 'received')->whereIn('t.type', \App\Utils\StockBook::IN)
                             //->whereNotNull('p.expiry_period')
                             //->whereNotNull('p.expiry_period_type')
                             //->whereNotNull('exp_date')
@@ -1561,12 +1564,12 @@ class ReportController extends Controller
             $permitted_locations = auth()->user()->permitted_locations();
 
             if ($permitted_locations != 'all') {
-                $query->whereIn('t.location_id', $permitted_locations);
+                $query->whereIn(DB::raw($at), $permitted_locations);
             }
 
             if (! empty($request->input('location_id'))) {
                 $location_id = $request->input('location_id');
-                $query->where('t.location_id', $location_id)
+                $query->where(DB::raw($at), $location_id)
                         //If filter by location then hide products not available in that location
                         ->join('product_locations as pl', 'pl.product_id', '=', 'p.id')
                         ->where(function ($q) use ($location_id) {
@@ -1606,7 +1609,7 @@ class ReportController extends Controller
                 'mfg_date',
                 'exp_date',
                 'u.short_name as unit',
-                DB::raw('SUM(COALESCE(quantity, 0) - COALESCE(quantity_sold, 0) - COALESCE(quantity_adjusted, 0) - COALESCE(quantity_returned, 0)) as stock_left'),
+                DB::raw('SUM(COALESCE(quantity, 0) - COALESCE(quantity_sold, 0) - COALESCE(quantity_adjusted, 0) - COALESCE(quantity_returned, 0) - COALESCE(mfg_quantity_used, 0)) as stock_left'),
                 't.ref_no',
                 't.id as transaction_id',
                 'purchase_lines.id as purchase_line_id',
@@ -1615,7 +1618,8 @@ class ReportController extends Controller
             ->having('stock_left', '>', 0)
             ->groupBy('purchase_lines.variation_id')
             ->groupBy('purchase_lines.exp_date')
-            ->groupBy('purchase_lines.lot_number');
+            ->groupBy('purchase_lines.lot_number')
+            ->groupBy(DB::raw($at));
 
             return Datatables::of($report)
                 ->editColumn('product', function ($row) {
@@ -2337,25 +2341,30 @@ class ReportController extends Controller
                         '=',
                         'tspl.purchase_line_id'
                     )
-                    ->join('transactions as t', 'pl.transaction_id', '=', 't.id');
+                    ->join('transactions as t', 'pl.transaction_id', '=', 't.id')
+                    ->where('t.status', 'received')->whereIn('t.type', \App\Utils\StockBook::IN);
 
+            // PosInnova: where the goods are (a bought line has its own place), once they have arrived
+            $at = \App\Utils\StockBook::BOUGHT_AT;
+            $at2 = str_replace(['pl.', 't.'], ['pls.', 't2.'], $at);
+            $arrived = " LEFT JOIN transactions as t2 on pls.transaction_id=t2.id WHERE t2.status='received' AND t2.type IN ('".implode("','", \App\Utils\StockBook::IN)."') AND ";
             $permitted_locations = auth()->user()->permitted_locations();
-            $location_filter = 'WHERE ';
+            $location_filter = $arrived;
 
             if ($permitted_locations != 'all') {
-                $query->whereIn('t.location_id', $permitted_locations);
+                $query->whereIn(DB::raw($at), $permitted_locations);
 
                 $locations_imploded = implode(', ', $permitted_locations);
-                $location_filter = " LEFT JOIN transactions as t2 on pls.transaction_id=t2.id WHERE t2.location_id IN ($locations_imploded) AND ";
+                $location_filter = $arrived."$at2 IN ($locations_imploded) AND ";
             }
 
             if (! empty($request->input('location_id'))) {
-                $location_id = $request->input('location_id');
-                $query->where('t.location_id', $location_id)
+                $location_id = (int) $request->input('location_id');
+                $query->where(DB::raw($at), $location_id)
                     //If filter by location then hide products not available in that location
                     ->ForLocation($location_id);
 
-                $location_filter = "LEFT JOIN transactions as t2 on pls.transaction_id=t2.id WHERE t2.location_id=$location_id AND ";
+                $location_filter = $arrived."$at2 = $location_id AND ";
             }
 
             if (! empty($request->input('category_id'))) {
@@ -4798,7 +4807,7 @@ class ReportController extends Controller
             ->leftJoin('units as u', 'p.unit_id', '=', 'u.id')
             ->leftJoin('categories as c', 'p.category_id', '=', 'c.id')
             ->where('t.business_id', $business_id)
-            ->where('t.type', 'purchase')
+            ->where('t.status', 'received')->whereIn('t.type', \App\Utils\StockBook::IN) // PosInnova: as the page shows
             ->whereNotNull('purchase_lines.exp_date')
             ->whereRaw('(purchase_lines.quantity - purchase_lines.quantity_sold - purchase_lines.quantity_adjusted - purchase_lines.quantity_returned) > 0')
             ->select(
@@ -4814,8 +4823,9 @@ class ReportController extends Controller
             );
 
         $permitted_locations = auth()->user()->permitted_locations();
-        if ($permitted_locations !== 'all') { $query->whereIn('t.location_id', $permitted_locations); }
-        if ($lid = $request->get('location_id')) { $query->where('t.location_id', $lid); }
+        $at = DB::raw(str_replace('pl.', 'purchase_lines.', \App\Utils\StockBook::BOUGHT_AT)); // where the goods are
+        if ($permitted_locations !== 'all') { $query->whereIn($at, $permitted_locations); }
+        if ($lid = $request->get('location_id')) { $query->where($at, $lid); }
         if ($cat = $request->get('category_id')) { $query->where('p.category_id', $cat); }
         if ($exp = $request->get('expiry_period')) {
             $date = match($exp) {

@@ -1280,6 +1280,8 @@ class Util
                 $prev_line->location_id = $location_id;
                 $prev_line->quantity = $line['quantity'];
                 $prev_line->save();
+            } elseif ($adjust_stock) {
+                StockLinks::lineWas($prev_line->id, (float) $prev_line->quantity);
             }
 
             $difference = $prev_line->quantity - $line['quantity'];
@@ -1287,10 +1289,7 @@ class Util
                 //Update stock in variation location details table.
                 //Adjust Quantity in variations location table
                 if ($adjust_stock) {
-                    VariationLocationDetails::where('variation_id', $line['variation_id'])
-                        ->where('product_id', $line['product_id'])
-                        ->where('location_id', $location_id)
-                        ->increment('qty_available', $difference);
+                    (new ProductUtil())->updateProductQuantity($location_id, $line['product_id'], $line['variation_id'], $difference, 0, null, false);
                 }
 
                 //Update the child line quantity

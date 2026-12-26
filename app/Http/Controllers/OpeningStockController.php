@@ -58,10 +58,11 @@ class OpeningStockController extends Controller
                             ->first();
         if (! empty($product) && $product->enable_stock == 1) {
             //Get Opening Stock Transactions for the product if exists
-            $transactions = Transaction::where('business_id', $business_id)
+            // PosInnova: not the lines written on paper to put old stock right (App\Utils\StockLinks): no goods came in
+            $transactions = \App\Utils\StockLinks::real(Transaction::where('business_id', $business_id))
                                 ->where('opening_stock_product_id', $product_id)
                                 ->where('type', 'opening_stock')
-                                ->with(['purchase_lines'])
+                                ->with(['purchase_lines' => fn ($q) => $q->where('product_id', $product_id)]) // a stock count's document holds other products too
                                 ->get();
 
             $purchases = [];
@@ -190,7 +191,7 @@ class OpeningStockController extends Controller
                 $transaction_date = request()->session()->get('financial_year.start');
                 $transaction_date = \Carbon::createFromFormat('Y-m-d', $transaction_date)->toDateTimeString();
 
-                DB::beginTransaction();
+                \App\Utils\StockLinks::begin(array_map(fn ($v) => ['variation_id' => $v], $product->variations->pluck('id')->all()));
 
                 //$key_os is the location_id
                 foreach ($opening_stocks as $location_id => $value) {
@@ -245,12 +246,9 @@ class OpeningStockController extends Controller
                                     //Quantity = remaining + used
                                     $qty_remaining = $qty_remaining + $purchase_line->quantity_used;
 
-                                    if ($qty_remaining != 0) {
-                                        //Calculate transaction total
-                                        $old_qty = $purchase_line->quantity;
-
-                                        $this->productUtil->updateProductQuantity($location_id, $product->id, $vid, $qty_remaining, $old_qty, null, false);
-                                    }
+                                    // PosInnova: also when it is 0 now: the stock shown used to keep it
+                                    $old_qty = $purchase_line->quantity;
+                                    $this->productUtil->updateProductQuantity($location_id, $product->id, $vid, $qty_remaining, $old_qty, null, false);
                                 } else {
                                     if ($qty_remaining != 0) {
 
@@ -301,7 +299,7 @@ class OpeningStockController extends Controller
                                 $purchase_total = 0;
                                 $updated_purchase_line_ids = [];
                                 foreach ($purchase_lines as $purchase_line) {
-                                    $purchase_total = $purchase_line->purchase_price_inc_tax * $purchase_line->quantity;
+                                    $purchase_total += $purchase_line->purchase_price_inc_tax * $purchase_line->quantity;
                                     $updated_purchase_line_ids[] = $purchase_line->id;
                                 }
 
@@ -310,6 +308,8 @@ class OpeningStockController extends Controller
                                     ->where('location_id', $location_id)
                                     ->find($t_id);
 
+                                // PosInnova: a stock count's document holds other products too: they stay as they are
+                                $purchase_total += (float) PurchaseLine::where('transaction_id', $transaction->id)->where('product_id', '<>', $product->id)->sum(DB::raw('purchase_price_inc_tax * quantity'));
                                 $transaction->total_before_tax = $purchase_total;
                                 $transaction->final_total = $purchase_total;
 
@@ -322,6 +322,7 @@ class OpeningStockController extends Controller
                                 $delete_purchase_line_ids = [];
                                 $delete_purchase_lines = null;
                                 $delete_purchase_lines = PurchaseLine::where('transaction_id', $transaction->id)
+                                            ->where('product_id', $product->id)
                                             ->whereNotIn('id', $updated_purchase_line_ids)
                                             ->get();
 
@@ -351,11 +352,11 @@ class OpeningStockController extends Controller
                         }
 
                         //Delete transaction if all purchase line quantity is 0 (Only if transaction exists)
-                        $delete_transactions = Transaction::where('type', 'opening_stock')
+                        $delete_transactions = \App\Utils\StockLinks::real(Transaction::where('type', 'opening_stock'))
                             ->where('business_id', $business_id)
                             ->where('opening_stock_product_id', $product->id)
                             ->where('location_id', $location_id)
-                            ->with(['purchase_lines'])
+                            ->with(['purchase_lines' => fn ($q) => $q->where('product_id', $product->id)])
                             ->whereNotIn('id', $updated_transaction_ids)
                             ->get();
 
@@ -371,6 +372,13 @@ class OpeningStockController extends Controller
                                 //Update mapping of purchase & Sell.
                                 $this->transactionUtil->adjustMappingPurchaseSellAfterEditingPurchase('received', $delete_transaction, $delete_purchase_lines);
 
+                                // PosInnova: a stock count's document stays, with its other products
+                                $rest = PurchaseLine::where('transaction_id', $delete_transaction->id);
+                                if ($rest->exists()) {
+                                    $worth = (float) $rest->sum(DB::raw('purchase_price_inc_tax * quantity'));
+                                    $delete_transaction->update(['total_before_tax' => $worth, 'final_total' => $worth, 'opening_stock_product_id' => PurchaseLine::where('transaction_id', $delete_transaction->id)->value('product_id')]);
+                                    continue;
+                                }
                                 $delete_transaction->delete();
                             }
                         }

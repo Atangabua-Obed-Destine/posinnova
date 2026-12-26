@@ -365,7 +365,6 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::get('/sells/pos/get-featured-products/{location_id}', [SellPosController::class, 'getFeaturedProducts']);
     Route::get('/sells/pos/get-variation-location-qty/{variation_id}/{location_id}', [SellPosController::class, 'getVariationLocationQty']);
     Route::get('/sells/pos/get-variation-locations/{variation_id}', [SellPosController::class, 'getVariationLocations']);
-    Route::get('/reset-mapping', [SellController::class, 'resetMapping']);
     // pos display screen route
     Route::get('/customer-display', [SellPosController::class, 'posDisplay'])->name('pos_display');
     Route::get('/customer-display/details', [SellPosController::class, 'posDisplayDetails'])->name('pos_display_details');

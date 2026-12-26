@@ -354,7 +354,7 @@ class SellReturnController extends Controller
 
                 $user_id = $request->session()->get('user.id');
 
-                DB::beginTransaction();
+                \App\Utils\StockLinks::begin([], [$input['transaction_id'] ?? 0]);
 
                 $sell_return = $this->transactionUtil->addSellReturn($input, $business_id, $user_id);
 
@@ -476,7 +476,7 @@ class SellReturnController extends Controller
             try {
                 $business_id = request()->session()->get('user.business_id');
                 //Begin transaction
-                DB::beginTransaction();
+                \App\Utils\StockLinks::begin([], [$id]);
 
                 $query = Transaction::where('id', $id)
                     ->where('business_id', $business_id)
@@ -497,17 +497,16 @@ class SellReturnController extends Controller
 
                     foreach ($sell_lines as $sell_line) {
                         if ($sell_line->quantity_returned > 0) {
-                            $quantity = 0;
-                            $quantity_before = $this->transactionUtil->num_f($sell_line->quantity_returned);
+                            $quantity_before = (float) $sell_line->quantity_returned; // PosInnova: the quantity itself, not as it is printed
 
                             $sell_line->quantity_returned = 0;
                             $sell_line->save();
 
-                            //update quantity sold in corresponding purchase lines
-                            $this->transactionUtil->updateQuantitySoldFromSellLine($sell_line, 0, $quantity_before);
-
                             // Update quantity in variation location details
-                            $this->productUtil->updateProductQuantity(\App\Utils\StockBook::lineAt($sell_line, $sell_return->location_id), $sell_line->product_id, $sell_line->variation_id, 0, $quantity_before);
+                            $this->productUtil->updateProductQuantity(\App\Utils\StockBook::lineAt($sell_line, $sell_return->location_id), $sell_line->product_id, $sell_line->variation_id, 0, $quantity_before, null, false);
+
+                            //update quantity sold in corresponding purchase lines
+                            $this->transactionUtil->updateQuantitySoldFromSellLine($sell_line, 0, $quantity_before, false);
                         }
                     }
 

@@ -67,12 +67,58 @@ class BranchTransfers
     }
 
     /**
+     * The receiving record holds what was sent, product by product: a transfer edited before it was sent could have lost
+     * a line there, and the branch would then have more in stock than it can sell. Nothing was received yet.
+     */
+    private static function level(Transaction $sell, Transaction $purchase): void
+    {
+        $sent = $sell->sell_lines()->get()->groupBy('variation_id');
+        $there = $purchase->purchase_lines()->get()->groupBy('variation_id');
+        foreach ($there as $v => $lines) {
+            $over = round($lines->sum('quantity') - (isset($sent[$v]) ? $sent[$v]->sum('quantity') : 0), 4);
+            foreach ($lines->reverse() as $l) {
+                if ($over < StockLinks::TINY) {
+                    break;
+                }
+                $n = min($over, (float) $l->quantity);
+                $over = round($over - $n, 4);
+                $n < (float) $l->quantity ? $l->update(['quantity' => $l->quantity - $n]) : $l->delete();
+            }
+        }
+        foreach ($sent as $v => $lines) {
+            $short = round($lines->sum('quantity') - (isset($there[$v]) ? $there[$v]->sum('quantity') : 0), 4);
+            if ($short >= StockLinks::TINY) {
+                $l = isset($there[$v]) ? $there[$v]->first() : null;
+                $l ? $l->update(['quantity' => $l->quantity + $short]) : $purchase->purchase_lines()->create(['product_id' => $lines->first()->product_id, 'variation_id' => $v,
+                    'quantity' => $short, 'purchase_price' => $lines->first()->unit_price, 'purchase_price_inc_tax' => $lines->first()->unit_price, 'item_tax' => 0, 'tax_id' => null, ]);
+            }
+        }
+        $purchase->unsetRelation('purchase_lines');
+        $sell->unsetRelation('sell_lines');
+    }
+
+    /** Sent and received at the same moment: out of one branch, into the other. */
+    public static function move(Transaction $sell, Transaction $purchase, ProductUtil $pu, TransactionUtil $tu, array $business): void
+    {
+        self::level($sell, $purchase);
+        foreach ($sell->sell_lines as $line) {
+            $pu->updateProductQuantity($sell->location_id, $line->product_id, $line->variation_id, 0, $line->quantity, null, false);
+            $pu->updateProductQuantity($purchase->location_id, $line->product_id, $line->variation_id, $line->quantity, 0, null, false);
+        }
+        $purchase->status = 'received'; // before the next line, which passes over a purchase that has not arrived
+        $pu->adjustStockOverSelling($purchase);
+        self::sellHere($purchase);
+        $tu->mapPurchaseSell(['location_id' => $sell->location_id] + $business, $sell->sell_lines, 'purchase');
+    }
+
+    /**
      * The goods leave the sending branch: its stock goes down and the cost is taken from its purchases (as a
      * sale would). The receiving record waits 'in_transit'.
      */
     public static function dispatch(Transaction $sell, Transaction $purchase, ProductUtil $pu, TransactionUtil $tu, array $business): void
     {
-        $sell->loadMissing(['sell_lines', 'sell_lines.product']);
+        self::level($sell, $purchase);
+        $sell->load(['sell_lines', 'sell_lines.product']);
         foreach ($sell->sell_lines as $line) {
             if ($line->product && $line->product->enable_stock) {
                 $pu->decreaseProductQuantity($line->product_id, $line->variation_id, $sell->location_id, $line->quantity);
@@ -89,7 +135,8 @@ class BranchTransfers
     /** The receiving branch confirms: the goods enter its stock. A note (something missing, damaged) is kept. */
     public static function receive(Transaction $sell, Transaction $purchase, ProductUtil $pu, ?string $note = null, $user = null): void
     {
-        $sell->loadMissing(['sell_lines', 'sell_lines.product']);
+        self::level($sell, $purchase); // one that was on the road already
+        $sell->load(['sell_lines', 'sell_lines.product']);
         foreach ($sell->sell_lines as $line) {
             if ($line->product && $line->product->enable_stock) {
                 $pu->updateProductQuantity($purchase->location_id, $line->product_id, $line->variation_id, $line->quantity, 0, null, false);

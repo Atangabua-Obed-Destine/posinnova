@@ -148,7 +148,7 @@ class DepartmentIssueController extends Controller
                 return redirect()->back()->with('status', ['success' => 0, 'msg' => __('lang_v1.invalid_department')]);
             }
 
-            DB::beginTransaction();
+            \App\Utils\StockLinks::begin((array) $request->input('products', []));
 
             $user_id = $request->session()->get('user.id');
             $products = $request->input('products');
@@ -222,20 +222,14 @@ class DepartmentIssueController extends Controller
 
             // Decrement stock only if no approval required
             if ($status === 'final') {
-                foreach ($products as $product) {
-                    if (! empty($product['enable_stock'])) {
-                        $decrease_qty = $this->productUtil->num_uf($product['quantity']);
-                        if (! empty($product['base_unit_multiplier'])) {
-                            $decrease_qty = $decrease_qty * $product['base_unit_multiplier'];
-                        }
-                        $this->productUtil->decreaseProductQuantity(
-                            $product['product_id'],
-                            $product['variation_id'],
-                            $issue->location_id,
-                            $decrease_qty
-                        );
-                    }
+                $given = $issue->sell_lines()->get();
+                foreach ($given as $line) {
+                    $this->productUtil->decreaseProductQuantity($line->product_id, $line->variation_id, $issue->location_id, $line->quantity);
                 }
+                // PosInnova: and taken from the purchases, as a sale is: it used to leave the shelf only
+                $business = \App\Business::find($business_id);
+                $this->transactionUtil->mapPurchaseSell(['id' => $business_id, 'accounting_method' => $business->accounting_method, 'location_id' => $issue->location_id,
+                    'pos_settings' => $business->pos_settings, ], $given, 'purchase', false);
             }
 
             DB::commit();
@@ -308,7 +302,7 @@ class DepartmentIssueController extends Controller
         try {
             $business_id = request()->user()->business_id;
 
-            DB::beginTransaction();
+            \App\Utils\StockLinks::begin([], [$id]);
 
             $issue = Transaction::with('sell_lines')
                 ->where('business_id', $business_id)
@@ -325,16 +319,13 @@ class DepartmentIssueController extends Controller
 
             // Restore stock if it was finalized
             if ($issue->status === 'final') {
+                \App\Utils\StockLinks::release($issue->sell_lines->pluck('id')->all()); // PosInnova: back to the purchases it was taken from
                 foreach ($issue->sell_lines as $line) {
-                    $qty = $line->quantity;
-                    if (! empty($line->base_unit_multiplier)) {
-                        $qty = $qty * $line->base_unit_multiplier;
-                    }
                     $this->productUtil->updateProductQuantity(
                         $issue->location_id,
                         $line->product_id,
                         $line->variation_id,
-                        $qty,
+                        $line->quantity,
                         0,
                         null,
                         false

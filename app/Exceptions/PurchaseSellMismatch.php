@@ -4,7 +4,8 @@ namespace App\Exceptions;
 
 use Exception;
 
-class PurchaseSellMismatch extends Exception
+/** Stock that is not there: a refusal like the others (RefusedEntry), its message is written for the user. */
+class PurchaseSellMismatch extends RefusedEntry
 {
     /**
      * Create a new authentication exception.

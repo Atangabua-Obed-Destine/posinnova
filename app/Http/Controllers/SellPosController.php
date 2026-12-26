@@ -525,7 +525,8 @@ class SellPosController extends Controller
                 $earliest = DB::table('purchase_lines as pl')
                     ->join('transactions as t', 'pl.transaction_id', '=', 't.id')
                     ->where('t.business_id', $business_id)
-                    ->where('t.location_id', $location_id)
+                    ->where('t.status', 'received')
+                    ->whereRaw(\App\Utils\StockBook::BOUGHT_AT.' = ?', [$location_id])
                     ->whereIn('pl.variation_id', array_keys($vars))
                     ->whereNotNull('pl.exp_date')
                     ->whereDate('pl.exp_date', '>=', \Carbon\Carbon::today())
@@ -739,7 +740,7 @@ class SellPosController extends Controller
                 ];
                 $invoice_total = $this->productUtil->calculateInvoiceTotal($input['products'], $input['tax_rate_id'], $discount);
 
-                DB::beginTransaction();
+                \App\Utils\StockLinks::begin($input['products']);
 
                 if (empty($request->input('transaction_date'))) {
                     $input['transaction_date'] = \Carbon::now();
@@ -916,11 +917,7 @@ class SellPosController extends Controller
                     }
                     //update product stock
                     foreach ($input['products'] as $product) {
-                        $decrease_qty = $this->productUtil
-                            ->num_uf($product['quantity']);
-                        if (!empty($product['base_unit_multiplier'])) {
-                            $decrease_qty = $decrease_qty * $product['base_unit_multiplier'];
-                        }
+                        $decrease_qty = $this->productUtil->lineQuantity($product);
 
                         // Multi-location sale: deduct stock from the line's own location
                         $line_loc_id = !empty($product['location_id'])
@@ -1599,8 +1596,8 @@ class SellPosController extends Controller
                 'pv.id'
             )
             ->leftjoin('variation_location_details AS vld', function ($join) use ($location_id) {
-                $join->on('variations.id', '=', 'vld.variation_id')
-                    ->where('vld.location_id', '=', $location_id);
+                $join->on('variations.id', '=', 'vld.variation_id') // PosInnova: at the place the line is sold from
+                    ->on('vld.location_id', '=', DB::raw('COALESCE(transaction_sell_lines.location_id, '.(int) $location_id.')'));
             })
             ->leftjoin('units', 'units.id', '=', 'p.unit_id')
             ->leftjoin('units as u', 'p.secondary_unit_id', '=', 'u.id')
@@ -1666,7 +1663,7 @@ class SellPosController extends Controller
                     //Add available lot numbers for dropdown to sell lines
                     $lot_numbers = [];
                     if (request()->session()->get('business.enable_lot_number') == 1 || request()->session()->get('business.enable_product_expiry') == 1) {
-                        $lot_number_obj = $this->transactionUtil->getLotNumbersFromVariation($value->variation_id, $business_id, $location_id);
+                        $lot_number_obj = $this->transactionUtil->getLotNumbersFromVariation($value->variation_id, $business_id, $value->location_id ?: $location_id);
                         foreach ($lot_number_obj as $lot_number) {
                             //If lot number is selected added ordered quantity to lot quantity available
                             if ($value->lot_no_line_id == $lot_number->purchase_line_id) {
@@ -1987,6 +1984,13 @@ class SellPosController extends Controller
 
                 $sales_order_ids = $transaction_before->sales_order_ids ?? [];
 
+                //PosInnova: what a customer brought back is counted on this sale as it is: the edit page refuses, and so does this
+                if ($transaction_before->type == 'sell' && $this->transactionUtil->isReturnExist($id)) {
+                    $output = ['success' => 0, 'msg' => __('lang_v1.return_exist')];
+
+                    return $is_direct_sale ? redirect()->back()->withInput()->with('status', $output) : $output;
+                }
+
                 //PosInnova: an order holding a deposit stays with the customer who paid it
                 if ($request->filled('contact_id') && ($why = \App\Utils\OrderDeposits::customerBlocker($transaction_before, $request->input('contact_id')))) {
                     $output = ['success' => 0, 'msg' => $why];
@@ -2141,7 +2145,7 @@ class SellPosController extends Controller
                 }
 
                 //Begin transaction
-                DB::beginTransaction();
+                \App\Utils\StockLinks::begin($input['products'], [$id]);
 
                 $transaction = $this->transactionUtil->updateSellTransaction($id, $business_id, $input, $invoice_total, $user_id);
                 // PosInnova: the delivery planned or moved on the sale: the customer told (App\Utils\Deliveries)
@@ -2358,7 +2362,7 @@ class SellPosController extends Controller
             DB::rollBack();
             \Log::emergency('File:' . $e->getFile() . 'Line:' . $e->getLine() . 'Message:' . $e->getMessage());
             $output = ['success' => 0,
-                'msg' => $e instanceof \App\Exceptions\AdvanceBalanceNotAvailable ? $e->getMessage() : __('messages.something_went_wrong'),
+                'msg' => $e instanceof \App\Exceptions\AdvanceBalanceNotAvailable || $e instanceof \App\Exceptions\RefusedEntry ? $e->getMessage() : __('messages.something_went_wrong'),
             ];
         }
 
@@ -2456,7 +2460,7 @@ class SellPosController extends Controller
                 }
 
                 //Begin transaction
-                DB::beginTransaction();
+                \App\Utils\StockLinks::begin([], [$id]);
 
                 $ins_void = \App\Utils\ClinicInsurance::voidFor($business_id, $id);
                 if ($ins_void !== true) {
@@ -2482,7 +2486,7 @@ class SellPosController extends Controller
                 \Log::emergency('File:' . $e->getFile() . 'Line:' . $e->getLine() . 'Message:' . $e->getMessage());
 
                 $output['success'] = false;
-                $output['msg'] = trans('messages.something_went_wrong');
+                $output['msg'] = $e instanceof \App\Exceptions\RefusedEntry ? $e->getMessage() : trans('messages.something_went_wrong');
             }
 
             return $output;
@@ -3718,11 +3722,11 @@ class SellPosController extends Controller
                     ->with('status', $output);
             }
 
-            DB::beginTransaction();
             //Check if there is a open register, if no then redirect to Create Register screen.
             if (!$is_direct_sale && $this->cashRegisterUtil->countOpenedRegister() == 0) {
                 return redirect()->action([\App\Http\Controllers\CashRegisterController::class, 'create']);
             }
+            \App\Utils\StockLinks::begin([], [$id]);
 
             $invoice_no = $this->transactionUtil->getInvoiceNumber($business_id, 'final', $transaction->location_id);
 
@@ -3747,28 +3751,7 @@ class SellPosController extends Controller
                     );
                 }
 
-                if ($sell_line->product->type == 'combo') {
-                    //Decrease quantity of combo as well.
-                    $combo_variations = $sell_line->variations->combo_variations;
-
-                    foreach ($combo_variations as $key => $value) {
-                        $base_unit_multiplier = 1;
-
-                        if (!empty($value['unit_id'])) {
-                            $unit = Unit::find($value['unit_id']);
-                            $base_unit_multiplier = !empty($unit->base_unit_multiplier) ? $unit->base_unit_multiplier : $base_unit_multiplier;
-                        }
-
-                        $combo_variations[$key]['product_id'] = $sell_line->product_id;
-                        $combo_variations[$key]['product_id'] = $sell_line->product_id;
-                        $combo_variations[$key]['quantity'] = $value['quantity'] * $decrease_qty * $base_unit_multiplier;
-                    }
-                    $this->productUtil
-                        ->decreaseProductQuantityCombo(
-                            $combo_variations,
-                            $line_at
-                        );
-                }
+                // PosInnova: the parts of a pack are lines of the sale, taken above like the others
             }
 
             //Update payment status
@@ -3788,6 +3771,7 @@ class SellPosController extends Controller
             try {
                 $this->transactionUtil->mapPurchaseSell($business, $transaction->sell_lines, 'purchase');
             } catch (\Exception $e) {
+                DB::rollBack(); // PosInnova: nothing of it is kept
                 \Log::emergency('File:' . $e->getFile() . 'Line:' . $e->getLine() . 'Message:' . $e->getMessage());
                 $msg = trans('messages.something_went_wrong');
 
@@ -3816,7 +3800,7 @@ class SellPosController extends Controller
             DB::commit();
 
             $output = ['success' => 1, 'msg' => __('lang_v1.converted_to_invoice_successfully', ['invoice_no' => $transaction->invoice_no])];
-        } catch (Exception $e) {
+        } catch (\Exception $e) {
             DB::rollBack();
             \Log::emergency('File:' . $e->getFile() . 'Line:' . $e->getLine() . 'Message:' . $e->getMessage());
             $msg = trans('messages.something_went_wrong');
@@ -3863,7 +3847,7 @@ class SellPosController extends Controller
             $this->transactionUtil->activityLog($transaction, 'edited', $transaction_before);
 
             $output = ['success' => 1, 'msg' => __('lang_v1.converted_to_proforma_successfully')];
-        } catch (Exception $e) {
+        } catch (\Exception $e) {
             \Log::emergency('File:' . $e->getFile() . 'Line:' . $e->getLine() . 'Message:' . $e->getMessage());
 
             $output = ['success' => 0,
@@ -3914,7 +3898,7 @@ class SellPosController extends Controller
 
             $output = ['success' => 1, 'msg' => __('lang_v1.converted_to_proforma_successfully')];
 
-        } catch (Exception $e) {
+        } catch (\Exception $e) {
             DB::rollBack();
 
             \Log::emergency("File:" . $e->getFile() . "Line:" . $e->getLine() . "Message:" . $e->getMessage());

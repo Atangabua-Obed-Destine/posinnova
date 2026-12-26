@@ -13,7 +13,6 @@ use App\PurchaseLine;
 use App\TaxRate;
 use App\Transaction;
 use App\TransactionSellLine;
-use App\TransactionSellLinesPurchaseLines;
 use App\Unit;
 use App\Variation;
 use App\VariationGroupPrice;
@@ -418,31 +417,35 @@ class ProductUtil extends Util
                 // PosInnova: stock leaving a branch while its count is paused (App\Utils\InventoryCountPause)
                 \App\Utils\InventoryCountPause::guard($location_id, $variation_id, -$qty_difference);
             }
-            $variation = Variation::where('id', $variation_id)
-                            ->where('product_id', $product_id)
-                            ->first();
-
-            //Add quantity in VariationLocationDetails
-            $variation_location_d = VariationLocationDetails::where('variation_id', $variation->id)
-                          ->where('product_id', $product_id)
-                          ->where('product_variation_id', $variation->product_variation_id)
-                          ->where('location_id', $location_id)
-                          ->first();
-
-            if (empty($variation_location_d)) {
-                $variation_location_d = new VariationLocationDetails();
-                $variation_location_d->variation_id = $variation->id;
-                $variation_location_d->product_id = $product_id;
-                $variation_location_d->location_id = $location_id;
-                $variation_location_d->product_variation_id = $variation->product_variation_id;
-                $variation_location_d->qty_available = 0;
-            }
-
-            $variation_location_d->qty_available += $qty_difference;
-            $variation_location_d->save();
+            // PosInnova: added by the database to what is there now: two people at the same moment never undo each other's work
+            $this->stockRow($product_id, $variation_id, $location_id)->increment('qty_available', $qty_difference);
         }
 
         return true;
+    }
+
+    /** PosInnova: the line that keeps the quantity of a product at a place, made when there is none (one per product and place). */
+    private function stockRow($product_id, $variation_id, $location_id): VariationLocationDetails
+    {
+        $find = fn () => VariationLocationDetails::where('variation_id', $variation_id)->where('product_id', $product_id)->where('location_id', $location_id)->orderBy('id');
+        if ($row = $find()->first()) {
+            return $row;
+        }
+        $variation = Variation::where('id', $variation_id)->lockForUpdate()->first(); // one at a time: somebody else may be making it
+
+        return $find()->lockForUpdate()->first() ?: VariationLocationDetails::create(['product_id' => $product_id, 'location_id' => $location_id,
+            'variation_id' => $variation_id, 'product_variation_id' => $variation->product_variation_id, 'qty_available' => 0, ]);
+    }
+
+    /**
+     * PosInnova: the quantity of a till line in the product's own unit: 2 cartons of 12 are 24.
+     */
+    public function lineQuantity(array $product, bool $uf_data = true): float
+    {
+        $quantity = (float) ($uf_data ? $this->num_uf($product['quantity']) : $product['quantity']);
+        $other_unit = ! empty($product['sub_unit_id']) && $product['sub_unit_id'] != ($product['product_unit_id'] ?? null);
+
+        return $quantity * ($other_unit && ! empty($product['base_unit_multiplier']) ? (float) $product['base_unit_multiplier'] : 1);
     }
 
     /**
@@ -466,24 +469,7 @@ class ProductUtil extends Util
             // PosInnova: stock leaving a branch while its count is paused (App\Utils\InventoryCountPause)
             \App\Utils\InventoryCountPause::guard($location_id, $variation_id, $qty_difference);
             //Decrement Quantity in variations location table
-            $details = VariationLocationDetails::where('variation_id', $variation_id)
-                ->where('product_id', $product_id)
-                ->where('location_id', $location_id)
-                ->first();
-
-            //If location details not exists create new one
-            if (empty($details)) {
-                $variation = Variation::find($variation_id);
-                $details = VariationLocationDetails::create([
-                    'product_id' => $product_id,
-                    'location_id' => $location_id,
-                    'variation_id' => $variation_id,
-                    'product_variation_id' => $variation->product_variation_id,
-                    'qty_available' => 0,
-                ]);
-            }
-
-            $details->decrement('qty_available', $qty_difference);
+            $this->stockRow($product_id, $variation_id, $location_id)->decrement('qty_available', $qty_difference);
         }
 
         return true;
@@ -965,7 +951,7 @@ class ProductUtil extends Util
             foreach ($input['products'] as $product) {
                 $at = ! empty($product['location_id']) ? (int) $product['location_id'] : $input['location_id']; // PosInnova: the line's own place
                 if (! empty($product['transaction_sell_lines_id'])) {
-                    $this->updateProductQuantity($at, $product['product_id'], $product['variation_id'], $product['quantity'], 0, null, false);
+                    $this->updateProductQuantity($at, $product['product_id'], $product['variation_id'], $this->lineQuantity($product, $uf_data), 0, null, false);
 
                     //Adjust quantity for combo items.
                     if (isset($product['product_type']) && $product['product_type'] == 'combo') {
@@ -981,7 +967,7 @@ class ProductUtil extends Util
         } elseif ($status_before == 'draft' && $transaction->status == 'final') {
             foreach ($input['products'] as $product) {
                 $at = ! empty($product['location_id']) ? (int) $product['location_id'] : $input['location_id']; // PosInnova: the line's own place
-                $uf_quantity = $uf_data ? $this->num_uf($product['quantity']) : $product['quantity'];
+                $uf_quantity = $this->lineQuantity($product, $uf_data);
 
                 $this->decreaseProductQuantity(
                     $product['product_id'],
@@ -1001,7 +987,7 @@ class ProductUtil extends Util
             foreach ($input['products'] as $product) {
                 $at = ! empty($product['location_id']) ? (int) $product['location_id'] : $input['location_id']; // PosInnova: the line's own place
                 if (empty($product['transaction_sell_lines_id'])) {
-                    $uf_quantity = $uf_data ? $this->num_uf($product['quantity']) : $product['quantity'];
+                    $uf_quantity = $this->lineQuantity($product, $uf_data);
                     $this->decreaseProductQuantity(
                         $product['product_id'],
                         $product['variation_id'],
@@ -1284,7 +1270,6 @@ class ProductUtil extends Util
                 }
 
                 if ($qty > 0) {
-                    $qty_formated = $this->num_f($qty);
                     //Calculate transaction total
                     $purchase_total += ($purchase_price_inc_tax * $qty);
                     $variation_id = $product->variations->first()->id;
@@ -1302,7 +1287,7 @@ class ProductUtil extends Util
                     $purchase_line->lot_number = $lot_number;
                     $purchase_lines[] = $purchase_line;
 
-                    $this->updateProductQuantity($location_id, $product->id, $variation_id, $qty_formated);
+                    $this->updateProductQuantity($location_id, $product->id, $variation_id, $qty, 0, null, false);
                 }
 
                 //create transaction & purchase lines
@@ -1342,6 +1327,7 @@ class ProductUtil extends Util
         $updated_purchase_lines = [];
         $updated_purchase_line_ids = [0];
         $exchange_rate = ! empty($transaction->exchange_rate) ? $transaction->exchange_rate : 1;
+        StockLinks::forget();
 
         foreach ($input_data as $data) {
             $multiplier = 1;
@@ -1354,8 +1340,6 @@ class ProductUtil extends Util
                 $multiplier = ! empty($unit->base_unit_multiplier) ? $unit->base_unit_multiplier : 1;
             }
             $new_quantity = $this->num_uf($data['quantity']) * $multiplier;
-
-            $new_quantity_f = $this->num_f($new_quantity);
             $old_qty = 0;
 
             //PosInnova: per-line destination location. Falls back to the transaction's location.
@@ -1369,6 +1353,9 @@ class ProductUtil extends Util
                 //PosInnova: respect the original line's location for stock reversal so changing the
                 //destination location on edit doesn't leave orphan stock at the old location.
                 $stock_location_for_existing = !empty($purchase_line->location_id) ? $purchase_line->location_id : $transaction->location_id;
+                if ((int) $stock_location_for_existing !== (int) $line_location_id) {
+                    StockLinks::lineMoves($purchase_line->id, (int) $stock_location_for_existing); // what was sold from it there is taken elsewhere
+                }
 
                 $this->updateProductStockForLocation($before_status, $transaction, $stock_location_for_existing, $line_location_id, $data['product_id'], $data['variation_id'], $new_quantity, $purchase_line->quantity, $currency_details);
             } else {
@@ -1379,7 +1366,7 @@ class ProductUtil extends Util
 
                 //Increase quantity only if status is received
                 if ($transaction->status == 'received') {
-                    $this->updateProductQuantity($line_location_id, $data['product_id'], $data['variation_id'], $new_quantity_f, 0, $currency_details);
+                    $this->updateProductQuantity($line_location_id, $data['product_id'], $data['variation_id'], $new_quantity, 0, null, false);
                 }
             }
 
@@ -1557,12 +1544,11 @@ class ProductUtil extends Util
      */
     public function updateProductStock($status_before, $transaction, $product_id, $variation_id, $new_quantity, $old_quantity, $currency_details)
     {
-        $new_quantity_f = $this->num_f($new_quantity);
-        $old_qty = $this->num_f($old_quantity);
+        // PosInnova: the quantities themselves, never as they are printed (9.3 kg is printed 9 where the money has no decimals)
         //Update quantity for existing products
         if ($status_before == 'received' && $transaction->status == 'received') {
             //if status received update existing quantity
-            $this->updateProductQuantity($transaction->location_id, $product_id, $variation_id, $new_quantity_f, $old_qty, $currency_details);
+            $this->updateProductQuantity($transaction->location_id, $product_id, $variation_id, $new_quantity, $old_quantity, null, false);
         } elseif ($status_before == 'received' && $transaction->status != 'received') {
             //decrease quantity only if status changed from received to not received
             $this->decreaseProductQuantity(
@@ -1572,7 +1558,7 @@ class ProductUtil extends Util
                 $old_quantity
             );
         } elseif ($status_before != 'received' && $transaction->status == 'received') {
-            $this->updateProductQuantity($transaction->location_id, $product_id, $variation_id, $new_quantity_f, 0, $currency_details);
+            $this->updateProductQuantity($transaction->location_id, $product_id, $variation_id, $new_quantity, 0, null, false);
         }
     }
 
@@ -1585,17 +1571,14 @@ class ProductUtil extends Util
      */
     public function updateProductStockForLocation($status_before, $transaction, $old_location_id, $new_location_id, $product_id, $variation_id, $new_quantity, $old_quantity, $currency_details)
     {
-        $new_quantity_f = $this->num_f($new_quantity);
-        $old_qty_f = $this->num_f($old_quantity);
-
         //Same destination location: behave like updateProductStock against this location.
         if ((int) $old_location_id === (int) $new_location_id) {
             if ($status_before == 'received' && $transaction->status == 'received') {
-                $this->updateProductQuantity($new_location_id, $product_id, $variation_id, $new_quantity_f, $old_qty_f, $currency_details);
+                $this->updateProductQuantity($new_location_id, $product_id, $variation_id, $new_quantity, $old_quantity, null, false);
             } elseif ($status_before == 'received' && $transaction->status != 'received') {
                 $this->decreaseProductQuantity($product_id, $variation_id, $old_location_id, $old_quantity);
             } elseif ($status_before != 'received' && $transaction->status == 'received') {
-                $this->updateProductQuantity($new_location_id, $product_id, $variation_id, $new_quantity_f, 0, $currency_details);
+                $this->updateProductQuantity($new_location_id, $product_id, $variation_id, $new_quantity, 0, null, false);
             }
             return;
         }
@@ -1607,7 +1590,7 @@ class ProductUtil extends Util
             $this->decreaseProductQuantity($product_id, $variation_id, $old_location_id, $old_quantity);
         }
         if ($transaction->status == 'received') {
-            $this->updateProductQuantity($new_location_id, $product_id, $variation_id, $new_quantity_f, 0, $currency_details);
+            $this->updateProductQuantity($new_location_id, $product_id, $variation_id, $new_quantity, 0, null, false);
         }
     }
 
@@ -1741,63 +1724,7 @@ class ProductUtil extends Util
      */
     public function adjustStockOverSelling($transaction)
     {
-        if ($transaction->status != 'received') {
-            return false;
-        }
-
-        foreach ($transaction->purchase_lines as $purchase_line) {
-            if ($purchase_line->product->enable_stock == 1) {
-
-        //Available quantity in the purchase line
-                $purchase_line_qty_avlbl = $purchase_line->quantity_remaining;
-
-                if ($purchase_line_qty_avlbl <= 0) {
-                    continue;
-                }
-
-                //update sell line purchase line mapping
-                $sell_line_purchase_lines =
-        TransactionSellLinesPurchaseLines::where('purchase_line_id', 0)
-                ->join('transaction_sell_lines as tsl', 'tsl.id', '=', 'transaction_sell_lines_purchase_lines.sell_line_id')
-                ->join('transactions as t', 'tsl.transaction_id', '=', 't.id')
-                // PosInnova: sold where this line's goods arrived (both have their own place)
-                ->whereRaw('COALESCE(tsl.location_id, t.location_id) = ?', [$transaction->type !== 'purchase_transfer' && $purchase_line->location_id ? $purchase_line->location_id : $transaction->location_id])
-                ->where('tsl.variation_id', $purchase_line->variation_id)
-                ->where('tsl.product_id', $purchase_line->product_id)
-
-                ->select('transaction_sell_lines_purchase_lines.*')
-                ->get();
-
-                foreach ($sell_line_purchase_lines as $slpl) {
-                    if ($purchase_line_qty_avlbl > 0) {
-                        if ($slpl->quantity <= $purchase_line_qty_avlbl) {
-                            $purchase_line_qty_avlbl -= $slpl->quantity;
-                            $slpl->purchase_line_id = $purchase_line->id;
-                            $slpl->save();
-                            //update purchase line quantity sold
-                            $purchase_line->quantity_sold += $slpl->quantity;
-                            $purchase_line->save();
-                        } else {
-                            $diff = $slpl->quantity - $purchase_line_qty_avlbl;
-                            $slpl->purchase_line_id = $purchase_line->id;
-                            $slpl->quantity = $purchase_line_qty_avlbl;
-                            $slpl->save();
-
-                            //update purchase line quantity sold
-                            $purchase_line->quantity_sold += $slpl->quantity;
-                            $purchase_line->save();
-
-                            TransactionSellLinesPurchaseLines::create([
-                                'sell_line_id' => $slpl->sell_line_id,
-                                'purchase_line_id' => 0,
-                                'quantity' => $diff,
-                            ]);
-                            break;
-                        }
-                    }
-                }
-            }
-        }
+        StockLinks::settle($transaction); // PosInnova: App\Utils\StockLinks
     }
 
     /**

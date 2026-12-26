@@ -278,7 +278,7 @@ class PurchaseController extends Controller
                 return $this->moduleUtil->expiredResponse(action([\App\Http\Controllers\PurchaseController::class, 'index']));
             }
 
-            DB::beginTransaction();
+            \App\Utils\StockLinks::begin((array) $request->input('purchases', []));
             $this->createPurchase($request, $business_id, $request->session()->get('user.id'));
             DB::commit();
 
@@ -335,7 +335,9 @@ class PurchaseController extends Controller
         $enable_product_editing = $enable_product_editing ?? $request->session()->get('business.enable_editing_product_from_purchase');
 
         //Update business exchange rate.
-        Business::update_business($business_id, ['p_exchange_rate' => ($transaction_data['exchange_rate'])]);
+        if ((float) Business::where('id', $business_id)->value('p_exchange_rate') !== (float) $transaction_data['exchange_rate']) { // PosInnova: only when it changed: it locks the business
+            Business::update_business($business_id, ['p_exchange_rate' => ($transaction_data['exchange_rate'])]);
+        }
 
         $currency_details = $this->transactionUtil->purchaseCurrencyDetails($business_id);
 
@@ -660,6 +662,11 @@ class PurchaseController extends Controller
             $business_id = request()->session()->get('user.business_id');
             $transaction = Transaction::where('business_id', $business_id)->where('type', 'purchase')->findOrFail($id);
 
+            // PosInnova: what was sent back to the supplier is counted on this purchase as it is: the edit page refuses, and so does this
+            if ($this->transactionUtil->isReturnExist($transaction->id)) {
+                return redirect()->back()->with('status', ['success' => 0, 'msg' => __('lang_v1.return_exist')]);
+            }
+
             //Validate document size
             $request->validate([
                 'document' => 'file|max:'.(config('constants.document_size_limit') / 1000),
@@ -746,7 +753,7 @@ class PurchaseController extends Controller
                 return redirect()->back()->with('status', ['success' => 0, 'msg' => __('checks.not_checked')]);
             }
 
-            DB::beginTransaction();
+            \App\Utils\StockLinks::begin((array) $request->input('purchases', []), [$id]);
 
             //update transaction
             $transaction->update($update_data);
@@ -900,7 +907,7 @@ class PurchaseController extends Controller
                 }
 
                 $delete_purchase_lines = $transaction->purchase_lines;
-                DB::beginTransaction();
+                \App\Utils\StockLinks::begin([], [$id]);
 
                 $log_properities = [
                     'id' => $transaction->id,
@@ -1503,7 +1510,7 @@ class PurchaseController extends Controller
             \Log::emergency('File:'.$e->getFile().'Line:'.$e->getLine().'Message:'.$e->getMessage());
 
             $output = ['success' => 0,
-                'msg' => __('messages.something_went_wrong'),
+                'msg' => $e instanceof \App\Exceptions\RefusedEntry ? $e->getMessage() : __('messages.something_went_wrong'),
             ];
         }
 
@@ -1537,10 +1544,13 @@ class PurchaseController extends Controller
                                 ->findOrFail($request->input('purchase_id'));
 
             $before_status = $transaction->status;
+            if ($before_status === 'received' && $request->input('status') !== 'received' && $this->transactionUtil->isReturnExist($transaction->id)) {
+                return ['success' => 0, 'msg' => __('lang_v1.return_exist')]; // PosInnova: some of it was sent back to the supplier
+            }
 
             $update_data['status'] = $request->input('status');
 
-            DB::beginTransaction();
+            \App\Utils\StockLinks::begin([], [$transaction->id]);
 
             //update transaction
             $transaction->update($update_data);

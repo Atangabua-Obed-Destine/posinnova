@@ -299,8 +299,8 @@ class ImportSalesController extends Controller
                 $line_quantity = $line_data['quantity'];
                 if (! empty($line_data['unit'])) {
                     $unit_name = trim($line_data['unit']);
-                    $unit = Unit::where('actual_name', $unit_name)
-                                ->orWhere('short_name', $unit_name)
+                    $unit = Unit::where('business_id', $business_id)
+                                ->where(fn ($q) => $q->where('actual_name', $unit_name)->orWhere('short_name', $unit_name))
                                 ->first();
 
                     if (empty($unit)) {
@@ -381,6 +381,20 @@ class ImportSalesController extends Controller
 
             $transaction = $this->transactionUtil->createSellTransaction($business_id, $sale_data, $invoice_total, auth()->user()->id, false);
 
+            // PosInnova: the parts of a pack are lines of the sale, as when it is sold at the till
+            foreach ($sell_lines as $i => $line) {
+                if ($line['type'] == 'combo') {
+                    $sell_lines[$i]['product_type'] = 'combo';
+                    $sell_lines[$i]['combo'] = [];
+                    foreach ($line['combo_variations'] ?: [] as $part) {
+                        $of = Variation::find($part['variation_id']);
+                        $unit = empty($part['unit_id']) ? null : Unit::find($part['unit_id']);
+                        $sell_lines[$i]['combo'][] = ['product_id' => $of->product_id, 'variation_id' => $of->id,
+                            'quantity' => $part['quantity'] * (($unit->base_unit_multiplier ?? null) ?: 1) * $this->productUtil->lineQuantity($line, false), ];
+                    }
+                }
+            }
+
             $this->transactionUtil->createOrUpdateSellLines($transaction, $sell_lines, $location_id, false, null, [], false);
 
             foreach ($sell_lines as $line) {
@@ -389,42 +403,12 @@ class ImportSalesController extends Controller
                         $line['product_id'],
                         $line['variation_id'],
                         $location_id,
-                        $line['quantity']
+                        $this->productUtil->lineQuantity($line, false) // PosInnova: 2 cartons of 12 are 24
                     );
                 }
 
-                if ($line['type'] == 'combo') {
-                    $line_total_quantity = $line['quantity'];
-                    if (! empty($line['base_unit_multiplier'])) {
-                        $line_total_quantity = $line_total_quantity * $line['base_unit_multiplier'];
-                    }
-
-                    //Decrease quantity of combo as well.
-                    $combo_details = [];
-                    foreach ($line['combo_variations'] as $combo_variation) {
-                        $combo_variation_obj = Variation::find($combo_variation['variation_id']);
-
-                        //Multiply both subunit multiplier of child product and parent product to the quantity
-                        $combo_variation_quantity = $combo_variation['quantity'];
-                        if (! empty($combo_variation['unit_id'])) {
-                            $combo_variation_unit = Unit::find($combo_variation['unit_id']);
-                            if (! empty($combo_variation_unit->base_unit_multiplier)) {
-                                $combo_variation_quantity = $combo_variation_quantity * $combo_variation_unit->base_unit_multiplier;
-                            }
-                        }
-
-                        $combo_details[] = [
-                            'product_id' => $combo_variation_obj->product_id,
-                            'variation_id' => $combo_variation['variation_id'],
-                            'quantity' => $combo_variation_quantity * $line_total_quantity,
-                        ];
-                    }
-
-                    $this->productUtil
-                        ->decreaseProductQuantityCombo(
-                            $combo_details,
-                            $location_id
-                        );
+                if (! empty($line['combo'])) {
+                    $this->productUtil->decreaseProductQuantityCombo($line['combo'], $location_id);
                 }
             }
 
@@ -580,7 +564,7 @@ class ImportSalesController extends Controller
             \Log::emergency('File:'.$e->getFile().'Line:'.$e->getLine().'Message:'.$e->getMessage());
 
             $output = ['success' => 0,
-                'msg' => trans('messages.something_went_wrong'),
+                'msg' => $e instanceof \App\Exceptions\RefusedEntry ? $e->getMessage() : __('messages.something_went_wrong'),
             ];
         }
 

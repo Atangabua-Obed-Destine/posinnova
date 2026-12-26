@@ -16,6 +16,9 @@
 				<div>
 					<strong>@lang('stockbook.differs')</strong>
 					<div>{!! __($say === 'fix' ? 'stockbook.differs_say' : 'stockbook.count_say', ['was' => $q($stock_details['current_stock']), 'now' => $q($stock_details['right']), 'left' => $q($left)]) !!}</div>
+					@if ($say === 'count' && $paper > 0)
+						<div>@lang('stockbook.paper_say', ['n' => $q($paper)])</div>
+					@endif
 				</div>
 				@if($may_correct)
 					<button type="button" class="btn btn-primary sb-correct" data-variation="{{ $variation_id }}" data-location="{{ $location_id }}"

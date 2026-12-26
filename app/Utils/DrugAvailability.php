@@ -126,7 +126,7 @@ class DrugAvailability
             ->join('transactions as t', 't.id', '=', 'pl.transaction_id')
             ->where('t.business_id', $business_id)
             ->whereIn('pl.variation_id', $variation_ids)
-            ->whereRaw('COALESCE(pl.location_id, t.location_id) = ?', [$location_id])
+            ->whereRaw(StockBook::BOUGHT_AT.' = ?', [$location_id])
             ->whereNotNull('pl.exp_date')
             ->whereRaw($remaining.' > 0')
             ->groupBy('pl.variation_id')

@@ -2,8 +2,6 @@
 
 namespace App\Console\Commands;
 
-use App\PurchaseLine;
-use App\Transaction;
 use DB;
 use Illuminate\Console\Command;
 
@@ -212,57 +210,14 @@ class StockAudit extends Command
                 if ($gap <= 0) {
                     continue;
                 }
-                $cost = $this->resolveCost($r);
+                // the same repair as the till's (App\Utils\StockLinks)
+                \App\Utils\StockLinks::back((int) $r->business_id, (int) $r->location_id, (int) $r->product_id, (int) $r->variation_id, $gap, (float) $this->option('default-cost'));
 
-                // Reuse one daily opening_stock transaction per (business,location,product)
-                // to keep the transactions table tidy.
-                $refNo = 'OS-FIX-'.$r->business_id.'-'.$r->location_id.'-'.$r->product_id.'-'.date('Ymd');
-
-                $txn = Transaction::firstOrCreate(
-                    [
-                        'business_id' => $r->business_id,
-                        'location_id' => $r->location_id,
-                        'type' => 'opening_stock',
-                        'ref_no' => $refNo,
-                    ],
-                    [
-                        'opening_stock_product_id' => $r->product_id,
-                        'status' => 'received',
-                        'transaction_date' => now(),
-                        'total_before_tax' => 0,
-                        'final_total' => 0,
-                        'payment_status' => 'paid',
-                        'created_by' => $this->resolveActorUserId($r->business_id),
-                    ]
-                );
-
-                $line = new PurchaseLine();
-                $line->transaction_id = $txn->id;
-                $line->product_id = $r->product_id;
-                $line->variation_id = $r->variation_id;
-                $line->quantity = $gap;
-                $line->pp_without_discount = $cost;
-                $line->purchase_price = $cost;
-                $line->purchase_price_inc_tax = $cost;
-                $line->item_tax = 0;
-                $line->quantity_sold = 0;
-                $line->quantity_adjusted = 0;
-                $line->quantity_returned = 0;
-                $line->save();
-
-                // Update txn totals
-                $txn->total_before_tax = (float) $txn->total_before_tax + ($cost * $gap);
-                $txn->final_total = (float) $txn->final_total + ($cost * $gap);
-                $txn->save();
-
-                $this->log(sprintf(
-                    'FIX-GHOST: txn=%d pl=%d biz=%d loc=%d sku=%s qty=%s cost=%s',
-                    $txn->id, $line->id, $r->business_id, $r->location_id, $r->sub_sku, $gap, $cost
-                ));
+                $this->log(sprintf('FIX-GHOST: biz=%d loc=%d sku=%s qty=%s', $r->business_id, $r->location_id, $r->sub_sku, $gap));
                 $created++;
             }
             DB::commit();
-            $this->info("Done. Created opening-stock purchase lines for {$created} row(s).");
+            $this->info("Done. Put the purchases of {$created} row(s) right.");
             $this->line('Log: '.$this->logFile);
         } catch (\Throwable $e) {
             DB::rollBack();
@@ -321,7 +276,7 @@ class StockAudit extends Command
                     ->join('transactions as t', 't.id', '=', 'pl.transaction_id')
                     ->select('pl.id', 'pl.quantity', 'pl.quantity_sold', 'pl.quantity_adjusted', 'pl.quantity_returned')
                     ->where('pl.variation_id', $r->variation_id)
-                    ->whereRaw('COALESCE(pl.location_id, t.location_id) = ?', [$r->location_id])
+                    ->whereRaw(\App\Utils\StockBook::BOUGHT_AT.' = ?', [$r->location_id])
                     ->whereIn('t.type', ['purchase', 'opening_stock', 'purchase_transfer', 'production_purchase'])
                     ->where('t.status', 'received')
                     ->orderBy('pl.id', 'asc')
@@ -434,12 +389,12 @@ class StockAudit extends Command
         // Per-line location override: when pl.location_id is set, the line lives
         // at that location even if the parent transaction.location_id differs.
         // (Multi-location purchase form populates pl.location_id per row.)
-        $subSql = '(SELECT pl.variation_id, COALESCE(pl.location_id, t.location_id) AS location_id, '
+        $subSql = '(SELECT pl.variation_id, '.\App\Utils\StockBook::BOUGHT_AT.' AS location_id, '
             .'SUM(pl.quantity - pl.quantity_sold - pl.quantity_adjusted - pl.quantity_returned) AS real_remaining '
             .'FROM purchase_lines pl '
             .'JOIN transactions t ON t.id = pl.transaction_id '
             .'WHERE t.type IN ("purchase","opening_stock","purchase_transfer","production_purchase") AND t.status = "received" '
-            .'GROUP BY pl.variation_id, COALESCE(pl.location_id, t.location_id))';
+            .'GROUP BY pl.variation_id, '.\App\Utils\StockBook::BOUGHT_AT.')';
 
         $q = DB::table('variation_location_details as vld')
             ->join('variations as v', 'v.id', '=', 'vld.variation_id')
@@ -487,13 +442,6 @@ class StockAudit extends Command
             $cost = (float) $this->option('default-cost');
         }
         return $cost;
-    }
-
-    protected function resolveActorUserId($businessId)
-    {
-        // Use the first admin/user of the business; fall back to any user id 1
-        $uid = DB::table('users')->where('business_id', $businessId)->orderBy('id')->value('id');
-        return $uid ?: 1;
     }
 
     protected function log($msg)
