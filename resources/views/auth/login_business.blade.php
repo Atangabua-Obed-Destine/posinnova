@@ -173,6 +173,7 @@
     @if (config('constants.enable_recaptcha'))<script src="https://www.google.com/recaptcha/api.js" async defer></script>@endif
 </head>
 <body class="bl bl-{{ $b['type'] }}">
+    @include('layouts.partials.page_wait')
 <div class="bl-wrap">
 
     {{-- the workspace panel: the business, the time, what its workspace holds (computer) --}}

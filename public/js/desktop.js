@@ -230,7 +230,8 @@
                 var u = toURL(e.destination.url);
                 if (u && isWindowPage(u) && !e.formData) { e.preventDefault(); desk.leave(u.href); return; }
                 if (u && !e.formData && e.navigationType !== 'reload' && isScreen(u) && desk.link(window, u.href)) { e.preventDefault(); return; }
-                desk.busy(window, true);
+                // The loading screen says it better: what is sent, a file, "stay on this page" (layouts/partials/page_wait.blade.php).
+                if (!window.PI_WAIT) desk.busy(window, true);
             });
             window.navigation.addEventListener('navigatesuccess', function () { desk.moved(window); });
         }
@@ -623,16 +624,47 @@
     // The busy line and the tab's spinner follow the screen loading.
     var busyTimer = {};
     var drawTabs;
+    // The loading screen (layouts/partials/page_wait.blade.php), drawn here over the tab on screen while it loads.
+    var WAIT = window.PI_WAIT || null;
+    var hostRect = function () { return host.getBoundingClientRect(); };
+    // A screen of the back office waits over its tab only; the POS and the sign-in page take the whole window.
+    if (WAIT) WAIT.area = function (u) { return wide.matches && !isWindowPage(u) && u.origin === location.origin ? hostRect : null; };
+    var waitFor = function (t) {
+        var o = t.wait || {};
+        return {
+            since: t.since, sends: o.sends, file: o.file, fail: t.failed,
+            retry: o.sends ? null : function () {
+                var to = o.link || t.url;
+                if (!t.frame) { navigateNative(to); return; }
+                setBusy(t, true, o);
+                t.frame.src = to;
+            },
+            // It went before the screen came: a file, or the person did not want to wait.
+            done: function (why) {
+                setBusy(t, false);
+                try { if (t.frame.contentWindow.PI_WAIT) t.frame.contentWindow.PI_WAIT.off(); } catch (e) { /* no page there */ }
+                if (why === 'file' && t.frame && !t.ready && t !== home && !t.isNative) closeTab(t);
+            }
+        };
+    };
     var syncBusy = function () {
         var on = !!(active && active.loading);
-        busyLine.classList.toggle('on', on);
+        busyLine.classList.toggle('on', on && !active.failed);
         host.classList.toggle('pi-opening', !!(active && active.frame && !active.ready));
+        if (WAIT) { if (on) WAIT.tab(active.id, hostRect, waitFor(active)); else WAIT.tabOff(); }
     };
-    var setBusy = function (t, on) {
+    // o: sends ('words' or 'files'), file, link
+    var setBusy = function (t, on, o) {
         t.loading = on;
+        t.failed = false;
         clearTimeout(busyTimer[t.id]);
-        // A download never finishes loading a page; stop waiting for it.
-        if (on) busyTimer[t.id] = setTimeout(function () { t.loading = false; drawTabs(); syncBusy(); }, 15000);
+        if (on) {
+            t.since = Date.now();
+            t.wait = o || null;
+            if (WAIT) WAIT.forget();
+            // Never for ever. (Without the loading screen, a file is not known: it never finishes loading a page.)
+            busyTimer[t.id] = setTimeout(function () { t.loading = false; drawTabs(); syncBusy(); }, !WAIT ? 15000 : (o && o.sends ? 120000 : 45000));
+        }
         drawTabs();
         syncBusy();
     };
@@ -743,7 +775,7 @@
     // This page's own screen moves on, in its tab.
     var navigateNative = function (href) {
         if (!nativeFrame) { openUrl(href, true); return; }
-        setBusy(native, true);
+        setBusy(native, true, { link: href });
         nativeFrame.src = href;
     };
     // Open a screen: its tab if it is open (moved to href when fresh), else a new one.
@@ -753,7 +785,7 @@
         if (have) {
             activate(have);
             if (fresh && have.url !== href) {
-                if (have.frame) { setBusy(have, true); have.frame.contentWindow.location.href = href; }
+                if (have.frame) { setBusy(have, true, { link: href }); have.frame.contentWindow.location.href = href; }
                 else if (have.isNative) navigateNative(href);
             }
             return;
@@ -774,7 +806,8 @@
         if (!t) return;
         var w;
         var href;
-        try { w = f.contentWindow; href = w.location.href; } catch (e) { return; }
+        // No answer: the browser shows its own page there, which cannot be read.
+        try { w = f.contentWindow; href = w.location.href; } catch (e) { if (t.loading) { t.failed = true; clearTimeout(busyTimer[t.id]); drawTabs(); syncBusy(); } return; }
         if (!href || href === 'about:blank') return;
         var d = w.document;
         var u = toURL(href);
@@ -879,9 +912,16 @@
         else if (native === home && keyOf(u.href) !== homeKey) openUrl(u.href);
         else navigateNative(u.href);
     });
-    document.addEventListener('submit', function (e) {
-        if (!e.defaultPrevented && e.target.getAttribute && e.target.getAttribute('target') === 'pi-native') setBusy(native, true);
-    });
+    var sent = function (f) {
+        if (!f.getAttribute || f.getAttribute('target') !== 'pi-native') return;
+        var big = [].some.call(f.querySelectorAll('input[type=file]'), function (x) { return x.files && x.files.length; });
+        setBusy(native, true, { sends: (f.getAttribute('method') || '').toLowerCase() === 'post' ? (big ? 'files' : 'words') : null });
+    };
+    // Asked a moment later: a script of the page may still take the form and send it its own way.
+    document.addEventListener('submit', function (e) { setTimeout(function () { if (!e.defaultPrevented) sent(e.target); }, 0); });
+    // A form sent by a script, after its checks, is not announced.
+    var send = HTMLFormElement.prototype.submit;
+    HTMLFormElement.prototype.submit = function () { var r = send.apply(this, arguments); sent(this); return r; };
     // This page's own scripts moving on (window.location = ..., location.reload()).
     if (window.navigation && window.navigation.addEventListener) {
         window.navigation.addEventListener('navigate', function (e) {
@@ -976,7 +1016,9 @@
         tab: function (n) { activate(all()[n - 1]); },
         step: step,
         conn: setConn,
-        busy: function (win, on) { var t = tabOf(win); if (t && !!t.loading !== on) setBusy(t, on); },
+        busy: function (win, on, o) { var t = tabOf(win); if (t && (!!t.loading !== on || (on && o))) setBusy(t, on, o); },
+        // The screen is there and can be used, even if its pictures are still on their way.
+        arrived: function (win) { var t = tabOf(win); if (t && t.ready && t.loading) setBusy(t, false); },
         moved: function (win) {
             var t = tabOf(win);
             if (!t) return;

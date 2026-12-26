@@ -153,6 +153,7 @@
     </style>
 </head>
 <body class="pl">
+    @include('layouts.partials.page_wait')
 <div class="pl-wrap">
 
     {{-- the caring half: the clinic, a beating heart, what the portal gives (computer) --}}

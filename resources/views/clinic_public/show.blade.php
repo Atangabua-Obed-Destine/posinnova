@@ -206,6 +206,7 @@
     </style>
 </head>
 <body>
+    @include('layouts.partials.page_wait')
     <header class="hero">
         <div class="wrap">
             <div class="brand">

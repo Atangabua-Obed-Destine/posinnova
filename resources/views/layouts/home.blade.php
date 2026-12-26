@@ -45,6 +45,7 @@
     </head>
 
     <body>
+        @include('layouts.partials.page_wait')
         @include('layouts.partials.home_header')
         <div class="container">
             <div class="content">

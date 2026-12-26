@@ -91,6 +91,7 @@ label.l { display: block; font-size: 13px; font-weight: 600; color: #344054; mar
 </style>
 </head>
 <body>
+    @include('layouts.partials.page_wait')
 <div class="wrap" id="rq_public">
     <div class="top">
         @if ($logo)<img src="{{ $logo }}" alt="">@endif

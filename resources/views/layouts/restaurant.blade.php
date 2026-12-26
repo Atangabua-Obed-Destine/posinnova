@@ -23,6 +23,7 @@
     </head>
 
     <body class="hold-transition lockscreen">
+        @include('layouts.partials.page_wait')
         <div class="wrapper">
             <script type="text/javascript">
                 if(localStorage.getItem("upos_sidebar_collapse") == 'true'){

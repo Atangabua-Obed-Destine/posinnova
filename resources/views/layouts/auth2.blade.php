@@ -23,6 +23,7 @@
 </head>
 
 <body class="auth-split-body">
+    @include('layouts.partials.page_wait')
     @inject('request', 'Illuminate\Http\Request')
     @if (session('status') && session('status.success'))
         <input type="hidden" id="status_span" data-status="{{ session('status.success') }}" data-msg="{{ session('status.msg') }}">

@@ -12,6 +12,7 @@
     <link rel="stylesheet" href="{{ asset('css/simple.css') }}?v={{ $asset_v }}">
 </head>
 <body>
+    @include('layouts.partials.page_wait')
     <div class="app">
         <header>
             <div><h1>{{ $boot['shop'] }}</h1><p id="day"></p></div>

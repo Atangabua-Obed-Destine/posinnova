@@ -67,6 +67,7 @@ tr.none td{color:#98a2b3;text-decoration:line-through}
 </style>
 </head>
 <body>
+    @include('layouts.partials.page_wait')
 <header>
     <div class="brand">
         <div class="logo">@if ($logo)<img src="{{ $logo }}" alt="">@else{{ $initials }}@endif</div>

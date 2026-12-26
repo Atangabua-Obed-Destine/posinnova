@@ -20,6 +20,7 @@
 </head>
 
 <body class="hold-transition" style="height: auto;">
+    @include('layouts.partials.page_wait')
     @if (session('status'))
         <input type="hidden" id="status_span" data-status="{{ session('status.success') }}"
             data-msg="{{ session('status.msg') }}">

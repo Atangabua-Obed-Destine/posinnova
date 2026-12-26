@@ -50,6 +50,9 @@
 </head>
 <body
     class="tw-font-sans tw-antialiased tw-text-gray-900 tw-bg-gray-100 @if ($pos_layout) hold-transition lockscreen @else hold-transition skin-@if (!empty(session('business.theme_color'))){{ session('business.theme_color') }}@else{{ 'blue-light' }} @endif sidebar-mini @endif" >
+    @if ($request->segment(1) != 'customer-display')
+        @include('layouts.partials.page_wait')
+    @endif
     @if ($pi_desk)
         @include('layouts.partials.desktop', ['part' => 'titlebar'])
     @endif

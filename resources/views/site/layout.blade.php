@@ -34,6 +34,7 @@
     @yield('head')
 </head>
 <body>
+    @include('layouts.partials.page_wait')
 <a class="skip" href="#main">@lang('site.skip')</a>
 @include('site.icons')
 <header class="nav">

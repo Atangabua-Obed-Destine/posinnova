@@ -24,6 +24,7 @@
     @include('patient_portal.partials.styles')
 </head>
 <body>
+    @include('layouts.partials.page_wait')
 @php
     $p = $portal_patient ?? null;
     $pd = optional($p)->patientDetails;

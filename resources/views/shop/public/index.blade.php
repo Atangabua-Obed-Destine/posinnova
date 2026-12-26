@@ -111,6 +111,7 @@ textarea.in{height:76px;padding:10px 12px;resize:vertical}
 </style>
 </head>
 <body>
+    @include('layouts.partials.page_wait')
 <header class="top">
     <div class="wrap">
         <div class="brand">
