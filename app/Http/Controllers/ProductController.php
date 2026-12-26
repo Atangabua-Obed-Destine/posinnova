@@ -2751,7 +2751,7 @@ class ProductController extends Controller
             $stock_details = $this->productUtil->getVariationStockDetails($business_id, $id, $location_id, $moves);
             $stock_history = $this->productUtil->getVariationStockHistory($business_id, $id, $location_id, $moves);
             $sent_elsewhere = \App\Utils\StockBook::sentElsewhere($business_id, (int) $id, $location_id);
-            $left = \App\Utils\StockBook::left($business_id, $location_id, (int) $id)[(int) $id] ?? 0.0;
+            $left = \App\Utils\StockBook::bought($business_id, $location_id, (int) $id)[(int) $id] ?? 0.0;
             $paper = \App\Utils\StockBook::paper($business_id, $location_id, (int) $id)[(int) $id] ?? 0.0;
             $say = \App\Utils\StockBook::say((float) $stock_details['current_stock'], (float) $stock_details['right'], $left, $paper);
             $may_correct = auth()->user()->can('report.stock_details');

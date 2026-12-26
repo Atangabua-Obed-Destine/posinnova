@@ -147,6 +147,17 @@ class StockBook
             ->pluck('q', 'v')->map(fn ($q) => round((float) $q, 4))->all();
     }
 
+    /** What the purchases of a place say the stock is: what is left on them, less what was sold before it was bought. Per product: [variation => quantity]. */
+    public static function bought(int $business_id, int $location_id, ?int $vid = null): array
+    {
+        $left = self::left($business_id, $location_id, $vid);
+        foreach (StockLinks::unsettled($business_id, $location_id, $vid) as $v => $q) {
+            $left[$v] = round(($left[$v] ?? 0) - $q, 4);
+        }
+
+        return $left;
+    }
+
     /** What was written on paper only at a place, to give sales something to be taken from, per product: [variation => quantity]. */
     public static function paper(int $business_id, int $location_id, ?int $vid = null): array
     {
@@ -157,7 +168,7 @@ class StockBook
     }
 
     /**
-     * What to think of a quantity kept, from what its movements add up to and what is left on its purchases:
+     * What to think of a quantity kept, from what its movements add up to and what its purchases say (bought()):
      *  'same'  it matches its history;
      *  'kept'  its purchases agree with it: the mistake is in the history, the quantity stays;
      *  'fix'   history and purchases agree against it: it can be put right;
@@ -202,24 +213,40 @@ class StockBook
 
     /**
      * Every stocked product of a place with its totals per kind of movement ('in' and 'out' figures are positive), what
-     * they add up to, the quantity kept, what is left on the purchases and what to think of it (say()): product_id,
+     * they add up to, the quantity kept, what its purchases say (bought()) and what to think of it (say()): product_id,
      * variation_id, name, sku, unit, sums[kind], right, stock, left, paper, say. Only the ones that do not agree, unless $all.
      */
     public static function place(int $business_id, int $location_id, ?int $vid = null, bool $all = false): array
     {
+        return self::places($business_id, [$location_id], $vid, $all)[$location_id];
+    }
+
+    /** The same for several places, reading the movements once: [place => rows]. */
+    public static function places(int $business_id, array $location_ids, ?int $vid = null, bool $all = false): array
+    {
         $sums = [];
         foreach (self::parts($business_id, $vid) as $q) {
-            foreach (DB::query()->fromSub($q, 'm')->where('m.loc', $location_id)->groupBy('m.vid', 'm.kind')->selectRaw('m.vid, m.kind, SUM(m.q) as q')->get() as $r) {
-                $sums[$r->vid][$r->kind] = ($sums[$r->vid][$r->kind] ?? 0) + (float) $r->q;
+            foreach (DB::query()->fromSub($q, 'm')->whereIn('m.loc', $location_ids)->groupBy('m.loc', 'm.vid', 'm.kind')->selectRaw('m.loc, m.vid, m.kind, SUM(m.q) as q')->get() as $r) {
+                $sums[$r->loc][$r->vid][$r->kind] = ($sums[$r->loc][$r->vid][$r->kind] ?? 0) + (float) $r->q;
             }
         }
+        $out = [];
+        foreach ($location_ids as $id) {
+            $out[$id] = self::rows($business_id, (int) $id, $vid, $all, $sums[$id] ?? []);
+        }
+
+        return $out;
+    }
+
+    private static function rows(int $business_id, int $location_id, ?int $vid, bool $all, array $sums): array
+    {
         $rows = DB::table('variation_location_details as d')->join('variations as v', 'v.id', '=', 'd.variation_id')->join('products as p', 'p.id', '=', 'v.product_id')
             ->leftJoin('product_variations as pv', 'pv.id', '=', 'v.product_variation_id')->leftJoin('units as u', 'u.id', '=', 'p.unit_id')
             ->where('p.business_id', $business_id)->where('p.enable_stock', 1)->where('d.location_id', $location_id)->whereNull('v.deleted_at')
             ->when($vid, fn ($q) => $q->where('v.id', $vid))
             ->groupBy('v.id', 'p.id', 'p.name', 'p.type', 'p.sku', 'v.sub_sku', 'pv.name', 'v.name', 'u.short_name')->orderBy('p.name')
             ->selectRaw('v.id as variation_id, p.id as product_id, p.name as product, p.type, p.sku, v.sub_sku, pv.name as pv, v.name as v, u.short_name as unit, SUM(d.qty_available) as stock')->get();
-        $left = self::left($business_id, $location_id, $vid);
+        $left = self::bought($business_id, $location_id, $vid);
         $paper = self::paper($business_id, $location_id, $vid);
         $out = [];
         foreach ($rows as $r) {
@@ -270,7 +297,7 @@ class StockBook
             $kept = VariationLocationDetails::where('variation_id', $v->id)->where('location_id', $location_id)->orderBy('id')->lockForUpdate()->get();
             $before = round((float) $kept->sum('qty_available'), 4);
             $right = self::sum($business_id, (int) $v->id, $location_id);
-            $say = self::say($before, $right, self::left($business_id, $location_id, (int) $v->id)[$v->id] ?? 0.0, self::paper($business_id, $location_id, (int) $v->id)[$v->id] ?? 0.0);
+            $say = self::say($before, $right, self::bought($business_id, $location_id, (int) $v->id)[$v->id] ?? 0.0, self::paper($business_id, $location_id, (int) $v->id)[$v->id] ?? 0.0);
             if ($say === 'kept' || ($say === 'same' && $kept->count() < 2)) {
                 return null;
             }

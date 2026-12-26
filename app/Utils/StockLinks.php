@@ -454,15 +454,21 @@ class StockLinks
         }
     }
 
-    /** What was sold before it was bought and is not settled yet, oldest first: [variation => [place => [link => quantity]]]. */
-    private static function owed(int $business_id, array $variation_ids, bool $now = false): array
+    /** What was sold at a place before it was bought and is not settled yet, per product: [variation => quantity]. */
+    public static function unsettled(int $business_id, int $location_id, ?int $variation_id = null): array
+    {
+        return array_filter(array_map(fn ($at) => self::r(array_sum($at[$location_id] ?? [])), self::owed($business_id, $variation_id ? [$variation_id] : null)));
+    }
+
+    /** What was sold before it was bought and is not settled yet, oldest first: [variation => [place => [link => quantity]]]. $variation_ids null: every product. */
+    private static function owed(int $business_id, ?array $variation_ids, bool $now = false): array
     {
         $sold = DB::table('transaction_sell_lines_purchase_lines as m')->join('transaction_sell_lines as sl', 'sl.id', '=', 'm.sell_line_id')
             ->leftJoin('transaction_sell_lines as pa', 'pa.id', '=', 'sl.parent_sell_line_id')->join('transactions as t', 't.id', '=', 'sl.transaction_id')
-            ->where('m.purchase_line_id', 0)->where('t.business_id', $business_id)->whereIn('sl.variation_id', $variation_ids)
+            ->where('m.purchase_line_id', 0)->where('t.business_id', $business_id)->when($variation_ids !== null, fn ($q) => $q->whereIn('sl.variation_id', $variation_ids))
             ->when($now, fn ($q) => $q->sharedLock())->selectRaw('m.id, sl.variation_id as v, '.StockBook::SOLD_AT.' as at, m.quantity - m.qty_returned as q')->get();
         $adjusted = DB::table('transaction_sell_lines_purchase_lines as m')->join('stock_adjustment_lines as al', 'al.id', '=', 'm.stock_adjustment_line_id')->join('transactions as t', 't.id', '=', 'al.transaction_id')
-            ->where('m.purchase_line_id', 0)->where('t.business_id', $business_id)->whereIn('al.variation_id', $variation_ids)
+            ->where('m.purchase_line_id', 0)->where('t.business_id', $business_id)->when($variation_ids !== null, fn ($q) => $q->whereIn('al.variation_id', $variation_ids))
             ->when($now, fn ($q) => $q->sharedLock())->selectRaw('m.id, al.variation_id as v, t.location_id as at, m.quantity - m.qty_returned as q')->get();
         $owed = [];
         foreach ($sold->concat($adjusted)->sortBy('id') as $x) {
@@ -564,7 +570,8 @@ class StockLinks
 
     /**
      * The quantity shown was put right: its purchases follow. When they have less, they are put right too; when they have
-     * more, what was written on paper to agree with the wrong quantity goes away again, as far as nothing was sold from it.
+     * more, what was written on paper to agree with the wrong quantity goes away again: what nobody bought first, then what
+     * was sold from it, which is taken from goods that did come in.
      */
     public static function agree(int $business_id, int $location_id, int $product_id, int $variation_id): void
     {
@@ -580,22 +587,44 @@ class StockLinks
             ->where(fn ($q) => $q->where('t.ref_no', 'like', self::PAPER[0])->orWhere('t.ref_no', 'like', self::PAPER[1]))
             ->whereRaw(StockBook::BOUGHT_AT.' = ?', [$location_id])->where('pl.variation_id', $variation_id)->orderByDesc('pl.id')->pluck('pl.id');
         foreach ($papers as $id) {
-            $pl = PurchaseLine::whereKey($id)->lockForUpdate()->first();
-            $n = min($too_many, self::r($pl->quantity - $pl->quantity_sold - $pl->quantity_adjusted - $pl->quantity_returned - $pl->mfg_quantity_used));
-            if ($n < self::TINY) {
-                continue;
-            }
-            $too_many = self::r($too_many - $n);
-            $doc = Transaction::find($pl->transaction_id);
-            $doc->total_before_tax = self::r($doc->total_before_tax - $pl->purchase_price * $n);
-            $doc->final_total = self::r($doc->final_total - $pl->purchase_price * $n);
-            $doc->save();
-            $pl->quantity = self::r($pl->quantity - $n);
-            $pl->quantity < self::TINY && ! Link::where('purchase_line_id', $id)->exists() ? $pl->delete() : $pl->save();
-            if (! PurchaseLine::where('transaction_id', $doc->id)->exists()) {
-                $doc->delete();
+            $too_many = self::r($too_many - self::tear((int) $id, $too_many));
+        }
+        foreach ($papers as $id) {
+            foreach ($too_many < self::TINY ? [] : Link::where('purchase_line_id', $id)->orderBy('id')->lockForUpdate()->get() as $link) {
+                $n = min($too_many, self::net($link));
+                if ($n < self::TINY) {
+                    continue;
+                }
+                [$took, $rest] = self::take($business_id, $location_id, $product_id, $variation_id, $n, ['column' => self::column($link)]);
+                if ($took) {
+                    $n = self::r($n - $rest);
+                    self::write($link->stock_adjustment_line_id ? 'stock_adjustment_line_id' : 'sell_line_id', (int) ($link->stock_adjustment_line_id ?: $link->sell_line_id), $took);
+                    self::shrink($link, $n);
+                    $too_many = self::r($too_many - self::tear((int) $id, $n));
+                }
             }
         }
+    }
+
+    /** Takes up to $q off a line written on paper, as far as nothing was taken from it; the line and its document go when nothing is left of them. Returns how much. */
+    private static function tear(int $id, float $q): float
+    {
+        $pl = PurchaseLine::whereKey($id)->lockForUpdate()->first();
+        $n = $pl ? min($q, self::r($pl->quantity - $pl->quantity_sold - $pl->quantity_adjusted - $pl->quantity_returned - $pl->mfg_quantity_used)) : 0;
+        if ($n < self::TINY) {
+            return 0.0;
+        }
+        $doc = Transaction::find($pl->transaction_id);
+        $doc->total_before_tax = self::r($doc->total_before_tax - $pl->purchase_price * $n);
+        $doc->final_total = self::r($doc->final_total - $pl->purchase_price * $n);
+        $doc->save();
+        $pl->quantity = self::r($pl->quantity - $n);
+        $pl->quantity < self::TINY && ! Link::where('purchase_line_id', $id)->exists() ? $pl->delete() : $pl->save();
+        if (! PurchaseLine::where('transaction_id', $doc->id)->exists()) {
+            $doc->delete();
+        }
+
+        return $n;
     }
 
     /** A line of opening stock with no goods behind it: one document per product, place and day. */

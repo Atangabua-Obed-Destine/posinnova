@@ -650,6 +650,27 @@ return [
             ],
             'related' => ['stock_actions', 'stock_control', 'insights'],
         ],
+        'stock_health' => [
+            'name' => 'Check and fix the stock',
+            'q' => 'Are the quantities the program shows right, and can all of them be sold?',
+            'who' => 'Owner, administrator',
+            'when' => 'When a quantity looks wrong, when the till refuses a product you have, and once a month',
+            'read' => [
+                'It checks every product of every branch by itself when you open it. Checking changes nothing.',
+                '<strong>Can be put right now</strong>: the program knows which figure is wrong. One button puts them all right.',
+                '<strong>To count on the shelf</strong>: the program cannot tell. Count, write the number, save.',
+                '<strong>Below zero</strong>: more was sold than was ever entered.',
+            ],
+            'signs' => [
+                'Products come back in this list after you put them right: call support and say which ones.',
+                'Many products below zero: purchases are not being entered.',
+            ],
+            'act' => [
+                'Press the button first, then count the ones that are left.',
+                'Every change is in the activity log, with the name of who made it.',
+            ],
+            'related' => ['stock_report', 'stock_control', 'stock_adjustment'],
+        ],
         'stock_expiry' => [
             'name' => 'Stock expiry report',
             'q' => 'Which lots have expired or will expire soon?',

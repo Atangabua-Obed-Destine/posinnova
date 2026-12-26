@@ -440,6 +440,11 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
         // each business's own AI key
         Route::get('/superadmin/ai-assistant/business/{id}', [\App\Http\Controllers\AiAssistantController::class, 'business'])->whereNumber('id');
         Route::post('/superadmin/ai-assistant/business/{id}', [\App\Http\Controllers\AiAssistantController::class, 'saveBusiness'])->whereNumber('id')->middleware('throttle:20,1');
+        // the stock of every business, checked and put right (App\Utils\StockHealth)
+        Route::get('/superadmin/stock-check', [\App\Http\Controllers\StockHealthController::class, 'businesses']);
+        Route::get('/superadmin/stock-check/{id}', [\App\Http\Controllers\StockHealthController::class, 'business'])->whereNumber('id');
+        Route::get('/superadmin/stock-check/{id}/run', [\App\Http\Controllers\StockHealthController::class, 'businessCheck'])->whereNumber('id');
+        Route::post('/superadmin/stock-check/{id}/fix', [\App\Http\Controllers\StockHealthController::class, 'businessFix'])->whereNumber('id');
         // a business's own domain name instead of its sub-address
         Route::get('/superadmin/domains', [\App\Http\Controllers\BusinessDomainController::class, 'index']);
         // PosInnova: the platform's Fapshi account, where businesses pay their subscription by Mobile Money
@@ -504,8 +509,12 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::get('/reports/lot-report', [ReportController::class, 'getLotReport']);
     Route::get('/reports/purchase-payment-report', [ReportController::class, 'purchasePaymentReport']);
     Route::get('/reports/sell-payment-report', [ReportController::class, 'sellPaymentReport']);
-    Route::get('/reports/product-stock-details', [ReportController::class, 'productStockDetails']);
-    Route::post('/reports/adjust-product-stock', [ReportController::class, 'adjustProductStock']);
+    // PosInnova: check and fix the stock, all places at once (App\Utils\StockHealth); the first address is where the list of one place was
+    Route::get('/reports/product-stock-details', [\App\Http\Controllers\StockHealthController::class, 'moved']);
+    Route::get('/reports/check-stock', [\App\Http\Controllers\StockHealthController::class, 'index']);
+    Route::get('/reports/check-stock/run', [\App\Http\Controllers\StockHealthController::class, 'check']);
+    Route::post('/reports/check-stock/fix', [\App\Http\Controllers\StockHealthController::class, 'fix']);
+    Route::post('/reports/check-stock/count', [\App\Http\Controllers\StockHealthController::class, 'count']);
     Route::get('/reports/get-profit/{by?}', [ReportController::class, 'getProfit']);
     Route::get('/reports/items-report', [ReportController::class, 'itemsReport']);
     Route::get('/reports/get-stock-value', [ReportController::class, 'getStockValue']);

@@ -45,6 +45,9 @@
             </div>
             <div class="modal-footer">
                 <span id="stock_doctor_summary" class="pull-left text-muted" style="line-height:34px;"></span>
+                @can('report.stock_details')
+                    <a class="btn btn-default" href="{{ url('/reports/check-stock') }}" target="_blank" rel="noopener">@lang('stockbook.h_title')</a>
+                @endcan
                 <button type="button" class="btn btn-default" data-dismiss="modal">@lang('messages.close')</button>
                 <button type="button" class="btn btn-primary" id="stock_doctor_heal_all">
                     <i class="fa fa-magic"></i> @lang('lang_v1.stock_doctor_heal_all')

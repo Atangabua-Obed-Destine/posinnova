@@ -634,6 +634,27 @@ return [
             ],
             "related" => ["stock_actions", "stock_control", "insights"],
         ],
+        "stock_health" => [
+            "name" => "Vérifier et corriger le stock",
+            "q" => "Les quantités affichées sont-elles justes, et peut-on toutes les vendre ?",
+            "who" => "Propriétaire, administrateur",
+            "when" => "Quand une quantité semble fausse, quand la caisse refuse un produit que vous avez, et une fois par mois",
+            "read" => [
+                "Tous les produits de tous les lieux sont vérifiés dès que vous ouvrez la page. Vérifier ne change rien.",
+                "<strong>Peuvent être corrigés maintenant</strong> : le programme sait quel chiffre est faux. Un bouton les corrige tous.",
+                "<strong>À compter en rayon</strong> : le programme ne peut pas le savoir. Comptez, écrivez le nombre, enregistrez.",
+                "<strong>En dessous de zéro</strong> : il s'en est vendu plus qu'il n'en a été entré.",
+            ],
+            "signs" => [
+                "Des produits reviennent dans cette liste après correction : appelez l'assistance et dites lesquels.",
+                "Beaucoup de produits en dessous de zéro : les achats ne sont pas enregistrés.",
+            ],
+            "act" => [
+                "Appuyez d'abord sur le bouton, puis comptez ceux qui restent.",
+                "Chaque changement est dans le journal d'activité, avec le nom de la personne.",
+            ],
+            "related" => ["stock_report", "stock_control", "stock_adjustment"],
+        ],
         "stock_expiry" => [
             "name" => "Rapport de péremption",
             "q" => "Quels lots sont périmés ou vont bientôt périmer ?",

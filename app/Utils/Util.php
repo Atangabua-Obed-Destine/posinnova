@@ -1597,8 +1597,8 @@ class Util
         // PosInnova: what exactly changed, on what document (App\Utils\AuditTrail)
         $properties = AuditTrail::enrich($on, $action, (array) $properties);
 
-        //Check if session has business id
-        $business_id = session()->has('business') ? session('business.id') : $business_id;
+        // PosInnova: the business it is written for, when the caller says it (an administrator of the platform may act for another one); else the session's
+        $business_id = $business_id ?: (session()->has('business') ? session('business.id') : null);
 
         //Check if subject has business id
         if (empty($business_id) && ! empty($on->business_id)) {

@@ -66,6 +66,7 @@ class ReportGuide
             // stock
             'stock_actions' => ['stock', 'reports/stock-to-act-on', ['stock_report.view', 'purchase.create', 'product.view']],
             'stock_report' => ['stock', 'reports/stock-report', ['stock_report.view']],
+            'stock_health' => ['stock', 'reports/check-stock', ['report.stock_details']],
             'stock_control' => ['stock', 'reports/stock-control', ['inventory_count.view', 'inventory_count.create', 'stock_report.view']],
             'stock_expiry' => ['stock', 'reports/stock-expiry', ['stock_report.view'], fn () => session('business.enable_product_expiry') == 1],
             'lot' => ['stock', 'reports/lot-report', ['stock_report.view'], fn () => session('business.enable_lot_number') == 1],

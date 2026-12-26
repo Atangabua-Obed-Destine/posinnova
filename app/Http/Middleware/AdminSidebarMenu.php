@@ -1220,6 +1220,10 @@ class AdminSidebarMenu
                                 __('report.stock_report'),
                                 ['icon' => '', 'active' => request()->segment(2) == 'stock-report']
                             );
+                            if (auth()->user()->can('report.stock_details')) {
+                                // PosInnova: all places checked at once, and put right (StockHealthController)
+                                $sub->url(url('/reports/check-stock'), __('stockbook.h_title'), ['icon' => '', 'active' => request()->segment(2) == 'check-stock']);
+                            }
                             $sub->url(
                                 action([\App\Http\Controllers\ReportController::class, 'getProductsPriceList']),
                                 __('lang_v1.products_price_list'),

@@ -128,7 +128,7 @@ class StockCheckAssistant
 
     // ------------------------------------------------------------------ check and save
 
-    protected static function num($v)
+    public static function num($v)
     {
         if ($v === null || $v === '') {
             return null;
