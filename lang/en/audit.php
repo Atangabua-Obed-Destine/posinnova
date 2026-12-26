@@ -448,6 +448,7 @@ return [
     'n_setting' => 'Diocesan console',
     'n_theatrebooking' => 'Operation',
     'n_theatrekitline' => 'Item of the kit of an operation', 'n_theatreestimate' => 'Estimate of an operation', 'n_theatremoney' => 'Deposit of an operation', 'n_procedurekit' => 'Kit of an operation of the list',
+    'n_staffshare' => 'Share of an operation', 'n_staffsharepay' => 'Payment of a share of an operation', 'n_staffsharerule' => 'Rule of the shares of operations',
     'n_typesofservice' => 'Type of service',
     'n_usercontactaccess' => 'Allowed contact',
     'n_variationtemplate' => 'Variation',

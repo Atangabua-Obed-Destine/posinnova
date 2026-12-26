@@ -30,7 +30,7 @@
         'dispensary' => [null, ['prescription.dispense']],
         'admin' => [null, ['clinic_settings.manage', 'clinic_package.manage', 'clinic_document.void']],
         'wards' => ['wards', ['admission.view', 'admission.create', 'admission.update', 'admission.discharge', 'admission.discharge_unpaid', 'ward.manage', 'hospital_service.manage', 'ward_transfer.create', 'ward_dispense.create', 'nursing.chart_vitals', 'nursing.record_medication', 'nursing.add_notes']],
-        'theatre' => ['theatre', ['theatre.view', 'theatre.book', 'theatre.record_procedure', 'theatre.manage_catalogue']],
+        'theatre' => ['theatre', ['theatre.view', 'theatre.book', 'theatre.record_procedure', 'theatre.manage_catalogue', 'theatre.shares']],
         'blood' => ['blood', ['blood.ask', 'blood.work', 'blood.follow']],
         'registers' => ['registers', ['registers.injury', 'registers.tb', 'registers.vaccine', 'registers.figures']],
         'maternity' => ['maternity', ['antenatal.view', 'antenatal.create', 'antenatal.update', 'delivery.record']],

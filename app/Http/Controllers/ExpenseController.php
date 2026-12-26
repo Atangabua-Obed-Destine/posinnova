@@ -559,6 +559,11 @@ class ExpenseController extends Controller
                 return redirect()->back()->withInput()->with('status', ['success' => 0, 'msg' => $refused]);
             }
 
+            // PosInnova: the shares of operations paid by this expense say its amount
+            if ($refused = \App\Utils\StaffShares::expenseBlocker($business_id, $id, $this->transactionUtil->num_uf($request->input('final_total')))) {
+                return redirect()->back()->withInput()->with('status', ['success' => 0, 'msg' => $refused]);
+            }
+
             \App\Utils\AuditTrail::remember(Transaction::where('business_id', $business_id)->find($id)); // PosInnova: as it was
             $expense = $this->transactionUtil->updateExpense($request, $id, $business_id);
 

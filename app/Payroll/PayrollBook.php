@@ -46,7 +46,7 @@ class PayrollBook
             if ($prev) {
                 $d = $prev->details()->get();
                 $out = [
-                    'allowances' => $d->where('status', 1)->map(fn ($x) => ['title' => $x->title, 'amount' => (float) $x->amount])->values()->all(),
+                    'allowances' => $d->where('status', 1)->where('is_share', '!=', 1)->map(fn ($x) => ['title' => $x->title, 'amount' => (float) $x->amount])->values()->all(),
                     'deductions' => $d->where('status', 0)->whereNull('staff_loan_id')->map(fn ($x) => ['title' => $x->title, 'amount' => (float) $x->amount])->values()->all(),
                     'from' => $prev->salary_month,
                 ];
@@ -89,7 +89,7 @@ class PayrollBook
             ]);
             PayrollDetail::where('payroll_id', $p->id)->delete();
             foreach ($c['allowances'] as $l) {
-                PayrollDetail::create(['payroll_id' => $p->id, 'title' => $l['title'], 'amount' => $l['amount'], 'is_taxable' => $l['is_taxable'], 'status' => 1]);
+                PayrollDetail::create(['payroll_id' => $p->id, 'title' => $l['title'], 'amount' => $l['amount'], 'is_taxable' => $l['is_taxable'], 'status' => 1] + (empty($l['is_share']) ? [] : ['is_share' => 1]));
             }
             foreach ($c['deductions'] as $l) {
                 PayrollDetail::create(['payroll_id' => $p->id, 'staff_loan_id' => $l['loan_id'] ?? null, 'title' => $l['title'], 'amount' => $l['amount'], 'status' => 0]);
@@ -146,6 +146,11 @@ class PayrollBook
             }
             if (! empty(PayrollRules::settings($p->business_id)['require_approval']) && ! $p->isApproved()) {
                 throw new PayrollException(__('payroll.err_not_approved'));
+            }
+            // PosInnova: the shares of operations put on this salary, or taken off it, since it was made
+            $share = \App\Utils\StaffShares::salaryLine($p->business_id, $p->user_id, $p->salary_month);
+            if (abs((float) ($share['amount'] ?? 0) - (float) $p->details()->where('status', 1)->get()->where('is_share', 1)->sum('amount')) > 0.004) {
+                throw new PayrollException(__('opshare.e_payroll_old'));
             }
             $name = self::name($p);
             $label = __('payroll.movement_note', ['name' => $name, 'month' => self::monthLabel($p->salary_month)]);

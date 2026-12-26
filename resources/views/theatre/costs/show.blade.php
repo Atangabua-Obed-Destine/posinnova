@@ -68,6 +68,7 @@
                         <div class="x"><b>{{ $C::money($i->final_total) }}</b><br><span class="{{ $i->due > 0.004 ? 'mc-amber' : 'mc-green' }}">{{ $i->due > 0.004 ? __('opcost.bill_due', ['due' => $C::money($i->due)]) : __('opcost.bill_paid') }}</span></div></div>@endforeach
                 </div>
             @endif
+            @if ($b->status === 'completed' && \App\Utils\StaffShares::on($b->business_id) && \App\Utils\StaffShares::mayManage())@include('theatre.shares.of_op')@endif
         </div>
 
         <div class="col-md-7 col-md-pull-5">

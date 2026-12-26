@@ -107,13 +107,14 @@ class PayrollController extends Controller
         if ($p && $p->isPaid()) {
             return $this->back(false, __('payroll.err_paid_locked'), redirect()->action([self::class, 'index'], ['month' => $m->month, 'year' => $m->year]));
         }
-        $start = $p ? ['allowances' => $p->details->where('status', 1)->map(fn ($d) => ['title' => $d->title, 'amount' => (float) $d->amount])->values()->all(),
+        $start = $p ? ['allowances' => $p->details->where('status', 1)->where('is_share', '!=', 1)->map(fn ($d) => ['title' => $d->title, 'amount' => (float) $d->amount])->values()->all(),
             'deductions' => $p->details->where('status', 0)->map(fn ($d) => ['title' => $d->title, 'amount' => (float) $d->amount, 'loan_id' => $d->staff_loan_id])->values()->all(), 'from' => null]
             : PayrollBook::startingLines($bid, $user_id, $m);
         $types = PayrollLineType::where('business_id', $bid)->where('status', 1)->orderBy('title')->get();
 
         return view('payroll.generate', ['staff' => $staff, 'month' => $m, 'p' => $p, 'start' => $start,
-            'allowanceTypes' => $types->where('kind', 'allowance')->values(), 'deductionTypes' => $types->where('kind', 'deduction')->values(),
+            'share' => \App\Utils\StaffShares::salaryLine($bid, $user_id, $m),
+            'allowanceTypes' => $types->where('kind', 'allowance')->where('code', '!=', 'shares')->values(), 'deductionTypes' => $types->where('kind', 'deduction')->values(),
             'calc' => PayrollCalculator::calculate($bid, $staff, $m, $start['allowances'], $start['deductions'], $p, old('hours_worked', optional($p)->hours_worked))]);
     }
 

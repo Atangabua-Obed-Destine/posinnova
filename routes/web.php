@@ -1033,6 +1033,21 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::put('theatre-procedures/{id}', [\App\Http\Controllers\TheatreController::class, 'updateProcedure']);
     Route::delete('theatre-procedures/{id}', [\App\Http\Controllers\TheatreController::class, 'destroyProcedure']);
     // PosInnova: what an operation costs and needs: kit, estimate, deposit, what was used (App\Utils\TheatreCosts)
+    // PosInnova: what the staff earns on operations (App\Utils\StaffShares)
+    Route::get('theatre/shares', [\App\Http\Controllers\StaffShareController::class, 'board']);
+    Route::get('theatre/my-shares', [\App\Http\Controllers\StaffShareController::class, 'mine']);
+    Route::get('theatre/shares/rules', [\App\Http\Controllers\StaffShareController::class, 'rules']);
+    Route::post('theatre/shares/rules', [\App\Http\Controllers\StaffShareController::class, 'saveRules']);
+    Route::post('theatre/shares/exceptions', [\App\Http\Controllers\StaffShareController::class, 'exception']);
+    Route::post('theatre/shares/exceptions/{id}/remove', [\App\Http\Controllers\StaffShareController::class, 'removeException'])->whereNumber('id');
+    Route::post('theatre/shares/work-out', [\App\Http\Controllers\StaffShareController::class, 'workOut']);
+    Route::post('theatre/shares/pay', [\App\Http\Controllers\StaffShareController::class, 'pay']);
+    Route::post('theatre/shares/salary', [\App\Http\Controllers\StaffShareController::class, 'salary']);
+    Route::post('theatre/shares/salary/{pay}/remove', [\App\Http\Controllers\StaffShareController::class, 'offSalary'])->whereNumber('pay');
+    Route::post('theatre/shares/{id}/change', [\App\Http\Controllers\StaffShareController::class, 'change'])->whereNumber('id');
+    Route::post('theatre/{id}/shares', [\App\Http\Controllers\StaffShareController::class, 'add'])->whereNumber('id');
+    Route::get('theatre/shares/{key}', [\App\Http\Controllers\StaffShareController::class, 'person'])->where('key', '(u\d+|n[0-9a-f]{32})');
+    Route::get('theatre/shares/{key}/paper', [\App\Http\Controllers\StaffShareController::class, 'paper'])->where('key', '(u\d+|n[0-9a-f]{32})');
     Route::get('theatre/money', [\App\Http\Controllers\TheatreCostController::class, 'board']);
     Route::post('theatre/money/settings', [\App\Http\Controllers\TheatreCostController::class, 'settings']);
     Route::get('theatre/items', [\App\Http\Controllers\TheatreCostController::class, 'items']);

@@ -37,6 +37,7 @@
             <div class="ht-card">
                 <h2 style="display:flex;justify-content:space-between;align-items:center">{{ __('payroll.allowance') }} <button class="ht-btn sm" type="button" id="py_add_allow">+ {{ __('payroll.add') }}</button></h2>
                 <p class="ht-muted ht-small">{{ __('payroll.allowance_hint') }}</p>
+                @if ($share)<div class="ht-note blue" id="py_share"><strong>{{ $share['title'] }}: {{ $fmt($share['amount']) }}</strong><br>{{ __('opshare.payroll_note') }}@if (\App\Utils\StaffShares::mayManage()) <a href="{{ url('theatre/shares/u' . $staff->user_id) }}">{{ __('opshare.see') }}</a>@endif</div>@endif
                 <div class="py-lines" id="py_allow"></div>
                 <p class="ht-muted ht-small" id="py_allow_empty">{{ __('payroll.no_allowances') }}</p>
             </div>

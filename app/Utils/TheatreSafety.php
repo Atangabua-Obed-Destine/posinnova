@@ -564,6 +564,9 @@ class TheatreSafety
                     $check->update(['notes' => $n ?: null]);
                 }
             }
+            if (in_array($step, ['time_out', 'sign_out'], true)) {
+                StaffShares::refresh($b); // what each person earns, once it is finished
+            }
 
             return $check;
         });

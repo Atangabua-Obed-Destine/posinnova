@@ -128,6 +128,7 @@ return [
         'theatre.book' => 'Book theatre',
         'theatre.record_procedure' => 'Record procedures',
         'theatre.manage_catalogue' => 'Manage the procedure list',
+        'theatre.shares' => 'What the staff earns on operations: rules, amounts, payments',
         'blood.ask' => 'Ask for blood for a patient',
         'blood.work' => 'Work in the blood bank: donors, bags and their tests, matching, giving out',
         'blood.follow' => 'See the follow-up of the blood bank',

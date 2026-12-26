@@ -67,8 +67,14 @@ class PayrollCalculator
         $types = PayrollLineType::where('business_id', $business_id)->where('kind', 'allowance')->get()->keyBy(fn ($t) => mb_strtolower(trim($t->title)));
         $onPayroll = $existing ? $existing->details()->where('status', 1)->get()->keyBy(fn ($d) => mb_strtolower(trim($d->title))) : collect();
         $allow = [];
+        // PosInnova: the shares of operations put on this salary (App\Utils\StaffShares): never typed here, always taken from there
+        $share = \App\Utils\StaffShares::salaryLine($business_id, $staff->user_id, $month);
+        $ours = $types->where('code', 'shares')->keys()->merge($onPayroll->where('is_share', 1)->keys())->all();
         foreach (self::clean($allowances, $problems, 'allowance') as $l) {
             $key = mb_strtolower($l['title']);
+            if (in_array($key, $ours, true)) {
+                continue;
+            }
             $type = $types->get($key);
             if (! ($type && $type->status) && ! $onPayroll->has($key)) {
                 $problems[] = __('payroll.err_allowance_type', ['title' => $l['title']]);
@@ -76,6 +82,9 @@ class PayrollCalculator
             }
             $l['is_taxable'] = $type ? (bool) $type->is_taxable : (bool) optional($onPayroll->get($key))->is_taxable;
             $allow[] = $l;
+        }
+        if ($share) {
+            $allow[] = $share;
         }
         $deduct = [];
         foreach (self::clean($deductions, $problems, 'deduction') as $l) {

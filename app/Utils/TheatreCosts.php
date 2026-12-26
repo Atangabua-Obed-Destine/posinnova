@@ -719,6 +719,7 @@ class TheatreCosts
             if (! self::stay($b)) {
                 self::useHeld($b, $user_id);
             }
+            StaffShares::refresh($b);
 
             return $r['invoice'] ? __('opcost.used_billed', ['total' => self::money($r['total'])]) : __('opcost.used_free');
         });
@@ -744,6 +745,7 @@ class TheatreCosts
                 throw new TheatreException($e->getMessage());
             }
             self::useHeld($b, $user_id); // (the other bills of the operation)
+            StaffShares::refresh($b);
         });
     }
 

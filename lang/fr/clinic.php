@@ -129,6 +129,7 @@ return [
         'theatre.book' => 'Programmer le bloc',
         'theatre.record_procedure' => 'Enregistrer les interventions',
         'theatre.manage_catalogue' => 'Gérer la liste des interventions',
+        'theatre.shares' => 'Ce que le personnel gagne sur les opérations : règles, montants, paiements',
         'blood.ask' => 'Demander du sang pour un patient',
         'blood.work' => 'Travailler à la banque de sang : donneurs, poches et tests, compatibilité, remise',
         'blood.follow' => 'Voir le suivi de la banque de sang',
