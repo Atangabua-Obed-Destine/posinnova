@@ -212,6 +212,9 @@ if (-not (Test-Path "$apache\bin\httpd.exe")) {
 }
 # Only the public folder is served, at the address the computers and the tunnel already use.
 Write-Text "$Root\web\index.html" '<!doctype html><meta http-equiv="refresh" content="0;url=/posinnova/public/">'
+# A service does not search PHP's folder: what curl, intl and sodium need is loaded by name (without it: error 500).
+$libs = foreach ($n in 'libcrypto-*', 'libssl-*', 'libssh2', 'nghttp2', 'icudt*', 'icuuc*', 'icuin*', 'icuio*', 'libsodium', 'php8ts') { Get-ChildItem "$php\$n.dll" | ForEach-Object { "LoadFile `"$r/php/$($_.Name)`"" } }
+$libs = $libs -join "`r`n"
 Write-Text "$apache\conf\httpd.conf" @"
 ServerRoot "$r/apache"
 Listen $WebPort
@@ -230,7 +233,7 @@ LoadModule mime_module modules/mod_mime.so
 LoadModule negotiation_module modules/mod_negotiation.so
 LoadModule rewrite_module modules/mod_rewrite.so
 LoadModule setenvif_module modules/mod_setenvif.so
-LoadFile "$r/php/php8ts.dll"
+$libs
 LoadModule php_module "$r/php/php8apache2_4.dll"
 PHPIniDir "$r/php"
 AddHandler application/x-httpd-php .php
@@ -276,7 +279,10 @@ Alias /posinnova/public "$r/www/posinnova/public"
 </FilesMatch>
 "@
 & "$apache\bin\httpd.exe" -t; Must 'The web server settings'
-if ($Rehearse) { Start-Process "$apache\bin\httpd.exe" -WindowStyle Hidden }
+if ($Rehearse) {
+    # started as Windows starts a service: without PHP's folder in the path
+    $was = $env:Path; $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"; Start-Process "$apache\bin\httpd.exe" -WindowStyle Hidden; $env:Path = $was
+}
 else {
     if (-not (Get-Service InnovaWeb -ErrorAction SilentlyContinue)) { & "$apache\bin\httpd.exe" -k install -n InnovaWeb }
     if (-not (Get-Service InnovaWeb -ErrorAction SilentlyContinue)) { Die 'The web server service could not be made.' }
