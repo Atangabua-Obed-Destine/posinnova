@@ -1,0 +1,45 @@
+#!/bin/bash
+# PosInnova: keeps the certificate "pos-businesses" covering every business sub-address
+# ({web name}.pos.innovakickstarter.com, listed by `artisan innova:subdomains`), and tells the
+# app which names it covers (storage/app/subdomains_covered.txt): the app only hands out a
+# business's sub-address once it is covered. Run by root's cron every 10 minutes; does nothing
+# when nothing changed. Installed copy: /usr/local/sbin/posinnova-subdomain-certs (kept in the repo, deploy/). After a failure it waits an hour (Let's Encrypt limits failed tries).
+set -uo pipefail
+APP=/var/www/posinnova
+CERT=pos-businesses
+LIVE=/etc/letsencrypt/live/$CERT/cert.pem
+COVERED=$APP/storage/app/subdomains_covered.txt
+LOG=/var/log/posinnova-subdomain-certs.log
+FAIL=/var/lib/posinnova-subdomain-certs.failed
+
+# One of our two certificate jobs at a time: they start in the same minute, and certbot refuses a second one.
+exec 9> /run/posinnova-certs.lock
+flock -w 300 9 || exit 0
+# This server has more than one Let's Encrypt account, and certbot would ask which one: the one of our main site.
+ACCOUNT=$(sed -n 's/^account = //p' /etc/letsencrypt/renewal/pos.innovakickstarter.com.conf 2>/dev/null | head -1)
+WHO=(); [ -n "$ACCOUNT" ] && WHO=(--account "$ACCOUNT")
+
+names() { openssl x509 -in "$LIVE" -noout -ext subjectAltName 2>/dev/null | grep -o 'DNS:[^, ]*' | cut -d: -f2 | sort -u; }
+want=$(cd "$APP" && sudo -u www-data php8.2 artisan innova:subdomains 2>/dev/null | grep -E '^[a-z0-9.-]+$' | sort -u)
+[ -z "$want" ] && exit 0
+have=""; [ -f "$LIVE" ] && have=$(names)
+missing=$(comm -23 <(echo "$want") <(echo "$have"))
+if [ -n "$missing" ]; then
+    if [ -f "$FAIL" ] && [ $(( $(date +%s) - $(stat -c %Y "$FAIL") )) -lt 3600 ]; then exit 0; fi
+    args=(); for n in $want; do args+=(-d "$n"); done
+    echo "$(date -Is) adding: $(echo $missing)" >> "$LOG"
+    if certbot certonly --webroot -w "$APP/public" --cert-name "$CERT" --non-interactive --agree-tos "${WHO[@]}" "${args[@]}" >> "$LOG" 2>&1; then
+        rm -f "$FAIL"
+        [ -f /etc/nginx/sites-enabled/pos-businesses-ssl ] && nginx -t >/dev/null 2>&1 && systemctl reload nginx
+        have=$(names)
+    else
+        touch "$FAIL"; echo "$(date -Is) certbot failed" >> "$LOG"
+    fi
+fi
+# the names covered, for the app (only those that also have the https site switched on)
+if [ -f /etc/nginx/sites-enabled/pos-businesses-ssl ]; then
+    echo "$have" > "$COVERED.tmp"
+else
+    : > "$COVERED.tmp"
+fi
+chown www-data:www-data "$COVERED.tmp" && mv "$COVERED.tmp" "$COVERED"

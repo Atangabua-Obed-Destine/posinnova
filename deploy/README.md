@@ -6,6 +6,7 @@ Copies of what is installed on the production server for businesses' own domain 
 | File | Installed at | What it does |
 |---|---|---|
 | `posinnova-domain-certs` | `/usr/local/sbin/posinnova-domain-certs` (root, mode 755) | Every 10 minutes: for each domain from `artisan innova:domains` that points to the server, writes its nginx site and gets its certificate; tells the app what is ready (`storage/app/domains_covered.txt`, `domains_state.txt`). |
+| `posinnova-subdomain-certs` | `/usr/local/sbin/posinnova-subdomain-certs` (root, mode 755) | Every 10 minutes: one certificate for all the businesses' sub-addresses (`artisan innova:subdomains`). Takes turns with the one above. |
 | `posinnova-app.nginx` | `/etc/nginx/snippets/posinnova-app.conf` | The app's nginx rules, included by each domain's site. |
 
 One-time setup on the server:

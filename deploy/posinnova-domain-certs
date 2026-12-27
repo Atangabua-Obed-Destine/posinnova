@@ -20,6 +20,13 @@ LOG=/var/log/posinnova-domain-certs.log
 WAIT=/var/lib/posinnova-domain-certs
 mkdir -p "$DIR" "$WAIT"
 
+# One of our two certificate jobs at a time: they start in the same minute, and certbot refuses a second one.
+exec 9> /run/posinnova-certs.lock
+flock -w 300 9 || exit 0
+# This server has more than one Let's Encrypt account, and certbot would ask which one: the one of our main site.
+ACCOUNT=$(sed -n 's/^account = //p' /etc/letsencrypt/renewal/pos.innovakickstarter.com.conf 2>/dev/null | head -1)
+WHO=(); [ -n "$ACCOUNT" ] && WHO=(--account "$ACCOUNT")
+
 log() { echo "$(date -Is) $*" >> "$LOG"; }
 envval() { grep -E "^$1=" "$APP/.env" | head -1 | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//"; }
 
@@ -110,7 +117,7 @@ while read -r line; do
         reload
         args=(); for n in "${here[@]}"; do args+=(-d "$n"); done
         log "certificate for: ${here[*]}"
-        out=$(certbot certonly --webroot -w "$APP/public" --cert-name "pi-$main" --non-interactive --agree-tos \
+        out=$(certbot certonly --webroot -w "$APP/public" --cert-name "pi-$main" --non-interactive --agree-tos "${WHO[@]}" \
               --deploy-hook "systemctl reload nginx" "${args[@]}" 2>&1)
         if [ $? -eq 0 ]; then
             rm -f "$WAIT/$main"; have=$(cert_names "$main")
