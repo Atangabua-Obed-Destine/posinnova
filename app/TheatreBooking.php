@@ -74,6 +74,12 @@ class TheatreBooking extends Model
         return $this->hasMany(TheatreEstimate::class, 'theatre_booking_id')->orderByDesc('id');
     }
 
+    /** The anaesthetist's visits, the latest first (App\Utils\SurgeryPlan). */
+    public function anaesthesiaVisits()
+    {
+        return $this->hasMany(AnaesthesiaVisit::class, 'theatre_booking_id')->orderByDesc('id');
+    }
+
     public function reporter()
     {
         return $this->belongsTo(User::class, 'reported_by');

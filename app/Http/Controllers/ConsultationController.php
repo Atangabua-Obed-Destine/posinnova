@@ -513,6 +513,11 @@ class ConsultationController extends Controller
             if ($proc_refused) {
                 return $proc_refused;
             }
+            // PosInnova: "this patient needs an operation" (App\Utils\SurgeryPlan)
+            [$op_refused, $op] = \App\Utils\SurgeryPlan::readForm($business_id, $request->input('op'));
+            if ($op_refused) {
+                return redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => $op_refused]);
+            }
             if ($refused = $this->bookedUnsaid($request, $visit, $is_final)) {
                 return $refused;
             }
@@ -550,6 +555,7 @@ class ConsultationController extends Controller
             $this->saveImagingRequests($request, $consultation, $visit);
             $this->saveProcedures($proc_plan, $consultation, $visit, $request, $is_final, $seen);
             $this->saveOutside($request, $consultation, $visit, $outside);
+            \App\Utils\SurgeryPlan::saveForm($consultation, $op, (int) auth()->id());
             // PosInnova: the examination form (ENT, eye...) and the photos / videos taken meanwhile
             ConsultationExamController::save($consultation, $request->input('exam'), auth()->id());
             $this->saveComa($request, $consultation);
@@ -573,7 +579,7 @@ class ConsultationController extends Controller
             return redirect()
                 ->action([\App\Http\Controllers\ConsultationController::class, 'show'], [$consultation->id])
                 ->with('status', $output);
-        } catch (\App\Utils\ClinicAllergyException|\DomainException $e) {
+        } catch (\App\Utils\ClinicAllergyException|\App\Utils\TheatreException|\DomainException $e) {
             DB::rollBack();
 
             return redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => $e->getMessage()]);
@@ -624,6 +630,10 @@ class ConsultationController extends Controller
             if ($proc_refused) {
                 return $proc_refused;
             }
+            [$op_refused, $op] = \App\Utils\SurgeryPlan::readForm($business_id, $request->input('op'));
+            if ($op_refused) {
+                return redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => $op_refused]);
+            }
             if ($refused = $this->bookedUnsaid($request, $visit, $is_final)) {
                 return $refused;
             }
@@ -664,6 +674,7 @@ class ConsultationController extends Controller
             $this->saveImagingRequests($request, $consultation, $visit);
             $this->saveProcedures($proc_plan, $consultation, $visit, $request, $is_final, $seen);
             $this->saveOutside($request, $consultation, $visit, $outside);
+            \App\Utils\SurgeryPlan::saveForm($consultation, $op, (int) auth()->id());
             ConsultationExamController::save($consultation, $request->input('exam'), auth()->id());
             $this->saveComa($request, $consultation);
 
@@ -677,7 +688,7 @@ class ConsultationController extends Controller
 
             return redirect()->action([self::class, 'show'], [$consultation->id])->with('status', ['success' => true,
                 'msg' => $is_final ? __('lang_v1.consultation_finalized_success') : __('lang_v1.consultation_saved_draft')]);
-        } catch (\App\Utils\ClinicAllergyException|\DomainException $e) {
+        } catch (\App\Utils\ClinicAllergyException|\App\Utils\TheatreException|\DomainException $e) {
             DB::rollBack();
 
             return redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => $e->getMessage()]);

@@ -209,6 +209,9 @@ class TheatreSafety
         } elseif (! $b->consent_by && $checks->isNotEmpty()) {
             $out[] = __('theatre.w_no_consent');
         }
+        if ($b->status === 'scheduled' && in_array(($anv = SurgeryPlan::state($b))[0], ['later', 'no'], true)) {
+            $out[] = __('oppre.q_'.$anv[0], ['why' => mb_strimwidth((string) $anv[1]->decision_note, 0, 160, '…')]);
+        }
         foreach ($checks as $step => $c) {
             if ($c->skipped) {
                 $out[] = __('theatre.w_skipped', ['step' => __('theatre.s_'.$step)]);
@@ -320,7 +323,7 @@ class TheatreSafety
         }
         $stay = WardCare::activeAdmission($business_id, $patient->id); // a patient in a bed: the operation is of the stay
 
-        return DB::transaction(function () use ($business_id, $patient, $procedure, $at, $d, $user_id, $stay) {
+        return DB::transaction(function () use ($business_id, $patient, $procedure, $at, $d, $user_id, $stay, $in) {
             $util = new Util();
             $n = $util->setAndGetReferenceCount('theatre', $business_id);
             $b = TheatreBooking::create($d + [
@@ -329,6 +332,7 @@ class TheatreSafety
                 'scheduled_at' => $at, 'status' => 'scheduled', 'ref_no' => $util->generateReferenceNumber('theatre', $n, $business_id, 'THT-'), 'created_by' => $user_id,
             ]);
             TheatreCosts::giveKit($b); // what this operation needs
+            SurgeryPlan::booked($b, (int) ($in['ask_id'] ?? 0) ?: null, $user_id); // the doctor's request is answered
 
             return $b;
         });
@@ -390,6 +394,7 @@ class TheatreSafety
             throw new TheatreException(__('theatre.e_why_words'));
         }
         $b->update(['status' => 'cancelled', 'cancel_reason' => $reason, 'cancel_note' => $note !== '' ? mb_substr($note, 0, 250) : null, 'cancelled_at' => now(), 'cancelled_by' => $user_id]);
+        SurgeryPlan::cancelled($b); // still needed: back on the list of those who wait for a day
     }
 
     /** Cancelled by mistake: back on the programme, as it was. */
@@ -402,6 +407,7 @@ class TheatreSafety
             throw new TheatreException(__('theatre.e_deceased'));
         }
         $b->update(['status' => 'scheduled', 'cancel_reason' => null, 'cancel_note' => null, 'cancelled_at' => null, 'cancelled_by' => null]);
+        SurgeryPlan::restored($b);
     }
 
     // ------------------------------------------------------------------ consent
@@ -514,6 +520,9 @@ class TheatreSafety
             }
             if ($step === 'sign_in' && ! $b->consent_by) {
                 $bad[] = __('theatre.w_consent');
+            }
+            if ($step === 'sign_in' && ! $old) {
+                array_push($bad, ...SurgeryPlan::worries($b)); // the anaesthetist said not now, or never saw the patient
             }
             if ($step === 'time_out' && ! empty($notes['antibiotic']) && ($hit = ClinicAllergies::match(ClinicAllergies::rulesFor($b->contact_id), $notes['antibiotic']))) {
                 $bad[] = $hit['message'];
@@ -870,7 +879,7 @@ class TheatreSafety
 
     // ------------------------------------------------------------------ the programme
 
-    const WITH = ['patient.patientDetails', 'surgeon', 'anaesthetist', 'checks.by', 'admission.ward', 'admission.bed', 'kitLines', 'money'];
+    const WITH = ['patient.patientDetails', 'surgeon', 'anaesthetist', 'checks.by', 'admission.ward', 'admission.bed', 'kitLines', 'money', 'anaesthesiaVisits'];
 
     /** A day: the operations, and what was planned before and never happened. */
     public static function programme($business_id, Carbon $day): array

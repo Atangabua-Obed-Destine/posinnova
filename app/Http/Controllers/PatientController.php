@@ -441,6 +441,13 @@ class PatientController extends Controller
                     'sub' => trim(($op->status === 'completed' ? __('theatre.o_' . ($op->outcome ?: 'done')) : __('lang_v1.theatre_status_' . $op->status)) . ' · ' . trim((string) optional($op->surgeon)->user_full_name), ' ·'), 'url' => url('theatre/' . $op->id)]);
             }
         }
+        // PosInnova: an operation asked for, without a day yet (App\Utils\SurgeryPlan)
+        if (\App\Utils\SurgeryPlan::on($business_id) && \App\Utils\TheatreSafety::maySee()) {
+            foreach (\App\Utils\SurgeryPlan::waitingList($business_id, $contact->id) as $oq) {
+                $timeline->push(['t' => $oq->asked_at, 'icon' => 'fa-calendar-plus', 'cls' => 'amber', 'title' => __('oppre.needs', ['op' => $oq->procedure_name]), 'sub' => $oq->waiting ? __('oppre.wait_for') . ' ' . __('oppre.wt_' . $oq->waiting) : __('oppre.no_day'),
+                    'url' => \App\Utils\TheatreSafety::mayPlan() ? url('theatre/before') . '#ask' . $oq->id : null]);
+            }
+        }
         // PosInnova: the blood received (App\Utils\BloodCare)
         if (\App\Utils\BloodBank::on($business_id) && \App\Utils\BloodCare::maySee()) {
             foreach (\App\BloodIssue::forBusiness($business_id)->where('contact_id', $contact->id)->whereNotNull('started_at')->with('bag')->get() as $bi) {

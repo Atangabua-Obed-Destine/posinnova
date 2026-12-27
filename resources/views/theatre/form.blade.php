@@ -20,6 +20,12 @@
 <section class="content th-page" style="max-width:900px">
     <form class="th-form" id="theatre_form" autocomplete="off" data-url="{{ $b ? url('theatre/' . $b->id) : url('theatre') }}" @if ($b) data-method="PUT" @endif>
         <div class="alert alert-danger th-msg" role="alert" style="display:none"></div>
+        @if (! $b && ! empty($ask))
+            @if (request()->filled('ask'))<input type="hidden" name="ask_id" value="{{ $ask->id }}">@endif
+            <div class="th-card" id="th_from_ask" style="background:#ecfeff;border-color:#a5f3fc"><b>{{ __('oppre.needs', ['op' => $ask->procedure_name]) }}</b> · {{ __('oppre.asked_by', ['name' => trim((string) optional($ask->by)->user_full_name) ?: '—', 'date' => $ask->asked_at->format('d/m/Y')]) }}
+                @if (! $ask->procedure_id)<div class="mc-amber" style="font-weight:600">@lang('oppre.pick_listed')</div>@endif
+                @if ($an_b = \App\Utils\SurgeryPlan::badge($ask))<div class="{{ $an_b[1] }}" style="font-weight:600">{{ $an_b[0] }}</div>@endif</div>
+        @endif
         <div class="th-card">
             <h3>@lang('theatre.who_what')</h3>
             <div class="row" style="margin-top:10px">
@@ -30,14 +36,14 @@
                     @endif
                     <div class="err" role="alert"></div></div></div>
                 <div class="col-sm-6"><div class="form-group" data-f="procedure_id"><label for="th_proc">@lang('theatre.operation') *</label>
-                    <select name="procedure_id" id="th_proc" class="form-control select2" style="width:100%"><option value=""></option>@foreach ($procedures as $x)<option value="{{ $x->id }}" {{ $b && (int) $b->procedure_id === (int) $x->id ? 'selected' : '' }}>{{ $x->name }}</option>@endforeach</select>
+                    <select name="procedure_id" id="th_proc" class="form-control select2" style="width:100%"><option value=""></option>@foreach ($procedures as $x)<option value="{{ $x->id }}" {{ $f && (int) $f->procedure_id === (int) $x->id ? 'selected' : '' }}>{{ $x->name }}</option>@endforeach</select>
                     <div class="err" role="alert"></div>
                     @if ($procedures->isEmpty())<p class="help-block text-warning">@lang('lang_v1.no_procedures_create_first') @can('theatre.manage_catalogue')<a href="{{ url('theatre-procedures') }}" target="_blank">@lang('lang_v1.procedure_catalogue')</a>@endcan</p>@endif</div></div>
                 <div class="col-sm-12"><div class="form-group"><label>@lang('theatre.side')</label>
-                    <div class="mc-ch" style="margin-top:2px">@foreach ($S::SIDES as $k)<label><input type="radio" name="side" value="{{ $k }}" {{ $b && $b->side === $k ? 'checked' : '' }}>{{ __('theatre.side_' . $k) }}</label>@endforeach</div></div></div>
-                <div class="col-sm-12"><div class="form-group"><label for="th_diag">@lang('theatre.diagnosis')</label><input type="text" name="diagnosis" id="th_diag" class="form-control" maxlength="240" value="{{ optional($b)->diagnosis }}" placeholder="@lang('theatre.diagnosis_ph')"></div></div>
+                    <div class="mc-ch" style="margin-top:2px">@foreach ($S::SIDES as $k)<label><input type="radio" name="side" value="{{ $k }}" {{ $f && $f->side === $k ? 'checked' : '' }}>{{ __('theatre.side_' . $k) }}</label>@endforeach</div></div></div>
+                <div class="col-sm-12"><div class="form-group"><label for="th_diag">@lang('theatre.diagnosis')</label><input type="text" name="diagnosis" id="th_diag" class="form-control" maxlength="240" value="{{ optional($f)->diagnosis }}" placeholder="@lang('theatre.diagnosis_ph')"></div></div>
                 <div class="col-sm-12"><div class="form-group" data-f="urgency" style="margin-bottom:0"><label>@lang('theatre.urgency') *</label>
-                    <div class="mc-ch" style="margin-top:2px">@foreach ($S::URGENCY as $k)<label class="{{ $k === 'emergency' ? 'b' : '' }}"><input type="radio" name="urgency" value="{{ $k }}" {{ $b && $b->urgency === $k ? 'checked' : '' }}><span>{{ __('theatre.urg_' . $k) }}<small style="display:block;font-weight:400">{{ __('theatre.urg_' . $k . '_h') }}</small></span></label>@endforeach</div><div class="err" role="alert"></div></div></div>
+                    <div class="mc-ch" style="margin-top:2px">@foreach ($S::URGENCY as $k)<label class="{{ $k === 'emergency' ? 'b' : '' }}"><input type="radio" name="urgency" value="{{ $k }}" {{ $f && $f->urgency === $k ? 'checked' : '' }}><span>{{ __('theatre.urg_' . $k) }}<small style="display:block;font-weight:400">{{ __('theatre.urg_' . $k . '_h') }}</small></span></label>@endforeach</div><div class="err" role="alert"></div></div></div>
             </div>
         </div>
         <div class="th-card">
@@ -58,11 +64,11 @@
         <div class="th-card">
             <h3>@lang('theatre.the_team')</h3>
             <div class="row" style="margin-top:10px">
-                <div class="col-sm-6"><div class="form-group"><label for="th_sur">@lang('theatre.surgeon')</label>@include('theatre.partials.staff', ['name' => 'surgeon_id', 'id' => 'th_sur', 'class' => 'select2', 'value' => optional($b)->surgeon_id, 'empty' => __('theatre.not_said')])</div></div>
-                <div class="col-sm-6"><div class="form-group"><label for="th_ana">@lang('theatre.anaesthetist')</label>@include('theatre.partials.staff', ['name' => 'anaesthetist_id', 'id' => 'th_ana', 'class' => 'select2', 'value' => optional($b)->anaesthetist_id, 'empty' => __('theatre.not_said')])</div></div>
-                <div class="col-sm-12"><div class="form-group"><label>@lang('theatre.anaesthesia')</label><div class="mc-ch" style="margin-top:2px">@foreach ($S::ANAESTHESIA as $k)<label><input type="radio" name="anaesthesia" value="{{ $k }}" {{ $b && $b->anaesthesia === $k ? 'checked' : '' }}>{{ __('theatre.an_' . $k) }}</label>@endforeach</div></div></div>
-                <div class="col-sm-6"><div class="form-group"><label for="th_blood">@lang('theatre.blood_units')</label><select name="blood_units" id="th_blood" class="form-control"><option value="0">@lang('theatre.blood_0')</option>@for ($i = 1; $i <= 10; $i++)<option {{ (int) optional($b)->blood_units === $i ? 'selected' : '' }}>{{ $i }}</option>@endfor</select></div></div>
-                <div class="col-sm-12"><div class="form-group" style="margin-bottom:0"><label for="th_pre">@lang('theatre.notes_before')</label><textarea name="preop_notes" id="th_pre" class="form-control pi-points" rows="2" maxlength="5000" placeholder="@lang('theatre.notes_before_ph')">{{ optional($b)->preop_notes }}</textarea></div></div>
+                <div class="col-sm-6"><div class="form-group"><label for="th_sur">@lang('theatre.surgeon')</label>@include('theatre.partials.staff', ['name' => 'surgeon_id', 'id' => 'th_sur', 'class' => 'select2', 'value' => optional($f)->surgeon_id, 'empty' => __('theatre.not_said')])</div></div>
+                <div class="col-sm-6"><div class="form-group"><label for="th_ana">@lang('theatre.anaesthetist')</label>@include('theatre.partials.staff', ['name' => 'anaesthetist_id', 'id' => 'th_ana', 'class' => 'select2', 'value' => optional($f)->anaesthetist_id, 'empty' => __('theatre.not_said')])</div></div>
+                <div class="col-sm-12"><div class="form-group"><label>@lang('theatre.anaesthesia')</label><div class="mc-ch" style="margin-top:2px">@foreach ($S::ANAESTHESIA as $k)<label><input type="radio" name="anaesthesia" value="{{ $k }}" {{ $f && $f->anaesthesia === $k ? 'checked' : '' }}>{{ __('theatre.an_' . $k) }}</label>@endforeach</div></div></div>
+                <div class="col-sm-6"><div class="form-group"><label for="th_blood">@lang('theatre.blood_units')</label><select name="blood_units" id="th_blood" class="form-control"><option value="0">@lang('theatre.blood_0')</option>@for ($i = 1; $i <= 10; $i++)<option {{ (int) optional($f)->blood_units === $i ? 'selected' : '' }}>{{ $i }}</option>@endfor</select></div></div>
+                <div class="col-sm-12"><div class="form-group" style="margin-bottom:0"><label for="th_pre">@lang('theatre.notes_before')</label><textarea name="preop_notes" id="th_pre" class="form-control pi-points" rows="2" maxlength="5000" placeholder="@lang('theatre.notes_before_ph')">{{ optional($f)->preop_notes }}</textarea></div></div>
             </div>
         </div>
         @include('theatre.partials.ask')

@@ -767,6 +767,8 @@
             </div>
             @endif
         </div>
+        {{-- PosInnova: this patient needs an operation (App\Utils\SurgeryPlan) --}}
+        @if (! $correcting) @include('theatre.asks.consult_box') @endif
     @endcomponent
 
     @if ($correcting)

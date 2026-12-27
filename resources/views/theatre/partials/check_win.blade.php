@@ -13,11 +13,14 @@
             @include('theatre.partials.who')
             <p class="mc-mute">{{ __('theatre.h_' . $step) }}</p>
             <div class="alert alert-danger th-msg" role="alert" style="display:none"></div>
+            @if ($step === 'ready' && ($an_v = $b->anaesthesiaVisits->first()) && ($an_v->orders || $an_v->medicines_note))<div class="th-askbox" style="background:#ecfeff;border-color:#a5f3fc;color:#155e75"><b>@lang('oppre.orders')</b><div style="white-space:pre-line">{{ trim($an_v->orders . "\n" . $an_v->medicines_note) }}</div></div>@endif
             @foreach ($S::items($b, $step) as $item => [$choices, $critical])
                 @php $was = $old ? ($old->answers[$item] ?? '') : ''; $words = $old ? ($old->notes[$item] ?? '') : ''; $t = $tell[$item] ?? ($item === 'bleeding' && $step === 'sign_in' ? [] : array_fill_keys(array_intersect($choices, $S::BAD), 't_any')); @endphp
                 <div class="th-q" data-f="{{ $item }}" role="radiogroup" aria-labelledby="{{ $step . $item }}q">
                     <div class="q" id="{{ $step . $item }}q">{{ __('theatre.i_' . $step . '_' . $item, ['n' => $b->blood_units]) }}</div>
                     @if ($step === 'ready' && $item === 'kit' && \App\Utils\TheatreCosts::ready() && ($th_miss = \App\Utils\TheatreCosts::kit($b)['missing']))<div class="mc-amber th-kit-miss" style="margin-top:4px">{{ __('opcost.still_missing', ['list' => implode(', ', $th_miss)]) }}</div>@endif
+                    @if ($step === 'ready' && $item === 'fasting' && ($an_f = \App\Utils\SurgeryPlan::fasting($b)))<div class="mc-mute" style="margin-top:4px">{{ __('oppre.p_food', ['time' => \App\Utils\SurgeryPlan::at($an_f['food'])]) }} {{ __('oppre.p_water', ['time' => \App\Utils\SurgeryPlan::at($an_f['water'])]) }}</div>@endif
+                    @if ($step === 'sign_in' && $item === 'airway' && optional($b->anaesthesiaVisits->first())->difficult)<div class="mc-red" style="margin-top:4px;font-weight:600">@lang('oppre.w_difficult')</div>@endif
                     <div class="mc-ch">
                         @foreach ($choices as $v)<label class="{{ in_array($v, $S::BAD, true) ? 'b' : 'g' }}"><input type="radio" name="a[{{ $item }}]" value="{{ $v }}" {{ $was === $v ? 'checked' : '' }}>{{ __('theatre.a_' . $v) }}</label>@endforeach
                     </div>

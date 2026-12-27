@@ -1,4 +1,12 @@
 {{-- the stay of a patient: the operations to come, or going on ($care, $a) --}}
+@if (\App\Utils\SurgeryPlan::on(session('user.business_id')) && \App\Utils\TheatreSafety::maySee())
+    @foreach (\App\Utils\SurgeryPlan::waitingList($a->business_id, $a->contact_id) as $oq)
+        <div class="adm-op adm-ask" style="margin-top:10px;padding:10px 14px;border-radius:10px;border:1px solid #f0b429;background:#fff8e6;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center">
+            <i class="fas fa-calendar-plus" aria-hidden="true"></i> <b>{{ __('oppre.needs', ['op' => $oq->procedure_name]) }}</b> <span>{{ $oq->waiting ? __('oppre.wait_for') . ' ' . __('oppre.wt_' . $oq->waiting) : __('oppre.no_day') }}</span>
+            @if (\App\Utils\TheatreSafety::mayBook())<a href="{{ url('theatre/create?ask=' . $oq->id) }}" class="btn btn-sm btn-primary" style="margin-left:auto">@lang('oppre.choose_day')</a>@elseif (\App\Utils\SurgeryPlan::mayAsk())<a href="{{ url('theatre/before') }}#ask{{ $oq->id }}" class="btn btn-sm btn-default" style="margin-left:auto">@lang('oppre.see_list')</a>@endif
+        </div>
+    @endforeach
+@endif
 @if (\App\Utils\TheatreSafety::available() && \App\Utils\TheatreSafety::maySee() && \App\Utils\ClinicSettings::sectionOn(session('user.business_id'), 'theatre'))
     @foreach ($care['operations']->whereIn('status', ['scheduled', 'in_progress'])->sortBy('scheduled_at') as $op)
         @php

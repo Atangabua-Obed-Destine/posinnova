@@ -212,6 +212,9 @@
         </div>
     </div>
 
+    {{-- PosInnova: the operation asked for, and its day (App\Utils\SurgeryPlan) --}}
+    @include('theatre.asks.of_consult')
+
     {{-- PosInnova: the examination form (drawings and findings), and the photos / videos --}}
     @if ($c->exam && $c->exam->hasContent())
         @component('components.widget', ['class' => 'box-solid', 'title' => $c->exam->template_name])

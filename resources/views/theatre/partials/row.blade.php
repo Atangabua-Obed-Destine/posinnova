@@ -14,6 +14,7 @@
         <div><b>{{ optional($b->patient)->name }}</b> <span class="mc-mute">{{ collect([optional($pd)->file_number, optional($pd)->sex, optional($pd)->date_of_birth ? __('theatre.p_age', ['n' => \Carbon\Carbon::parse($pd->date_of_birth)->age]) : null])->filter()->implode(' · ') }}</span></div>
         <div class="mc-mute">{{ collect([$b->room, $b->admission ? optional($b->admission->ward)->name . ($b->admission->bed ? ', ' . __('theatre.bed', ['bed' => $b->admission->bed->bed_number]) : '') : null, $b->surgeon ? trim($b->surgeon->user_full_name) : null, $b->anaesthetist ? trim($b->anaesthetist->user_full_name) : null])->filter()->implode(' · ') }}</div>
         @foreach (\App\Utils\TheatreCosts::badges($b) as [$cw, $cc])<span class="{{ $cc }}" style="font-weight:600;margin-right:10px;white-space:nowrap">{{ $cw }}</span>@endforeach
+        @if ($an_b = \App\Utils\SurgeryPlan::badge($b))<span class="{{ $an_b[1] }}" style="font-weight:600;margin-right:10px">{{ $an_b[0] }}</span>@endif
         @if ($warn && $b->status !== 'completed')<div class="mc-red" style="font-weight:600"><i class="fas fa-exclamation-triangle" aria-hidden="true"></i> {{ implode(' · ', $warn) }}</div>@endif
     </div>
     <div class="x">

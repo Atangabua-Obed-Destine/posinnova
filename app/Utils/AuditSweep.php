@@ -25,7 +25,7 @@ class AuditSweep
      * moves along with another record (the visit of a consultation, the bed of an admission), said on that line.
      */
     const ROOTS = [
-        'App\Consultation' => ['clinic', 90, 1], 'App\Admission' => ['clinic', 85, 1], 'App\TheatreBooking' => ['clinic', 80, 1], 'App\DeliveryRecord' => ['clinic', 80, 1],
+        'App\Consultation' => ['clinic', 90, 1], 'App\Admission' => ['clinic', 85, 1], 'App\TheatreBooking' => ['clinic', 80, 1], 'App\SurgeryAsk' => ['clinic', 63, 1], 'App\AnaesthesiaVisit' => ['clinic', 76, 1], 'App\DeliveryRecord' => ['clinic', 80, 1],
         'App\AntenatalRecord' => ['clinic', 75, 1], 'App\MorgueRecord' => ['clinic', 75, 1], 'App\LabRequest' => ['clinic', 70, 1], 'App\ImagingRequest' => ['clinic', 70, 1],
         'App\ClinicOutsideTest' => ['clinic', 65, 1], 'App\ClinicDocument' => ['clinic', 60, 1], 'App\ClinicAttachment' => ['clinic', 50, 1], 'App\ClinicAppointment' => ['clinic', 45, 1],
         'App\ClinicClaim' => ['clinic', 60, 0], 'App\SocialCase' => ['clinic', 70, 1], 'App\ClinicSubscription' => ['clinic', 60, 0], 'App\Visit' => ['clinic', 15, 1],

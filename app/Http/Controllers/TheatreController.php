@@ -294,19 +294,32 @@ class TheatreController extends Controller
             ->make(true);
     }
 
-    private function form($business_id, $booking, $patient)
+    private function form($business_id, $booking, $patient, $ask = null)
     {
+        // PosInnova: what the doctor asked, and what the anaesthetist already said (App\Utils\SurgeryPlan)
+        $pre = $booking;
+        if (! $booking && $ask) {
+            $v = $ask->anaesthesiaVisits->first();
+            $pre = new TheatreBooking(['procedure_id' => $ask->procedure_id, 'side' => $ask->side, 'urgency' => $ask->urgency, 'diagnosis' => $ask->diagnosis, 'preop_notes' => $ask->note,
+                'anaesthesia' => optional($v)->anaesthesia, 'blood_units' => (int) optional($v)->blood_units, 'anaesthetist_id' => optional($v)->done_by,
+                'surgeon_id' => \App\Utils\ClinicQueue::isDoctor($ask->by, $business_id) ? $ask->asked_by : null]);
+        }
         $procedures = Procedure::forBusiness($business_id)->where(fn ($q) => $q->where('is_active', 1)->when($booking, fn ($w) => $w->orWhere('id', $booking->procedure_id)))->orderBy('name')->get();
 
-        return view('theatre.form', ['b' => $booking, 'patient' => $patient, 'procedures' => $procedures, 'staff' => \App\Utils\WardCare::staffOptions($business_id), 'rooms' => Theatre::rooms($business_id)]);
+        return view('theatre.form', ['b' => $booking, 'f' => $pre, 'ask' => $ask, 'patient' => $patient, 'procedures' => $procedures, 'staff' => \App\Utils\WardCare::staffOptions($business_id), 'rooms' => Theatre::rooms($business_id)]);
     }
 
     public function create(Request $request)
     {
         $business_id = $this->open(Theatre::mayBook());
+        $asks = \App\Utils\SurgeryPlan::ready() && ($request->filled('ask') || $request->filled('contact_id'))
+            ? \App\SurgeryAsk::forBusiness($business_id)->where('status', 'open')->when($request->filled('ask'), fn ($q) => $q->whereKey((int) $request->input('ask')), fn ($q) => $q->where('contact_id', (int) $request->input('contact_id')))->with(['by', 'anaesthesiaVisits'])->orderByDesc('id')->first() : null;
+        if ($asks) {
+            $request->merge(['contact_id' => $asks->contact_id]);
+        }
         $patient = $request->filled('contact_id') ? Contact::where('business_id', $business_id)->onlyPatients()->with('patientDetails')->find($request->input('contact_id')) : null;
 
-        return $this->form($business_id, null, $patient);
+        return $this->form($business_id, null, $patient, $asks);
     }
 
     public function edit($id)
@@ -372,7 +385,7 @@ class TheatreController extends Controller
     {
         $business_id = $this->open(Theatre::maySee());
         $b = $this->booking($business_id, $id);
-        $b->load(['team.by', 'readings.by', 'notesAdded.by', 'attachments.uploadedBy', 'reporter', 'canceller', 'consentRecorder', 'procedure']);
+        $b->load(['team.by', 'readings.by', 'notesAdded.by', 'attachments.uploadedBy', 'reporter', 'canceller', 'consentRecorder', 'procedure', 'anaesthesiaVisits.by', 'anaesthesiaVisits.condBy']);
 
         return view('theatre.show', ['b' => $b, 'checks' => $b->checks->keyBy('step'), 'next' => Theatre::next($b), 'facts' => Theatre::facts($b), 'staff' => \App\Utils\WardCare::staffOptions($business_id)]);
     }

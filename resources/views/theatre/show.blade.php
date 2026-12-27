@@ -44,7 +44,9 @@
 
     @if ($b->status === 'cancelled')
         <div class="th-warn" id="th_cancelled">{{ __('theatre.cancelled_by', ['name' => $name($b->canceller) ?: '—', 'time' => $t($b->cancelled_at), 'why' => $b->cancel_reason ? __('theatre.x_' . $b->cancel_reason) : '—']) }}{{ $b->cancel_note ? ' · ' . $b->cancel_note : '' }}
-            @if ($book)<div style="margin-top:8px"><button type="button" class="btn btn-default btn-sm" data-th-post="{{ url('theatre/' . $b->id . '/restore') }}">@lang('theatre.restore')</button></div>@endif</div>
+            @if ($book)<div style="margin-top:8px"><button type="button" class="btn btn-default btn-sm" data-th-post="{{ url('theatre/' . $b->id . '/restore') }}">@lang('theatre.restore')</button>
+                @if (\App\Utils\SurgeryPlan::ready() && ($kept = \App\SurgeryAsk::forBusiness($b->business_id)->where('theatre_booking_id', $b->id)->first()) && $kept->status === 'open')<a class="btn btn-default btn-sm" href="{{ url('theatre/before') }}#ask{{ $kept->id }}" id="th_kept">@lang('oppre.kept')</a>
+                @elseif (\App\Utils\SurgeryPlan::ready() && $b->cancel_reason !== 'died' && ! \App\TheatreBooking::forBusiness($b->business_id)->where('contact_id', $b->contact_id)->where('procedure_id', $b->procedure_id)->where('id', '>', $b->id)->where('status', '!=', 'cancelled')->exists())<button type="button" class="btn btn-default btn-sm" data-th-post="{{ url('theatre/' . $b->id . '/keep') }}" id="th_keep">@lang('oppre.keep')</button>@endif</div>@endif</div>
     @elseif ($warn)
         <div class="th-warn" id="th_warn"><ul>@foreach ($warn as $w)<li>{{ $w }}</li>@endforeach</ul></div>
     @endif
@@ -70,6 +72,9 @@
                     <details {{ $b->attachments->isNotEmpty() ? 'open' : '' }}><summary>@lang('theatre.consent_files') {{ $b->attachments->count() ? '(' . $b->attachments->count() . ')' : '' }}</summary>@include('clinic.partials.attachments', ['type' => 'theatre_booking', 'owner' => $b, 'readonly' => ! $prep])</details>
                 @endif
             </div>
+
+            {{-- the anaesthetist's visit, what the patient does before (App\Utils\SurgeryPlan) --}}
+            @if ($b->status !== 'cancelled' && \App\Utils\SurgeryPlan::ready())@include('theatre.partials.anaesthesia_card')@endif
 
             {{-- the steps --}}
             @foreach ($S::STEPS as $i => $s)

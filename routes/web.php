@@ -1065,6 +1065,23 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::post('theatre/{id}/used/{move}/cross', [\App\Http\Controllers\TheatreCostController::class, 'cross'])->whereNumber('id')->whereNumber('move');
     Route::get('theatre/{id}/costs/paper/{what}', [\App\Http\Controllers\TheatreCostController::class, 'paper'])->whereNumber('id')->whereIn('what', ['estimate', 'list', 'receipt']);
     // PosInnova: the operation step by step (App\Utils\TheatreSafety)
+    // PosInnova: before an operation: asked by a doctor, the anaesthetist's visit, the patient's sheet (App\Utils\SurgeryPlan)
+    Route::get('theatre/before', [\App\Http\Controllers\SurgeryPlanController::class, 'board']);
+    Route::post('theatre/before/settings', [\App\Http\Controllers\SurgeryPlanController::class, 'settings']);
+    Route::post('theatre/asks', [\App\Http\Controllers\SurgeryPlanController::class, 'ask']);
+    Route::post('theatre/asks/{id}/waiting', [\App\Http\Controllers\SurgeryPlanController::class, 'waiting'])->whereNumber('id');
+    Route::post('theatre/asks/{id}/drop', [\App\Http\Controllers\SurgeryPlanController::class, 'drop'])->whereNumber('id');
+    Route::post('theatre/asks/{id}/reopen', [\App\Http\Controllers\SurgeryPlanController::class, 'reopen'])->whereNumber('id');
+    Route::get('theatre/asks/{id}/anaesthesia', [\App\Http\Controllers\SurgeryPlanController::class, 'visitOfAsk'])->whereNumber('id');
+    Route::post('theatre/asks/{id}/anaesthesia', [\App\Http\Controllers\SurgeryPlanController::class, 'saveVisitOfAsk'])->whereNumber('id');
+    Route::post('theatre/anaesthesia/{id}/done', [\App\Http\Controllers\SurgeryPlanController::class, 'condition'])->whereNumber('id');
+    Route::get('theatre/anaesthesia/{id}/paper', [\App\Http\Controllers\SurgeryPlanController::class, 'paperVisit'])->whereNumber('id');
+    Route::get('theatre/{id}/anaesthesia', [\App\Http\Controllers\SurgeryPlanController::class, 'visit'])->whereNumber('id');
+    Route::post('theatre/{id}/anaesthesia', [\App\Http\Controllers\SurgeryPlanController::class, 'saveVisit'])->whereNumber('id');
+    Route::post('theatre/{id}/keep', [\App\Http\Controllers\SurgeryPlanController::class, 'keep'])->whereNumber('id');
+    Route::get('theatre/{id}/before/paper', [\App\Http\Controllers\SurgeryPlanController::class, 'paperPatient'])->whereNumber('id');
+    Route::get('theatre/{id}/before/send', [\App\Http\Controllers\SurgeryPlanController::class, 'sendPatient'])->whereNumber('id');
+
     Route::get('theatre/all', [\App\Http\Controllers\TheatreController::class, 'all']);
     Route::get('theatre/follow-up', [\App\Http\Controllers\TheatreController::class, 'followUp']);
     Route::get('theatre/print', [\App\Http\Controllers\TheatreController::class, 'printDay']);
