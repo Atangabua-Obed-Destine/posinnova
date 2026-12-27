@@ -14,10 +14,12 @@
         'settings' => ['done' => false, 'd' => __('hotel.step_settings_d')],
         // PosInnova: the hotel on WhatsApp
         'whatsapp' => ['done' => $wa['ready'] && ($wa['cfg']['wa_bot'] || $wa['cfg']['wa_requests']), 'd' => $wa['ready'] ? __('hotelwa.step_d_ready') : __('hotelwa.step_d')],
+        // PosInnova: the hotel's own website
+        'website' => ['done' => $site['open'], 'd' => $site['open'] ? __('hsite.set_on_d') : __('hsite.set_step')],
     ];
 @endphp
 <style>
-.ht-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
+.ht-steps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
 .ht-step { display: flex; gap: 10px; align-items: center; padding: 12px 14px; border: 1px solid #eaecf0; border-radius: 12px; background: #fff; text-decoration: none !important; color: #344054 !important; min-height: 60px; }
 .ht-step .n { width: 30px; height: 30px; border-radius: 50%; background: #f2f4f7; color: #475467; font-weight: 700; display: flex; align-items: center; justify-content: center; flex: none; }
 .ht-step .t { font-weight: 700; display: block; line-height: 1.25; }
@@ -173,6 +175,8 @@
 
     @elseif ($tab === 'whatsapp')
         @include('hotel.partials.whatsapp_setup')
+    @elseif ($tab === 'website')
+        @include('hotel.partials.website_setup')
     @else
         @if ($has_types && $n_rooms > 0)
             <div class="ht-next" id="ht_next">

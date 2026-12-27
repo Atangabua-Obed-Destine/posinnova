@@ -287,4 +287,8 @@ return [
     'group_income' => 'Income (not sales)',
     'hint_income_category' => 'Credit: an income recorded under Income & Expense (class 7)',
     'any_other_income_category' => 'Any other income category',
+    'group_parts' => 'Parts of the house',
+    'hint_part' => 'Credit: what this part of the house sells',
+    'hint_part_cat' => 'Credit: what the products of this category sell',
+    'note_part' => 'Left blank, it uses goods sold (701) or services sold (706).',
 ];

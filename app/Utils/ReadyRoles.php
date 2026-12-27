@@ -6,16 +6,21 @@ use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 
 /**
- * PosInnova: ready-made roles for a shop (branch manager, salesperson, storekeeper, delivery person, accountant).
+ * PosInnova: ready-made roles for a shop (branch manager, salesperson, storekeeper, delivery person, accountant) and for
+ * a hotel with its bar, gym and pressing (hotel manager, receptionist, housekeeper, waiter, pressing, gym).
  * The role form has more than 120 boxes; an owner who guessed them wrong saw staff meet a "403" page in the middle
  * of a sale. Each one is a normal role once added (User Management > Roles): it can be edited or deleted.
  * WHICH BRANCHES a person works in is never in the role: it is ticked on the person (Users).
  */
 class ReadyRoles
 {
-    const KEYS = ['manager', 'seller', 'storekeeper', 'delivery', 'accountant'];
+    const KEYS = ['manager', 'seller', 'storekeeper', 'delivery', 'accountant', 'hotel_manager', 'reception', 'housekeeper', 'waiter', 'pressing', 'gym'];
 
-    const ICONS = ['manager' => 'fa-user-tie', 'seller' => 'fa-tags', 'storekeeper' => 'fa-boxes', 'delivery' => 'fa-truck', 'accountant' => 'fa-calculator'];
+    /** These are for the businesses that work with this module only. */
+    const NEEDS = ['hotel_manager' => 'hotel', 'reception' => 'hotel', 'housekeeper' => 'hotel', 'waiter' => 'tables', 'pressing' => 'pressing', 'gym' => 'gym'];
+
+    const ICONS = ['hotel_manager' => 'fa-hotel', 'reception' => 'fa-concierge-bell', 'housekeeper' => 'fa-broom', 'waiter' => 'fa-utensils', 'pressing' => 'fa-tshirt', 'gym' => 'fa-dumbbell',
+        'manager' => 'fa-user-tie', 'seller' => 'fa-tags', 'storekeeper' => 'fa-boxes', 'delivery' => 'fa-truck', 'accountant' => 'fa-calculator'];
 
     /** The kinds of business that start with these roles (the others can add them from the Roles page). */
     const SHOPS = ['shop', 'furniture', 'supermarket', 'pharmacy'];
@@ -26,6 +31,7 @@ class ReadyRoles
         'shop' => ['manager', 'seller', 'storekeeper'],
         'supermarket' => ['manager', 'storekeeper'],
         'pharmacy' => ['manager', 'storekeeper'],
+        'hotel' => ['hotel_manager', 'reception', 'housekeeper'],
     ];
 
     private const SELL = [
@@ -62,6 +68,21 @@ class ReadyRoles
                     'stock_transfer.view', 'stock_transfer.create', 'stock_transfer.update', 'inventory_count.view', 'inventory_count.create',
                     'category.view', 'category.create', 'brand.view', 'brand.create', 'unit.view', 'access_shipping', 'stock_report.view',
                 ];
+            case 'waiter': // orders and bills at the bar or restaurant; bills already closed stay with the manager
+                return ['sell.create', 'sell.view', 'view_own_sell_only', 'sell.payments', 'print_invoice', 'product.view', 'access_default_selling_price', 'customer.view', 'customer.create',
+                    'customer_irrespective_of_sell', 'view_cash_register', 'close_cash_register', 'access_tables'];
+            case 'housekeeper':
+                return ['hotel.housekeeping'];
+            case 'pressing':
+                return ['pressing.view', 'pressing.counter', 'pressing.workshop', 'customer.view', 'customer.create', 'view_cash_register', 'close_cash_register'];
+            case 'gym':
+                return ['gym.door', 'gym.members', 'customer.view', 'customer.create', 'view_cash_register', 'close_cash_register'];
+            case 'reception':
+                return array_values(array_unique(array_merge(self::permissions('waiter'), self::permissions('pressing'), self::permissions('gym'),
+                    ['hotel.view', 'hotel.reservations', 'hotel.front_desk', 'hotel.housekeeping', 'customer.update'])));
+            case 'hotel_manager':
+                return array_values(array_unique(array_merge(self::permissions('manager'), self::permissions('reception'),
+                    ['hotel.manager', 'hotel.night_audit', 'hotel.reports', 'hotel.setup', 'pressing.reports', 'pressing.setup', 'gym.setup'])));
             case 'delivery':
                 return ['access_own_shipping'];
             case 'accountant':
@@ -83,12 +104,21 @@ class ReadyRoles
         return (string) __('shopkit.role_'.$key, [], $lang);
     }
 
+    /** The ones that make sense for this business: no receptionist in a shop. */
+    public static function keysFor($business_id): array
+    {
+        $raw = \App\Business::where('id', $business_id)->value('enabled_modules');
+        $mods = is_array($raw) ? $raw : (array) json_decode((string) $raw, true);
+
+        return array_values(array_filter(self::KEYS, fn ($k) => ! isset(self::NEEDS[$k]) || in_array(self::NEEDS[$k], $mods, true)));
+    }
+
     /** The ones this business does not have yet (by name, in English or French). */
     public static function missing($business_id): array
     {
         $have = Role::where('business_id', $business_id)->pluck('name')->map(fn ($n) => mb_strtolower(explode('#', $n)[0]))->all();
 
-        return array_values(array_filter(self::KEYS, fn ($k) => ! in_array(mb_strtolower(self::name($k, 'en')), $have, true) && ! in_array(mb_strtolower(self::name($k, 'fr')), $have, true)));
+        return array_values(array_filter(self::keysFor($business_id), fn ($k) => ! in_array(mb_strtolower(self::name($k, 'en')), $have, true) && ! in_array(mb_strtolower(self::name($k, 'fr')), $have, true)));
     }
 
     /** Adds one. Returns the role (the existing one when the name is taken). */

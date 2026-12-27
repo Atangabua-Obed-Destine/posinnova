@@ -286,4 +286,8 @@ return [
     'group_income' => 'Recettes (hors ventes)',
     'hint_income_category' => 'Crédit : une recette enregistrée dans Recettes et dépenses (classe 7)',
     'any_other_income_category' => 'Toute autre catégorie de recettes',
+    'group_parts' => 'Parties de la maison',
+    'hint_part' => 'Crédit : ce que vend cette partie de la maison',
+    'hint_part_cat' => 'Crédit : ce que vendent les produits de cette catégorie',
+    'note_part' => 'Laissé vide, il utilise les ventes de marchandises (701) ou les services vendus (706).',
 ];

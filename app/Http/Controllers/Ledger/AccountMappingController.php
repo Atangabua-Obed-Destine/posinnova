@@ -78,6 +78,9 @@ class AccountMappingController extends LedgerController
             $row('vat_collected', '', __('ledger.map_vat_collected'), $L('hint_vat_collected')),
             $row('sale_discount', '', __('ledger.map_sale_discount'), $L('hint_sale_discount')),
         ]];
+        if ($parts = $this->partRows($row, $L)) {
+            $groups['parts'] = ['title' => $L('group_parts'), 'icon' => 'fa-concierge-bell', 'color' => 'info', 'rows' => $parts];
+        }
         $groups['purchases'] = ['title' => $L('group_purchases'), 'icon' => 'fa-truck', 'color' => 'success', 'rows' => [
             $row('suppliers', '', __('ledger.map_suppliers'), $L('hint_suppliers')),
             $row('supplier_advances', '', __('ledger.map_supplier_advances'), $L('hint_supplier_advances')),
@@ -115,6 +118,26 @@ class AccountMappingController extends LedgerController
         ]];
 
         return $groups;
+    }
+
+    /** A hotel, a gym or a pressing: the income account of each part of the house, and of each category of the menu. */
+    private function partRows(callable $row, callable $L): array
+    {
+        $bid = \App\Ledger\Ledger::businessId();
+        $mods = (array) json_decode((string) \DB::table('business')->where('id', $bid)->value('enabled_modules'), true);
+        $rows = [];
+        foreach (['rooms' => 'hotel', 'stay' => 'hotel', 'tax' => 'hotel', 'gym' => 'gym', 'pressing' => 'pressing'] as $part => $mod) {
+            if (in_array($mod, $mods, true)) {
+                $rows[] = $row('sale_part', $part, \App\Utils\HotelIncome::label($part), $L('hint_part'), $L('note_part'));
+            }
+        }
+        if (in_array('hotel', $mods, true)) {
+            foreach (\DB::table('categories')->where('business_id', $bid)->where('category_type', 'product')->where('parent_id', 0)->whereNull('deleted_at')->orderBy('name')->limit(60)->get(['id', 'name']) as $c) {
+                $rows[] = $row('sale_part', 'cat:'.$c->id, $c->name, $L('hint_part_cat'), $L('note_part'));
+            }
+        }
+
+        return $rows;
     }
 
     /** Which (type, key) pairs the form may save. */
@@ -158,7 +181,7 @@ class AccountMappingController extends LedgerController
                 $row = DefaultAccountMapping::where('mapping_type', $type)->where('category_key', $key)->first();
                 if (! $acc) {
                     // An expense category left blank uses "any other category" again; other rows keep their account.
-                    if ($row && in_array($type, ['expense_category', 'income_category'], true) && $key !== '') {
+                    if ($row && in_array($type, ['expense_category', 'income_category', 'sale_part'], true) && $key !== '') {
                         $row->delete();
                         $saved++;
                     }

@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Model;
  *   customers           ''                    411 receivable (debit)
  *   sale_goods          ''                    701 sales of goods (credit)
  *   sale_services       ''                    706 services sold (credit)
+ *   sale_part           rooms, gym, cat:12    a part of the house with its own income account (App\Utils\HotelBooks)
  *   sale_other          ''                    707 shipping / other charges (credit)
  *   vat_collected       ''                    443 VAT on sales (credit)
  *   customer_advances   ''                    4191 advances from customers (credit)

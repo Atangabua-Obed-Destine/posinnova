@@ -208,10 +208,18 @@ class LedgerSync
             // What the document says, on its own date: a closed month moving the posting
             // date to today is not a change, or every later look at an old document (a
             // payment on an October invoice in November) would reverse and repost it.
-            $fp = sha1(json_encode([$want['date'], $want['lines']]));
+            $fp = self::fingerprint($want['date'], $want['lines']);
+            $said = $want['date'];
             $want['date'] = $this->postingDate($want['date'], $want);
-            if ($map->exists && $map->status === 'posted' && $map->fingerprint === $fp) {
-                return 'same';
+            if ($map->exists && $map->status === 'posted') {
+                if ($map->fingerprint === $fp) {
+                    return 'same';
+                }
+                if (! str_starts_with((string) $map->fingerprint, self::MARK) && $this->alreadySaid($map, $said, $want)) {
+                    $map->forceFill(['fingerprint' => $fp])->save();
+
+                    return 'same';
+                }
             }
         } else {
             if (! $map->exists) {
@@ -271,6 +279,46 @@ class LedgerSync
         } catch (\RuntimeException $e) {
             return $this->fail($map, $e->getMessage());
         }
+    }
+
+    /** Fingerprints that leave the words out begin with this; the ones before it had them in. */
+    private const MARK = 'f1:';
+
+    /**
+     * What an entry says in figures: its date, accounts, amounts and people. The words are left out: they are in the
+     * language of whoever caused the look (a French till, then the scheduler in English), and a sale would be
+     * reversed and posted again each time the language changed.
+     */
+    private static function fingerprint(string $date, array $lines): string
+    {
+        return self::MARK.sha1(json_encode([$date, self::figures($lines)]));
+    }
+
+    private static function figures(iterable $lines): array
+    {
+        $out = [];
+        foreach ($lines as $l) {
+            $dr = round((float) ($l['debit'] ?? 0), 2);
+            $cr = round((float) ($l['credit'] ?? 0), 2);
+            if ($dr != 0 || $cr != 0) {
+                $out[] = [(int) $l['account_id'], number_format($dr, 2, '.', ''), number_format($cr, 2, '.', ''), empty($l['contact_id']) ? null : (int) $l['contact_id']];
+            }
+        }
+
+        return $out;
+    }
+
+    /** An entry posted before the words were left out of the fingerprint: does it already say these figures? */
+    private function alreadySaid(TransactionMapping $map, string $date, array $want): bool
+    {
+        $entry = $map->journal_entry_id ? JournalEntry::with('lines')->find($map->journal_entry_id) : null;
+        if (! $entry || ! $entry->is_posted || $entry->is_reversed) {
+            return false;
+        }
+        $on = Carbon::parse($entry->entry_date)->toDateString();
+
+        // $want['date'] is another day than the document's only when that month is closed
+        return ($on === $date || $want['date'] !== $date) && self::figures($entry->lines->sortBy('line_number')->toArray()) === self::figures($want['lines']);
     }
 
     private function fail(TransactionMapping $map, string $why): string

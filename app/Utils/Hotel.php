@@ -41,7 +41,7 @@ class Hotel
         'eride_room_bill' => 0,       // E-Ride room service may go on the room bill (off until the hotel allows it)
     ];
 
-    const SOURCES = ['walk_in', 'phone', 'whatsapp', 'booking_com', 'agency', 'company', 'eride', 'other'];
+    const SOURCES = ['walk_in', 'phone', 'whatsapp', 'website', 'booking_com', 'agency', 'company', 'eride', 'other'];
 
     const EXTRAS = ['laundry', 'minibar', 'extra_bed', 'phone', 'damage', 'other'];
 

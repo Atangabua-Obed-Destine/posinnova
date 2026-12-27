@@ -152,7 +152,7 @@ class RoleController extends Controller
         $common_settings = ! empty(session('business.common_settings')) ? session('business.common_settings') : [];
 
         $ready_roles = [];
-        foreach (\App\Utils\ReadyRoles::KEYS as $k) {
+        foreach (\App\Utils\ReadyRoles::keysFor($business_id) as $k) {
             $ready_roles[$k] = ['name' => \App\Utils\ReadyRoles::name($k), 'permissions' => \App\Utils\ReadyRoles::permissions($k)];
         }
 

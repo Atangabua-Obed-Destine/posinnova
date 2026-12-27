@@ -7,6 +7,7 @@ class Registry
 {
     const ALL = [
         Hospital::KEY => Hospital::class,
+        Hotel::KEY => Hotel::class,
         Owner::KEY => Owner::class,
     ];
 

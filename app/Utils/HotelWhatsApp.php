@@ -589,16 +589,16 @@ class HotelWhatsApp
             return $m < 1 ? __('hotelwa.just_now') : ($m < 60 ? __('hotelwa.min_ago', ['n' => $m]) : __('hotelwa.h_ago', ['n' => intdiv($m, 60)]));
         };
         if ($desk) {
-            foreach (HotelReservation::where('business_id', $business_id)->where('status', 'tentative')->where('source', 'whatsapp')
+            foreach (HotelReservation::where('business_id', $business_id)->where('status', 'tentative')->whereIn('source', ['whatsapp', 'website'])
                 ->with(['contact', 'roomType'])->orderBy('id')->limit(20)->get() as $res) {
                 $items[] = [
                     'key' => 'hwb'.$res->id, 'kind' => 'hotel_wa', 'group' => 'now', 'id' => $res->id, 'icon' => 'fa-bed', 'color' => '#16a34a',
-                    'title' => __('hotelwa.bub_booking', ['name' => optional($res->contact)->name]),
+                    'title' => __($res->source === 'website' ? 'hsite.bub_booking' : 'hotelwa.bub_booking', ['name' => $res->sleeperName()]),
                     'sub' => implode(' · ', array_filter([optional($res->roomType)->name, $res->arrival->format('d/m').' → '.$res->departure->format('d/m'),
                         $res->wa_pay_at ? __('hotelwa.bub_paid_proof') : null, $ago($res->created_at)])),
                     'tag' => $res->wa_pay_at ? __('hotelwa.bub_tag_proof') : null,
                     'action' => 'link', 'label' => __('hotelwa.bub_open_booking'), 'url' => url('hotel/reservations/'.$res->id),
-                    'peek' => __('hotelwa.bub_peek_booking'),
+                    'peek' => __($res->source === 'website' ? 'hsite.bub_peek' : 'hotelwa.bub_peek_booking'),
                 ];
             }
         }

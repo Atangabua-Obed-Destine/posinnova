@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\HotelFolioLine;
 use App\HotelGuest;
 use App\HotelReservation;
-use App\HotelRoom;
 use App\Utils\Hotel;
 use App\Utils\HotelFolio;
 use Carbon\Carbon;
@@ -31,7 +30,7 @@ class HotelReportController extends HotelBaseController
         $data = ['tab' => $tab, 'from' => $from, 'to' => $to, 'fmt' => fn ($v) => $this->money($v), 'num' => fn ($v) => $this->money($v, false)];
 
         if ($tab === 'occupancy') {
-            $data += $this->occupancy($biz, $from, $to);
+            $data += \App\Utils\HotelFigures::occupancy($biz, $from, $to);
         } elseif ($tab === 'police') {
             $day = $request->filled('day') ? Carbon::parse(Hotel::parseDate($request->input('day'))) : Hotel::today();
             $data += ['day' => $day, 'cards' => $this->police($biz, $day)];
@@ -43,58 +42,6 @@ class HotelReportController extends HotelBaseController
         }
 
         return view('hotel.reports', $data);
-    }
-
-    private function occupancy($biz, Carbon $from, Carbon $to)
-    {
-        $rooms = HotelRoom::where('business_id', $biz)->where('is_active', 1)->with('type')->get();
-        $nights = HotelFolioLine::where('hotel_folio_lines.business_id', $biz)->where('kind', 'night')->whereNull('voided_at')
-            ->whereBetween('night_key', [$from->toDateString(), $to->toDateString()])
-            ->join('hotel_reservations as r', 'r.id', '=', 'hotel_folio_lines.reservation_id')
-            ->select('hotel_folio_lines.night_key', 'hotel_folio_lines.transaction_id', 'r.room_type_id', 'r.source')->get();
-        $room_rev = DB::table('transaction_sell_lines as sl')->join('products as p', 'p.id', '=', 'sl.product_id')
-            ->whereIn('sl.transaction_id', $nights->pluck('transaction_id')->filter()->all() ?: [0])->where('p.sku', 'like', 'HTL-ROOM-%')
-            ->groupBy('sl.transaction_id')->select('sl.transaction_id', DB::raw('SUM(sl.quantity * sl.unit_price_inc_tax) as amount'))->pluck('amount', 'transaction_id');
-        // a discount on a night lowers what the night brought in
-        $finals = DB::table('transactions')->whereIn('id', $nights->pluck('transaction_id')->filter()->all() ?: [0])->select('id', 'final_total', 'total_before_tax')->get()->keyBy('id');
-        $value = function ($tid) use ($room_rev, $finals) {
-            $gross = (float) ($room_rev[$tid] ?? 0);
-            $t = $finals->get($tid);
-            if (! $t || (float) $t->total_before_tax <= 0) {
-                return $gross;
-            }
-
-            return $gross * min(1, (float) $t->final_total / (float) $t->total_before_tax);
-        };
-
-        $days = [];
-        $tot_sold = 0;
-        $tot_sellable = 0;
-        $tot_rev = 0;
-        for ($d = $from->copy(); $d->lte($to); $d->addDay()) {
-            $ds = $d->toDateString();
-            $sellable = $rooms->filter(fn ($r) => ! $r->outOfOrderOn($ds))->count();
-            $sold_lines = $nights->filter(fn ($n) => $n->night_key->toDateString() === $ds);
-            $rev = $sold_lines->sum(fn ($n) => $value($n->transaction_id));
-            $days[] = ['date' => $d->copy(), 'sold' => $sold_lines->count(), 'sellable' => $sellable, 'pct' => $sellable ? round($sold_lines->count() / $sellable * 100) : 0, 'revenue' => $rev];
-            $tot_sold += $sold_lines->count();
-            $tot_sellable += $sellable;
-            $tot_rev += $rev;
-        }
-        $by_type = $rooms->groupBy('room_type_id')->map(function ($rs, $tid) use ($nights, $value, $tot_sellable, $rooms) {
-            $lines = $nights->where('room_type_id', $tid);
-            $share = $rooms->count() ? $rs->count() / $rooms->count() : 0;
-
-            return ['name' => optional($rs->first()->type)->name, 'rooms' => $rs->count(), 'nights' => $lines->count(),
-                'pct' => $tot_sellable && $share ? round($lines->count() / ($tot_sellable * $share) * 100) : 0,
-                'revenue' => $lines->sum(fn ($n) => $value($n->transaction_id))];
-        })->values();
-        $sources = $nights->groupBy('source')->map(fn ($g, $s) => ['source' => $s, 'nights' => $g->count()])->sortByDesc('nights')->values();
-
-        return ['days' => $days, 'by_type' => $by_type, 'sources' => $sources, 'kpi' => [
-            'occupancy' => $tot_sellable ? round($tot_sold / $tot_sellable * 100, 1) : 0, 'sold' => $tot_sold,
-            'adr' => $tot_sold ? $tot_rev / $tot_sold : 0, 'revpar' => $tot_sellable ? $tot_rev / $tot_sellable : 0, 'revenue' => $tot_rev,
-        ]];
     }
 
     /** Guests in the hotel on $day: arrived that day or before, not gone before it. */

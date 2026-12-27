@@ -101,6 +101,10 @@ class BusinessAssistant
             if (in_array('hospital', (array) $biz->enabled_modules, true)) {
                 $b['clinic'] = $ctx->clinic();
             }
+            if (in_array('hotel', (array) $biz->enabled_modules, true)) {
+                $b['hotel'] = $ctx->hotel();
+            }
+            $b['spending'] = $ctx->spending();
         } catch (\Throwable $e) {
             \Log::warning('AI brief: profile failed', ['error' => $e->getMessage()]);
         }
@@ -259,6 +263,7 @@ class BusinessAssistant
             . "4. Gross profit = sales minus what the goods sold cost to buy; 'after_expenses' = gross profit minus expenses. Sales include tax.\n"
             . "5. If cost_checks show sales with zero cost or no purchase recorded, say the profit figures are not fully reliable and why.\n"
             . "6. When planning a month, use plan_month (past performance of that month, what sold, what is missing in stock) and calendar_month_averages.\n"
+            . (in_array('hotel', (array) $biz->enabled_modules, true) ? "6a. A HOTEL: use the hotel part of BUSINESS DATA. occupancy_pct = nights sold out of nights that could be sold; average_price_of_a_night = what a sold night brings in; earned_per_room_per_night counts the empty rooms too. Tonight is not in the occupancy until it is over. Say these in plain words, never ADR or RevPAR. Compare parts of the house (rooms, restaurant, bar, gym, pressing) when asked what earns or what to improve; use next_14_nights for what is coming and which nights to fill. The tourist tax is not the hotel's income. MONEY ACCOUNTS NOW is the money in the cash desk, Mobile Money and the bank; if it is absent, this person may not see it.\n" : '')
             . "7. Never give legal, tax-filing or medical advice; for the accountant's work, point to the reports.\n"
             . "Reply with JSON only: {\"answer\": \"text (you may use **bold** and lines starting with '- ' for lists)\", \"reports\": [up to 3 keys from REPORTS], \"follow_up\": [up to 3 short questions the person may ask next, in the same language]}";
     }
@@ -294,6 +299,9 @@ class BusinessAssistant
         $doc_links = [];
         $msg .= "\n\nPERSON (JSON): " . json_encode(AskContext::person($user, $business_id), JSON_UNESCAPED_UNICODE);
         try {
+            if ($boxes = $ctx->accounts($user)) {
+                $msg .= "\n\nMONEY ACCOUNTS NOW (JSON): " . json_encode($boxes, JSON_UNESCAPED_UNICODE);
+            }
             $pg = $url ? $ctx->page($url, $user) : null;
             if ($pg) {
                 $msg .= "\n\nPAGE (JSON): " . json_encode($pg, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);

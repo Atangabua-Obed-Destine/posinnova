@@ -404,7 +404,7 @@ return [
     'n_hotelnightaudit' => 'Night audit',
     'n_hotelreservation' => 'Reservation',
     'n_hotelroom' => 'Room',
-    'n_hotelroomtype' => 'Room type',
+    'n_hotelroomtype' => 'Room type', 'n_hotelsitephoto' => 'Picture of the website',
     'n_imagingcatalogue' => 'Imaging exam (list)',
     'n_imagingrequest' => 'Imaging',
     'n_labrequest' => 'Laboratory request',

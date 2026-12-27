@@ -20,6 +20,7 @@
         <nav class="ht-tabs" id="ht_home_tabs">
             <a class="on" href="{{ action([\App\Http\Controllers\HomeController::class, 'index']) }}" aria-current="page">{{ __('hotel.dash_tab_hotel') }}</a>
             <a href="{{ action([\App\Http\Controllers\HomeController::class, 'index'], ['view' => 'sales']) }}" id="ht_tab_sales">{{ __('hotel.dash_tab_sales') }}</a>
+            <a href="{{ url('dashboards/hotel') }}" id="ht_tab_dash">{{ __('dash.t_hotel') }}</a>
         </nav>
     @endif
     <div class="ht-head">

@@ -101,6 +101,8 @@ class LedgerSetup
                     AccountingSetting::setValue('books_opened_at', Carbon::now()->toDateTimeString());
                     // Documents dated before this are history: the sync does not post them unless asked.
                     AccountingSetting::setValue('post_from_date', Carbon::today()->toDateString());
+                    // a hotel, a gym, a pressing: an income account for each part of the house
+                    $made['parts'] = \App\Utils\HotelBooks::parts($businessId, $userId);
                 }
 
                 return $made;

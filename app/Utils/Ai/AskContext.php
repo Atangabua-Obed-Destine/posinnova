@@ -122,6 +122,72 @@ class AskContext
         return $out;
     }
 
+    /**
+     * A hotel or a guest house: how full, what a night brings in, what each part of the house earned, where bookings come
+     * from, the nights to come, the gym and the pressing, what guests think. Figures only, no guest's name.
+     */
+    public function hotel()
+    {
+        if (! \App\Utils\Hotel::enabled($this->bid)) {
+            return null;
+        }
+        $F = \App\Utils\HotelFigures::class;
+        $I = \App\Utils\HotelIncome::class;
+        $t = Carbon::today();
+        $mods = (array) json_decode((string) DB::table('business')->where('id', $this->bid)->value('enabled_modules'), true);
+        $names = ['rooms' => 'rooms', 'food' => 'restaurant', 'bar' => 'bar', 'gym' => 'gym', 'pressing' => 'pressing (laundry)', 'stay' => 'other services to guests', 'tax' => 'tourist tax (belongs to the council)', 'other' => 'other sales'];
+        $span = function (Carbon $a, Carbon $b) use ($F, $I, $mods, $names) {
+            $o = ($d = $F::nightsOver($this->bid, $a, $b)) ? $F::occupancy($this->bid, $d[0], $d[1]) : null;
+            $parts = $I::totals($I::rows($this->bid, $a->format('Y-m-d'), $b->format('Y-m-d'), null, $this->perm));
+            $x = ['from' => $a->format('Y-m-d'), 'to' => $b->format('Y-m-d'), 'nights_counted_until' => $d ? $d[1]->format('Y-m-d') : null,
+                'occupancy_pct' => $o['kpi']['occupancy'] ?? null, 'nights_sold' => $o['kpi']['sold'] ?? 0, 'average_price_of_a_night' => self::r($o['kpi']['adr'] ?? null), 'earned_per_room_per_night' => self::r($o['kpi']['revpar'] ?? null),
+                'sales_by_part_of_the_house' => array_combine(array_map(fn ($k) => $names[$k], array_keys($parts)), array_map(fn ($v) => self::r($v), $parts)),
+                'bookings' => $F::bookings($this->bid, $a, $b), 'gym_and_pressing' => $F::services($this->bid, $a, $b, $mods)];
+            if ($o) {
+                $x['room_types'] = $o['by_type']->map(fn ($r) => ['name' => $r['name'], 'rooms' => $r['rooms'], 'nights_sold' => $r['nights'], 'occupancy_pct' => $r['pct'], 'brought_in' => self::r($r['revenue'])])->all();
+                $x['nights_by_booking_source'] = $o['sources']->pluck('nights', 'source')->all();
+            }
+
+            return $x;
+        };
+        $lm = $t->copy()->subMonthNoOverflow();
+        [$owed, $stays] = $F::owed($this->bid);
+        $rooms = DB::table('hotel_rooms')->where('business_id', $this->bid)->where('is_active', 1);
+        $res = fn () => DB::table('hotel_reservations')->where('business_id', $this->bid);
+        $rate = $res()->whereNotNull('wa_rating')->where('wa_rated_at', '>=', $t->copy()->subDays(89));
+
+        return [
+            'now' => ['rooms' => (clone $rooms)->count(), 'rooms_to_clean' => (clone $rooms)->where('hk_status', 'dirty')->count(), 'guests_in_the_house' => $res()->where('status', 'checked_in')->count(),
+                'arrivals_expected_today' => $res()->whereIn('status', ['confirmed', 'tentative'])->whereDate('arrival', $t->format('Y-m-d'))->count(), 'leaving_today' => $res()->where('status', 'checked_in')->whereDate('departure', '<=', $t->format('Y-m-d'))->count(),
+                'bookings_waiting_for_an_answer' => $res()->where('status', 'tentative')->count(), 'guests_owe' => self::r($owed), 'stays_not_paid' => $stays],
+            'this_month_so_far' => $span($t->copy()->startOfMonth(), $t), 'last_month' => $span($lm->copy()->startOfMonth(), $lm->copy()->endOfMonth()->startOfDay()), 'last_7_days' => $span($t->copy()->subDays(6), $t),
+            'next_14_nights' => array_map(fn ($d) => ['night' => $d['date']->format('Y-m-d D'), 'rooms_taken' => $d['taken'], 'of' => $d['sellable']], $F::ahead($this->bid)),
+            'guest_ratings_last_90_days' => ['answers' => (clone $rate)->count(), 'average' => round((float) (clone $rate)->avg('wa_rating'), 1)],
+        ];
+    }
+
+    /** What was spent, by kind of expense, this month and last month. */
+    public function spending()
+    {
+        $rv = new BusinessReview($this->tu);
+        $t = Carbon::today();
+        $lm = $t->copy()->subMonthNoOverflow();
+        $of = fn ($a, $b) => array_map(fn ($r) => ['kind' => $r['name'] !== '' ? $r['name'] : 'no category', 'amount' => self::r($r['amount'])], array_slice($rv->expensesByCategory($this->bid, null, $a, $b, $this->perm)['rows'], 0, 15));
+
+        return ['this_month_so_far' => $of($t->copy()->startOfMonth(), $t), 'last_month' => $of($lm->copy()->startOfMonth(), $lm->copy()->endOfMonth())];
+    }
+
+    /** Money in each cash box, Mobile Money and bank account now: only for people who may see the accounts. */
+    public function accounts($user)
+    {
+        if (! $user->can('account.access') || ! \Illuminate\Support\Facades\Schema::hasTable('accounts')) {
+            return null;
+        }
+
+        return DB::table('accounts as a')->leftJoin('account_transactions as x', fn ($j) => $j->on('x.account_id', '=', 'a.id')->whereNull('x.deleted_at'))->where('a.business_id', $this->bid)->where('a.is_closed', 0)->whereNull('a.deleted_at')
+            ->groupBy('a.id', 'a.name')->selectRaw("a.name, COALESCE(SUM(IF(x.type = 'credit', x.amount, -1 * x.amount)), 0) balance")->limit(20)->get()->map(fn ($r) => ['name' => $r->name, 'balance' => self::r($r->balance)])->all();
+    }
+
     // ------------------------------------------------------------------ the question
 
     const STOP = ['what', 'which', 'when', 'where', 'much', 'many', 'does', 'have', 'with', 'from', 'that', 'this', 'about', 'stock', 'sell', 'sold', 'sales',

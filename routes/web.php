@@ -86,6 +86,10 @@ Route::middleware(['setData'])->group(function () {
                 && ($b = \App\Business::find($host['id'])) && \App\Http\Controllers\ClinicPublicController::available($b)) {
                 return app(\App\Http\Controllers\ClinicPublicController::class)->show(request(), $host['slug']);
             }
+            // its own domain name, a hotel with its website open: visitors see the hotel
+            if (! auth()->check() && \App\Utils\BusinessHost::onCustomDomain(request()) && \App\Utils\HotelSite::available(\App\Business::find($host['id']))) {
+                return app(\App\Http\Controllers\HotelSiteController::class)->show(request(), $host['slug']);
+            }
 
             return redirect(auth()->check() ? '/home' : '/login');
         }
@@ -131,6 +135,18 @@ Route::middleware(['setData'])->group(function () {
     Route::get('/app.webmanifest', [\App\Http\Controllers\PwaController::class, 'manifest'])->name('pwa.manifest');
     Route::get('/app-icon/{slug}/{size}.png', [\App\Http\Controllers\PwaController::class, 'icon'])->where('size', '[0-9]+')->name('pwa.icon');
     Route::get('/offline', [\App\Http\Controllers\PwaController::class, 'offline'])->name('pwa.offline');
+
+    // a hotel's website (App\Utils\HotelSite): rooms, prices, what is free, booking
+    Route::prefix('h/{slug}')->where(['slug' => '[a-z0-9-]+', 'token' => '[a-z0-9]{32}'])->group(function () {
+        $H = \App\Http\Controllers\HotelSiteController::class;
+        Route::get('/', [$H, 'show'])->name('hotel-site.show');
+        Route::get('/free', [$H, 'free'])->middleware('throttle:60,1');
+        Route::post('/book', [$H, 'book'])->middleware('throttle:10,10');
+        Route::get('/r/{token}', [$H, 'reservation'])->name('hotel-site.booking');
+        Route::post('/r/{token}/paid', [$H, 'paid'])->middleware('throttle:10,1');
+        Route::post('/r/{token}/cancel', [$H, 'cancel'])->middleware('throttle:10,1');
+        Route::get('/{part}', [$H, 'part'])->whereIn('part', ['rooms', 'menu', 'gym', 'pressing', 'contact']);
+    });
 
     // each business's own staff sign-in page (its logo, name and colours; remembered on that computer)
     Route::get('/b/{slug}', [\App\Http\Controllers\Auth\LoginController::class, 'showBusinessLogin'])->name('business.login');
@@ -685,6 +701,12 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
         Route::get('/night-audit/{id}', [$A, 'show'])->whereNumber('id');
         Route::get('/reports', [\App\Http\Controllers\HotelReportController::class, 'index']);
         Route::get('/setup', [$S, 'index']);
+        // the hotel's own website: words, photos, switch
+        $W = \App\Http\Controllers\HotelSiteSetupController::class;
+        Route::post('/setup/website', [$W, 'save']);
+        Route::post('/setup/website/open', [$W, 'open']);
+        Route::post('/setup/website/photos', [$W, 'addPhotos']);
+        Route::post('/setup/website/photos/{id}', [$W, 'photo'])->whereNumber('id');
         // PosInnova: the hotel on WhatsApp (settings, guest requests, ratings, deposit proofs)
         Route::post('/setup/whatsapp', [$S, 'saveWhatsapp']);
         Route::post('/setup/whatsapp/templates', [$S, 'checkWhatsappTemplates']);

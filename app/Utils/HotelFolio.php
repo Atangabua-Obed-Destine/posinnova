@@ -218,6 +218,14 @@ class HotelFolio
         if ($method === 'advance' || ! array_key_exists($method, $types)) {
             throw new HotelException(__('hotel.err_method'));
         }
+        if (empty($extra['account_id'])) {
+            // the cash desk, Mobile Money, the bank: as a payment at the till, the branch's account for this way of paying
+            $loc = \App\BusinessLocation::where('business_id', $res->business_id)->find($res->location_id ?: Hotel::settings($res->business_id)['location_id']);
+            $d = $loc ? (json_decode((string) $loc->default_payment_accounts, true) ?: []) : [];
+            if (! empty($d[$method]['is_enabled']) && ! empty($d[$method]['account'])) {
+                $extra['account_id'] = (int) $d[$method]['account'];
+            }
+        }
         $label = __('hotel.line_payment', ['method' => $types[$method]]).($note ? ' · '.$note : '');
 
         return DB::transaction(function () use ($res, $amount, $method, $note, $user_id, $extra, $label) {

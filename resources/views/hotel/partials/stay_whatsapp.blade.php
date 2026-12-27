@@ -11,13 +11,13 @@
     $wa_stopped = $wa_to && \App\Utils\HotelWhatsApp::stopped($res->business_id, $wa_to);
 @endphp
 @if ($wa_show)
-    @if ($res->source === 'whatsapp' && $res->status === 'tentative')
+    @if (in_array($res->source, ['whatsapp', 'website'], true) && $res->status === 'tentative')
         <div class="ht-note green" id="ht_wa_booking">
-            <strong><i class="fab fa-whatsapp"></i> {{ __('hotelwa.stay_wa_booking', ['number' => '+' . $res->wa_number]) }}</strong>
-            <br>{{ __('hotelwa.stay_wa_booking_d') }}
+            <strong><i class="{{ $res->source === 'website' ? 'fas fa-globe' : 'fab fa-whatsapp' }}"></i> {{ __($res->source === 'website' ? 'hsite.stay_booking' : 'hotelwa.stay_wa_booking', ['number' => '+' . $res->wa_number]) }}</strong>
+            <br>{{ __($res->source === 'website' ? 'hsite.stay_booking_d' : 'hotelwa.stay_wa_booking_d') }}
             @if ($res->hold_until)<br>{{ __('hotelwa.stay_hold_until', ['date' => $res->hold_until->format('d/m H:i')]) }}@endif
             @if ($res->wa_pay_at)
-                <div style="margin-top:6px;" id="ht_wa_proof"><strong>{{ __('hotelwa.stay_proof', ['date' => $res->wa_pay_at->format('d/m H:i')]) }}</strong>
+                <div style="margin-top:6px;" id="ht_wa_proof"><strong>{{ __($res->source === 'website' && ! $res->wa_pay_media ? 'hsite.stay_proof' : 'hotelwa.stay_proof', ['date' => $res->wa_pay_at->format('d/m H:i')]) }}</strong>
                     @if ($res->wa_pay_ref) {{ $res->wa_pay_ref }}@endif
                     @if ($res->wa_pay_media) · <a class="ht-link" href="{{ url('hotel/reservations/' . $res->id . '/proof') }}" target="_blank" rel="noopener" style="display:inline-block;padding:12px 0;">{{ __('hotelwa.stay_see_proof') }}</a>@endif
                     <span class="ht-hint" style="display:block;">{{ __('hotelwa.stay_proof_hint') }}</span></div>

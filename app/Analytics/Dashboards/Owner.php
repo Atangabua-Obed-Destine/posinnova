@@ -77,21 +77,7 @@ class Owner extends Dashboard
             'drill' => $p->by === 'hour' ? null : array_map(fn ($b) => url('reports/financial-summary') . '?' . http_build_query(['period' => 'custom',
                 'start' => $b['from']->format('Y-m-d'), 'end' => $b['to']->format('Y-m-d'), 'location_id' => $this->location_id]), $buckets)];
 
-        // from sales to net profit (adds up to the Profit / Loss report)
-        $steps = [['label' => __('dash.wf_revenue'), 'value' => $now['revenue'], 'kind' => 'total']];
-        $steps[] = ['label' => __('dash.wf_cogs'), 'value' => -$now['cogs'], 'kind' => 'step'];
-        $steps[] = ['label' => __('dash.wf_gross'), 'value' => $now['gross'], 'kind' => 'total'];
-        foreach (['discounts', 'expenses', 'losses'] as $k) {
-            if (abs($now[$k]) > 0.005) {
-                $steps[] = ['label' => __('dash.wf_' . $k), 'value' => -$now[$k], 'kind' => 'step'];
-            }
-        }
-        if (abs($now['other']) > 0.005) {
-            $steps[] = ['label' => __('dash.wf_other'), 'value' => $now['other'], 'kind' => 'step'];
-        }
-        $steps[] = ['label' => __('dash.wf_net'), 'value' => $now['net'], 'kind' => 'total'];
-        $out[] = ['id' => 'waterfall', 'type' => 'waterfall', 'size' => 1, 'title' => __('dash.w_waterfall'), 'format' => 'money',
-            'steps' => array_map(fn ($s) => $s + ['value' => round($s['value'], 2)], $steps), 'link' => url('reports/profit-loss')];
+        $out[] = $this->waterfall($now);
 
         // what sells: categories and products
         $cats = $f->categories($p->start, $p->end);
@@ -160,6 +146,26 @@ class Owner extends Dashboard
         usort($out, fn ($a, $b) => array_search($a['id'], $order) <=> array_search($b['id'], $order));
 
         return $out;
+    }
+
+    /** From sales to net profit: adds up to the Profit / Loss report. */
+    protected function waterfall(array $now)
+    {
+        $steps = [['label' => __('dash.wf_revenue'), 'value' => $now['revenue'], 'kind' => 'total']];
+        $steps[] = ['label' => __('dash.wf_cogs'), 'value' => -$now['cogs'], 'kind' => 'step'];
+        $steps[] = ['label' => __('dash.wf_gross'), 'value' => $now['gross'], 'kind' => 'total'];
+        foreach (['discounts', 'expenses', 'losses'] as $k) {
+            if (abs($now[$k]) > 0.005) {
+                $steps[] = ['label' => __('dash.wf_' . $k), 'value' => -$now[$k], 'kind' => 'step'];
+            }
+        }
+        if (abs($now['other']) > 0.005) {
+            $steps[] = ['label' => __('dash.wf_other'), 'value' => $now['other'], 'kind' => 'step'];
+        }
+        $steps[] = ['label' => __('dash.wf_net'), 'value' => $now['net'], 'kind' => 'total'];
+
+        return ['id' => 'waterfall', 'type' => 'waterfall', 'size' => 1, 'title' => __('dash.w_waterfall'), 'format' => 'money',
+            'steps' => array_map(fn ($s) => $s + ['value' => round($s['value'], 2)], $steps), 'link' => url('reports/profit-loss')];
     }
 
     /** Sales, profit and money for one span of dates (the Profit / Loss figures). */

@@ -35,7 +35,7 @@ class AuditSweep
         'App\ClinicInsurer' => ['setup', 40, 0], 'App\ClinicPackage' => ['setup', 40, 0], 'App\ClinicPartnerFacility' => ['setup', 40, 0], 'App\ClinicExamTemplate' => ['setup', 40, 0],
         'App\ClinicWhatsappAccount' => ['setup', 40, 0], 'App\HospitalService' => ['setup', 40, 0], 'App\LabTest' => ['setup', 40, 0], 'App\ImagingCatalogue' => ['setup', 40, 0], 'App\ClinicProcedure' => ['setup', 40, 0],
         'App\Procedure' => ['setup', 40, 0], 'App\StaffShareRule' => ['setup', 40, 0], 'App\Ward' => ['setup', 40, 0], 'App\Bed' => ['setup', 10, 0], 'App\MorgueSlot' => ['setup', 10, 0], 'App\Department' => ['setup', 40, 0],
-        'App\HotelReservation' => ['hotel', 80, 0], 'App\HotelGroup' => ['hotel', 85, 0], 'App\HotelNightAudit' => ['hotel', 85, 0], 'App\HotelRoom' => ['hotel', 18, 0], 'App\HotelRoomType' => ['hotel', 40, 0],
+        'App\HotelReservation' => ['hotel', 80, 0], 'App\HotelGroup' => ['hotel', 85, 0], 'App\HotelNightAudit' => ['hotel', 85, 0], 'App\HotelRoom' => ['hotel', 18, 0], 'App\HotelRoomType' => ['hotel', 40, 0], 'App\HotelSitePhoto' => ['hotel', 20, 0],
         'App\PressingOrder' => ['pressing', 80, 0], 'App\PressingItem' => ['pressing', 40, 0], 'App\PressingService' => ['pressing', 40, 0], 'App\PressingPrice' => ['pressing', 30, 0],
         'App\GymMember' => ['gym', 80, 0], 'App\GymVisit' => ['gym', 60, 0], 'App\GymPlan' => ['gym', 40, 0],
         'App\Payroll\Payroll' => ['payroll', 80, 0], 'App\Payroll\PayrollLoan' => ['payroll', 80, 0], 'App\Payroll\PayrollRemittance' => ['payroll', 80, 0], 'App\Payroll\PayrollStaff' => ['payroll', 70, 0],

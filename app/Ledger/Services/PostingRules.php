@@ -14,6 +14,8 @@ use Illuminate\Support\Facades\DB;
  * LedgerSync compares that with what is posted and corrects the difference.
  *
  *   sale             Dr 411 customer           Cr 701 goods / 706 services / 707 delivery, Cr 4431 VAT
+ *                    a part of the house with its own account (a hotel's rooms, restaurant, bar, gym,
+ *                    pressing: mapping "sale_part") is credited there instead of 701 / 706
  *   sale return      Dr 701/706/707, Dr 4431   Cr 411 customer
  *   purchase         Dr 6011 goods, 6015 costs, 4452 VAT        Cr 401 supplier
  *   purchase return  Dr 401 supplier           Cr 6011, 4452
@@ -54,6 +56,10 @@ class PostingRules
     private $acc = [];   // mapping cache: type|key => account id
 
     private $codes = []; // code => id
+
+    private $sale_parts; // mapping "sale_part": rooms, gym, pressing, stay, tax, cat:{category} => account
+
+    private $names = [];
 
     public function __construct()
     {
@@ -123,17 +129,20 @@ class PostingRules
             ->leftJoin('products as p', 'p.id', '=', 'l.product_id')
             ->where('l.transaction_id', $return && $t->return_parent_id ? $t->return_parent_id : $t->id)
             ->whereNull('l.parent_sell_line_id')
-            ->get(['l.quantity', 'l.quantity_returned', 'l.unit_price_inc_tax', 'l.item_tax', 'p.enable_stock', 'p.type as ptype']);
+            ->get(['l.quantity', 'l.quantity_returned', 'l.unit_price_inc_tax', 'l.item_tax', 'p.enable_stock', 'p.type as ptype', 'p.sku', 'p.category_id']);
 
         $goods = 0.0;
         $services = 0.0;
         $lineVat = 0.0;
+        $parts = []; // account of a part of the house => its lines
         foreach ($lines as $l) {
             // a return made from a sale counts the sale's returned quantities; a return on its own has its own lines
             $q = ($return && $t->return_parent_id) ? (float) $l->quantity_returned : (float) $l->quantity;
             $net = ((float) $l->unit_price_inc_tax - (float) $l->item_tax) * $q;
             $lineVat += (float) $l->item_tax * $q;
-            if ((int) $l->enable_stock === 1) {
+            if ($own = $this->partAccount($l)) {
+                $parts[$own] = ($parts[$own] ?? 0) + $net;
+            } elseif ((int) $l->enable_stock === 1) {
                 $goods += $net;
             } else {
                 $services += $net;
@@ -151,19 +160,50 @@ class PostingRules
             $sales = 0;
         }
         // goods / services split of the sales figure (after discounts), by the lines' weight
+        $base = $goods + $services + array_sum($parts);
+        $own = [];
+        foreach ($parts as $acc => $net) {
+            $own[$acc] = $base > 0 ? round($sales * $net / $base, 2) : 0;
+        }
+        if ($own && $goods + $services <= 0) {
+            $last = array_key_last($own);
+            $own[$last] = round($own[$last] + $sales - array_sum($own), 2); // the rounding stays inside the parts
+        }
+        $sales = round($sales - array_sum($own), 2);
         $base = $goods + $services;
-        $sGoods = $base > 0 ? round($sales * $goods / $base, 2) : $sales;
+        $sGoods = $base > 0 ? round($sales * $goods / $base, 2) : ($own ? 0 : $sales);
         $sServices = round($sales - $sGoods, 2);
 
         $customer = $this->contactAccount($t->contact_id, 'customers');
         $out = [];
         $out[] = $this->line($customer, $return ? 0 : $total, $return ? $total : 0, $this->label($t), $t->contact_id);
+        foreach ($own as $acc => $x) {
+            $out[] = $this->line($acc, $return ? $x : 0, $return ? 0 : $x, $this->names[$acc] ?? null);
+        }
         $out[] = $this->line($this->map('sale_goods'), $return ? $sGoods : 0, $return ? 0 : $sGoods, __('ledger.l_sales_goods'));
         $out[] = $this->line($this->map('sale_services'), $return ? $sServices : 0, $return ? 0 : $sServices, __('ledger.l_sales_services'));
         $out[] = $this->line($this->map('sale_other'), $return ? $other : 0, $return ? 0 : $other, __('ledger.l_sales_other'));
         $out[] = $this->line($this->map('vat_collected'), $return ? $vat : 0, $return ? 0 : $vat, __('ledger.l_vat_collected'));
 
         return $this->entry($t, $return ? 'sales_return' : 'sales', $out);
+    }
+
+    /** The income account of a part of the house (App\Utils\HotelBooks), null when the business has none for this line. */
+    private function partAccount(object $l): ?int
+    {
+        if ($this->sale_parts === null) {
+            $this->sale_parts = DefaultAccountMapping::where('mapping_type', 'sale_part')->where('status', 1)->get()
+                ->mapWithKeys(fn ($m) => [$m->category_key => (int) ($m->credit_account_id ?: $m->debit_account_id)])->filter()->all();
+            foreach ($this->sale_parts ? ChartOfAccount::whereIn('id', $this->sale_parts)->get() : [] as $a) {
+                $this->names[$a->id] = app()->getLocale() === 'fr' && $a->account_name_fr ? $a->account_name_fr : $a->account_name;
+            }
+        }
+        if (! $this->sale_parts) {
+            return null;
+        }
+        $part = \App\Utils\HotelIncome::ofSku($l->sku);
+
+        return $this->sale_parts[$part ?? 'cat:'.(int) $l->category_id] ?? null;
     }
 
     private function purchase(object $t, bool $return): ?array

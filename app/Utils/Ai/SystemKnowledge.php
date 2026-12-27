@@ -29,7 +29,7 @@ class SystemKnowledge
             $t[] = 'CLINIC (hospital module): Patients (register, file number, portal PIN), Check in patient, Doctor queue and My practice (each doctor\'s workspace), Consultations (examination forms, prescriptions), Laboratory and Imaging requests and results, Dispensary (prescriptions given from stock), Appointments (also online/WhatsApp booking), Patient accounts and payments, Insurance claims, Monthly plans (subscriptions), wards/theatre/maternity when used. Clinic reports: money received, income by doctor and service (billed), who owes us, insurers, waiting time, attendance, diagnoses, prescribed vs given, lab results.';
         }
         if ($has('hotel')) {
-            $t[] = 'HOTEL: rooms and room types, Reservations (walk-in, group), check-in/check-out with a folio (charges are ordinary sales), Night audit, Housekeeping, hotel reports.';
+            $t[] = 'HOTEL: Hotel home (arrivals, departures, who owes), Room board, Calendar, Reservations (walk-in, group, from the website or WhatsApp: open the booking, check the deposit, press Confirm), check-in and check-out with one bill for the stay (restaurant, bar, pressing can be put on the room), Housekeeping, Guest requests, Night audit (closes the day and puts the night on each bill), Hotel reports (occupancy, police register, revenue), Hotel setup (room types and prices, rooms, settings, WhatsApp, Website: photos, words, opening hours, open or close the page). Reports > Dashboards > How the hotel is doing shows occupancy, each part of the house, the nights to come, profit. RESTAURANT AND BAR: Sell > POS; Open bills keep a table or a name open, order again and again, pay when leaving, or put it on the room.';
         }
         if ($has('accounting')) {
             $t[] = 'ACCOUNTING (SYSCOHADA books, posted automatically from sales, purchases, payments and expenses): Chart of accounts, Journal entries, Ledger check, Bank reconciliation, Fiscal years (close a month so nothing changes it), Year-end closing, Income & Expense (income that is not a sale), Budgets and Daybook; reports: Trial balance, Income statement, Balance sheet, General ledger, Cash flow, Receivables/Payables aging, Financial health, Budget vs actual.';
@@ -38,10 +38,10 @@ class SystemKnowledge
             $t[] = 'PAYROLL: salaries with Cameroon taxes and social charges, loans and advances, remittances, bank file.';
         }
         if ($has('pressing')) {
-            $t[] = 'PRESSING (laundry): orders, items, ready/collected.';
+            $t[] = 'PRESSING (laundry): New order (pieces, service, ready day, a ticket), progress to ready, message to the customer, collection and payment or on the room bill; Pressing setup for the price of each piece and service.';
         }
         if ($has('gym')) {
-            $t[] = 'GYM: members, subscriptions, check-ins.';
+            $t[] = 'GYM: Door (who may enter: members, day pass, guests of the hotel), Members and renewals, Gym setup for the passes and their prices.';
         }
         $t[] = 'REMINDERS in the bubble: customers who owe, suppliers to pay, products running out (judged from real sales even without an alert quantity), stock expiring before it sells, money being lost, cash short at closing, deletions, registers left open, month end.';
 

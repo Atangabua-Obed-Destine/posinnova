@@ -2,6 +2,7 @@
 
 // PosInnova : module hôtel (français)
 return [
+    'w_over_stay' => ':amount dépasse ce que tout le séjour coûte encore (:balance). :rest restera sur la note comme avoir.',
     'module' => 'Hôtel',
     'module_tooltip' => 'Chambres, réservations, arrivées et départs, la note du client, le ménage et l\'audit de nuit.',
 
@@ -85,6 +86,7 @@ return [
     'source_walk_in' => 'Sans réservation',
     'source_phone' => 'Téléphone',
     'source_whatsapp' => 'WhatsApp',
+    'source_website' => 'Site web',
     'source_booking_com' => 'Booking.com',
     'source_agency' => 'Agence de voyage',
     'source_company' => 'Entreprise',
@@ -537,7 +539,7 @@ return [
     'still_owed' => 'Encore dû',
     'nothing_owed' => 'Rien n\'est dû.',
 
-    'setup_lead' => 'Trois petites étapes, à faire une seule fois. Ensuite vous pouvez prendre des réservations.',
+    'setup_lead' => 'Quelques petites étapes, à faire une seule fois. Ensuite vous pouvez prendre des réservations.',
     'step_n' => 'Étape :n',
     'step_types_d' => 'Les sortes de chambres que vous vendez, et leurs prix',
     'step_rooms_d' => 'Les numéros des chambres, comme sur les portes',
@@ -805,4 +807,5 @@ return [
     'act_new_message' => 'Nouveau message d’un client E-Ride',
     // PosInnova : Configuration de l’hôtel › WhatsApp
     'tab_whatsapp' => 'WhatsApp',
+    'tab_website' => 'Site web',
 ];

@@ -132,4 +132,12 @@ return [
     'bub' => '{1} :n entreprise attend sa clé IA|[2,*] :n entreprises attendent leur clé IA',
     'bub_s' => 'L\'assistant démarre quand vous donnez la clé.',
     'set_wait' => 'L\'assistant n\'est pas encore allumé pour votre entreprise. Nous le faisons pour vous ; contactez-nous si vous en avez besoin maintenant.',
+    'suggest_hotel' => [
+        'Comment va l’hôtel ce mois-ci ?',
+        'Quelle partie de la maison rapporte le plus, et laquelle est faible ?',
+        'Quel remplissage pour les deux prochaines semaines, et quelles nuits faut-il remplir ?',
+        'Où avons-nous le plus dépensé ce mois-ci ?',
+        'Combien y a-t-il dans la caisse, sur Mobile Money et à la banque ?',
+        'Que dois-je améliorer en premier ?',
+    ],
 ];

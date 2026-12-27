@@ -273,7 +273,7 @@
                 <div class="pi-ai-msgs" id="pi_ai_msgs" aria-live="polite">
                     <div class="pi-ai-intro">@lang('ai.intro')</div>
                     <div class="pi-ai-sugg" id="pi_ai_sugg">
-                        @foreach (trans('ai.suggest') as $sg)
+                        @foreach (trans(in_array('hotel', (array) session('business.enabled_modules'), true) ? 'ai.suggest_hotel' : 'ai.suggest') as $sg)
                             <button type="button" class="pi-ai-chip">{{ $sg }}</button>
                         @endforeach
                         @if ($pi_fi)

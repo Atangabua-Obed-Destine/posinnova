@@ -2,6 +2,7 @@
 
 // PosInnova hotel module (English)
 return [
+    'w_over_stay' => ':amount is more than what the whole stay still costs (:balance). :rest will stay on the bill as credit.',
     'module' => 'Hotel',
     'module_tooltip' => 'Rooms, reservations, check-in and check-out, the guest\'s bill, housekeeping and the night audit.',
 
@@ -86,6 +87,7 @@ return [
     'source_walk_in' => 'Walk-in',
     'source_phone' => 'Phone',
     'source_whatsapp' => 'WhatsApp',
+    'source_website' => 'Website',
     'source_booking_com' => 'Booking.com',
     'source_agency' => 'Travel agency',
     'source_company' => 'Company',
@@ -551,7 +553,7 @@ return [
     'nothing_owed' => 'Nothing owed.',
 
     // setup
-    'setup_lead' => 'Three short steps, done once. After that you can take bookings.',
+    'setup_lead' => 'A few short steps, done once. After that you can take bookings.',
     'step_n' => 'Step :n',
     'step_types_d' => 'The kinds of rooms you sell, and their prices',
     'step_rooms_d' => 'The room numbers, as written on the doors',
@@ -820,4 +822,5 @@ return [
     'act_new_message' => 'New message from an E-Ride guest',
     // PosInnova: Hotel setup › WhatsApp
     'tab_whatsapp' => 'WhatsApp',
+    'tab_website' => 'Website',
 ];

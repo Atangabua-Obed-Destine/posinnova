@@ -19,7 +19,7 @@ class HotelSetupController extends HotelBaseController
     {
         $this->guard('hotel.setup');
         $biz = $this->biz();
-        $tab = in_array($request->input('tab'), ['types', 'rooms', 'settings', 'whatsapp'], true) ? $request->input('tab') : 'types';
+        $tab = in_array($request->input('tab'), ['types', 'rooms', 'settings', 'whatsapp', 'website'], true) ? $request->input('tab') : 'types';
         $types = HotelRoomType::where('business_id', $biz)->withCount(['rooms' => fn ($q) => $q->where('is_active', 1)])->orderBy('sort_order')->orderBy('id')->get();
         if ($types->isEmpty() && ! $request->has('tab')) {
             $tab = 'types';
@@ -37,6 +37,8 @@ class HotelSetupController extends HotelBaseController
                 'acc' => \App\Utils\ClinicWhatsApp::account($biz), 'cfg' => HotelWhatsApp::cfg($biz), 'ready' => HotelWhatsApp::ready($biz),
                 'can_connect' => self::can('hotel.setup') || self::can('clinic_settings.manage'),
             ],
+            // PosInnova: the hotel's own website (App\Utils\HotelSite)
+            'site' => HotelSiteSetupController::data($biz),
         ]);
     }
 

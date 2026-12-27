@@ -415,7 +415,7 @@ return [
     'n_hotelnightaudit' => 'Clôture de nuit',
     'n_hotelreservation' => 'Réservation',
     'n_hotelroom' => 'Chambre',
-    'n_hotelroomtype' => 'Type de chambre',
+    'n_hotelroomtype' => 'Type de chambre', 'n_hotelsitephoto' => 'Photo du site web',
     'n_imagingcatalogue' => 'Examen d\'imagerie (liste)',
     'n_imagingrequest' => 'Imagerie',
     'n_labrequest' => 'Demande d\'analyses',

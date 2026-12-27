@@ -342,7 +342,18 @@ class MoneyChecks
             return [];
         }
         $amount = self::num($request->input('amount'));
-        $balance = (new HotelFolio())->balance($res);
+        $folio = new HotelFolio();
+        $balance = $folio->balance($res);
+        if (in_array($res->status, ['tentative', 'confirmed', 'checked_in'], true)) {
+            // a deposit, or a guest paying ahead: ordinary up to what the whole stay costs
+            $on_bill = \App\HotelFolioLine::where('reservation_id', $res->id)->whereNotNull('night_key')->pluck('night_key')->map(fn ($d) => \Carbon\Carbon::parse($d)->toDateString())->all();
+            $ahead = count(array_diff(Hotel::nights($res->arrival, $res->departure), $on_bill)) * $folio->nightCost($res);
+            if ($ahead > 0) {
+                $stay = max(0, round($balance + $ahead, 2));
+
+                return $amount > $stay + 0.5 ? [Unusual::warning('over_bill', __('hotel.w_over_stay', ['amount' => self::money($amount), 'balance' => self::money($stay), 'rest' => self::money($amount - $stay)]))] : [];
+            }
+        }
         if ($amount > 0 && $amount > max(0, $balance) + 0.5) {
             return [Unusual::warning('over_bill', __('checks.w_over_bill', ['amount' => self::money($amount), 'balance' => self::money(max(0, $balance)), 'rest' => self::money($amount - max(0, $balance))]))];
         }
