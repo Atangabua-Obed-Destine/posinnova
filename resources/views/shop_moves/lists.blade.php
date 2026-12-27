@@ -2,9 +2,9 @@
 @php
     $here = $lists['here'];
     $q = fn ($n) => \App\EdutrustPay\Trade\Doc::qty($n);
-    $sections = ['receive' => 'to_receive', 'asked' => 'asked_of_us', 'way' => 'on_the_way', 'waiting' => 'we_asked'];
-    $heads = ['receive' => 'from_shop', 'asked' => 'shop_asks', 'way' => 'to_shop', 'waiting' => 'asked_shop'];
-    $open = $lists['receive']->count() + $lists['asked']->count() + $lists['way']->count() + $lists['waiting']->count();
+    $sections = ['receive' => 'to_receive', 'early' => 'early_t', 'asked' => 'asked_of_us', 'way' => 'on_the_way', 'waiting' => 'we_asked'];
+    $heads = ['early' => 'from_shop', 'receive' => 'from_shop', 'asked' => 'shop_asks', 'way' => 'to_shop', 'waiting' => 'asked_shop'];
+    $open = $lists['early']->count() + $lists['receive']->count() + $lists['asked']->count() + $lists['way']->count() + $lists['waiting']->count();
 @endphp
 @if (! $open)
     <div class="sm-empty" id="sm_empty"><i class="fas fa-check-circle"></i> {{ __('shopmoves.nothing_open') }}</div>
@@ -16,12 +16,20 @@
         @foreach ($lists[$key] as $m)
             <div class="sm-card {{ $key }}" id="sm_m{{ $m->id }}" data-id="{{ $m->id }}" data-state="{{ $m->state }}">
                 <div class="sm-top">
-                    <b>{{ __('shopmoves.'.$heads[$key], ['shop' => $m->sister_name]) }}</b>
-                    <span class="sm-pill {{ $m->state }}">{{ __('shopmoves.state_'.$m->state) }}</span>
+                    <b>{{ __('shopmoves.'.($m->origin === 'owner' && in_array($key, ['asked', 'waiting'], true) ? 'owner_'.$key : $heads[$key]), ['shop' => $m->sister_name]) }}</b>
+                    <span class="sm-pill {{ $key === 'early' ? 'early' : $m->state }}">{{ __('shopmoves.state_'.($key === 'early' ? 'early' : $m->state)) }}</span>
                 </div>
                 @include('shop_moves.said')
+                @if ($key === 'way' || ($key === 'receive') || $key === 'early')
+                    <div class="sm-no">{{ __('shopmoves.note_word') }} <b>{{ $m->number() }}</b>
+                        @if ($key === 'way')
+                            <a class="sm-btn sm" href="{{ url('shop-moves/'.$m->id.'/note') }}" target="_blank" rel="noopener" data-no-wait><i class="fas fa-print"></i> {{ __('shopmoves.note_open') }}</a>
+                            <a class="sm-btn sm" href="https://wa.me/?text={{ rawurlencode(\App\Http\Controllers\ShopMoveController::noteText($m)) }}" target="_blank" rel="noopener" data-no-wait><i class="fab fa-whatsapp" style="color:#067647;"></i> WhatsApp</a>
+                        @endif
+                    </div>
+                @endif
                 <ul class="sm-lines">
-                    @foreach ($m->lines as $l)
+                    @foreach ($key === 'early' ? $m->earlyLines() : $m->lines as $l)
                         @php $h = $here[strtolower($l['sku'])] ?? null; @endphp
                         <li><b>{{ $q($l['qty']) }}</b> <span>{{ $l['name'] }}
                         @if ($key === 'asked')
@@ -34,7 +42,7 @@
                 @if ($can['update'] && $key === 'receive')
                     <div class="sm-do"><button type="button" class="sm-btn ok" data-open="receive"><i class="fas fa-box-open"></i> {{ __('shopmoves.arrived') }}</button></div>
                     <div class="sm-panel" data-panel="receive" hidden>
-                        <p>{{ __('shopmoves.count_help') }}</p>
+                        <p>{{ __($m->early ? 'shopmoves.early_differs' : 'shopmoves.count_help') }}</p>
                         @include('shop_moves.place', ['label' => __('shopmoves.to_place')])
                         @foreach ($m->lines as $l)
                             @php
@@ -43,7 +51,7 @@
                             @endphp
                             <div class="sm-line" data-sku="{{ $l['sku'] }}">
                                 <div class="sm-nm">{{ $l['name'] }}<small>{{ $l['sku'] }}</small></div>
-                                @include('shop_moves.count', ['max' => $q($l['qty']), 'value' => $q($l['qty']), 'of' => $q($l['qty']), 'says' => __('shopmoves.arrived_n').': '.$l['name']])
+                                @include('shop_moves.count', ['max' => $q($l['qty']), 'value' => $q($m->early ? min((float) $l['qty'], (float) ($m->early[strtolower($l['sku'])] ?? 0)) : $l['qty']), 'of' => $q($l['qty']), 'says' => __('shopmoves.arrived_n').': '.$l['name']])
                                 @if ($other)
                                     <label class="sm-warn"><input type="checkbox" class="sm-same"> <span>{{ __('shopmoves.other_name', ['sku' => $l['sku'], 'mine' => $h['name']]) }} <b>{{ __('shopmoves.same_item') }}</b></span></label>
                                 @elseif (! $h && $can['product'])
@@ -80,7 +88,14 @@
                         <div class="sm-err" role="alert" hidden></div>
                         <div class="sm-do"><button type="button" class="sm-btn bad" data-do="refuse">{{ __('shopmoves.confirm_no') }}</button><button type="button" class="sm-btn" data-shut>{{ __('shopmoves.close') }}</button></div>
                     </div>
-                @elseif ($can['create'] && (($key === 'way' && $m->kind === 'send') || $key === 'waiting'))
+                @elseif ($can['update'] && $key === 'early')
+                    <div class="sm-do"><button type="button" class="sm-btn sm" data-open="forget"><i class="fas fa-undo"></i> {{ __('shopmoves.early_forget') }}</button></div>
+                    <div class="sm-panel" data-panel="forget" hidden>
+                        <p>{{ __('shopmoves.early_forget_sure') }}</p>
+                        <div class="sm-err" role="alert" hidden></div>
+                        <div class="sm-do"><button type="button" class="sm-btn bad" data-do="forget">{{ __('shopmoves.early_forget') }}</button><button type="button" class="sm-btn" data-shut>{{ __('shopmoves.close') }}</button></div>
+                    </div>
+                @elseif ($can['create'] && (($key === 'way' && $m->kind === 'send') || ($key === 'waiting' && $m->origin !== 'owner')))
                     @php $w = $key === 'way' ? 'take_back' : 'withdraw'; @endphp
                     <div class="sm-do"><button type="button" class="sm-btn sm" data-open="cancel"><i class="fas fa-undo"></i> {{ __('shopmoves.'.$w) }}</button></div>
                     <div class="sm-panel" data-panel="cancel" hidden>

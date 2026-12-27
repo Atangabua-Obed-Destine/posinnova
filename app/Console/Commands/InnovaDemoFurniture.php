@@ -37,6 +37,8 @@ use Illuminate\Support\Str;
  * php artisan innova:demo-furniture --keep                    the same, every hour by itself; nothing at all where there is no demonstration
  * php artisan innova:demo-furniture --connect --keys=file     to the group console: the history, the day, the stock
  * php artisan innova:demo-furniture --moves                   goods between the two shops: one short, one on the way, one asked
+ * php artisan innova:demo-furniture --warehouse --password=.. the warehouse both shops are served from (a third business, which never sells)
+ * php artisan innova:demo-furniture --warehouse --moves       (after --connect) one delivery on the road from it, one asked of it
  *
  * For showing an owner with several furniture shops how the group is run. Each shop is a business of its own, as when
  * each branch has its own local install; they meet only in the group console. Same products and codes in both, their own
@@ -52,6 +54,7 @@ class InnovaDemoFurniture extends Command
         {--prefix=mbr : the start of the sign-in names} {--from=2026-06 : first month of the history} {--lang=en : language of the accounts and products (en or fr)}
         {--connect : link both shops to the group console and send everything} {--keys= : JSON file [{name, institution_ref, key_id, secret}]} {--endpoint= : the console (default: the configured one)}
         {--keep : only carry on the shops that exist (for the scheduler)}
+        {--warehouse : the warehouse beside the two shops, instead of the shops themselves}
         {--moves : put goods in movement between the two shops (after --connect)}
         {--retire : set the demonstration shops aside (renamed, sign-ins off, no longer sending; nothing deleted)}';
 
@@ -92,6 +95,9 @@ class InnovaDemoFurniture extends Command
         'MONTAGE' => ['Assembly at home', 'Montage à domicile', 'service', 0, 10000, 0, null, [0, 0], [0, 0]],
     ];
 
+    /** The warehouse, beside shops 0 and 1. */
+    const STORE = 2;
+
     const CATEGORIES = ['living' => ['Living room', 'Salon'], 'bedroom' => ['Bedroom', 'Chambre'], 'dining' => ['Dining room', 'Salle à manger'], 'office' => ['Office', 'Bureau'],
         'garden' => ['Garden', 'Jardin'], 'deco' => ['Decoration', 'Décoration'], 'service' => ['Services', 'Services']];
 
@@ -121,11 +127,15 @@ class InnovaDemoFurniture extends Command
             return 1;
         }
         $names = array_map(fn ($c) => $this->option('name').' '.$c.' (demo)', $cities);
+        $store = $this->option('name').' '.$this->word(['Warehouse', 'Entrepôt']).' (demo)';
         if ($this->option('retire')) {
-            return $this->retire($names);
+            return $this->retire($this->option('warehouse') ? [$store] : array_merge($names, [$store]));
         }
         if ($this->option('connect')) {
-            return $this->connect($names);
+            return $this->connect($this->option('warehouse') ? [$store] : $names);
+        }
+        if ($this->option('warehouse')) {
+            return $this->option('moves') ? $this->storeMoves($store, $names) : $this->store($store, $cities[0]);
         }
         if ($this->option('moves')) {
             return $this->moves($names);
@@ -340,7 +350,13 @@ class InnovaDemoFurniture extends Command
         $unit = (int) DB::table('units')->where('business_id', $bid)->whereNull('base_unit_id')->orderBy('id')->value('id');
         $pa = new ProductAssistant();
         $n = 0;
-        foreach (self::PRODUCTS as $code => [$en, $fr, $cat, $cost, $price, $alert, , , $qty]) {
+        foreach (self::PRODUCTS as $code => [$en, $fr, $cat, $cost, $price, $alert, , $weight, $qty]) {
+            if ($i === self::STORE) { // the warehouse: about six weeks of both shops, two pieces it has run out of, no service
+                if ($cat === 'service') {
+                    continue;
+                }
+                $qty[$i] = ['SOFA-GR' => 0, 'LIT-160' => 2][$code] ?? array_sum($weight) * ($code === 'CHAISE' ? 6 : 1);
+            }
             $r = $pa->create($owner, $bid, ['name' => $this->fr ? $fr : $en, 'kind' => $cat === 'service' ? 'service' : 'stock', 'sku' => $code, 'category_new' => $this->word(self::CATEGORIES[$cat]), 'unit_id' => $unit,
                 'price' => $price, 'cost' => $cost ?: null, 'qty' => $qty[$i] ?: null, 'alert' => $alert ?: null, 'location_id' => $loc->id]);
             empty($r['ok']) ? $this->warn("  $code: ".json_encode($r['errors'] ?? $r, JSON_UNESCAPED_UNICODE)) : $n++;
@@ -510,6 +526,104 @@ class InnovaDemoFurniture extends Command
         foreach ($b as $x) {
             $sender->run($x['bid'], true);
         }
+
+        return 0;
+    }
+
+    // ------------------------------------------------------------------ the warehouse
+
+    /** A business that buys and sends, and never sells: its storekeeper, its suppliers, its goods and its last purchases. */
+    private function store(string $name, string $city): int
+    {
+        $this->line("== $name");
+        if (Business::where('name', $name)->exists()) {
+            $this->info('  is there already.');
+
+            return 0;
+        }
+        $pw = (string) $this->option('password');
+        $user = fn ($k) => $this->option('prefix').'.wh.'.$k;
+        if (mb_strlen($pw) < 8 || User::whereIn('username', [$user('owner'), $user('store')])->exists()) {
+            $this->error('Give --password (8 characters or more), and a --prefix whose sign-in names are free.');
+
+            return 1;
+        }
+        $lang = $this->fr ? 'fr' : 'en';
+        app()->setLocale($lang);
+        $biz = InnovaSetup::createClientBusiness(
+            ['name' => $name, 'currency_id' => InnovaSetup::defaultCurrencyId(), 'time_zone' => 'Africa/Douala', 'country' => 'Cameroon', 'city' => $city],
+            ['first_name' => 'Martin', 'last_name' => 'Ewane', 'username' => $user('owner'), 'password' => $pw, 'language' => $lang]
+        );
+        $bid = $biz->id;
+        $start = Carbon::today()->subDays(45);
+        Business::where('id', $bid)->update(['business_type' => BusinessTypes::clean('warehouse'), 'enabled_modules' => json_encode(array_merge(BusinessTypes::modules('warehouse'), ['account', 'accounting'])), 'date_format' => 'd/m/Y',
+            'time_format' => 24, 'currency_symbol_placement' => 'after', 'slug' => BusinessTypes::uniqueSlug(Str::slug($name)), 'login_tagline' => 'Demonstration', 'created_at' => $start, 'start_date' => $start->toDateString()]);
+        $loc = BusinessLocation::where('business_id', $bid)->orderBy('id')->first();
+        $loc->update(['name' => $this->option('name').' '.$this->word(['Warehouse', 'Entrepôt']), 'landmark' => 'Bassa', 'city' => $city, 'state' => $city, 'mobile' => '600 00 30 03']);
+        $owner = User::find($biz->owner_id);
+        $keeper = User::create(['first_name' => 'Élise', 'last_name' => 'Ndongo', 'username' => $user('store'), 'password' => bcrypt($pw), 'language' => $lang, 'business_id' => $bid, 'user_type' => 'user', 'status' => 'active', 'allow_login' => 1, 'cmmsn_percent' => 0]);
+        $keeper->syncRoles([ReadyRoles::add($bid, 'storekeeper', $lang)]);
+        $keeper->givePermissionTo('location.'.$loc->id);
+        $sup = [];
+        foreach (self::SUPPLIERS as $k => $s) {
+            $sup[$k] = \App\Contact::create(['business_id' => $bid, 'type' => 'supplier', 'supplier_business_name' => $s, 'name' => $s, 'contact_id' => 'SUP-'.strtoupper($k), 'mobile' => '60000300'.strlen($k), 'city' => 'Douala',
+                'created_by' => $owner->id, 'pay_term_number' => 30, 'pay_term_type' => 'days', 'contact_status' => 'active'])->id;
+        }
+        LedgerSetup::install($bid, $owner->id);
+        $this->products($bid, $owner, $loc, self::STORE);
+        DB::table('transactions')->where('business_id', $bid)->where('type', 'opening_stock')->update(['transaction_date' => $start->copy()->setTime(8, 0)]);
+        // the last deliveries of the suppliers, half paid
+        Auth::login($owner);
+        $rows = DB::table('variations as v')->join('products as p', 'p.id', '=', 'v.product_id')->where('p.business_id', $bid)->get(['v.id', 'v.sub_sku', 'p.unit_id'])->keyBy('sub_sku');
+        foreach ([[24, 'foam', ['MAT-160' => 12, 'MAT-090' => 6]], [11, 'import', ['CHAISE' => 24, 'FAUT-BUR' => 6]], [3, 'wood', ['TAB-BASSE' => 6, 'CHEVET' => 8]]] as $n => [$ago, $who, $items]) {
+            $lines = [];
+            $total = 0;
+            foreach ($items as $code => $q) {
+                $lines[] = ['vid' => $rows[$code]->id, 'qty' => $q, 'unit_id' => $rows[$code]->unit_id, 'cost' => self::PRODUCTS[$code][3]];
+                $total += $q * self::PRODUCTS[$code][3];
+            }
+            $r = (new \App\Utils\PurchaseAssistant())->create($owner, $bid, ['supplier_id' => $sup[$who], 'location_id' => $loc->id, 'date' => Carbon::today()->subDays($ago)->toDateString(), 'lines' => $lines, 'pay' => 'part', 'amount' => round($total / 2, -3),
+                'method' => 'cash', 'ref' => 'BL-'.(1040 + $n * 17)], '1', 'demo');
+            empty($r['ok']) ? $this->warn('  '.json_encode($r, JSON_UNESCAPED_UNICODE)) : null;
+        }
+        Auth::logout();
+        $this->books($bid, $start);
+        $this->info("  #$bid created: ".$user('owner').', '.$user('store'));
+
+        return 0;
+    }
+
+    /** One delivery on the road from the warehouse to the second shop, one asked of it by the first. */
+    private function storeMoves(string $store, array $names): int
+    {
+        $sender = app(Sender::class);
+        $moves = app(Moves::class);
+        $w = (int) Business::where('name', $store)->value('id');
+        [$a, $b] = array_map(fn ($n) => (int) Business::where('name', $n)->value('id'), $names);
+        foreach (array_filter([$w, $a, $b]) as $x) {
+            $sender->run($x, true);
+        }
+        $ref = fn ($x) => strtolower((string) Setting::forBusiness($x)->institution_ref);
+        if (! $w || ! isset(Moves::sisters($w)[$ref($b)], Moves::sisters($a)[$ref($w)])) {
+            $this->error('The warehouse and the shops do not see each other yet: run --connect first.');
+
+            return 1;
+        }
+        app()->setLocale($this->fr ? 'fr' : 'en');
+        if (SisterMove::where('business_id', $w)->whereIn('state', ['asked', 'sent'])->exists()) {
+            $this->info('Goods are already on the way from the warehouse: nothing added.');
+
+            return 0;
+        }
+        $loc = fn ($x) => (int) DB::table('business_locations')->where('business_id', $x)->orderBy('id')->value('id');
+        $who = fn ($x, $r) => User::where('business_id', $x)->where('username', 'like', '%.'.$r)->first();
+        $vid = DB::table('variations as v')->join('products as p', 'p.id', '=', 'v.product_id')->where('p.business_id', $w)->pluck('v.id', 'v.sub_sku');
+        $moves->send($w, $who($w, 'store'), $loc($w), $ref($b), [$vid['MAT-160'] => 6, $vid['CHAISE'] => 12], $this->word(['With the evening truck', 'Avec le camion du soir']));
+        $moves->ask($a, $who($a, 'manager'), $loc($a), $ref($w), [['sku' => 'ARMOIRE-3', 'qty' => 2], ['sku' => 'TAB-6', 'qty' => 1]], $this->word(['A customer comes on Saturday', 'Un client passe samedi']));
+        foreach ([$w, $a, $b, $w] as $x) {
+            $sender->run($x, true);
+        }
+        $this->info('From the warehouse: 6 mattresses and 12 chairs on the road, 2 wardrobes and a table asked for.');
 
         return 0;
     }

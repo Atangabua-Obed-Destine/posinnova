@@ -4,15 +4,16 @@
 @section('content')
 @include('shop_moves.styles')
 @php
+    $wh = \App\Utils\Warehouse::here();
     $cfg = [
-        'url' => url('shop-moves'), 'sisters' => array_map(fn ($s) => ['ref' => $s['ref'], 'name' => $s['name']], $sisters), 'places' => (object) $places, 'record' => $record, 'on' => $on,
-        't' => collect(['updating', 'updated', 'no_net', 'compose_send', 'compose_ask', 'compose_send_any', 'compose_ask_any', 'here_n', 'there_n', 'no_product', 'nothing_chosen', 'do_send', 'do_ask', 'less', 'more', 'remove', 'from_place', 'to_place'])
+        'url' => url('shop-moves'), 'sisters' => array_map(fn ($s) => ['ref' => $s['ref'], 'name' => $s['name'], 'ware' => ($s['role'] ?? '') === 'warehouse'], $sisters), 'places' => (object) $places, 'record' => $record, 'on' => $on, 'fill' => $fill, 'open' => $can['create'] ? $open : null,
+        't' => collect(['updating', 'updated', 'no_net', 'compose_send', 'compose_ask', 'compose_send_any', 'compose_ask_any', 'here_n', 'there_n', 'no_product', 'nothing_chosen', 'do_send', 'do_ask', 'less', 'more', 'remove', 'from_place', 'to_place', 'compose_early', 'compose_early_any', 'do_early', 'here_only'])
             ->mapWithKeys(fn ($k) => [$k => __('shopmoves.'.$k)])->all() + ['wrong' => __('messages.something_went_wrong')],
     ];
 @endphp
 <section class="content sm" id="sm_page">
     <div class="sm-head">
-        <div class="sm-ttl"><h1><i class="fas fa-truck"></i> {{ __('shopmoves.title') }}</h1><p>{{ __('shopmoves.intro') }}</p></div>
+        <div class="sm-ttl"><h1><i class="fas fa-truck"></i> {{ __($wh ? 'warehouse.menu' : 'shopmoves.title') }}</h1><p>{{ __($wh ? 'warehouse.moves_intro' : 'shopmoves.intro') }}</p></div>
         @if ($can['create'] && $sisters)
             <div class="sm-acts">
                 <button type="button" class="sm-btn pri" id="sm_send"><i class="fas fa-arrow-up"></i> {{ __('shopmoves.send') }}</button>
@@ -37,6 +38,9 @@
     </div>
 
     <div id="sm_lists">@include('shop_moves.lists')</div>
+    @if ($can['update'] && $sisters)
+        <div class="sm-early"><span>{{ __('shopmoves.early_ask') }}</span><button type="button" class="sm-btn sm" id="sm_early"><i class="fas fa-receipt"></i> {{ __('shopmoves.early_do') }}</button></div>
+    @endif
 </section>
 
 {{-- choosing goods to send or to ask for --}}
@@ -45,6 +49,8 @@
         <div class="sm-sheet-top"><h2 id="sm_sheet_t"></h2><button type="button" class="sm-x" id="sm_sheet_x" aria-label="{{ __('shopmoves.close') }}"><i class="fas fa-times"></i></button></div>
         <div class="sm-sheet-body">
             <div id="sm_shops_w"><div class="sm-lab">{{ __('shopmoves.which_shop') }}</div><div class="sm-chips" id="sm_shops"></div></div>
+            <div id="sm_code_w" hidden><label class="sm-lab" for="sm_code">{{ __('shopmoves.code_label') }}</label>
+                <input type="text" class="sm-in" id="sm_code" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC-DEF"><p class="sm-tip">{{ __('shopmoves.code_help') }}</p></div>
             <div id="sm_place_w"><label class="sm-lab" for="sm_place" id="sm_place_l"></label>
                 <select class="sm-in" id="sm_place">@foreach ($places as $id => $name)<option value="{{ $id }}">{{ $name }}</option>@endforeach</select></div>
             <div class="sm-search"><i class="fas fa-search"></i><input type="search" class="sm-in" id="sm_q" autocomplete="off" aria-label="{{ __('shopmoves.search') }}" placeholder="{{ __('shopmoves.search') }}"></div>

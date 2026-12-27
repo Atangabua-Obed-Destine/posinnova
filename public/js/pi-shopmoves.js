@@ -122,18 +122,21 @@ $(function () {
     var S = { kind: 'send', ref: null, cart: [], req: null }, back = null;
     function shopName() { var s = $.grep(cfg.sisters, function (x) { return x.ref === S.ref; })[0]; return s ? s.name : ''; }
     function compose(kind, ref, chosen) {
-        S = { kind: kind, ref: ref || (cfg.sisters.length === 1 ? cfg.sisters[0].ref : null), cart: chosen || [], req: null };
+        // goods come from the warehouse first, when there is only one
+        var ware = $.grep(cfg.sisters, function (s) { return s.ware; });
+        S = { kind: kind, ref: ref || (cfg.sisters.length === 1 ? cfg.sisters[0].ref : (kind !== 'send' && ware.length === 1 ? ware[0].ref : null)), cart: chosen || [], req: null };
         back = document.activeElement;
         $('#sm_shops_w').prop('hidden', cfg.sisters.length === 1);
-        $('#sm_shops').html($.map(cfg.sisters, function (s) { return '<button type="button" class="sm-chip" data-ref="' + esc(s.ref) + '">' + esc(s.name) + '</button>'; }).join(''));
+        $('#sm_shops').html($.map(cfg.sisters, function (s) { return '<button type="button" class="sm-chip" data-ref="' + esc(s.ref) + '">' + (s.ware ? '<i class="fas fa-warehouse"></i> ' : '') + esc(s.name) + '</button>'; }).join(''));
         $('#sm_place_w').prop('hidden', Object.keys(cfg.places).length <= 1);
-        $('#sm_place_l').text(kind === 'ask' ? T.to_place : T.from_place);
-        $('#sm_q, #sm_note').val('');
+        $('#sm_place_l').text(kind === 'send' ? T.from_place : T.to_place);
+        $('#sm_code_w').prop('hidden', kind !== 'early');
+        $('#sm_q, #sm_note, #sm_code').val('');
         $('#sm_sheet_e').prop('hidden', true);
         $sheet.prop('hidden', false);
         $('body').css('overflow', 'hidden');
         shown();
-        if (window.innerWidth > 640) { $('#sm_q').trigger('focus'); }
+        if (window.innerWidth > 640) { $(kind === 'early' ? '#sm_code' : '#sm_q').trigger('focus'); }
     }
     function leave() {
         $sheet.prop('hidden', true);
@@ -142,9 +145,9 @@ $(function () {
     }
     function shown() {
         var n = shopName();
-        $('#sm_sheet_t').text(n ? say(S.kind === 'ask' ? 'compose_ask' : 'compose_send', { shop: n }) : T[S.kind === 'ask' ? 'compose_ask_any' : 'compose_send_any']);
+        $('#sm_sheet_t').text(n ? say('compose_' + S.kind, { shop: n }) : T['compose_' + S.kind + '_any']);
         $('#sm_shops .sm-chip').each(function () { var on = $(this).attr('data-ref') === S.ref; $(this).toggleClass('on', on).attr('aria-pressed', on); });
-        $('#sm_go').text(T[S.kind === 'ask' ? 'do_ask' : 'do_send']);
+        $('#sm_go').text(T['do_' + S.kind]);
         cart();
         find();
     }
@@ -156,7 +159,7 @@ $(function () {
         }).join('') : '<div class="sm-none">' + esc(T.nothing_chosen) + '</div>');
         ready();
     }
-    function ready() { $('#sm_go').prop('disabled', !S.ref || !$.grep(S.cart, function (c) { return c.qty > 0; }).length); }
+    function ready() { $('#sm_go').prop('disabled', !S.ref || (S.kind === 'early' && $('#sm_code').val().replace(/[^0-9a-z]/gi, '').length !== 6) || !$.grep(S.cart, function (c) { return c.qty > 0; }).length); }
     function find() {
         var mine = S;
         if (S.req) { S.req.abort(); }
@@ -169,6 +172,7 @@ $(function () {
                 var on = $.grep(S.cart, function (c) { return c.id === r.id; }).length > 0;
                 var info = [say('here_n', { n: r.here === null ? '–' : r.here }), say('there_n', { shop: there, n: r.there === null ? '–' : r.there })];
                 if (S.kind === 'ask') { info.reverse(); }
+                if (S.kind === 'early') { info.pop(); }
                 $('<button type="button" class="sm-hit' + (on ? ' on' : '') + '"><span>' + esc(r.name) + '<small>' + esc(info.join(' · ')) + '</small></span><i class="fas ' + (on ? 'fa-check' : 'fa-plus') + '"></i></button>').data('r', r).appendTo($f);
             });
         });
@@ -199,6 +203,8 @@ $(function () {
         cart();
         find();
     });
+    $('#sm_code').on('input', ready);
+    $('#sm_early').on('click', function () { compose('early'); });
     $('#sm_send').on('click', function () { compose('send'); });
     $('#sm_ask').on('click', function () { compose('ask'); });
     $('#sm_sheet_x').on('click', leave);
@@ -207,7 +213,7 @@ $(function () {
     $('#sm_go').on('click', function () {
         var $b = $(this).prop('disabled', true), $e = $('#sm_sheet_e').prop('hidden', true), items = [];
         $.each(S.cart, function (i, c) { if (c.qty > 0) { items.push({ id: c.id, qty: c.qty }); } });
-        $.ajax({ url: cfg.url, method: 'POST', dataType: 'json', data: { kind: S.kind, ref: S.ref, location_id: $('#sm_place').val(), note: $('#sm_note').val(), items: items } })
+        $.ajax({ url: cfg.url + (S.kind === 'early' ? '/early' : ''), method: 'POST', dataType: 'json', data: { kind: S.kind, ref: S.ref, code: $('#sm_code').val(), location_id: $('#sm_place').val(), note: $('#sm_note').val(), items: items } })
             .done(function (r) {
                 if (!r.ok) { $e.text(r.msg).prop('hidden', false); $b.prop('disabled', false); return; }
                 leave();
@@ -226,4 +232,6 @@ $(function () {
     }
     sync();
     advice();
+    if (cfg.fill && $('#sm_send').length) { compose('send', cfg.fill.ref, cfg.fill.items); } else if (cfg.open) { compose(cfg.open); }
+    if (cfg.fill || cfg.open) { window.history.replaceState(null, '', cfg.url); } // a reload does not open it again
 });

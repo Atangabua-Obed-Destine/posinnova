@@ -300,7 +300,7 @@ class BusinessReminders
             // sold below cost, less what the mistyped prices account for
             'below_n' => max(0, $cost['below_cost_lines']), 'below_loss' => max(0, $cost['below_cost_loss'] - $chk['suspect_loss'])];
         $dead = $ins->deadStock($business_id, null, $permitted);
-        $sum['dead'] = ['value' => $dead['value'], 'n' => $dead['n']];
+        $sum['dead'] = Warehouse::is($business_id) ? ['value' => 0, 'n' => 0] : ['value' => $dead['value'], 'n' => $dead['n']]; // nothing is ever sold in a warehouse
 
         try {
             $lapsed = (new CustomerBuying($business_id, $permitted))->lapsed($today);

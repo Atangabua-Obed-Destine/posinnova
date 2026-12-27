@@ -77,6 +77,7 @@ class Kernel extends HttpKernel
         'EcomApi' => \App\Http\Middleware\EcomApi::class,
         'AdminSidebarMenu' => \App\Http\Middleware\AdminSidebarMenu::class,
         'superadmin' => \App\Http\Middleware\Superadmin::class,
+        'WarehouseNeverSells' => \App\Http\Middleware\WarehouseNeverSells::class,
         'CheckUserLogin' => \App\Http\Middleware\CheckUserLogin::class,
         'PatientPortalAuth' => \App\Http\Middleware\PatientPortalAuth::class,
     ];

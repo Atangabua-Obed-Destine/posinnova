@@ -6,7 +6,7 @@
     $admin = ! empty($is_admin); $lite = ! empty($lite_mode);
     $fr = app()->getLocale() === 'fr';
     $kinds = $lite ? array_merge(array_diff(BusinessTypes::TYPES, PlanLevel::PLUS_TYPES), PlanLevel::PLUS_TYPES) : BusinessTypes::TYPES;
-    $pics = ['clinic' => 'heart', 'pharmacy' => 'pill', 'supermarket' => 'cart', 'restaurant' => 'fork', 'hotel' => 'bed', 'shop' => 'store', 'furniture' => 'sofa', 'other' => 'box'];
+    $pics = ['clinic' => 'heart', 'pharmacy' => 'pill', 'supermarket' => 'cart', 'restaurant' => 'fork', 'hotel' => 'bed', 'shop' => 'store', 'furniture' => 'sofa', 'warehouse' => 'truck', 'other' => 'box'];
     $regions = CameroonPlaces::regions();
     $one_currency = count($currencies) === 1;
     $min = $admin ? 5 : 6;

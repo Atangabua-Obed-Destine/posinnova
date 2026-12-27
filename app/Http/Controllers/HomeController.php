@@ -112,6 +112,11 @@ class HomeController extends Controller
             }
         }
 
+        //PosInnova: a warehouse opens on what the shops ask and need, what is on the road, what to buy
+        if (\App\Utils\Warehouse::here() && ($user->can('stock_transfer.view') || $user->can('purchase.view') || $user->can('dashboard.data'))) {
+            return view('home.warehouse', ['w' => \App\Utils\Warehouse::home((int) $business_id, $user)]);
+        }
+
         $is_admin = $this->businessUtil->is_admin(auth()->user());
 
         if (! auth()->user()->can('dashboard.data')) {

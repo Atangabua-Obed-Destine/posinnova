@@ -13,7 +13,9 @@ use App\EdutrustPay\Trade\Moves;
 use App\EdutrustPay\Trade\Sender;
 use App\EdutrustPay\Trade\SisterStock;
 use App\EdutrustPay\Trade\TradeFigures;
+use App\Transaction;
 use App\Utils\BranchTransfers;
+use App\Utils\Warehouse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -49,7 +51,14 @@ class ShopMoveController extends Controller
         // opened on one movement: from the bubble (record), or from the accounting, which knows the stock record (tx)
         $record = (int) ($request->input('record') ?: ($request->input('tx') ? SisterMove::where('business_id', $bid)->where('transaction_id', (int) $request->input('tx'))->value('id') : 0));
 
-        return view('shop_moves.index', ['sisters' => array_values(Moves::sisters($bid)), 'on' => Moves::on($bid), 'record' => $record] + $this->common($bid));
+        // "Send to Yaoundé" on the warehouse's home page: the sheet opens with what that shop needs
+        $fill = null;
+        if (Warehouse::here() && ($ref = (string) $request->input('fill')) !== '' && isset(Moves::sisters($bid)[$ref])) {
+            $rows = array_values(array_filter(Warehouse::needs($bid)['send'], fn ($r) => $r['ref'] === $ref && $r['n'] > 0));
+            $fill = ['ref' => $ref, 'items' => array_map(fn ($r) => ['id' => $r['variation_id'], 'name' => $r['item'], 'max' => $r['have'], 'qty' => $r['n']], $rows)];
+        }
+
+        return view('shop_moves.index', ['fill' => $fill, 'open' => in_array($request->input('do'), ['send', 'ask'], true) ? $request->input('do') : null, 'sisters' => array_values(Moves::sisters($bid)), 'on' => Moves::on($bid), 'record' => $record] + $this->common($bid));
     }
 
     private function common(int $bid): array
@@ -63,8 +72,8 @@ class ShopMoveController extends Controller
     /** The movements as they stand, ready for the page. */
     private function lists(int $bid): array
     {
-        $open = SisterMove::where('business_id', $bid)->whereIn('state', ['asked', 'sent'])->orderBy('id')->get();
-        $done = SisterMove::where('business_id', $bid)->whereNotIn('state', ['asked', 'sent'])->orderByDesc('updated_at')->limit(30)->get();
+        $open = SisterMove::where('business_id', $bid)->whereIn('state', ['asked', 'sent', 'early'])->orderBy('id')->get();
+        $done = SisterMove::where('business_id', $bid)->whereNotIn('state', ['asked', 'sent', 'early'])->orderByDesc('updated_at')->limit(30)->get();
         // what this shop holds of the items it is asked for, and the names it gives them
         $skus = $open->flatMap(fn ($m) => array_column((array) $m->lines, 'sku'))->unique()->values()->all();
         $here = [];
@@ -78,7 +87,8 @@ class ShopMoveController extends Controller
 
         return [
             'receive' => $open->where('direction', 'in')->where('state', 'sent')->values(), 'asked' => $open->where('direction', 'out')->where('state', 'asked')->values(),
-            'way' => $open->where('direction', 'out')->where('state', 'sent')->values(), 'waiting' => $open->where('direction', 'in')->where('state', 'asked')->values(),
+            'way' => $open->where('direction', 'out')->where('state', 'sent')->values(), 'waiting' => $open->where('direction', 'in')->where('state', 'asked')->whereNull('early')->values(),
+            'early' => $open->filter(fn ($m) => $m->early && $m->state !== 'sent')->values(),
             'done' => $done, 'here' => $here, 'people' => $people,
         ];
     }
@@ -149,6 +159,12 @@ class ShopMoveController extends Controller
 
             return response()->json($rows->map(fn ($r) => ['id' => $r->sku, 'name' => $r->name ?: $r->sku, 'sku' => $r->sku, 'there' => Doc::qty($r->qty), 'max' => (float) $r->qty,
                 'here' => isset($mine[strtolower($r->sku)]) ? Doc::qty($mine[strtolower($r->sku)]->qty ?? 0) : null])->values());
+        }
+        if ($request->input('kind') === 'early') { // from a delivery note: anything this shop knows, also what is finished here
+            $rows = $like(Moves::products($bid)->where('p.enable_stock', 1)->where('p.is_inactive', 0), ['v.sub_sku', 'p.name', 'v.name'])
+                ->addSelect(DB::raw('(SELECT SUM(d.qty_available) FROM variation_location_details d WHERE d.variation_id = v.id) as qty'))->orderBy('p.name')->limit(40)->get();
+
+            return response()->json($rows->map(fn ($r) => ['id' => $r->id, 'name' => TradeFigures::name($r), 'sku' => $r->sub_sku, 'here' => Doc::qty($r->qty ?? 0), 'max' => 99999, 'there' => null])->values());
         }
         $rows = $like(Moves::products($bid)->join('variation_location_details as d', 'd.variation_id', '=', 'v.id')->where('p.enable_stock', 1)->where('p.is_inactive', 0)->where('d.qty_available', '>', 0)
             ->where('d.location_id', $loc), ['v.sub_sku', 'p.name', 'v.name'])->addSelect('d.qty_available as qty')->orderBy('p.name')->limit(40)->get();
@@ -221,6 +237,43 @@ class ShopMoveController extends Controller
         }
 
         return $this->answer($bid, fn () => $moves->send($bid, $user, $loc, $ref, $qty, $note), 'shopmoves.ok_sent');
+    }
+
+    /** The truck is here, the message is not: the goods enter from the code of the delivery note. */
+    public function early(Request $request, Moves $moves)
+    {
+        $bid = $this->bid('stock_transfer.update');
+        $qty = [];
+        foreach (array_slice((array) $request->input('items'), 0, 200) as $i) {
+            $qty[(int) ($i['id'] ?? 0)] = (float) ($i['qty'] ?? 0);
+        }
+
+        return $this->answer($bid, fn () => $moves->early($bid, auth()->user(), $this->place($request, $bid), (string) $request->input('ref'), (string) $request->input('code'), $qty, (string) $request->input('note')), 'shopmoves.ok_early');
+    }
+
+    public function forget(Moves $moves, $id)
+    {
+        $bid = $this->bid('stock_transfer.update');
+
+        return $this->answer($bid, fn () => $moves->forgetEarly($this->move($bid, $id), auth()->user()), 'shopmoves.ok_forgotten');
+    }
+
+    /** The delivery note that goes with the truck: quantities and its number, never a price. */
+    public function note($id)
+    {
+        $bid = $this->bid();
+        $m = $this->move($bid, $id);
+        abort_unless($m->direction === 'out' && in_array($m->state, ['sent', 'received'], true), 404);
+
+        return view('shop_moves.note', ['m' => $m, 'from' => session('business.name'), 'place' => BusinessLocation::where('business_id', $bid)->find($m->location_id),
+            'who' => trim((string) \App\User::where('id', Transaction::where('id', $m->transaction_id)->value('created_by'))->selectRaw("CONCAT(COALESCE(first_name,''),' ',COALESCE(last_name,'')) n")->value('n'))]);
+    }
+
+    /** The same, as a message for the driver or the shop. */
+    public static function noteText(SisterMove $m): string
+    {
+        return __('shopmoves.note_no', ['code' => $m->number()])."\n".session('business.name').' → '.$m->sister_name.' · '.optional($m->sent_at)->format('d/m/Y H:i')."\n"
+            .implode("\n", array_map(fn ($l) => '• '.Doc::qty($l['qty']).' × '.$l['name'], (array) $m->lines)).($m->note ? "\n".$m->note : '');
     }
 
     public function sendAsked(Request $request, Moves $moves, $id)

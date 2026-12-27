@@ -27,7 +27,7 @@ class PlanLevel
     const PLUS_MODULES = ['hospital', 'hotel', 'pressing', 'gym', 'halls', 'payroll', 'accounting', 'eride', 'shop'];
 
     /** Kinds of business that I-NNOVA sets up. */
-    const PLUS_TYPES = ['clinic', 'hotel'];
+    const PLUS_TYPES = ['clinic', 'hotel', 'warehouse'];
 
     private static array $memo = [];
 

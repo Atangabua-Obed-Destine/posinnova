@@ -40,6 +40,14 @@
 .sm-sync { margin-top: 6px; font-size: 13px; color: #93370d; }
 .sm-sync.bad { color: #b42318; font-weight: 600; }
 .sm-sync.wait { color: #667085; }
+.sm-no { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; font-size: 14px; color: #475467; }
+.sm-no b { font-size: 18px; letter-spacing: 1px; color: #101828; background: #f2f4f7; border-radius: 8px; padding: 3px 10px; font-variant-numeric: tabular-nums; }
+.sm-no a.sm-btn { text-decoration: none; }
+.sm-early { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-top: 18px; padding: 12px 14px; border: 1px dashed #d0d5dd; border-radius: 12px; color: #475467; font-size: 14px; }
+.sm-early span { flex: 1 1 260px; }
+.sm-tip { font-size: 13px; color: #667085; margin: 5px 0 0; }
+#sm_code { font-size: 20px; letter-spacing: 2px; font-weight: 700; text-transform: uppercase; }
+.sm-pill.early { background: #fffaeb; color: #93370d; }
 .sm-lines { list-style: none; margin: 9px 0 0; padding: 0; }
 .sm-lines li { display: flex; gap: 9px; padding: 4px 0; font-size: 15px; color: #344054; }
 .sm-lines li b { min-width: 26px; text-align: right; color: #101828; }

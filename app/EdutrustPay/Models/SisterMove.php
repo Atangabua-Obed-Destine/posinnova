@@ -13,6 +13,7 @@ class SisterMove extends Model
 
     protected $casts = [
         'lines' => 'array',
+        'early' => 'array',
         'synced' => 'boolean',
         'asked_at' => 'datetime',
         'sent_at' => 'datetime',
@@ -27,10 +28,19 @@ class SisterMove extends Model
         return in_array($this->state, ['asked', 'sent'], true);
     }
 
+    /** The number written on its delivery note. */
+    public function number(): string
+    {
+        return $this->code ?: \App\EdutrustPay\Trade\Moves::codeOf($this);
+    }
+
     /** Its last word was said here, not in the other shop. */
     public function byUs(): bool
     {
-        $side = ['asked' => 'in', 'received' => 'in', 'sent' => 'out', 'refused' => 'out'][$this->state] ?? ($this->kind === 'ask' ? 'in' : 'out');
+        if ($this->origin === 'owner' && $this->state === 'asked') {
+            return false;
+        }
+        $side = ['early' => 'in', 'asked' => 'in', 'received' => 'in', 'sent' => 'out', 'refused' => 'out'][$this->state] ?? ($this->kind === 'ask' ? 'in' : 'out');
 
         return $side === $this->direction;
     }
@@ -38,7 +48,15 @@ class SisterMove extends Model
     /** When that was. */
     public function lastAt()
     {
-        return ['asked' => $this->asked_at, 'sent' => $this->sent_at, 'received' => $this->received_at][$this->state] ?? $this->closed_at ?? $this->updated_at;
+        return ['early' => $this->received_at, 'asked' => $this->asked_at, 'sent' => $this->sent_at, 'received' => $this->received_at][$this->state] ?? $this->closed_at ?? $this->updated_at;
+    }
+
+    /** What was entered from the delivery note, with the names known here. */
+    public function earlyLines(): array
+    {
+        $names = \App\EdutrustPay\Trade\Moves::products((int) $this->business_id)->whereIn('v.sub_sku', array_map('strval', array_keys((array) $this->early)))->get()->keyBy(fn ($r) => strtolower($r->sub_sku));
+
+        return array_map(fn ($sku, $q) => ['sku' => (string) $sku, 'qty' => $q, 'name' => isset($names[$sku]) ? \App\EdutrustPay\Trade\TradeFigures::name($names[$sku]) : (string) $sku], array_map('strval', array_keys((array) $this->early)), array_values((array) $this->early));
     }
 
     /** "2 × Canapé Gris, 1 × Table" */

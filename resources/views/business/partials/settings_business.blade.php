@@ -282,6 +282,8 @@
                 {!! Form::label('business_type', __('bizlogin.set_type') . ':') !!}
                 {!! Form::select('business_type', \App\Utils\BusinessTypes::choices(), \App\Utils\BusinessTypes::of($business), ['class' => 'form-control', 'id' => 'business_type']) !!}
                 <p class="help-block">@lang('bizlogin.set_type_help')</p>
+                <p class="help-block" id="type_warehouse_say" style="color:#93370d;font-weight:600;" hidden><i class="fas fa-warehouse"></i> @lang('bizlogin.set_type_warehouse')</p>
+                <script>(function(){var s=document.getElementById('business_type'),p=document.getElementById('type_warehouse_say'),f=function(){p.hidden=s.value!=='warehouse';};s.addEventListener('change',f);f();})();</script>
             </div>
         </div>
         <div class="col-sm-4">

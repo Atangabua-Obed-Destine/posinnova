@@ -179,7 +179,7 @@ Route::middleware(['setData'])->group(function () {
 });
 
 //Routes for authenticated users only
-Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 'AdminSidebarMenu', 'CheckUserLogin'])->group(function () {
+Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 'WarehouseNeverSells', 'AdminSidebarMenu', 'CheckUserLogin'])->group(function () {
     Route::get('pos/payment/{id}', [SellPosController::class, 'edit'])->name('edit-pos-payment');
     Route::get('service-staff-availability', [SellPosController::class, 'showServiceStaffAvailibility']);
     Route::get('pause-resume-service-staff-timer/{user_id}', [SellPosController::class, 'pauseResumeServiceStaffTimer']);
@@ -914,6 +914,9 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::post('shop-moves/sync', [\App\Http\Controllers\ShopMoveController::class, 'sync']);
     Route::get('shop-moves/products', [\App\Http\Controllers\ShopMoveController::class, 'products']);
     Route::get('shop-moves/advice', [\App\Http\Controllers\ShopMoveController::class, 'advice']);
+    Route::post('shop-moves/early', [\App\Http\Controllers\ShopMoveController::class, 'early']);
+    Route::get('shop-moves/{id}/note', [\App\Http\Controllers\ShopMoveController::class, 'note']);
+    Route::post('shop-moves/{id}/forget', [\App\Http\Controllers\ShopMoveController::class, 'forget']);
     Route::post('shop-moves/{id}/send', [\App\Http\Controllers\ShopMoveController::class, 'sendAsked']);
     Route::post('shop-moves/{id}/refuse', [\App\Http\Controllers\ShopMoveController::class, 'refuse']);
     Route::post('shop-moves/{id}/receive', [\App\Http\Controllers\ShopMoveController::class, 'receive']);

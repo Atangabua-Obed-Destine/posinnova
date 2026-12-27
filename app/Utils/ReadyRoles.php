@@ -31,6 +31,7 @@ class ReadyRoles
         'shop' => ['manager', 'seller', 'storekeeper'],
         'supermarket' => ['manager', 'storekeeper'],
         'pharmacy' => ['manager', 'storekeeper'],
+        'warehouse' => ['storekeeper', 'accountant'],
         'hotel' => ['hotel_manager', 'reception', 'housekeeper'],
     ];
 
@@ -111,6 +112,9 @@ class ReadyRoles
     {
         $raw = \App\Business::where('id', $business_id)->value('enabled_modules');
         $mods = is_array($raw) ? $raw : (array) json_decode((string) $raw, true);
+        if (Warehouse::is($business_id)) {
+            return ['storekeeper', 'delivery', 'accountant']; // nobody sells in a warehouse
+        }
 
         return array_values(array_filter(self::KEYS, fn ($k) => ! isset(self::NEEDS[$k]) || in_array(self::NEEDS[$k], $mods, true)));
     }

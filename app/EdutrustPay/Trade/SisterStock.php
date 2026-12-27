@@ -3,6 +3,7 @@
 namespace App\EdutrustPay\Trade;
 
 use App\EdutrustPay\Models\SisterMove;
+use App\Utils\Warehouse;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -44,8 +45,8 @@ class SisterStock
         $say = fn ($m) => ['shop' => $m->sister_name, 'what' => $m->summary(6), 'since' => optional($m->lastAt())->format('Y-m-d H:i')];
 
         return [
-            'note' => 'Each shop has its own stock and its own system. Goods move between them on the page "'.__('shopmoves.menu').'". This shop cannot see the sales or the money of the others.',
-            'shops' => array_values(array_map(fn ($s) => ['name' => $s['name'], 'stock_as_of' => $s['as_of']], $sisters)),
+            'note' => (Warehouse::is($bid) ? 'This business is a warehouse: it buys and sends goods to the shops, it never sells. ' : '').'Each shop has its own stock and its own system. Goods move between them on the page "'.__('shopmoves.menu').'". This shop cannot see the sales or the money of the others.',
+            'shops' => array_values(array_map(fn ($s) => ['name' => $s['name'], 'is' => $s['role'] ?? 'shop', 'stock_as_of' => $s['as_of']], $sisters)),
             'coming_to_us' => $moves->where('direction', 'in')->where('state', 'sent')->map($say)->values()->all(),
             'we_asked_for' => $moves->where('direction', 'in')->where('state', 'asked')->map($say)->values()->all(),
             'they_ask_us_for' => $moves->where('direction', 'out')->where('state', 'asked')->map($say)->values()->all(),
@@ -57,6 +58,7 @@ class SisterStock
     /** An advice in a sentence, with what to do about it. */
     public static function words(array $a): string
     {
+        // in a warehouse: what a shop needs (App\Utils\Warehouse::needs)
         return __('shopmoves.adv_'.$a['kind'], ['item' => $a['item'], 'n' => $a['sold_30'], 'left' => $a['left'], 'days' => $a['days'], 'shop' => $a['shop'], 'have' => $a['have']]);
     }
 }

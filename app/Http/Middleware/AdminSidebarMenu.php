@@ -324,8 +324,8 @@ class AdminSidebarMenu
                   </svg>', 'id' => 'tour_step6']
                 )->order($ord(25, 5.44));
             }
-            //Sell dropdown
-            if ($is_admin || auth()->user()->hasAnyPermission(['sell.view', 'sell.create', 'direct_sell.access', 'view_own_sell_only', 'view_commission_agent_sell', 'access_shipping', 'access_own_shipping', 'access_commission_agent_shipping', 'access_sell_return', 'direct_sell.view', 'direct_sell.update', 'access_own_sell_return'])) {
+            //Sell dropdown (PosInnova: none in a warehouse, which never sells)
+            if (! \App\Utils\Warehouse::here() && ($is_admin || auth()->user()->hasAnyPermission(['sell.view', 'sell.create', 'direct_sell.access', 'view_own_sell_only', 'view_commission_agent_sell', 'access_shipping', 'access_own_shipping', 'access_commission_agent_shipping', 'access_sell_return', 'direct_sell.view', 'direct_sell.update', 'access_own_sell_return']))) {
                 $menu->dropdown(
                     __('sale.sale'),
                     function ($sub) use ($enabled_modules, $is_admin, $pos_settings) {
@@ -487,7 +487,7 @@ class AdminSidebarMenu
 
             // PosInnova: goods between two shops of one owner, each with its own install (App\EdutrustPay\Trade\Moves)
             if (\App\Http\Controllers\ShopMoveController::allowed() && \App\EdutrustPay\Trade\Moves::on((int) auth()->user()->business_id)) {
-                $menu->url(url('shop-moves'), __('shopmoves.menu'), ['icon' => '<svg aria-hidden="true" class="tw-size-5 tw-shrink-0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                $menu->url(url('shop-moves'), __(\App\Utils\Warehouse::here() ? 'warehouse.menu' : 'shopmoves.menu'), ['icon' => '<svg aria-hidden="true" class="tw-size-5 tw-shrink-0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
               <path stroke="none" d="M0 0h24v24H0z" fill="none"/><path d="M3 21v-11l4 -4l4 4v11"/><path d="M13 21v-11l4 -4l4 4v11"/><path d="M3 21h18"/><path d="M9 3h6m-2 -2l2 2l-2 2"/>
               </svg>', 'active' => request()->segment(1) == 'shop-moves'])->order($ord(35.1, 5.451));
             }

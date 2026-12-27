@@ -7,15 +7,15 @@ use Illuminate\Support\Str;
 
 /**
  * What kind of business it is: clinic, pharmacy, supermarket, restaurant, hotel,
- * shop or other. Chosen when the business registers, changeable in Business
+ * shop, warehouse or other. Chosen when the business registers, changeable in Business
  * settings. On registration the type switches on the matching features (a
  * clinic gets the hospital module, a restaurant tables and the kitchen, a hotel
- * rooms); later it only decides the look of the business's own sign-in page
+ * rooms); a warehouse buys and sends goods to shops and never sells (App\Utils\Warehouse); for the others it later only decides the look of the business's own sign-in page
  * (/b/{slug}): its colours, its picture and the three things it lists.
  */
 class BusinessTypes
 {
-    const TYPES = ['clinic', 'pharmacy', 'supermarket', 'restaurant', 'hotel', 'shop', 'furniture', 'other'];
+    const TYPES = ['clinic', 'pharmacy', 'supermarket', 'restaurant', 'hotel', 'shop', 'furniture', 'warehouse', 'other'];
 
     /** What every new business gets (UltimatePOS's defaults). */
     const BASE_MODULES = ['purchases', 'add_sale', 'pos_sale', 'stock_transfers', 'stock_adjustment', 'expenses'];
@@ -46,6 +46,8 @@ class BusinessTypes
             'bubbles' => ['fa-shopping-bag', 'fa-tags', 'fa-receipt'], 'feats' => ['fa-cash-register', 'fa-boxes', 'fa-user-friends']],
         'furniture' => ['brand' => '#854d0e', 'dark' => '#713f12', 'light' => '#fefce8', 'side' => ['#fffbeb', '#fef3c7', '#fde68a'], 'icon' => 'fa-couch',
             'bubbles' => ['fa-chair', 'fa-bed', 'fa-truck'], 'feats' => ['fa-file-signature', 'fa-truck', 'fa-store']],
+        'warehouse' => ['brand' => '#0e7490', 'dark' => '#155e75', 'light' => '#ecfeff', 'side' => ['#ecfeff', '#cffafe', '#a5f3fc'], 'icon' => 'fa-warehouse',
+            'bubbles' => ['fa-boxes', 'fa-truck', 'fa-clipboard-check'], 'feats' => ['fa-truck-loading', 'fa-store', 'fa-clipboard-check']],
         'other' => ['brand' => '#334155', 'dark' => '#1e293b', 'light' => '#f1f5f9', 'side' => ['#f8fafc', '#f1f5f9', '#e2e8f0'], 'icon' => 'fa-briefcase',
             'bubbles' => ['fa-chart-line', 'fa-receipt', 'fa-users'], 'feats' => ['fa-cash-register', 'fa-boxes', 'fa-chart-line']],
     ];
@@ -59,6 +61,7 @@ class BusinessTypes
         'hotel' => ['deep' => '#0b1533', 'accent' => '#e5c07b'],
         'shop' => ['deep' => '#2e0b4a', 'accent' => '#d8b4fe'],
         'furniture' => ['deep' => '#2a1a05', 'accent' => '#fcd34d'],
+        'warehouse' => ['deep' => '#083344', 'accent' => '#67e8f9'],
         'other' => ['deep' => '#0b1220', 'accent' => '#cbd5e1'],
     ];
 
@@ -95,6 +98,10 @@ class BusinessTypes
     /** The features a new business of this type starts with. */
     public static function modules($type)
     {
+        if (self::clean($type) === 'warehouse') {
+            return array_values(array_diff(self::BASE_MODULES, ['add_sale', 'pos_sale']));
+        }
+
         return array_values(array_unique(array_merge(self::BASE_MODULES, self::EXTRA_MODULES[self::clean($type)] ?? [])));
     }
 
@@ -136,6 +143,7 @@ class BusinessTypes
         foreach (['pharmac' => 'pharmacy', 'supermarch' => 'supermarket', 'supermarket' => 'supermarket', 'hotel' => 'hotel', 'restaurant' => 'restaurant',
             'clinic' => 'clinic', 'clinique' => 'clinic', 'hospital' => 'clinic', 'hopital' => 'clinic', 'medical' => 'clinic', 'medic' => 'clinic',
             'meuble' => 'furniture', 'furniture' => 'furniture', 'ameublement' => 'furniture', 'mobilier' => 'furniture',
+            'entrepot' => 'warehouse', 'warehouse' => 'warehouse',
             'boutique' => 'shop', 'shop' => 'shop', 'store' => 'shop'] as $word => $type) {
             if (str_contains($name, $word)) {
                 return $type;

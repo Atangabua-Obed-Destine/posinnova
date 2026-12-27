@@ -10,6 +10,7 @@ return [
     'type_hotel' => 'Hôtel',
     'type_shop' => 'Boutique',
     'type_furniture' => 'Meubles et électroménager',
+    'type_warehouse' => 'Entrepôt',
     'type_other' => 'Autre entreprise',
     'type_clinic_sub' => 'Patients, rendez-vous, consultations',
     'type_pharmacy_sub' => 'Médicaments avec dates d\'expiration et lots',
@@ -18,6 +19,7 @@ return [
     'type_hotel_sub' => 'Chambres, réservations, clients',
     'type_shop_sub' => 'Ventes, stock, clients',
     'type_furniture_sub' => 'Commandes, acomptes, livraisons',
+    'type_warehouse_sub' => 'Achète et envoie aux boutiques, ne vend jamais',
     'type_other_sub' => 'Ventes, stock et rapports',
 
     // l'inscription
@@ -81,6 +83,9 @@ return [
     'feat_furniture_1' => 'Devis, commandes et acomptes',
     'feat_furniture_2' => 'Livraisons planifiées et suivies',
     'feat_furniture_3' => 'Agences reliées entre elles',
+    'feat_warehouse_1' => 'Marchandise reçue des fournisseurs',
+    'feat_warehouse_2' => 'Ce dont chaque boutique a besoin',
+    'feat_warehouse_3' => 'Comptages et valeur du stock',
     'feat_other_1' => 'Ventes et reçus',
     'feat_other_2' => 'Stock',
     'feat_other_3' => 'Rapports',
@@ -90,6 +95,7 @@ return [
     'set_help' => 'Votre personnel se connecte à cette adresse. Elle montre votre logo et votre nom aux couleurs de votre type d\'entreprise ; un ordinateur qui l\'a ouverte continue de l\'afficher.',
     'set_type' => 'Type d\'entreprise',
     'set_type_help' => 'Change l\'apparence de votre page de connexion. Pour activer ou désactiver des fonctions, utilisez l\'onglet Modules.',
+    'set_type_warehouse' => 'Il ne vend jamais : la caisse, les factures et les commandes sont refusées.',
     'set_slug' => 'Adresse web',
     'set_slug_help' => 'Lettres, chiffres et tirets. La page de rendez-vous et le portail patient d\'une clinique utilisent le même nom.',
     'set_slug_taken' => 'Cette adresse web est déjà utilisée par une autre entreprise.',

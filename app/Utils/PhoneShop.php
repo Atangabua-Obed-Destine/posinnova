@@ -62,7 +62,7 @@ class PhoneShop
     public static function usable($user, $business_id): bool
     {
         try {
-            if (! $user || ! $business_id || $user->user_type !== 'user' || Oversight::isOverseer($user)) {
+            if (! $user || ! $business_id || Warehouse::here() || $user->user_type !== 'user' || Oversight::isOverseer($user)) {
                 return false;
             }
             $mods = (array) (session('business.enabled_modules') ?: []);

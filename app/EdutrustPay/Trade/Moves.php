@@ -27,6 +27,8 @@ use Illuminate\Support\Str;
  *   receive  the sister shop counts what arrived; that, and no more, enters its stock, at the cost it had here
  *   ask      no stock moves; the sister shop sends (all or a part), or says no with a reason
  *   short    what was sent and did not arrive stays a loss of the shop that sent it
+ *   early    the truck is here before the message (no Internet): the goods enter from the code written on the delivery note,
+ *            and meet the message when it comes; the same count closes it alone, another one asks a person to look again
  *
  * Products are matched by their code (SKU), which the owner keeps the same in every shop. A shop's work never waits for the
  * Internet: what was done is told to the console when it answers. Only taking back goods already announced needs its answer,
@@ -58,10 +60,65 @@ class Moves
     public static function on(int $bid): bool
     {
         try {
-            return self::sisters($bid) !== [] || SisterMove::where('business_id', $bid)->whereIn('state', ['asked', 'sent'])->exists();
+            return self::sisters($bid) !== [] || SisterMove::where('business_id', $bid)->whereIn('state', ['asked', 'sent', 'early'])->exists();
         } catch (\Throwable $e) {
             return false; // the update is on its way (tables not there yet)
         }
+    }
+
+    /** The sisters that are warehouses: goods come from there first. @return string[] refs */
+    public static function warehouses(int $bid): array
+    {
+        return array_keys(array_filter(self::sisters($bid), fn ($s) => ($s['role'] ?? 'shop') === \App\Utils\Warehouse::TYPE));
+    }
+
+    /**
+     * The number of a delivery note, made on both sides from the movement's id: "K7M-42P". Its last sign checks the others
+     * and the two shops: one wrong sign is noticed, and so is, nearly always, a note written for another shop.
+     */
+    public static function code(string $uuid, string $from, string $to): string
+    {
+        $abc = '23456789ABCDEFGHJKMNPQRSTVWXYZ';
+        $n = hexdec(substr(sha1(strtolower($uuid)), 0, 12));
+        $s = '';
+        $sum = self::pair($from, $to);
+        foreach ([1, 7, 11, 13, 17] as $w) {
+            $d = $n % 30;
+            $n = intdiv($n, 30);
+            $s .= $abc[$d];
+            $sum += $d * $w;
+        }
+
+        return substr($s, 0, 3).'-'.substr($s, 3).$abc[$sum % 30];
+    }
+
+    private static function pair(string $from, string $to): int
+    {
+        return hexdec(substr(sha1(strtolower($from.'>'.$to)), 0, 8)) % 30;
+    }
+
+    /** The number of this movement, seen from either shop. */
+    public static function codeOf(SisterMove $m): string
+    {
+        $me = (string) Setting::forBusiness($m->business_id)->institution_ref;
+
+        return $m->direction === 'out' ? self::code($m->uuid, $me, (string) $m->sister_ref) : self::code($m->uuid, (string) $m->sister_ref, $me);
+    }
+
+    /** The code as typed, in its one form; null when it cannot be one, or not of a note between these two shops. */
+    public static function readCode(?string $typed, string $from, string $to): ?string
+    {
+        $abc = '23456789ABCDEFGHJKMNPQRSTVWXYZ';
+        $s = preg_replace('/[^0-9A-Z]/', '', strtoupper((string) $typed));
+        if (strlen($s) !== 6 || strspn($s, $abc) !== 6) {
+            return null;
+        }
+        $sum = self::pair($from, $to);
+        foreach ([1, 7, 11, 13, 17] as $k => $w) {
+            $sum += strpos($abc, $s[$k]) * $w;
+        }
+
+        return $abc[$sum % 30] === $s[5] ? substr($s, 0, 3).'-'.substr($s, 3) : null;
     }
 
     // ------------------------------------------------------------------ what this shop does
@@ -196,23 +253,180 @@ class Moves
                 throw new MoveRefused(__('shopmoves.e_short_why'));
             }
             $move->lines = $lines;
-            $move->location_id = $location;
             $move->state = 'received';
-            if ($in) {
-                $total = array_sum(array_map(fn ($x) => $x['quantity'] * $x['purchase_price'], $in));
-                $tx = $this->record($move, $user, 'purchase_transfer', 'received', $total, $note);
-                $tx->purchase_lines()->createMany($in);
-                foreach ($in as $x) {
-                    $this->pu->updateProductQuantity($location, $x['product_id'], $x['variation_id'], $x['quantity'], 0, null, false);
-                }
-                $tx->load('purchase_lines', 'purchase_lines.product');
-                $this->pu->adjustStockOverSelling($tx);
-                BranchTransfers::sellHere($tx);
-                $move->transaction_id = $tx->id;
+            if ($move->early && $move->transaction_id) {
+                $this->recount($move, $in, $note);
+            } else {
+                $move->location_id = $location;
+                $this->stockIn($move, $user, $in, $note);
             }
 
             return $this->say($move, $user, $note);
         });
+    }
+
+    /** The goods enter this shop's stock, at the cost they come with. */
+    private function stockIn(SisterMove $move, User $user, array $in, ?string $note): void
+    {
+        if (! $in) {
+            return;
+        }
+        $total = array_sum(array_map(fn ($x) => $x['quantity'] * $x['purchase_price'], $in));
+        $tx = $this->record($move, $user, 'purchase_transfer', 'received', $total, $note);
+        $tx->purchase_lines()->createMany($in);
+        foreach ($in as $x) {
+            $this->pu->updateProductQuantity($move->location_id, $x['product_id'], $x['variation_id'], $x['quantity'], 0, null, false);
+        }
+        $tx->load('purchase_lines', 'purchase_lines.product');
+        $this->pu->adjustStockOverSelling($tx);
+        BranchTransfers::sellHere($tx);
+        $move->transaction_id = $tx->id;
+    }
+
+    // ------------------------------------------------------------------ the truck is here, the message is not
+
+    /**
+     * Goods entered from the code of the delivery note. They can be sold at once, at the cost this shop knows; the real cost
+     * and the end of the movement come with the message.
+     *
+     * @param  array<int, float>  $qty  by variation id
+     */
+    public function early(int $bid, User $user, int $location, string $ref, ?string $typed, array $qty, ?string $note = null): SisterMove
+    {
+        $sister = $this->sister($bid, $ref);
+        $this->place($bid, $user, $location);
+        $code = self::readCode($typed, $sister['ref'], (string) Setting::forBusiness($bid)->institution_ref) ?? throw new MoveRefused(__('shopmoves.e_code_typed'));
+
+        return DB::transaction(function () use ($bid, $user, $location, $sister, $code, $qty, $note) {
+            $move = null;
+            foreach (SisterMove::where('business_id', $bid)->where('sister_ref', $sister['ref'])->where('direction', 'in')->lockForUpdate()->get() as $m) {
+                if ($m->number() !== $code) {
+                    continue;
+                }
+                if ($m->state === 'sent' && ! $m->early) {
+                    throw new MoveRefused(__('shopmoves.e_code_here'));
+                }
+                if ($m->state !== 'asked' || $m->early) {
+                    throw new MoveRefused(__('shopmoves.e_code_done', ['code' => $code]));
+                }
+                $move = $m;
+            }
+            $in = [];
+            $lines = [];
+            $early = [];
+            foreach ($this->own($bid, array_keys($qty)) as $id => $r) {
+                $q = round((float) $qty[$id], 3);
+                if ($q <= 0) {
+                    continue;
+                }
+                $name = TradeFigures::name($r);
+                if (! $r->enable_stock) {
+                    throw new MoveRefused(__('shopmoves.e_not_stocked', ['item' => $name]));
+                }
+                if (! $r->allow_decimal && abs($q - round($q)) > 0.0005) {
+                    throw new MoveRefused(__('shopmoves.e_whole', ['item' => $name]));
+                }
+                $c = (float) $r->dpp_inc_tax;
+                $in[] = ['product_id' => $r->product_id, 'variation_id' => $id, 'quantity' => $q, 'pp_without_discount' => $c, 'purchase_price' => $c, 'purchase_price_inc_tax' => $c, 'item_tax' => 0, 'tax_id' => null];
+                $lines[] = ['sku' => $r->sub_sku, 'name' => $name, 'qty' => Doc::qty($q)];
+                $early[strtolower($r->sub_sku)] = Doc::qty($q);
+            }
+            if (! $in) {
+                throw new MoveRefused(__('shopmoves.e_nothing'));
+            }
+            $move ??= new SisterMove(['business_id' => $bid, 'uuid' => (string) Str::uuid(), 'kind' => 'send', 'direction' => 'in', 'state' => 'early', 'sister_ref' => $sister['ref'], 'sister_name' => $sister['name'],
+                'lines' => $lines, 'created_by' => $user->id, 'synced' => true, 'by_staff' => mb_substr((string) $user->username, 0, 120), 'note' => trim((string) $note) !== '' ? mb_substr(trim(strip_tags((string) $note)), 0, 500) : null]);
+            $move->fill(['code' => $code, 'early' => $early, 'location_id' => $location, 'received_at' => now()]);
+            $this->stockIn($move, $user, $in, trim(__('shopmoves.note_no', ['code' => $code]).' '.$note));
+            $move->save();
+
+            return $move;
+        });
+    }
+
+    /** A wrong entry from a delivery note taken out again, while its message has not come. */
+    public function forgetEarly(SisterMove $move, User $user): SisterMove
+    {
+        return DB::transaction(function () use ($move) {
+            $move = SisterMove::where('id', $move->id)->lockForUpdate()->firstOrFail();
+            if (! $move->early || ! in_array($move->state, ['early', 'asked'], true)) {
+                throw new MoveRefused(__('shopmoves.e_already'));
+            }
+            $was = $move->state;
+            $this->undo($move);
+            if ($move->transaction_id) {
+                throw new MoveRefused(__('shopmoves.e_early_sold'));
+            }
+            $was === 'early' ? $move->delete() : $move->update(['early' => null, 'code' => null, 'received_at' => null]);
+
+            return $move;
+        });
+    }
+
+    /** The message about goods already entered from their delivery note has come: the same count closes it, another one waits for a person. */
+    private function meet(SisterMove $move): void
+    {
+        $early = (array) $move->early;
+        $same = count($early) === count($move->lines);
+        $in = [];
+        $lines = $move->lines;
+        foreach ($lines as &$l) {
+            $mine = $this->bySku($move->business_id, $l['sku']);
+            $same = $same && $mine && abs((float) ($early[strtolower($l['sku'])] ?? -1) - (float) $l['qty']) < 0.0005 && self::sameName($l['name'], TradeFigures::name($mine));
+            if (! $same) {
+                return;
+            }
+            $l['received_qty'] = Doc::qty($l['qty']);
+            $c = (float) ($l['cost'] ?? $mine->dpp_inc_tax);
+            $in[] = ['product_id' => $mine->product_id, 'variation_id' => $mine->id, 'quantity' => (float) $l['qty'], 'pp_without_discount' => $c, 'purchase_price' => $c, 'purchase_price_inc_tax' => $c, 'item_tax' => 0, 'tax_id' => null];
+        }
+        unset($l);
+        $user = User::find(Transaction::where('id', $move->transaction_id)->value('created_by'));
+        if (! $user) {
+            return;
+        }
+        $at = $move->received_at;
+        $move->lines = $lines;
+        $move->state = 'received';
+        $this->recount($move, $in, null);
+        $this->say($move, $user, __('shopmoves.note_no', ['code' => $move->code]));
+        $at && $move->update(['received_at' => $at]);
+    }
+
+    /** What had been entered from the paper becomes what is counted now, at the cost told by the sender. */
+    private function recount(SisterMove $move, array $in, ?string $note): void
+    {
+        $tx = Transaction::where('business_id', $move->business_id)->with('purchase_lines')->findOrFail($move->transaction_id);
+        $want = collect($in)->keyBy('variation_id');
+        foreach ($tx->purchase_lines as $p) {
+            $x = $want->pull($p->variation_id);
+            $q = $x ? (float) $x['quantity'] : 0.0;
+            $gone = (float) $p->quantity_sold + (float) $p->quantity_adjusted + (float) $p->quantity_returned;
+            if ($q < $gone - 0.0005) {
+                $r = self::products($move->business_id)->where('v.id', $p->variation_id)->first();
+                throw new MoveRefused(__('shopmoves.e_early_gone', ['item' => $r ? TradeFigures::name($r) : '', 'n' => Doc::qty($gone)]));
+            }
+            $by = $q - (float) $p->quantity;
+            if ($by > 0.0005) {
+                $this->pu->updateProductQuantity($tx->location_id, $p->product_id, $p->variation_id, $by, 0, null, false);
+            } elseif ($by < -0.0005) {
+                $this->pu->decreaseProductQuantity($p->product_id, $p->variation_id, $tx->location_id, -$by);
+            }
+            if ($q <= 0) {
+                $p->delete();
+            } else {
+                $p->update(['quantity' => $q] + array_intersect_key($x, array_flip(['pp_without_discount', 'purchase_price', 'purchase_price_inc_tax'])));
+            }
+        }
+        foreach ($want as $x) {
+            $tx->purchase_lines()->create($x);
+            $this->pu->updateProductQuantity($tx->location_id, $x['product_id'], $x['variation_id'], $x['quantity'], 0, null, false);
+        }
+        $total = round(array_sum(array_map(fn ($x) => $x['quantity'] * $x['purchase_price'], $in)), 2);
+        $tx->update(['total_before_tax' => $total, 'final_total' => $total, 'additional_notes' => trim($tx->additional_notes.($note ? "\n".trim(strip_tags($note)) : ''))]);
+        $tx->load('purchase_lines', 'purchase_lines.product');
+        $this->pu->adjustStockOverSelling($tx);
+        BranchTransfers::sellHere($tx);
     }
 
     /**
@@ -223,6 +437,12 @@ class Moves
     {
         $outbox = app(OutboxService::class);
         $move = $move->fresh();
+        if ($move->origin === 'owner' && $move->state === 'asked') {
+            throw new MoveRefused(__('shopmoves.e_owner_order'));
+        }
+        if ($move->early) {
+            throw new MoveRefused(__('shopmoves.e_early_first'));
+        }
         $can = ($move->kind === 'ask' && $move->direction === 'in' && $move->state === 'asked') || ($move->kind === 'send' && $move->direction === 'out' && $move->state === 'sent');
         if (! $can) {
             throw new MoveRefused(__('shopmoves.e_too_late'));
@@ -294,6 +514,11 @@ class Moves
     {
         $move = SisterMove::where('business_id', $bid)->where('uuid', $m['id'])->lockForUpdate()->first();
         $stamp = mb_substr((string) ($m['updated_at'] ?? $m['at'] ?? ''), 0, 32);
+        if (! $move && $direction === 'in' && in_array($m['state'], ['sent', 'cancelled'], true)
+            && ($move = SisterMove::where('business_id', $bid)->where('sister_ref', $sister)->where('state', 'early')->where('code', self::code((string) $m['id'], $sister, (string) Setting::forBusiness($bid)->institution_ref))->lockForUpdate()->first())) {
+            $move->uuid = $m['id']; // entered from the delivery note before this message
+            $move->kind = ($m['kind'] ?? '') === 'ask' ? 'ask' : 'send';
+        }
         if (! $move) {
             if (! in_array($m['state'], ['asked', 'sent'], true)) {
                 return false;
@@ -314,7 +539,8 @@ class Moves
             'sister_ref' => $sister,
             'sister_name' => $known['name'] ?? $move->sister_name ?? __('shopmoves.sister'),
             'state' => $m['state'], 'synced' => true, 'sync_error' => null, 'remote_updated_at' => $stamp,
-            'by_staff' => mb_substr((string) ($m['by']['staff_number'] ?? ''), 0, 120) ?: null,
+            'by_staff' => mb_substr((string) (($m['by']['staff_number'] ?? '') ?: ($m['by']['name'] ?? '')), 0, 120) ?: null,
+            'origin' => ($m['origin'] ?? null) === 'owner' ? 'owner' : $move->origin,
             'note' => trim((string) ($m['note'] ?? '')) !== '' ? mb_substr(trim(strip_tags((string) $m['note'])), 0, 500) : null,
             'lines' => $this->merge((array) $move->lines, (array) ($m['lines'] ?? [])),
         ]);
@@ -322,7 +548,9 @@ class Moves
         $move->{$col} = $this->moment($m['at'] ?? null);
         $move->save();
 
-        if ($move->transaction_id) {
+        if ($move->early && $move->transaction_id && $direction === 'in' && $m['state'] === 'sent') {
+            $this->meet($move);
+        } elseif ($move->transaction_id) {
             if ($direction === 'out' && $m['state'] === 'received') {
                 $this->arrived($move);
             } elseif (! ($direction === 'out' && $m['state'] === 'sent') && ! ($direction === 'in' && $m['state'] === 'received')) {

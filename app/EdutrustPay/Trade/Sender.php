@@ -8,6 +8,7 @@ use App\EdutrustPay\Models\Outbox;
 use App\EdutrustPay\Models\Setting;
 use App\EdutrustPay\OutboxService;
 use App\EdutrustPay\Settings;
+use App\Utils\Warehouse;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -121,11 +122,14 @@ class Sender
             if ($ref === '' || $ref === $me || strlen($ref) > 64 || isset($list[$ref])) {
                 continue;
             }
-            $list[$ref] = ['ref' => $ref, 'name' => mb_substr(trim((string) ($b['name'] ?? '')), 0, 150) ?: $ref, 'as_of' => is_string($b['as_of'] ?? null) ? substr($b['as_of'], 0, 32) : null];
+            $role = ($b['role'] ?? null) === Warehouse::TYPE ? ['role' => Warehouse::TYPE] : [];
+            $n = fn ($v) => is_numeric($v) ? round((float) $v, 4) : null;
+            $list[$ref] = $role + ['ref' => $ref, 'name' => mb_substr(trim((string) ($b['name'] ?? '')), 0, 150) ?: $ref, 'as_of' => is_string($b['as_of'] ?? null) ? substr($b['as_of'], 0, 32) : null];
             foreach ((array) ($b['items'] ?? []) as $i) {
                 $sku = (string) ($i['sku'] ?? '');
                 if (preg_match(Doc::SKU, $sku) && is_numeric($i['qty'] ?? null)) {
-                    $rows[$ref.'|'.strtolower($sku)] = ['business_id' => $bid, 'ref' => $ref, 'sku' => $sku, 'name' => mb_substr((string) ($i['name'] ?? ''), 0, 191), 'qty' => round((float) $i['qty'], 4)];
+                    $rows[$ref.'|'.strtolower($sku)] = ['business_id' => $bid, 'ref' => $ref, 'sku' => $sku, 'name' => mb_substr((string) ($i['name'] ?? ''), 0, 191), 'qty' => round((float) $i['qty'], 4),
+                        'sold_30' => $n($i['sold_30'] ?? null), 'sold_90' => $n($i['sold_90'] ?? null), 'on_order' => $n($i['on_order'] ?? null)]; // told to a warehouse only
                 }
             }
         }
@@ -159,7 +163,7 @@ class Sender
         $first = $this->firstDay($bid);
         $days = $f->days(max($from->toDateString(), $first), $today);
         $pos = $f->position();
-        $hash = sha1(json_encode([$days, array_diff_key($pos, ['as_of' => 1])]));
+        $hash = sha1(json_encode([$days, array_diff_key($pos, ['as_of' => 1])] + self::role($bid)));
         if ($days && ($force || $night || $hash !== $set->trade_hash || ! $set->trade_sent_at || $set->trade_sent_at->lt(now()->subMinutes(55)))) {
             $this->queueTrade($bid, $days, $pos, 'now');
             $set->forceFill(['trade_hash' => $hash] + ($night ? ['trade_full_on' => $today] : []))->save();
@@ -168,9 +172,9 @@ class Sender
 
         // 2. the stock list
         [$items, $skipped] = $f->stock();
-        $hash = sha1(json_encode([$items, $skipped]));
+        $hash = sha1(json_encode([$items, $skipped] + self::role($bid)));
         if ($force || $hash !== $set->stock_hash || ! $set->stock_sent_at || $set->stock_sent_at->lt(now()->subHours(20))) {
-            $this->outbox->enqueue($bid, Doc::head('stock', (string) $set->institution_ref) + ['items' => $items, 'skipped' => $skipped], 'stock', 'now');
+            $this->outbox->enqueue($bid, Doc::head('stock', (string) $set->institution_ref) + self::role($bid) + ['items' => $items, 'skipped' => $skipped], 'stock', 'now');
             $set->forceFill(['stock_hash' => $hash])->save();
             $done['items'] = count($items);
         }
@@ -211,12 +215,18 @@ class Sender
 
     private function queueTrade(int $bid, array $days, ?array $now, string $period): void
     {
-        $doc = Doc::head('trade', (string) Setting::forBusiness($bid)->institution_ref) + [
+        $doc = Doc::head('trade', (string) Setting::forBusiness($bid)->institution_ref) + self::role($bid) + [
             'currency' => (string) (DB::table('business as b')->join('currencies as c', 'c.id', '=', 'b.currency_id')->where('b.id', $bid)->value('c.code') ?: 'XAF'),
             'timezone' => DailyFigures::timezone($bid),
             'days' => $days,
         ];
         $this->outbox->enqueue($bid, $doc + ($now ? ['now' => $now] : []), 'trade', $period);
+    }
+
+    /** A warehouse says so: it is not a shop that sells nothing. (Nothing is added for a shop: consoles before 1.12 never see the word.) */
+    private static function role(int $bid): array
+    {
+        return Warehouse::is($bid) ? ['role' => Warehouse::TYPE] : [];
     }
 
     /** The shop's first trading day (nothing before it is sent as "zero sales"). */

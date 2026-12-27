@@ -10,6 +10,7 @@ return [
     'type_hotel' => 'Hotel',
     'type_shop' => 'Shop',
     'type_furniture' => 'Furniture and appliances',
+    'type_warehouse' => 'Warehouse',
     'type_other' => 'Other business',
     'type_clinic_sub' => 'Patients, appointments, consultations',
     'type_pharmacy_sub' => 'Medicines with expiry dates and batches',
@@ -18,6 +19,7 @@ return [
     'type_hotel_sub' => 'Rooms, reservations, guests',
     'type_shop_sub' => 'Sales, stock, customers',
     'type_furniture_sub' => 'Orders, deposits, deliveries',
+    'type_warehouse_sub' => 'Buys goods and sends them to the shops, never sells',
     'type_other_sub' => 'Sales, stock and reports',
 
     // registration
@@ -81,6 +83,9 @@ return [
     'feat_furniture_1' => 'Quotations, orders and deposits',
     'feat_furniture_2' => 'Deliveries planned and tracked',
     'feat_furniture_3' => 'Branches connected together',
+    'feat_warehouse_1' => 'Goods received from suppliers',
+    'feat_warehouse_2' => 'What each shop needs',
+    'feat_warehouse_3' => 'Counts and stock value',
     'feat_other_1' => 'Sales and receipts',
     'feat_other_2' => 'Stock',
     'feat_other_3' => 'Reports',
@@ -90,6 +95,7 @@ return [
     'set_help' => 'Your staff sign in at this address. It shows your logo and name in the colours of your kind of business; a computer that opened it keeps showing it.',
     'set_type' => 'Kind of business',
     'set_type_help' => 'Changes the look of your sign-in page. To switch features on or off, use the Modules tab.',
+    'set_type_warehouse' => 'It never sells: the till, invoices and orders are refused.',
     'set_slug' => 'Web address',
     'set_slug_help' => 'Letters, numbers and dashes. A clinic\'s booking page and patient portal use the same name.',
     'set_slug_taken' => 'This web address is already used by another business.',
