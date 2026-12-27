@@ -120,6 +120,9 @@
             {{-- a caesarean: why, and the birth (App\Utils\CaesareanCare) --}}
             @if ($b->status !== 'cancelled' && \App\Utils\CaesareanCare::is($b))@include('theatre.partials.birth_card')@endif
 
+            {{-- the sets of instruments opened (App\Utils\SterileCare) --}}
+            @if ($b->status !== 'cancelled' && \App\Utils\SterileCare::used($b->business_id) && (\App\Utils\SterileCare::takes($b) || \App\Utils\SterileCare::of($b)->isNotEmpty()))@include('theatre.instruments.card')@endif
+
             {{-- the pieces taken (App\Utils\TissueCare) --}}
             @if (\App\Utils\TissueCare::ready() && \App\Utils\TissueCare::takes($b))@include('theatre.samples.card')@endif
 

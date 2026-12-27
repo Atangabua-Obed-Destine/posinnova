@@ -25,7 +25,7 @@ class AuditSweep
      * moves along with another record (the visit of a consultation, the bed of an admission), said on that line.
      */
     const ROOTS = [
-        'App\Consultation' => ['clinic', 90, 1], 'App\Admission' => ['clinic', 85, 1], 'App\TheatreBooking' => ['clinic', 80, 1], 'App\SurgeryAsk' => ['clinic', 63, 1], 'App\AnaesthesiaVisit' => ['clinic', 76, 1], 'App\Caesarean' => ['clinic', 77, 1], 'App\TissueSample' => ['clinic', 74, 1], 'App\DeliveryRecord' => ['clinic', 80, 1],
+        'App\Consultation' => ['clinic', 90, 1], 'App\Admission' => ['clinic', 85, 1], 'App\TheatreBooking' => ['clinic', 80, 1], 'App\SurgeryAsk' => ['clinic', 63, 1], 'App\AnaesthesiaVisit' => ['clinic', 76, 1], 'App\Caesarean' => ['clinic', 77, 1], 'App\TissueSample' => ['clinic', 74, 1], 'App\SterileLoad' => ['clinic', 73, 0], 'App\InstrumentSet' => ['clinic', 72, 0], 'App\Steriliser' => ['clinic', 71, 0], 'App\DeliveryRecord' => ['clinic', 80, 1],
         'App\AntenatalRecord' => ['clinic', 75, 1], 'App\MorgueRecord' => ['clinic', 75, 1], 'App\LabRequest' => ['clinic', 70, 1], 'App\ImagingRequest' => ['clinic', 70, 1],
         'App\ClinicOutsideTest' => ['clinic', 65, 1], 'App\ClinicDocument' => ['clinic', 60, 1], 'App\ClinicAttachment' => ['clinic', 50, 1], 'App\ClinicAppointment' => ['clinic', 45, 1],
         'App\ClinicClaim' => ['clinic', 60, 0], 'App\SocialCase' => ['clinic', 70, 1], 'App\ClinicSubscription' => ['clinic', 60, 0], 'App\Visit' => ['clinic', 15, 1],
@@ -57,6 +57,7 @@ class AuditSweep
         'App\FluidOrder' => ['App\Admission', 'admission_id', 1], 'App\FluidDrip' => ['App\Admission', 'admission_id', 1], 'App\FluidEntry' => ['App\Admission', 'admission_id', 1],
         'App\WardStockItem' => ['App\Ward', 'ward_id', 0], 'App\WardStockMove' => ['App\Ward', 'ward_id', 0], 'App\WardStockBatch' => ['App\Ward', 'ward_id', 0], 'App\WardStockRequestLine' => ['App\WardStockRequest', 'request_id', 0],
         'App\TheatreCheck' => ['App\TheatreBooking', 'theatre_booking_id', 1], 'App\TheatreTeamMember' => ['App\TheatreBooking', 'theatre_booking_id', 1], 'App\TheatreReading' => ['App\TheatreBooking', 'theatre_booking_id', 1], 'App\TheatreNote' => ['App\TheatreBooking', 'theatre_booking_id', 1],
+        'App\SterilePack' => ['App\SterileLoad', 'sterile_load_id', 0],
         'App\StaffShare' => ['App\TheatreBooking', 'theatre_booking_id', 0], 'App\StaffSharePay' => ['App\StaffShare', 'staff_share_id', 0],
         'App\TheatreKitLine' => ['App\TheatreBooking', 'theatre_booking_id', 0], 'App\TheatreEstimate' => ['App\TheatreBooking', 'theatre_booking_id', 0], 'App\TheatreMoney' => ['App\TheatreBooking', 'theatre_booking_id', 0], 'App\ProcedureKit' => ['App\Procedure', 'procedure_id', 0],
         'App\BloodIssue' => ['App\BloodRequest', 'request_id', 1], 'App\BloodReading' => ['App\BloodRequest', 'request_id', 1], 'App\BloodDonation' => ['App\BloodDonor', 'donor_id', 1],

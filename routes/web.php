@@ -1090,6 +1090,21 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::post('theatre/{id}/samples/send', [\App\Http\Controllers\TissueController::class, 'send'])->whereNumber('id');
     Route::get('theatre/{id}/samples/labels', [\App\Http\Controllers\TissueController::class, 'labels'])->whereNumber('id');
 
+    // the sets of instruments and their sterilisation (App\Utils\SterileCare)
+    Route::get('theatre/instruments', [\App\Http\Controllers\SterileController::class, 'board']);
+    Route::get('theatre/instruments/new', [\App\Http\Controllers\SterileController::class, 'create']);
+    Route::get('theatre/instruments/lists', [\App\Http\Controllers\SterileController::class, 'lists']);
+    Route::post('theatre/instruments/settings', [\App\Http\Controllers\SterileController::class, 'settings']);
+    Route::post('theatre/instruments/loads', [\App\Http\Controllers\SterileController::class, 'begin']);
+    Route::post('theatre/instruments/loads/{id}/{what}', [\App\Http\Controllers\SterileController::class, 'load'])->whereNumber('id')->whereIn('what', ['finish', 'fail', 'restore', 'drop']);
+    Route::get('theatre/instruments/loads/{id}/labels', [\App\Http\Controllers\SterileController::class, 'labels'])->whereNumber('id');
+    Route::post('theatre/instruments/machines/{id?}', [\App\Http\Controllers\SterileController::class, 'machine'])->whereNumber('id');
+    Route::post('theatre/instruments/sets/{id?}', [\App\Http\Controllers\SterileController::class, 'set'])->whereNumber('id');
+    Route::get('theatre/instruments/sets/{id}', [\App\Http\Controllers\SterileController::class, 'history'])->whereNumber('id');
+    Route::post('theatre/instruments/sets/{id}/{what}', [\App\Http\Controllers\SterileController::class, 'step'])->whereNumber('id')->whereIn('what', ['spoil', 'open', 'off', 'on']);
+    Route::post('theatre/instruments/packs/{id}/{what}', [\App\Http\Controllers\SterileController::class, 'pack'])->whereNumber('id')->whereIn('what', ['check', 'not-opened']);
+    Route::post('theatre/{id}/instruments', [\App\Http\Controllers\SterileController::class, 'uses'])->whereNumber('id');
+
     Route::get('theatre/all', [\App\Http\Controllers\TheatreController::class, 'all']);
     Route::get('theatre/follow-up', [\App\Http\Controllers\TheatreController::class, 'followUp']);
     Route::get('theatre/print', [\App\Http\Controllers\TheatreController::class, 'printDay']);

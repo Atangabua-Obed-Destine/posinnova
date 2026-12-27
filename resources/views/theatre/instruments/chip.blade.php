@@ -1,0 +1,1 @@
+@php $sst = $C::state($s->last); @endphp<label><input type="checkbox" name="sets[]" value="{{ $s->id }}">{{ $s->name }}@if ($sst !== 'ready')<span class="mc-amber" style="margin-left:7px">{{ __($sst === 'in' ? 'sterile.c_in' : 'sterile.c_expired') }}</span>@endif</label>

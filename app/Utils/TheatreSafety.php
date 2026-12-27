@@ -534,6 +534,9 @@ class TheatreSafety
             if ($step === 'sign_in' && ! $old) {
                 array_push($bad, ...SurgeryPlan::worries($b)); // the anaesthetist said not now, or never saw the patient
             }
+            if ($step === 'time_out' && ! $old && SterileCare::ready()) {
+                array_push($bad, ...SterileCare::worries($b)); // a set written for this patient, whose sterilisation failed since
+            }
             if ($step === 'time_out' && ! empty($notes['antibiotic']) && ($hit = ClinicAllergies::match(ClinicAllergies::rulesFor($b->contact_id), $notes['antibiotic']))) {
                 $bad[] = $hit['message'];
             }

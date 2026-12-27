@@ -53,6 +53,9 @@ class ClinicActivity
         // PosInnova: patients of the nurse's ward to get ready for the operating room (App\Utils\TheatreSafety)
         $src['theatre'] = $works && $user->can('nursing.chart_vitals') && ClinicSettings::sectionOn($business_id, 'theatre') && ClinicSettings::sectionOn($business_id, 'wards');
 
+        // PosInnova: sterilisation: a load to take out, sets not ready for an operation, patients to check (App\Utils\SterileCare)
+        $src['sterile'] = $works && SterileCare::on($business_id) && SterileCare::follows($user, $business_id);
+
         // PosInnova: pieces taken in an operation not written, not sent, not handed over (App\Utils\TissueCare)
         $src['tissue'] = $works && ($user->can('theatre.record_procedure') || $user->can('lab_result.enter')) && TissueCare::on($business_id);
 
@@ -131,6 +134,13 @@ class ClinicActivity
                 'key' => $l['key'], 'kind' => 'labour', 'group' => 'now', 'id' => $l['key'], 'icon' => 'fa-baby', 'color' => ($l['late'] || $l['danger']) ? '#b42318' : '#b54708',
                 'title' => implode(' · ', array_filter([trans_choice('labour.bubble', $l['due'], ['count' => $l['due']]), $l['late'] ? __('labour.bubble_late', ['n' => $l['late']]) : null])),
                 'sub' => $l['names'], 'action' => 'link', 'label' => __('labour.act_open'), 'url' => $l['url'], 'peek' => __('labour.act_peek'),
+            ];
+        }
+        // PosInnova: sterilisation (App\Utils\SterileCare)
+        if (! empty($src['sterile']) && ($l = SterileCare::forTheatre($business_id))) {
+            $items[] = [
+                'key' => 'sterile', 'kind' => 'theatre', 'group' => $l['urgent'] ? 'now' : 'unfinished', 'id' => 'sterile', 'icon' => 'fa-briefcase-medical', 'color' => $l['urgent'] ? '#b42318' : '#b54708',
+                'title' => __('sterile.title'), 'sub' => $l['say'], 'action' => 'link', 'label' => __('wardcare.al_open'), 'url' => url('theatre/instruments'), 'peek' => __('sterile.title'), 'snooze' => ! $l['urgent'],
             ];
         }
         // PosInnova: pieces taken in an operation that have not left (App\Utils\TissueCare)
