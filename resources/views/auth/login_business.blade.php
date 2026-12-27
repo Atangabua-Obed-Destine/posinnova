@@ -59,7 +59,9 @@
 
         /* the workspace panel (computer) */
         .bl-side { flex:0 0 44%; max-width:620px; position:relative; overflow:hidden; color:#fff; display:flex; flex-direction:column; padding:40px 48px 32px;
-                   background:radial-gradient(900px 500px at 110% -10%, color-mix(in srgb, var(--brand) 55%, transparent), transparent 60%), linear-gradient(160deg, var(--deep) 0%, color-mix(in srgb, var(--deep) 72%, var(--brand)) 100%); }
+                   background:var(--deep); }
+        /* a browser from before 2023 does not know color-mix and would leave the panel white, with white words on it */
+        @supports (color:color-mix(in srgb, red, blue)) { .bl-side { background:radial-gradient(900px 500px at 110% -10%, color-mix(in srgb, var(--brand) 55%, transparent), transparent 60%), linear-gradient(160deg, var(--deep) 0%, color-mix(in srgb, var(--deep) 72%, var(--brand)) 100%); } }
         .bl-side::before { content:''; position:absolute; inset:0; pointer-events:none; opacity:.5;
                    background-image:linear-gradient(rgba(255,255,255,.05) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.05) 1px, transparent 1px); background-size:44px 44px;
                    -webkit-mask-image:linear-gradient(180deg, #000 0%, transparent 85%); mask-image:linear-gradient(180deg, #000 0%, transparent 85%); }
@@ -150,7 +152,8 @@
             .bl-phone-only { display:block; }
             .bl-main { padding:0 0 20px; }
             .bl-head { position:relative; overflow:hidden; color:#fff; padding:14px 18px 58px;
-                       background:radial-gradient(500px 260px at 110% -20%, color-mix(in srgb, var(--brand) 55%, transparent), transparent 60%), linear-gradient(160deg, var(--deep) 0%, color-mix(in srgb, var(--deep) 72%, var(--brand)) 100%); }
+                       background:var(--deep); }
+            @supports (color:color-mix(in srgb, red, blue)) { .bl-head { background:radial-gradient(500px 260px at 110% -20%, color-mix(in srgb, var(--brand) 55%, transparent), transparent 60%), linear-gradient(160deg, var(--deep) 0%, color-mix(in srgb, var(--deep) 72%, var(--brand)) 100%); } }
             .bl-head > * { position:relative; z-index:1; }
             .bl-head > .bl-mark { font-size:170px; right:-24px; bottom:-30px; }
             .bl-head .bl-top { justify-content:space-between; }
