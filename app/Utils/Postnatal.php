@@ -228,9 +228,12 @@ class Postnatal
     {
         $at = ($at ?: now())->copy()->second(0);
 
-        return PostnatalCheck::create($v + ['business_id' => $d->business_id, 'delivery_record_id' => $d->id, 'who' => $who,
+        $c = PostnatalCheck::create($v + ['business_id' => $d->business_id, 'delivery_record_id' => $d->id, 'who' => $who,
             'contact_id' => $who === 'mother' ? $d->mother_contact_id : $d->baby_contact_id, 'stage' => self::stage($d->delivery_date, $at),
             'observed_at' => $at, 'note' => ($n = trim((string) $note)) !== '' ? mb_substr($n, 0, 255) : null, 'recorded_by' => $user_id]);
+        WoundCare::fromPostnatal($c, $c->contact_id); // after a caesarean, the wound is seen once for both
+
+        return $c;
     }
 
     // ------------------------------------------------------------------ what a check says
@@ -665,6 +668,7 @@ class Postnatal
     public static function strike(PostnatalCheck $c, $user, $reason): void
     {
         $c->forceFill(['struck_at' => now(), 'struck_by' => $user->id, 'struck_reason' => mb_substr(trim((string) $reason), 0, 191)])->save();
+        WoundCare::postnatalStruck($c);
     }
 
     /** The follow-up ends (all visits made, moved, followed elsewhere, a death): the reminders stop. */

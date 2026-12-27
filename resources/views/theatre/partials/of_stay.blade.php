@@ -7,6 +7,7 @@
         </div>
     @endforeach
 @endif
+@include('theatre.wounds.strip', ['bid' => $a->business_id, 'contact_id' => $a->contact_id, 'sheet' => 1])
 @if (\App\Utils\TissueCare::on(session('user.business_id')) && \App\Utils\TissueCare::maySee())
     @foreach (\App\Utils\TissueCare::live($a->business_id, $a->contact_id) as $pc)
         <div class="adm-op adm-piece" style="margin-top:10px;padding:10px 14px;border-radius:10px;border:1px solid #c7d2fe;background:#eef2ff;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center">

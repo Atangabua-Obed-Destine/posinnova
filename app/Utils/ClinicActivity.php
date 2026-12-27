@@ -56,6 +56,9 @@ class ClinicActivity
         // PosInnova: sterilisation: a load to take out, sets not ready for an operation, patients to check (App\Utils\SterileCare)
         $src['sterile'] = $works && SterileCare::on($business_id) && SterileCare::follows($user, $business_id);
 
+        // PosInnova: wounds to ask about after the operations (App\Utils\WoundCare)
+        $src['wound'] = $works && WoundCare::mayWrite($user) && WoundCare::on($business_id);
+
         // PosInnova: pieces taken in an operation not written, not sent, not handed over (App\Utils\TissueCare)
         $src['tissue'] = $works && ($user->can('theatre.record_procedure') || $user->can('lab_result.enter')) && TissueCare::on($business_id);
 
@@ -88,7 +91,7 @@ class ClinicActivity
         // PosInnova: bodies released while the family owed, the promised date passed (App\Utils\BodyRelease)
         $src['morgue_debts'] = BodyRelease::ready() && BodyRelease::mayFollow($user);
 
-        return ($src['requests'] || $src['waiting'] || $src['resume'] || $src['notify'] || $src['urgent'] || $src['admit'] || $src['meds'] || $src['fluids'] || $src['wardstock'] || $src['theatre'] || $src['social'] || $src['morgue_debts'] || $src['blood_bank'] || $src['blood_ward'] || $src['registers'] || $src['checks'] || $src['labour'] || $src['postnatal'] || $src['fp'] || $src['growth']) ? $src + ['_pending' => $pending] : null;
+        return ($src['requests'] || $src['waiting'] || $src['resume'] || $src['notify'] || $src['urgent'] || $src['admit'] || $src['meds'] || $src['fluids'] || $src['wardstock'] || $src['theatre'] || $src['social'] || $src['morgue_debts'] || $src['blood_bank'] || $src['blood_ward'] || $src['registers'] || $src['checks'] || $src['labour'] || $src['postnatal'] || $src['fp'] || $src['growth'] || $src['sterile'] || $src['tissue'] || $src['csbirth'] || $src['wound']) ? $src + ['_pending' => $pending] : null;
     }
 
     /** The list for the widget: {items, needs, total}. */
@@ -141,6 +144,14 @@ class ClinicActivity
             $items[] = [
                 'key' => 'sterile', 'kind' => 'theatre', 'group' => $l['urgent'] ? 'now' : 'unfinished', 'id' => 'sterile', 'icon' => 'fa-briefcase-medical', 'color' => $l['urgent'] ? '#b42318' : '#b54708',
                 'title' => __('sterile.title'), 'sub' => $l['say'], 'action' => 'link', 'label' => __('wardcare.al_open'), 'url' => url('theatre/instruments'), 'peek' => __('sterile.title'), 'snooze' => ! $l['urgent'],
+            ];
+        }
+        // PosInnova: wounds to ask about today (App\Utils\WoundCare)
+        if (! empty($src['wound']) && ($l = WoundCare::forNurse($business_id, $user))) {
+            $items[] = [
+                'key' => 'wound', 'kind' => 'theatre', 'group' => 'unfinished', 'id' => 'wound', 'icon' => 'fa-band-aid', 'color' => '#b54708',
+                'title' => trans_choice('wound.bubble', $l['count'], ['count' => $l['count']]), 'sub' => $l['names'],
+                'action' => 'link', 'label' => __('wardcare.al_open'), 'url' => url('theatre/wounds'), 'peek' => __('wound.title'), 'snooze' => true,
             ];
         }
         // PosInnova: pieces taken in an operation that have not left (App\Utils\TissueCare)

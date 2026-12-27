@@ -460,6 +460,8 @@ return [
     'n_theatrebooking' => 'Opération',
     'n_caesarean' => 'Césarienne',
     'n_tissuesample' => 'Pièce prélevée au bloc',
+    'n_woundfollow' => 'Plaie après une opération',
+    'n_woundcheck' => 'Plaie demandée ou vue',
     'n_sterileload' => 'Stérilisation',
     'n_instrumentset' => 'Boîte d\'instruments',
     'n_steriliser' => 'Appareil de stérilisation',

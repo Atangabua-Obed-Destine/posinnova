@@ -76,6 +76,8 @@ class ClinicSettings
         'tissue_days' => 21,
         // the sets of instruments (App\Utils\SterileCare): days a closed pack stays sterile
         'sterile_days' => 21,
+        // the wound after an operation (App\Utils\WoundCare): followed, asked at 14 days too, the hospital's own advice on the sheet
+        'wound_on' => 1, 'wound_14' => 0, 'wound_words' => '',
         // Emergency (App\Utils\ClinicEmergency): the fee of an emergency visit; 0 = the consultation price
         'emergency_fee' => 0,
         // Tests and scans done in another facility (App\Utils\OutsideTests): a fee for the request slip; 0 = free
@@ -208,7 +210,7 @@ class ClinicSettings
         $s['fluid_drops_ml'] = array_key_exists('fluid_drops_ml', $input) && in_array((int) $input['fluid_drops_ml'], [15, 20], true) ? (int) $input['fluid_drops_ml'] : (int) self::get($business_id, 'fluid_drops_ml');
         $s['fp_ward_id'] = array_key_exists('fp_ward_id', $input) ? ((int) $input['fp_ward_id'] ?: null) : self::get($business_id, 'fp_ward_id');
         $s['labour_ward_id'] = array_key_exists('labour_ward_id', $input) ? ((int) $input['labour_ward_id'] ?: null) : self::get($business_id, 'labour_ward_id');
-        foreach (['theatre_ward_id', 'theatre_kit_mode', 'theatre_deposit_pct', 'theatre_deposit_ask', 'share_on', 'share_when', 'share_less_items', 'share_show', 'anv_need', 'anv_days', 'anv_fee', 'anv_food', 'anv_water', 'anv_arrive', 'anv_words', 'tissue_days', 'sterile_days'] as $k) { // set on their own pages (Theatre > Money and kits, Shares, Before surgery, Pieces taken, Instruments)
+        foreach (['theatre_ward_id', 'theatre_kit_mode', 'theatre_deposit_pct', 'theatre_deposit_ask', 'share_on', 'share_when', 'share_less_items', 'share_show', 'anv_need', 'anv_days', 'anv_fee', 'anv_food', 'anv_water', 'anv_arrive', 'anv_words', 'tissue_days', 'sterile_days', 'wound_on', 'wound_14', 'wound_words'] as $k) { // set on their own pages (Theatre > Money and kits, Shares, Before surgery, Pieces taken, Instruments, Wounds)
             $s[$k] = self::get($business_id, $k);
         }
         foreach (['discharge_needs_payment', 'morgue_release_needs_payment', 'icd_required'] as $k) {

@@ -146,6 +146,9 @@
             @endif
             @endif
 
+            {{-- the wound, once the operation is over (App\Utils\WoundCare) --}}
+            @if ($b->status === 'completed' && $b->outcome !== 'died' && \App\Utils\WoundCare::on($b->business_id) && \App\Utils\WoundCare::maySee())@include('theatre.wounds.card')@endif
+
             {{-- the report --}}
             @if (in_array($b->status, ['in_progress', 'completed'], true))
                 @php
@@ -235,6 +238,7 @@
     @include('theatre.partials.check_win', ['step' => $s, 'old' => $c])
 @endforeach
 @include('theatre.partials.windows')
+@if ($b->status === 'completed' && $b->outcome !== 'died' && \App\Utils\WoundCare::on($b->business_id) && \App\Utils\WoundCare::maySee())@include('theatre.wounds.windows')@endif
 @if (\App\Utils\TissueCare::ready() && \App\Utils\TissueCare::takes($b))@include('theatre.samples.windows')@endif
 @include('theatre.partials.js')
 @include('clinic.partials.points_js')

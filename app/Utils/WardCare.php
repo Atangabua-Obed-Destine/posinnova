@@ -345,7 +345,7 @@ class WardCare
                 'title' => __('wardcare.al_result', ['name' => $r->name]), 'sub' => $r->study_name.' · '.Carbon::parse($r->reported_at)->format('H:i')];
         }
         // a medicine not given twice running, one given on their word to confirm (App\Utils\MedicineChart)
-        $out = array_merge($out, MedicineChart::forDoctor($business_id, $user_id, $seen), FluidBalance::forDoctor($business_id, $user_id, $seen), TheatreSafety::forDoctor($business_id, $user_id), SurgeryPlan::forDoctor($business_id, $user_id, $seen), TissueCare::forDoctor($business_id, $user_id, $seen), SterileCare::forDoctor($business_id, $user_id), BloodCare::forDoctor($business_id, $user_id, $seen), ComaScore::forDoctor($business_id, $user_id, $seen), VisitChecks::forDoctor($business_id, $user_id, $seen), Partograph::forDoctor($business_id, $user_id, $seen), Postnatal::forDoctor($business_id, $user_id, $seen), NewbornResus::forDoctor($business_id, $user_id, $seen), ChildGrowth::forDoctor($business_id, $user_id, $seen));
+        $out = array_merge($out, MedicineChart::forDoctor($business_id, $user_id, $seen), FluidBalance::forDoctor($business_id, $user_id, $seen), TheatreSafety::forDoctor($business_id, $user_id), SurgeryPlan::forDoctor($business_id, $user_id, $seen), TissueCare::forDoctor($business_id, $user_id, $seen), SterileCare::forDoctor($business_id, $user_id), WoundCare::forDoctor($business_id, $user_id, $seen), BloodCare::forDoctor($business_id, $user_id, $seen), ComaScore::forDoctor($business_id, $user_id, $seen), VisitChecks::forDoctor($business_id, $user_id, $seen), Partograph::forDoctor($business_id, $user_id, $seen), Postnatal::forDoctor($business_id, $user_id, $seen), NewbornResus::forDoctor($business_id, $user_id, $seen), ChildGrowth::forDoctor($business_id, $user_id, $seen));
         usort($out, fn ($a, $b) => $b['urgent'] <=> $a['urgent']);
 
         return array_slice($out, 0, 12);
@@ -407,6 +407,14 @@ class WardCare
             }
 
             return $ok ? url('theatre/before').'#ask'.$m[1] : null;
+        }
+        if (preg_match('/^wd[jt]\d+(x\d+)?$/', (string) $key)) { // the wound after an operation: a bad sign (it stays until a doctor spoke), an infection to see again
+            $url = WoundCare::openUrl($business_id, (string) $key);
+            if ($url && $key[2] === 't') {
+                self::markSeen($business_id, $user->id, [$key]);
+            }
+
+            return $url;
         }
         if (preg_match('/^stc\d+$/', (string) $key)) { // a patient operated with instruments badly sterilised (it stays until they are checked)
             return SterileCare::openUrl($business_id, (string) $key);

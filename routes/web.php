@@ -1105,6 +1105,14 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::post('theatre/instruments/packs/{id}/{what}', [\App\Http\Controllers\SterileController::class, 'pack'])->whereNumber('id')->whereIn('what', ['check', 'not-opened']);
     Route::post('theatre/{id}/instruments', [\App\Http\Controllers\SterileController::class, 'uses'])->whereNumber('id');
 
+    // the wound after an operation (App\Utils\WoundCare)
+    Route::get('theatre/wounds', [\App\Http\Controllers\WoundController::class, 'board']);
+    Route::get('theatre/wounds/figures', [\App\Http\Controllers\WoundController::class, 'figures']);
+    Route::post('theatre/wounds/settings', [\App\Http\Controllers\WoundController::class, 'settings']);
+    Route::post('theatre/wounds/checks/{id}/{what}', [\App\Http\Controllers\WoundController::class, 'check'])->whereNumber('id')->whereIn('what', ['judge', 'remove']);
+    Route::get('theatre/{id}/wound/paper', [\App\Http\Controllers\WoundController::class, 'paper'])->whereNumber('id');
+    Route::post('theatre/{id}/wound/{what}', [\App\Http\Controllers\WoundController::class, 'step'])->whereNumber('id')->whereIn('what', ['look', 'tried', 'kind', 'stitches', 'close', 'reopen']);
+
     Route::get('theatre/all', [\App\Http\Controllers\TheatreController::class, 'all']);
     Route::get('theatre/follow-up', [\App\Http\Controllers\TheatreController::class, 'followUp']);
     Route::get('theatre/print', [\App\Http\Controllers\TheatreController::class, 'printDay']);

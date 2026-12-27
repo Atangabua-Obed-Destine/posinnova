@@ -447,6 +447,13 @@ class PatientController extends Controller
                 $timeline->push(['t' => $ts->taken_at, 'icon' => 'fa-microscope', 'cls' => 'amber', 'title' => __('tissue.piece_taken') . ' · ' . $ts->piece, 'sub' => \App\Utils\TissueCare::line($ts), 'url' => url('theatre/' . $ts->theatre_booking_id) . '#th_samples']);
             }
         }
+        // PosInnova: a wound infected after an operation (App\Utils\WoundCare)
+        if (\App\Utils\WoundCare::ready() && \App\Utils\WoundCare::maySee()) {
+            foreach (\App\WoundFollow::forBusiness($business_id)->where('contact_id', $contact->id)->whereNotNull('infected_on')->with('booking')->get() as $wf) {
+                $timeline->push(['t' => $wf->infected_on, 'icon' => 'fa-band-aid', 'cls' => 'rose', 'title' => __('wound.l_treat', ['depth' => __('wound.d_' . $wf->depth), 'date' => $wf->infected_on->format('d/m/Y')]),
+                    'sub' => implode(' · ', array_filter([optional($wf->booking)->procedure_name, $wf->germ, $wf->healed_on ? __('wound.l_healed', ['date' => $wf->healed_on->format('d/m/Y')]) : null])), 'url' => url('theatre/' . $wf->theatre_booking_id) . '#th_wound']);
+            }
+        }
         // PosInnova: an operation asked for, without a day yet (App\Utils\SurgeryPlan)
         if (\App\Utils\SurgeryPlan::on($business_id) && \App\Utils\TheatreSafety::maySee()) {
             foreach (\App\Utils\SurgeryPlan::waitingList($business_id, $contact->id) as $oq) {

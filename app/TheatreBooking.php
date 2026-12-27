@@ -80,6 +80,17 @@ class TheatreBooking extends Model
         return $this->hasMany(AnaesthesiaVisit::class, 'theatre_booking_id')->orderByDesc('id');
     }
 
+    /** The wound: what is known of it, and each time it was asked about (App\Utils\WoundCare). */
+    public function woundFollow()
+    {
+        return $this->hasOne(WoundFollow::class, 'theatre_booking_id');
+    }
+
+    public function woundChecks()
+    {
+        return $this->hasMany(WoundCheck::class, 'theatre_booking_id')->orderBy('checked_at')->orderBy('id');
+    }
+
     public function reporter()
     {
         return $this->belongsTo(User::class, 'reported_by');

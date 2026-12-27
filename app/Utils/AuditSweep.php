@@ -58,6 +58,7 @@ class AuditSweep
         'App\WardStockItem' => ['App\Ward', 'ward_id', 0], 'App\WardStockMove' => ['App\Ward', 'ward_id', 0], 'App\WardStockBatch' => ['App\Ward', 'ward_id', 0], 'App\WardStockRequestLine' => ['App\WardStockRequest', 'request_id', 0],
         'App\TheatreCheck' => ['App\TheatreBooking', 'theatre_booking_id', 1], 'App\TheatreTeamMember' => ['App\TheatreBooking', 'theatre_booking_id', 1], 'App\TheatreReading' => ['App\TheatreBooking', 'theatre_booking_id', 1], 'App\TheatreNote' => ['App\TheatreBooking', 'theatre_booking_id', 1],
         'App\SterilePack' => ['App\SterileLoad', 'sterile_load_id', 0],
+        'App\WoundFollow' => ['App\TheatreBooking', 'theatre_booking_id', 1], 'App\WoundCheck' => ['App\TheatreBooking', 'theatre_booking_id', 1],
         'App\StaffShare' => ['App\TheatreBooking', 'theatre_booking_id', 0], 'App\StaffSharePay' => ['App\StaffShare', 'staff_share_id', 0],
         'App\TheatreKitLine' => ['App\TheatreBooking', 'theatre_booking_id', 0], 'App\TheatreEstimate' => ['App\TheatreBooking', 'theatre_booking_id', 0], 'App\TheatreMoney' => ['App\TheatreBooking', 'theatre_booking_id', 0], 'App\ProcedureKit' => ['App\Procedure', 'procedure_id', 0],
         'App\BloodIssue' => ['App\BloodRequest', 'request_id', 1], 'App\BloodReading' => ['App\BloodRequest', 'request_id', 1], 'App\BloodDonation' => ['App\BloodDonor', 'donor_id', 1],

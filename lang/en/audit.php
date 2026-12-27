@@ -449,6 +449,8 @@ return [
     'n_theatrebooking' => 'Operation',
     'n_caesarean' => 'Caesarean',
     'n_tissuesample' => 'Piece taken in an operation',
+    'n_woundfollow' => 'Wound after an operation',
+    'n_woundcheck' => 'Wound asked about or seen',
     'n_sterileload' => 'Sterilisation load',
     'n_instrumentset' => 'Set of instruments',
     'n_steriliser' => 'Sterilising machine',
