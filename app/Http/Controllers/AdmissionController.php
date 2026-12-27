@@ -594,6 +594,11 @@ class AdmissionController extends Controller
                 return redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => $refused]);
             }
 
+            // PosInnova: still on oxygen: written as stopped first, its last hours are on the bill (App\Utils\OxygenCare)
+            if ($refused = \App\Utils\OxygenCare::dischargeRefusal($admission, $request->input('discharge_outcome'))) {
+                return redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => $refused]);
+            }
+
             DB::beginTransaction();
 
             // PosInnova inpatient billing: close the bill before the patient leaves.

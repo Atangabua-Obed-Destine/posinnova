@@ -23,7 +23,10 @@ class Admission extends Model
     /** PosInnova: an operation planned before the patient came to stay is of this stay, with the money held for it. */
     protected static function booted()
     {
-        static::created(fn (Admission $a) => \App\Utils\TheatreCosts::toStay($a));
+        static::created(function (Admission $a) {
+            \App\Utils\TheatreCosts::toStay($a);
+            \App\Utils\OxygenCare::toStay($a);
+        });
     }
 
     public function business()

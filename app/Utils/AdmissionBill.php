@@ -182,6 +182,7 @@ class AdmissionBill
                 $n++;
             }
         }
+        OxygenCare::catchUp($a, $user_id, $closing_at);
         $this->applyCredit($a->fresh(), $user_id);
 
         return $n;
@@ -310,7 +311,7 @@ class AdmissionBill
 
     private static function category($charge_type, $t)
     {
-        $map = ['bed' => 'bed', 'admission' => 'admission', 'nursing' => 'nursing', 'pharmacy' => 'pharmacy', 'ward_dispense' => 'pharmacy',
+        $map = ['bed' => 'bed', 'admission' => 'admission', 'nursing' => 'nursing', 'oxygen' => 'nursing', 'pharmacy' => 'pharmacy', 'ward_dispense' => 'pharmacy',
             'lab' => 'lab', 'imaging' => 'imaging', 'procedure' => 'procedure', 'blood' => 'blood', 'consultation' => 'consultation', 'registration' => 'other',
             'anc' => 'other', 'report' => 'other', 'vaccine' => 'pharmacy', 'certificate' => 'other', 'morgue' => 'other', 'deposit' => 'other', 'other' => 'other'];
         if ($charge_type !== null) {
@@ -592,6 +593,7 @@ class AdmissionBill
     /** Every stay in progress: bed days up to now. */
     public static function postAllOpen($business_id = null, $user_id = null)
     {
+        OxygenCare::sweep($business_id);
         $bill = new self();
         $n = 0;
         $q = Admission::where('status', 'active');

@@ -596,6 +596,10 @@ class AdminSidebarMenu
                 if ($hosp_on('wards') && \App\Utils\MedicineChart::ready() && \App\Utils\MedicineChart::maySee($u)) {
                     $item(action([\App\Http\Controllers\MedicineChartController::class, 'round']), __('medchart.menu'), 'calendar-time', in_array($seg1, ['medicine-round', 'fluid-round']), 5.255);
                 }
+                // PosInnova: oxygen: who is on it, what is left (App\Utils\OxygenCare)
+                if (\App\Utils\OxygenCare::on($hosp_biz) && \App\Utils\OxygenCare::maySee($u) && (\App\Utils\OxygenCare::mayKeep($u) || \App\Utils\OxygenCare::used($hosp_biz))) {
+                    $item(url('oxygen'), __('oxygen.menu'), 'flask', $seg1 == 'oxygen', 5.256);
+                }
                 // PosInnova: the ward cupboard, and the wards' requests for the pharmacy (App\Utils\WardStock)
                 if ($hosp_on('wards') && \App\Utils\WardStock::ready() && \App\Utils\WardStock::maySee($u)) {
                     $item(url(\App\Utils\WardStock::mayIssue($u) && ! \App\Utils\WardStock::mayUse($u) ? 'ward-stock/requests' : 'ward-stock'), __('wardstock.menu'), 'first-aid-kit', $seg1 == 'ward-stock', 5.257);

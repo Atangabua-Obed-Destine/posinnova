@@ -222,6 +222,7 @@ return [
     'service_admission' => 'Frais d\'admission',
     'service_nursing' => 'Soins et services du séjour',
     'service_blood' => 'Sang',
+    'service_oxygen' => 'Oxygène',
     'service_vaccine' => 'Vaccin',
     'service_certificate' => 'Certificat médical',
     'service_other' => 'Service de la clinique',

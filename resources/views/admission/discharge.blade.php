@@ -26,6 +26,7 @@
         <span class="tw-text-sm tw-text-gray-600 tw-ml-3"><strong>@lang('lang_v1.days_admitted'):</strong> {{ $a->days_admitted }}</span>
     </div>
 
+    @include('oxygen.of_patient', ['bid' => $a->business_id, 'contact_id' => $a->contact_id, 'adm' => $a, 'visit' => null, 'only' => 1])
     @include('ward_stock.partials.discharge_loans', ['a' => $a])
 
     {!! Form::open(['url' => action([\App\Http\Controllers\AdmissionController::class, 'discharge'], [$a->id]), 'method' => 'post', 'id' => 'discharge_form', 'data-record-confirm' => 'default']) !!}

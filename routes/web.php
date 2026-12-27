@@ -997,6 +997,19 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::post('nursing/{admission_id}/fluids/{kind}/{id}/void', [\App\Http\Controllers\FluidController::class, 'void'])->where('kind', 'drip|entry');
 
     // PosInnova: the ward cupboard and the wards' requests to the pharmacy (App\Utils\WardStock)
+    // oxygen (App\Utils\OxygenCare)
+    Route::get('oxygen', [\App\Http\Controllers\OxygenController::class, 'board']);
+    Route::get('oxygen/bottles', [\App\Http\Controllers\OxygenController::class, 'bottles']);
+    Route::get('oxygen/month', [\App\Http\Controllers\OxygenController::class, 'month']);
+    Route::post('oxygen/start', [\App\Http\Controllers\OxygenController::class, 'start']);
+    Route::post('oxygen/receive', [\App\Http\Controllers\OxygenController::class, 'receive']);
+    Route::post('oxygen/back', [\App\Http\Controllers\OxygenController::class, 'back']);
+    Route::post('oxygen/settings', [\App\Http\Controllers\OxygenController::class, 'settings']);
+    Route::post('oxygen/machines/{id?}', [\App\Http\Controllers\OxygenController::class, 'machine'])->whereNumber('id');
+    Route::get('oxygen/courses/{id}/sheet', [\App\Http\Controllers\OxygenController::class, 'sheet'])->whereNumber('id');
+    Route::post('oxygen/courses/{id}/{what}', [\App\Http\Controllers\OxygenController::class, 'step'])->whereNumber('id')->whereIn('what', ['check', 'change', 'stop', 'order']);
+    Route::post('oxygen/sources/{id}/{what}', [\App\Http\Controllers\OxygenController::class, 'source'])->whereNumber('id')->whereIn('what', ['read', 'place', 'gone', 'broken', 'works']);
+
     Route::get('ward-stock', [\App\Http\Controllers\WardStockController::class, 'index']);
     Route::get('ward-stock/patients', [\App\Http\Controllers\WardStockController::class, 'patients']);
     Route::get('ward-stock/products', [\App\Http\Controllers\WardStockController::class, 'products']);

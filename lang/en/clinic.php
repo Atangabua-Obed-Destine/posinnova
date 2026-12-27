@@ -221,6 +221,7 @@ return [
     'service_admission' => 'Admission fee',
     'service_nursing' => 'Nursing and stay services',
     'service_blood' => 'Blood',
+    'service_oxygen' => 'Oxygen',
     'service_vaccine' => 'Vaccine',
     'service_certificate' => 'Medical certificate',
     'service_other' => 'Clinic service',

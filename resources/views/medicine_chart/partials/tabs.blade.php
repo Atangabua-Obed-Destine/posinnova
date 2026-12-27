@@ -9,6 +9,7 @@
     <a href="{{ url('medicine-round?tab=next') }}" class="btn {{ $on === 'next' ? 'btn-primary' : 'btn-default' }}">@lang('medchart.tab_next')</a>
     <a href="{{ url('medicine-round/follow-up') }}" class="btn {{ $on === 'follow' ? 'btn-primary' : 'btn-default' }}">@lang('medchart.tab_follow')</a>
     @if (\App\Utils\FluidBalance::ready() && \App\Utils\FluidBalance::maySee())<a href="{{ url('fluid-round') }}" class="btn {{ $on === 'fluids' ? 'btn-primary' : 'btn-default' }}" id="mc_tab_fluids"><i class="fas fa-water" aria-hidden="true"></i> @lang('fluid.tab_round')</a>@endif
+    @if (\App\Utils\OxygenCare::on(session('user.business_id')) && \App\Utils\OxygenCare::maySee())<a href="{{ url('oxygen') }}" class="btn btn-default" id="mc_tab_oxygen"><i class="fas fa-lungs" aria-hidden="true"></i> @lang('oxygen.menu')</a>@endif
     @if (\App\Utils\WardStock::on(session('user.business_id')) && \App\Utils\WardStock::maySee())<a href="{{ url('ward-stock') }}" class="btn {{ $on === 'wardstock' ? 'btn-primary' : 'btn-default' }}" id="mc_tab_wardstock"><i class="fas fa-box-open" aria-hidden="true"></i> @lang('wardstock.tab')</a>@endif
     @if (! in_array($on, ['follow', 'fluids', 'wardstock'], true))<a href="{{ url('medicine-round/print') }}" target="_blank" class="btn btn-default mc-push"><i class="fas fa-print" aria-hidden="true"></i> @lang('medchart.print_round')</a>@endif
 </form>

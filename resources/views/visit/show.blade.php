@@ -258,6 +258,7 @@
         @if ($visit_comas->count() > 1)@include('clinic.partials.coma_history', ['comas' => $visit_comas, 'id' => 'visit_coma'])@endif
     @endif
 
+    @include('oxygen.of_patient', ['bid' => $visit->business_id, 'contact_id' => $visit->contact_id, 'adm' => null, 'visit' => $visit])
     {{-- PosInnova: the procedures without a consultation, and the consultation fee of this patient (App\Utils\VisitFee) --}}
     @include('clinic.procedures.partials.visit_panel')
 

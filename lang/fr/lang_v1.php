@@ -2920,6 +2920,7 @@ return [
     'charge_type_bed' => 'Lit',
     'charge_type_nursing' => 'Soins infirmiers',
     'charge_type_blood' => 'Sang',
+    'charge_type_oxygen' => 'Oxygène',
     'charge_type_vaccine' => 'Vaccin',
     'charge_type_certificate' => 'Certificat',
     'pi_no_plan' => 'Cette entreprise n\'a pas encore de forfait actif : on ne peut rien ajouter. Demandez à I-NNOVA d\'activer votre forfait (contact@i-nnovacmr.com).',

@@ -47,6 +47,9 @@ class ClinicActivity
         // PosInnova: drips ending, little urine, fluid charts not written, in the nurse's ward (App\Utils\FluidBalance)
         $src['fluids'] = $works && FluidBalance::mayRecord($user) && ClinicSettings::sectionOn($business_id, 'wards');
 
+        // PosInnova: bottles of oxygen ending, patients on oxygen to look at; too few full bottles (App\Utils\OxygenCare)
+        $src['oxygen'] = OxygenCare::ready() && (($works && OxygenCare::mayGive($user)) || OxygenCare::mayKeep($user)) && OxygenCare::used($business_id) ? ($works ? 'all' : 'stock') : false; // (the manager: only the stock)
+
         // PosInnova: the ward cupboard: deliveries to confirm, items low or expired, families owing (the ward); requests (the pharmacy)
         $src['wardstock'] = $works && WardStock::on($business_id) && (WardStock::mayUse($user) || WardStock::mayIssue($user));
 
@@ -91,7 +94,7 @@ class ClinicActivity
         // PosInnova: bodies released while the family owed, the promised date passed (App\Utils\BodyRelease)
         $src['morgue_debts'] = BodyRelease::ready() && BodyRelease::mayFollow($user);
 
-        return ($src['requests'] || $src['waiting'] || $src['resume'] || $src['notify'] || $src['urgent'] || $src['admit'] || $src['meds'] || $src['fluids'] || $src['wardstock'] || $src['theatre'] || $src['social'] || $src['morgue_debts'] || $src['blood_bank'] || $src['blood_ward'] || $src['registers'] || $src['checks'] || $src['labour'] || $src['postnatal'] || $src['fp'] || $src['growth'] || $src['sterile'] || $src['tissue'] || $src['csbirth'] || $src['wound']) ? $src + ['_pending' => $pending] : null;
+        return ($src['requests'] || $src['waiting'] || $src['resume'] || $src['notify'] || $src['urgent'] || $src['admit'] || $src['meds'] || $src['fluids'] || $src['oxygen'] || $src['wardstock'] || $src['theatre'] || $src['social'] || $src['morgue_debts'] || $src['blood_bank'] || $src['blood_ward'] || $src['registers'] || $src['checks'] || $src['labour'] || $src['postnatal'] || $src['fp'] || $src['growth'] || $src['sterile'] || $src['tissue'] || $src['csbirth'] || $src['wound']) ? $src + ['_pending' => $pending] : null;
     }
 
     /** The list for the widget: {items, needs, total}. */
@@ -216,6 +219,16 @@ class ClinicActivity
                 'title' => implode(' · ', array_filter([$f['bags'] ? trans_choice('fluid.act_bags', $f['bags'], ['n' => $f['bags']]) : null, trans_choice('fluid.act_patients', $f['patients'], ['n' => $f['patients']])])),
                 'sub' => $f['ward'] ?: __('fluid.round_title'), 'action' => 'link', 'label' => __('fluid.act_open'), 'url' => url('fluid-round'), 'peek' => __('fluid.act_peek'),
             ];
+        }
+        if (! empty($src['oxygen'])) {
+            if ($src['oxygen'] === 'all' && OxygenCare::mayGive($user) && ($f = OxygenCare::forNurse($business_id, $user))) {
+                $items[] = ['key' => $f['key'], 'kind' => 'fluids', 'group' => 'now', 'id' => $f['key'], 'icon' => 'fa-lungs', 'color' => $f['red'] ? '#b42318' : '#0e7490', 'title' => $f['title'], 'sub' => $f['names'],
+                    'action' => 'link', 'label' => __('wardcare.al_open'), 'url' => $f['url'], 'peek' => __('oxygen.title')];
+            }
+            if (OxygenCare::mayKeep($user) && ($f = OxygenCare::forKeeper($business_id))) {
+                $items[] = ['key' => 'oxygenstock', 'kind' => 'fluids', 'group' => $f['red'] ? 'now' : 'unfinished', 'id' => 'oxygenstock', 'icon' => 'fa-lungs', 'color' => $f['red'] ? '#b42318' : '#b54708', 'title' => $f['title'], 'sub' => $f['sub'],
+                    'action' => 'link', 'label' => __('wardcare.al_open'), 'url' => url('oxygen/bottles'), 'peek' => __('oxygen.title'), 'snooze' => true];
+            }
         }
         if (! empty($src['wardstock'])) {
             foreach (array_filter([WardStock::mayUse($user) ? WardStock::forNurse($business_id, $user) : null, WardStock::mayIssue($user) ? WardStock::forPharmacy($business_id) : null]) as $f) {

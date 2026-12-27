@@ -72,6 +72,7 @@
         @include('theatre.partials.of_stay')
         @include('blood.partials.of_patient', ['contact_id' => $a->contact_id])
         @include('ward_stock.partials.of_stay', ['a' => $a])
+        @include('oxygen.of_patient', ['bid' => $a->business_id, 'contact_id' => $a->contact_id, 'adm' => $a, 'visit' => null])
         @include('registers.partials.of_patient', ['who' => $a->patient])
     </div>
 

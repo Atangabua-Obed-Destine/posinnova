@@ -86,6 +86,7 @@
         @endif
         {{-- PosInnova hospital step 3: allergies asked, recorded, and checked against the prescription --}}
         @include('consultation.partials.allergy_box')
+        @include('oxygen.strip', ['bid' => $visit->business_id, 'contact_id' => $visit->contact_id])
         {{-- operated lately: how is the wound (App\Utils\WoundCare) --}}
         @include('theatre.wounds.strip', ['bid' => $visit->business_id, 'contact_id' => $visit->contact_id, 'sheet' => 0])
     </div>
