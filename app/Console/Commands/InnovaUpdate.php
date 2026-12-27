@@ -122,7 +122,7 @@ class InnovaUpdate extends Command
     private function backup(): ?string
     {
         $finder = new ExecutableFinder();
-        $dump = $finder->find('mysqldump', null, ['C:\\xampp\\mysql\\bin', '/usr/bin', '/usr/local/bin']);
+        $dump = $finder->find('mysqldump', null, array_filter([config('database.connections.mysql.dump.dump_binary_path'), 'C:\\xampp\\mysql\\bin', '/usr/bin', '/usr/local/bin']));
         if (! $dump) {
             $this->error('  mysqldump was not found.');
 
