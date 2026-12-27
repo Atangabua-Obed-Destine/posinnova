@@ -1082,6 +1082,14 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::get('theatre/{id}/before/paper', [\App\Http\Controllers\SurgeryPlanController::class, 'paperPatient'])->whereNumber('id');
     Route::get('theatre/{id}/before/send', [\App\Http\Controllers\SurgeryPlanController::class, 'sendPatient'])->whereNumber('id');
 
+    // the pieces taken in an operation (App\Utils\TissueCare)
+    Route::get('theatre/samples', [\App\Http\Controllers\TissueController::class, 'board']);
+    Route::post('theatre/samples/settings', [\App\Http\Controllers\TissueController::class, 'settings']);
+    Route::post('theatre/samples/{id}/{what}', [\App\Http\Controllers\TissueController::class, 'step'])->whereNumber('id')->whereIn('what', ['fix', 'given', 'unsend', 'expect', 'close', 'reopen', 'read', 'tell']);
+    Route::post('theatre/{id}/samples', [\App\Http\Controllers\TissueController::class, 'store'])->whereNumber('id');
+    Route::post('theatre/{id}/samples/send', [\App\Http\Controllers\TissueController::class, 'send'])->whereNumber('id');
+    Route::get('theatre/{id}/samples/labels', [\App\Http\Controllers\TissueController::class, 'labels'])->whereNumber('id');
+
     Route::get('theatre/all', [\App\Http\Controllers\TheatreController::class, 'all']);
     Route::get('theatre/follow-up', [\App\Http\Controllers\TheatreController::class, 'followUp']);
     Route::get('theatre/print', [\App\Http\Controllers\TheatreController::class, 'printDay']);

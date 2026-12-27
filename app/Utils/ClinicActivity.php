@@ -53,6 +53,9 @@ class ClinicActivity
         // PosInnova: patients of the nurse's ward to get ready for the operating room (App\Utils\TheatreSafety)
         $src['theatre'] = $works && $user->can('nursing.chart_vitals') && ClinicSettings::sectionOn($business_id, 'theatre') && ClinicSettings::sectionOn($business_id, 'wards');
 
+        // PosInnova: pieces taken in an operation not written, not sent, not handed over (App\Utils\TissueCare)
+        $src['tissue'] = $works && ($user->can('theatre.record_procedure') || $user->can('lab_result.enter')) && TissueCare::on($business_id);
+
         // PosInnova: the blood asked for (the blood bank), ready or running (the ward) (App\Utils\BloodCare)
         $blood = BloodBank::on($business_id);
         $src['blood_bank'] = $blood && $works && BloodBank::mayWork($user);
@@ -128,6 +131,14 @@ class ClinicActivity
                 'key' => $l['key'], 'kind' => 'labour', 'group' => 'now', 'id' => $l['key'], 'icon' => 'fa-baby', 'color' => ($l['late'] || $l['danger']) ? '#b42318' : '#b54708',
                 'title' => implode(' · ', array_filter([trans_choice('labour.bubble', $l['due'], ['count' => $l['due']]), $l['late'] ? __('labour.bubble_late', ['n' => $l['late']]) : null])),
                 'sub' => $l['names'], 'action' => 'link', 'label' => __('labour.act_open'), 'url' => $l['url'], 'peek' => __('labour.act_peek'),
+            ];
+        }
+        // PosInnova: pieces taken in an operation that have not left (App\Utils\TissueCare)
+        if (! empty($src['tissue']) && ($l = TissueCare::forTheatre($business_id))) {
+            $items[] = [
+                'key' => 'tissue', 'kind' => 'theatre', 'group' => 'unfinished', 'id' => 'tissue', 'icon' => 'fa-microscope', 'color' => '#b54708',
+                'title' => trans_choice('tissue.bubble', $l['count'], ['count' => $l['count']]), 'sub' => $l['names'],
+                'action' => 'link', 'label' => __('wardcare.al_open'), 'url' => url('theatre/samples'), 'peek' => __('tissue.title'), 'snooze' => true,
             ];
         }
         // PosInnova: a caesarean finished, and no birth written (App\Utils\CaesareanCare)
@@ -310,7 +321,9 @@ class ClinicActivity
         // PosInnova: results this doctor still awaits from another facility (asked a week ago or more)
         if ($src['waiting'] && $user->can('consultation.create') && OutsideTests::available()) {
             $late = \App\ClinicOutsideTest::forBusiness($business_id)->where('status', 'awaited')->where('requested_by', $user->id)
-                ->where('requested_at', '<=', now()->subDays(7))->count();
+                ->where('requested_at', '<=', now()->subDays(7))
+                ->when(TissueCare::ready(), fn ($q) => $q->whereNotIn('id', \App\TissueSample::forBusiness($business_id)->whereNotNull('outside_test_id')->select('outside_test_id'))) // (they have their own day)
+                ->count();
             if ($late > 0) {
                 $items[] = [
                     'key' => 'out', 'kind' => 'resume', 'group' => 'unfinished', 'icon' => 'fa-vial', 'color' => '#b54708',

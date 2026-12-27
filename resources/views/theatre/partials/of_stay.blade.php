@@ -7,6 +7,14 @@
         </div>
     @endforeach
 @endif
+@if (\App\Utils\TissueCare::on(session('user.business_id')) && \App\Utils\TissueCare::maySee())
+    @foreach (\App\Utils\TissueCare::live($a->business_id, $a->contact_id) as $pc)
+        <div class="adm-op adm-piece" style="margin-top:10px;padding:10px 14px;border-radius:10px;border:1px solid #c7d2fe;background:#eef2ff;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center">
+            <i class="fas fa-microscope" aria-hidden="true"></i> <b>{{ $pc->piece }}</b> <span>{{ \App\Utils\TissueCare::line($pc) }}</span>
+            <a href="{{ url('theatre/' . $pc->theatre_booking_id) }}#th_samples" class="btn btn-sm btn-default" style="margin-left:auto">@lang('theatre.adm_open')</a>
+        </div>
+    @endforeach
+@endif
 @if (\App\Utils\TheatreSafety::available() && \App\Utils\TheatreSafety::maySee() && \App\Utils\ClinicSettings::sectionOn(session('user.business_id'), 'theatre'))
     @foreach ($care['operations']->whereIn('status', ['scheduled', 'in_progress'])->sortBy('scheduled_at') as $op)
         @php

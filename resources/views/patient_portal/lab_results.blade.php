@@ -12,7 +12,9 @@
             $resulted = in_array($lr->status, ['resulted', 'validated']);
             // a result waits for the patient's payment before it can be opened
             $pay_locked = $resulted && ! \App\Utils\ClinicRequestPayment::releasedToPatient($pays[$lr->id]);
-            if ($pay_locked) { $resulted = false; }
+            // a piece taken in an operation: the doctor speaks first
+            $ask_doctor = $resulted && in_array($lr->id, $told_first ?? []);
+            if ($pay_locked || $ask_doctor) { $resulted = false; }
         @endphp
         @if($resulted)
         <a href="{{ route('portal.lab-show', $lr->id) }}" class="portal-card tw-block tw-rounded-2xl tw-bg-white tw-ring-1 tw-ring-gray-200 tw-p-4 tw-shadow-sm">
@@ -31,6 +33,8 @@
                 <div class="tw-flex tw-items-center tw-gap-2 tw-shrink-0">
                     @if($pay_locked)
                         <span class="tw-text-[10px] tw-px-2 tw-py-0.5 tw-rounded-full tw-bg-red-100 tw-text-red-700"><i class="fas fa-lock"></i> @lang('clinic.portal_pay_locked')</span>
+                    @elseif($ask_doctor)
+                        <span class="tw-text-[10px] tw-px-2 tw-py-0.5 tw-rounded-full tw-bg-amber-100 tw-text-amber-700">@lang('tissue.portal_ask')</span>
                     @elseif($lr->status == 'validated')
                         <span class="tw-text-[10px] tw-px-2 tw-py-0.5 tw-rounded-full tw-bg-green-100 tw-text-green-700">@lang('lang_v1.lab_status_validated')</span>
                     @elseif($lr->status == 'resulted')

@@ -441,6 +441,12 @@ class PatientController extends Controller
                     'sub' => trim(($op->status === 'completed' ? __('theatre.o_' . ($op->outcome ?: 'done')) : __('lang_v1.theatre_status_' . $op->status)) . ' · ' . trim((string) optional($op->surgeon)->user_full_name), ' ·'), 'url' => url('theatre/' . $op->id)]);
             }
         }
+        // PosInnova: the pieces taken in an operation (App\Utils\TissueCare)
+        if (\App\Utils\TissueCare::on($business_id) && \App\Utils\TissueCare::maySee()) {
+            foreach (\App\TissueSample::forBusiness($business_id)->where('contact_id', $contact->id)->where(fn ($q) => $q->whereNull('close_reason')->orWhere('close_reason', '!=', 'mistake'))->with(\App\Utils\TissueCare::WITH)->get() as $ts) {
+                $timeline->push(['t' => $ts->taken_at, 'icon' => 'fa-microscope', 'cls' => 'amber', 'title' => __('tissue.piece_taken') . ' · ' . $ts->piece, 'sub' => \App\Utils\TissueCare::line($ts), 'url' => url('theatre/' . $ts->theatre_booking_id) . '#th_samples']);
+            }
+        }
         // PosInnova: an operation asked for, without a day yet (App\Utils\SurgeryPlan)
         if (\App\Utils\SurgeryPlan::on($business_id) && \App\Utils\TheatreSafety::maySee()) {
             foreach (\App\Utils\SurgeryPlan::waitingList($business_id, $contact->id) as $oq) {

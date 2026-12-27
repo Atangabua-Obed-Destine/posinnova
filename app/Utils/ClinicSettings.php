@@ -72,6 +72,8 @@ class ClinicSettings
         // before an operation (App\Utils\SurgeryPlan): the anaesthetist's visit missing: off | say | ask a reason; good for so many days; its price; hours without
         // food and water; hours to come before; the hospital's own lines on the patient's sheet
         'anv_need' => 'say', 'anv_days' => 30, 'anv_fee' => 0, 'anv_food' => 6, 'anv_water' => 2, 'anv_arrive' => 2, 'anv_words' => '',
+        // the pieces taken in an operation (App\Utils\TissueCare): days a laboratory elsewhere usually takes
+        'tissue_days' => 21,
         // Emergency (App\Utils\ClinicEmergency): the fee of an emergency visit; 0 = the consultation price
         'emergency_fee' => 0,
         // Tests and scans done in another facility (App\Utils\OutsideTests): a fee for the request slip; 0 = free
@@ -204,7 +206,7 @@ class ClinicSettings
         $s['fluid_drops_ml'] = array_key_exists('fluid_drops_ml', $input) && in_array((int) $input['fluid_drops_ml'], [15, 20], true) ? (int) $input['fluid_drops_ml'] : (int) self::get($business_id, 'fluid_drops_ml');
         $s['fp_ward_id'] = array_key_exists('fp_ward_id', $input) ? ((int) $input['fp_ward_id'] ?: null) : self::get($business_id, 'fp_ward_id');
         $s['labour_ward_id'] = array_key_exists('labour_ward_id', $input) ? ((int) $input['labour_ward_id'] ?: null) : self::get($business_id, 'labour_ward_id');
-        foreach (['theatre_ward_id', 'theatre_kit_mode', 'theatre_deposit_pct', 'theatre_deposit_ask', 'share_on', 'share_when', 'share_less_items', 'share_show', 'anv_need', 'anv_days', 'anv_fee', 'anv_food', 'anv_water', 'anv_arrive', 'anv_words'] as $k) { // set on their own pages (Theatre > Money and kits, Shares, Before surgery)
+        foreach (['theatre_ward_id', 'theatre_kit_mode', 'theatre_deposit_pct', 'theatre_deposit_ask', 'share_on', 'share_when', 'share_less_items', 'share_show', 'anv_need', 'anv_days', 'anv_fee', 'anv_food', 'anv_water', 'anv_arrive', 'anv_words', 'tissue_days'] as $k) { // set on their own pages (Theatre > Money and kits, Shares, Before surgery, Pieces taken)
             $s[$k] = self::get($business_id, $k);
         }
         foreach (['discharge_needs_payment', 'morgue_release_needs_payment', 'icd_required'] as $k) {

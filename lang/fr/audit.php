@@ -459,6 +459,7 @@ return [
     'n_setting' => 'Console diocésaine',
     'n_theatrebooking' => 'Opération',
     'n_caesarean' => 'Césarienne',
+    'n_tissuesample' => 'Pièce prélevée au bloc',
     'n_surgeryask' => 'Opération demandée', 'n_anaesthesiavisit' => 'Visite de l\'anesthésiste',
     'n_theatrekitline' => 'Article du kit d\'une opération', 'n_theatreestimate' => 'Devis d\'une opération', 'n_theatremoney' => 'Acompte d\'une opération', 'n_procedurekit' => 'Kit d\'une opération de la liste',
     'n_staffshare' => 'Part d\'une opération', 'n_staffsharepay' => 'Paiement d\'une part d\'opération', 'n_staffsharerule' => 'Règle des parts des opérations',

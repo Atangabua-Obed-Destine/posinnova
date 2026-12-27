@@ -17,6 +17,8 @@
     @foreach (['intraop_notes' => 'found_done', 'complications' => 'complications', 'specimens' => 'specimens', 'postop_notes' => 'after'] as $f => $l)
         @if ($b->{$f})<h2>@lang('theatre.' . $l)</h2><p>{{ $b->{$f} }}</p>@endif
     @endforeach
+    @php $rp_pc = \App\Utils\TissueCare::of($b)->whereNull('closed_at'); @endphp
+    @if ($rp_pc->isNotEmpty())<h2>@lang('tissue.title')</h2>@foreach ($rp_pc as $pc)<p>{{ $pc->ref_no }} · <b>{{ $pc->piece }}</b> · {{ \App\Utils\TissueCare::paperLine($pc) }}</p>@endforeach @endif
     @if ($b->blood_loss !== null)<h2>@lang('theatre.blood_loss')</h2><p>{{ $b->blood_loss }}</p>@endif
     @php $added = $b->notesAdded->where('kind', 'note'); @endphp
     @if ($added->isNotEmpty())<h2>@lang('theatre.notes')</h2>@foreach ($added as $n)<p>{{ $n->body }} ({{ $who($n->by) }}, {{ $n->created_at->format('d/m/Y H:i') }})</p>@endforeach @endif

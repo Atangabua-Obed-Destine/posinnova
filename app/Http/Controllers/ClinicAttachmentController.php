@@ -231,6 +231,8 @@ class ClinicAttachmentController extends Controller
             abort_unless(\App\Utils\ConsultationReportFee::portalMayView($owner), 403);
         } else {
             abort_unless(ClinicRequestPayment::releasedToPatient(ClinicRequestPayment::of($owner)), 403);
+            // (a piece taken in an operation: the doctor speaks first)
+            abort_if(\App\Utils\TissueCare::withheld($owner), 403);
         }
 
         return $this->send($att);

@@ -158,7 +158,10 @@ class PortalController extends Controller
         // PosInnova: a result is shown once the patient's part is paid
         $pays = $lab_requests->getCollection()->mapWithKeys(fn ($lr) => [$lr->id => \App\Utils\ClinicRequestPayment::of($lr)]);
 
-        return view('patient_portal.lab_results')->with(compact('patient', 'lab_requests', 'pays'));
+        // PosInnova: what a piece taken in an operation shows is told by the doctor first
+        $told_first = $lab_requests->getCollection()->filter(fn ($lr) => \App\Utils\TissueCare::withheld($lr))->pluck('id')->all();
+
+        return view('patient_portal.lab_results')->with(compact('patient', 'lab_requests', 'pays', 'told_first'));
     }
 
     public function labShow($id)
@@ -187,6 +190,15 @@ class PortalController extends Controller
                 $l->result_value = __('reg.portal_ask');
                 $l->result_flag = $l->result_notes = $l->unit = $l->normal_range = null;
             }
+        }
+
+        // PosInnova: what a piece taken in an operation shows is told by the doctor first: neither values nor papers
+        if (\App\Utils\TissueCare::withheld($lab_request)) {
+            foreach ($lab_request->lines as $l) {
+                $l->result_value = __('tissue.portal_ask');
+                $l->result_flag = $l->result_notes = $l->unit = $l->normal_range = null;
+            }
+            $lab_request->setRelation('attachments', collect());
         }
 
         return view('patient_portal.lab_show')->with(compact('patient', 'lab_request', 'pay', 'locked'));

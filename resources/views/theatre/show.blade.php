@@ -120,6 +120,9 @@
             {{-- a caesarean: why, and the birth (App\Utils\CaesareanCare) --}}
             @if ($b->status !== 'cancelled' && \App\Utils\CaesareanCare::is($b))@include('theatre.partials.birth_card')@endif
 
+            {{-- the pieces taken (App\Utils\TissueCare) --}}
+            @if (\App\Utils\TissueCare::ready() && \App\Utils\TissueCare::takes($b))@include('theatre.samples.card')@endif
+
             {{-- the anaesthesia chart --}}
             @if ($S::takesReadings($b) || $b->readings->isNotEmpty())
                 <div class="th-card" id="th_readings">
@@ -229,6 +232,7 @@
     @include('theatre.partials.check_win', ['step' => $s, 'old' => $c])
 @endforeach
 @include('theatre.partials.windows')
+@if (\App\Utils\TissueCare::ready() && \App\Utils\TissueCare::takes($b))@include('theatre.samples.windows')@endif
 @include('theatre.partials.js')
 @include('clinic.partials.points_js')
 @endsection
