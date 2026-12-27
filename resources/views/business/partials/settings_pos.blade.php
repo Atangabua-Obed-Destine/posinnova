@@ -293,6 +293,20 @@
             </div>
         </div>
 
+        {{-- PosInnova: open bills (App\Utils\OpenBills): on by itself for a restaurant or bar, so an unticked box must be sent too --}}
+        @php $pi_ob_s = \App\Utils\OpenBills::settings(session('user.business_id')); @endphp
+        <div class="col-sm-12" id="pi_open_bills_settings">
+            @foreach (['open_bills' => ['on', 'set_on'], 'open_bills_own' => ['own', 'set_own'], 'open_bills_ticket' => ['ticket', 'set_ticket']] as $pi_k => $pi_w)
+                <div class="form-group">
+                    <div class="checkbox">
+                        <input type="hidden" name="pos_settings[{{ $pi_k }}]" value="0">
+                        <label>{!! Form::checkbox('pos_settings[' . $pi_k . ']', 1, $pi_ob_s[$pi_w[0]], ['class' => 'input-icheck']) !!} {{ __('openbills.' . $pi_w[1]) }}</label>
+                        <p class="help-block" style="margin:2px 0 0 26px">{{ __('openbills.' . $pi_w[1] . '_h') }}</p>
+                    </div>
+                </div>
+            @endforeach
+        </div>
+        <div class="clearfix"></div>
         <div class="col-sm-4">
             <div class="form-group">
                 <div class="checkbox">

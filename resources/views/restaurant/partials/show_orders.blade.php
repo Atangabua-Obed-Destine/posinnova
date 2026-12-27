@@ -24,10 +24,18 @@
                               @endphp
                               <td><span class="label @if($order_status == 'cooked' ) bg-red @elseif($order_status == 'served') bg-green @elseif($order_status == 'partial_cooked') bg-orange @else bg-light-blue @endif">@lang('restaurant.order_statuses.' . $order_status) </span></td>
                         </tr>
-            		<tr><th>@lang('contact.customer')</th><td>{{$order->customer_name}}</td></tr>
+            		<tr><th>@lang('contact.customer')</th><td>{{ $order->walk_in_customer_name ?: $order->customer_name }}</td></tr>
             		<tr><th>@lang('restaurant.table')</th><td>{{$order->table_name}}</td></tr>
             		<tr><th>@lang('sale.location')</th><td>{{$order->business_location}}</td></tr>
             	</table>
+                  {{-- PosInnova: what is still to make: on an open bill, only the new order --}}
+                  @php $pi_todo = $order->sell_lines->whereNull('parent_sell_line_id')->filter(fn ($l) => in_array($l->res_line_order_status, $orders_for == 'kitchen' ? [null, '', 'received'] : [null, '', 'received', 'cooked'])); @endphp
+                  @if ($pi_todo->isNotEmpty())
+                        <div class="pi-to-make" style="text-align:left;padding:6px 8px 2px;border-top:1px solid #c9d2d8;font-size:15px;line-height:1.45;">
+                              <b>@lang('openbills.to_make')</b>
+                              @foreach ($pi_todo as $l)<div><b>{{ (float) $l->quantity }}</b> {{ optional($l->product)->name }}{{ optional($l->variations)->name && $l->variations->name !== 'DUMMY' ? ' ' . $l->variations->name : '' }}@if ($l->sell_line_note) <small>({{ $l->sell_line_note }})</small>@endif</div>@endforeach
+                        </div>
+                  @endif
             </div>
             @if($orders_for == 'kitchen')
             	<a href="#" class="btn btn-flat small-box-footer bg-yellow mark_as_cooked_btn" data-href="{{action([\App\Http\Controllers\Restaurant\KitchenController::class, 'markAsCooked'], [$order->id])}}"><i class="fa fa-check-square"></i> @lang('restaurant.mark_as_cooked')</a>

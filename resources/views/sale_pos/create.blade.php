@@ -65,7 +65,7 @@
 
                                     {{-- PosInnova: pay_contact_due_modal moved outside the outer POS form (see end of section) so the AJAX-loaded inner <form id="pay_contact_due_form"> isn't stripped by the HTML5 nested-form rule. --}}
 
-                                    @if (empty($pos_settings['disable_suspend']))
+                                    @if (empty($pos_settings['disable_suspend']) || \App\Utils\OpenBills::on())
                                         @include('sale_pos.partials.suspend_note_modal')
                                     @endif
 
@@ -178,6 +178,9 @@
     <script>window.PI_NET_L = @json(__('posnet'));</script>
     <script src="{{ asset('js/pos.js?v=' . $asset_v . filemtime(public_path('js/pos.js'))) }}"></script>
     @include('sale_pos.partials.phone_till')
+    @if (\App\Utils\OpenBills::on() && \App\Utils\OpenBills::mayUse())
+        @include('open_bills.till', ['ob_auto_print' => $default_location->print_receipt_on_invoice ?? 1])
+    @endif
     <script src="{{ asset('js/printer.js?v=' . $asset_v) }}"></script>
     <script src="{{ asset('js/product.js?v=' . $asset_v) }}"></script>
     <script src="{{ asset('js/opening_stock.js?v=' . $asset_v) }}"></script>

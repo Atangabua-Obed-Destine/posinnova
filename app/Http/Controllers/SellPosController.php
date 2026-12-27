@@ -174,7 +174,7 @@ class SellPosController extends Controller
         $sub_type = request()->get('sub_type');
 
         //Check if there is a open register, if no then redirect to Create Register screen.
-        if ($this->cashRegisterUtil->countOpenedRegister() == 0) {
+        if ($this->registerMissing()) {
             // PosInnova: dispensing a prescription / ward order comes back to it once the register is open
             // (it used to land on an empty till: the prescription was lost on the way).
             if (request()->filled('prescription_id') || request()->filled('admission_id')) {
@@ -587,7 +587,10 @@ class SellPosController extends Controller
         }
 
         //Check if there is a open register, if no then redirect to Create Register screen.
-        if (!$is_direct_sale && $this->cashRegisterUtil->countOpenedRegister() == 0) {
+        if (!$is_direct_sale && $this->registerMissing($request)) {
+            if (\App\Utils\OpenBills::on() && ! \App\Utils\OpenBills::mayPay()) {
+                return ['success' => 0, 'msg' => __('openbills.e_pay_right')];
+            }
             return redirect()->action([\App\Http\Controllers\CashRegisterController::class, 'create']);
         }
 
@@ -632,6 +635,11 @@ class SellPosController extends Controller
                     : $output;
             }
 
+            // PosInnova: the same round of an open bill sent again: it is on the bill already (App\Utils\OpenBills)
+            if ($request->filled('open_bill_id') && $round = \App\Utils\OpenBills::replay((int) $request->session()->get('user.business_id'), trim((string) $request->input('idempotency_key')))) {
+                return $round;
+            }
+
             // PosInnova: idempotency. The POS mints one key per checkout. If the
             // same checkout arrives twice - a double-click, or a retry after the
             // response was lost in transit - hand back the sale that already
@@ -666,6 +674,23 @@ class SellPosController extends Controller
                 return $refusal;
             }
 
+            // PosInnova: the cart goes on a bill that is open already, or opens a new one (App\Utils\OpenBills)
+            if (! $is_direct_sale && \App\Utils\OpenBills::on()) {
+                if ($request->filled('open_bill_id')) {
+                    if (! $this->moduleUtil->isSubscribed($request->session()->get('user.business_id'))) {
+                        return $this->moduleUtil->expiredResponse();
+                    }
+                    $round = \App\Utils\OpenBills::add($request, $input, (int) $request->session()->get('user.business_id'), auth()->user());
+                    if (! empty($round['open_bill']) && empty($round['duplicate_submission'])) {
+                        \App\Utils\Unusual::record((int) $request->session()->get('user.business_id'), 'sale', (string) $round['invoice_no'], $unusual, $request->input('unusual_reason'));
+                    }
+
+                    return $round;
+                }
+                if (! empty($input['is_suspend']) && $why = \App\Utils\OpenBills::nameRefusal($input)) {
+                    return ['success' => 0, 'msg' => $why];
+                }
+            }
 
             $input['is_quotation'] = 0;
             //status is send as quotation from Add sales screen.
@@ -707,7 +732,7 @@ class SellPosController extends Controller
             }
 
             //Check Customer credit limit
-            $is_credit_limit_exeeded = $this->transactionUtil->isCustomerCreditLimitExeeded($input);
+            $is_credit_limit_exeeded = $this->onOpenBill($input) ? false : $this->transactionUtil->isCustomerCreditLimitExeeded($input);
 
             if ($is_credit_limit_exeeded !== false) {
                 $credit_limit_amount = $this->transactionUtil->num_f($is_credit_limit_exeeded, true);
@@ -1052,6 +1077,7 @@ class SellPosController extends Controller
                 Media::uploadMedia($business_id, $transaction, $request, 'documents');
 
                 $this->transactionUtil->activityLog($transaction, 'added');
+                $open_bill = $transaction->is_suspend && $input['status'] == 'final' && ! $is_direct_sale && \App\Utils\OpenBills::on($business_id) ? \App\Utils\OpenBills::opened($transaction, $user_id) : null;
                 \App\Utils\Unusual::record($business_id, 'sale', (string) ($transaction->invoice_no ?: $transaction->id), $unusual, $request->input('unusual_reason'));
 
                 
@@ -1118,6 +1144,9 @@ class SellPosController extends Controller
                 $output = ['success' => 1, 'msg' => $msg, 'receipt' => $receipt];
                 //PosInnova: the customer display shows the receipt number on its thank-you screen
                 $output['invoice_no'] = $transaction->invoice_no;
+                if ($open_bill) {
+                    $output = \App\Utils\OpenBills::tillAnswer($transaction, $open_bill);
+                }
                 if (! empty($room_line)) {
                     $output['room_charge'] = __('hotel.rc_done', ['room' => optional(optional(\App\HotelReservation::find($room_line->reservation_id))->room)->number]);
                 }
@@ -1383,6 +1412,12 @@ class SellPosController extends Controller
             ->first(['id', 'status', 'is_suspend', 'invoice_no', 'final_total', 'sub_status']);
 
         if (empty($t)) {
+            // PosInnova: a round put on an open bill, or a sale that was open and saved again
+            $round = \App\OpenBillEvent::where('business_id', $business_id)->where('idempotency_key', $key)->first();
+            $id = $round ? $round->transaction_id : \Cache::get('posupd:'.$business_id.':'.$key);
+            $t = $id ? Transaction::where('business_id', $business_id)->where('id', $id)->first(['id', 'status', 'is_suspend', 'invoice_no', 'final_total', 'sub_status']) : null;
+        }
+        if (empty($t)) {
             return response()->json(['found' => false]);
         }
 
@@ -1398,6 +1433,12 @@ class SellPosController extends Controller
 
     private function replayedSaleResponse($transaction, $is_direct_sale = false)
     {
+        //PosInnova: the first order of an open bill, sent again
+        $opened = $transaction->is_suspend && ! $is_direct_sale ? \App\OpenBillEvent::where('transaction_id', $transaction->id)->where('kind', 'open')->first() : null;
+        if ($opened && \App\Utils\OpenBills::on($transaction->business_id)) {
+            return array_merge(\App\Utils\OpenBills::tillAnswer($transaction, $opened), ['duplicate_submission' => true, 'final_total' => (float) $opened->amount]);
+        }
+
         $output = [
             'success' => 1,
             'msg' => __('lang_v1.sale_already_recorded', ['invoice_no' => $transaction->invoice_no]),
@@ -1410,7 +1451,7 @@ class SellPosController extends Controller
 
         // The receipt is a convenience on a replay - never fail the response for it.
         try {
-            if (auth()->user()->can('print_invoice')) {
+            if (auth()->user()->can('print_invoice') && ! $transaction->is_suspend) {
                 $output['receipt'] = $this->receiptContent(
                     $transaction->business_id,
                     $transaction->location_id,
@@ -1530,14 +1571,16 @@ class SellPosController extends Controller
 
         //Check if the transaction can be edited or not.
         $edit_days = request()->session()->get('business.transaction_edit_days');
-        if (!$this->transactionUtil->canBeEdited($id, $edit_days)) {
+        // PosInnova: a draft and an open bill are not finished: they can be opened whatever their age
+        $unfinished = Transaction::where('business_id', $business_id)->where('id', $id)->where(fn ($q) => $q->where('status', 'draft')->orWhere('is_suspend', 1))->exists();
+        if (! $unfinished && !$this->transactionUtil->canBeEdited($id, $edit_days)) {
             return back()
                 ->with('status', ['success' => 0,
                     'msg' => __('messages.transaction_edit_not_allowed', ['days' => $edit_days])]);
         }
 
         //Check if there is a open register, if no then redirect to Create Register screen.
-        if ($this->cashRegisterUtil->countOpenedRegister() == 0) {
+        if ($this->registerMissing()) {
             return redirect()->action([\App\Http\Controllers\CashRegisterController::class, 'create']);
         }
 
@@ -1818,7 +1861,8 @@ class SellPosController extends Controller
 
         $invoice_layouts = InvoiceLayout::forDropdown($business_id);
 
-        $customer_due = $this->transactionUtil->getContactDue($transaction->contact_id, $transaction->business_id, 'customer');
+        // PosInnova: on an open bill of the walk-in customer, that sum is only the other people's bills
+        $customer_due = $transaction->is_suspend && optional($transaction->contact)->is_default ? 0 : $this->transactionUtil->getContactDue($transaction->contact_id, $transaction->business_id, 'customer');
 
         $customer_due = $customer_due != 0 ? $this->transactionUtil->num_f($customer_due, true) : '';
 
@@ -1927,6 +1971,12 @@ class SellPosController extends Controller
                     : $output;
             }
 
+            // PosInnova: the same save sent again (its answer was lost on the way): it is done
+            $save_key = mb_substr(trim((string) $request->input('idempotency_key')), 0, 64);
+            if ($save_key !== '' && (int) \Cache::get('posupd:'.$business_id_for_walk_in.':'.$save_key) === (int) $id) {
+                return $this->replayedSaleResponse(Transaction::where('business_id', $business_id_for_walk_in)->findOrFail($id));
+            }
+
             // PosInnova (safety step 1): an edited sale passes the same checks as a new one
             // (customer of the business, quantities above 0, prices and discounts within bounds)
             if (! empty($input['products'])) {
@@ -1991,6 +2041,20 @@ class SellPosController extends Controller
                     return $is_direct_sale ? redirect()->back()->withInput()->with('status', $output) : $output;
                 }
 
+                // PosInnova: the sale was changed by somebody else since this page was opened: saving it would wipe their work
+                $changed_since = fn () => ! $is_direct_sale && $request->filled('pi_seen') && $request->input('pi_seen') !== \App\Utils\OpenBills::stamp(Transaction::findOrFail($id));
+                if ($changed_since()) {
+                    return ['success' => 0, 'msg' => __('openbills.e_changed')];
+                }
+
+                // PosInnova: a paid sale made a draft again is a cancelled sale: only who may delete sales
+                if ($transaction_before->type == 'sell' && $status_before == 'final' && $input['status'] == 'draft' && $transaction_before->payment_lines()->exists()
+                    && ! auth()->user()->can('sell.delete') && ! auth()->user()->can('direct_sell.delete')) {
+                    $output = ['success' => 0, 'msg' => __('openbills.e_paid_to_draft')];
+
+                    return $is_direct_sale ? redirect()->back()->withInput()->with('status', $output) : $output;
+                }
+
                 //PosInnova: an order holding a deposit stays with the customer who paid it
                 if ($request->filled('contact_id') && ($why = \App\Utils\OrderDeposits::customerBlocker($transaction_before, $request->input('contact_id')))) {
                     $output = ['success' => 0, 'msg' => $why];
@@ -2006,7 +2070,7 @@ class SellPosController extends Controller
                 }
 
                 //Check Customer credit limit
-                $is_credit_limit_exeeded = $transaction_before->type == 'sell' ? $this->transactionUtil->isCustomerCreditLimitExeeded($input, $id) : false;
+                $is_credit_limit_exeeded = $transaction_before->type == 'sell' && ! $this->onOpenBill($input) ? $this->transactionUtil->isCustomerCreditLimitExeeded($input, $id) : false;
 
                 if ($is_credit_limit_exeeded !== false) {
                     $credit_limit_amount = $this->transactionUtil->num_f($is_credit_limit_exeeded, true);
@@ -2023,7 +2087,10 @@ class SellPosController extends Controller
                 }
 
                 //Check if there is a open register, if no then redirect to Create Register screen.
-                if (!$is_direct_sale && $this->cashRegisterUtil->countOpenedRegister() == 0) {
+                if (!$is_direct_sale && $this->registerMissing($request)) {
+                    if (\App\Utils\OpenBills::on() && ! \App\Utils\OpenBills::mayPay()) {
+                        return ['success' => 0, 'msg' => __('openbills.e_pay_right')];
+                    }
                     return redirect()->action([\App\Http\Controllers\CashRegisterController::class, 'create']);
                 }
 
@@ -2038,6 +2105,8 @@ class SellPosController extends Controller
 
                 if (!empty($request->input('transaction_date'))) {
                     $input['transaction_date'] = $this->productUtil->uf_date($request->input('transaction_date'), true);
+                } elseif ($status_before == 'draft' && $input['status'] == 'final' && $transaction_before->type == 'sell') {
+                    $input['transaction_date'] = \Carbon::now(); // PosInnova: a draft paid another day is a sale of that day: the goods and the money move now
                 }
 
                 $input['commission_agent'] = !empty($request->input('commission_agent')) ? $request->input('commission_agent') : null;
@@ -2146,6 +2215,9 @@ class SellPosController extends Controller
 
                 //Begin transaction
                 \App\Utils\StockLinks::begin($input['products'], [$id]);
+                if ($changed_since()) { // looked at again now that nobody else can touch it
+                    throw new \App\Exceptions\RefusedEntry(__('openbills.e_changed'));
+                }
 
                 $transaction = $this->transactionUtil->updateSellTransaction($id, $business_id, $input, $invoice_total, $user_id);
                 // PosInnova: the delivery planned or moved on the sale: the customer told (App\Utils\Deliveries)
@@ -2224,7 +2296,16 @@ class SellPosController extends Controller
                     }
                     $input['payment'][] = $change_return;
 
-                    if (!$is_direct_sale || auth()->user()->can('sell.payments')) {
+                    if ($status_before == 'final' && $input['status'] == 'draft') {
+                        // PosInnova: a draft holds no money: what was paid is given back, the payments go (they stayed on the draft, and in the accounts)
+                        if (!$is_direct_sale) {
+                            $this->cashRegisterUtil->updateSellPayments($status_before, $transaction, []);
+                        }
+                        foreach ($transaction->payment_lines()->get() as $gone) {
+                            $gone->delete();
+                            event(new \App\Events\TransactionPaymentDeleted($gone));
+                        }
+                    } elseif (!$is_direct_sale || auth()->user()->can('sell.payments')) {
                         $raw_transaction_date = $request->input('transaction_date');
                         if (!empty($raw_transaction_date)) {
                             foreach ($input['payment'] as &$payment) {
@@ -2303,6 +2384,7 @@ class SellPosController extends Controller
                 Media::uploadMedia($business_id, $transaction, $request, 'documents');
 
                 $this->transactionUtil->activityLog($transaction, 'edited', $transaction_before);
+                \App\Utils\OpenBills::edited($transaction_before, $transaction, $user_id);
 
                 //Hospital module: a draft from a prescription that is finalised
                 //now, or edited lines, are linked to the prescription lines.
@@ -2318,6 +2400,12 @@ class SellPosController extends Controller
                 \App\Utils\Unusual::record((int) $business_id, 'sale', (string) ($transaction->invoice_no ?: $transaction->id), $unusual, $request->input('unusual_reason'));
 
                 DB::commit();
+                if ($save_key !== '') {
+                    \Cache::put('posupd:'.$business_id.':'.$save_key, (int) $id, 3600);
+                }
+                if ($transaction_before->is_suspend && $transaction->status == 'final' && ! $transaction->is_suspend) {
+                    \App\Utils\CustomerWhatsApp::afterSale($transaction); // PosInnova: a bill paid from the till page: the receipt goes now
+                }
 
                 if ($request->input('is_save_and_print') == 1) {
                     $url = $this->transactionUtil->getInvoiceUrl($id, $business_id);
@@ -2349,6 +2437,12 @@ class SellPosController extends Controller
                 }
 
                 $output = ['success' => 1, 'msg' => $msg, 'receipt' => $receipt];
+                //PosInnova: put back among the open bills: nothing to print, it is not paid
+                if ($transaction->status == 'final' && $transaction->is_suspend && ! $is_direct_sale && \App\Utils\OpenBills::on()) {
+                    $output['receipt'] = '';
+                    $output['msg'] = __('openbills.ok_open', ['bill' => \App\Utils\OpenBills::fullTitle($transaction->fresh()), 'total' => $this->transactionUtil->num_f($transaction->final_total, true)]);
+                    $output['open_bill'] = ['id' => (int) $transaction->id, 'title' => \App\Utils\OpenBills::title($transaction->fresh()), 'event' => 0, 'total' => (float) $transaction->final_total];
+                }
 
                 if (!empty($whatsapp_link)) {
                     $output['whatsapp_link'] = $whatsapp_link;
@@ -2730,6 +2824,32 @@ class SellPosController extends Controller
         );
     }
 
+    //PosInnova: an open bill is not a debt yet: the credit limit is looked at when somebody leaves without paying (OpenBills::later).
+    private function onOpenBill($input)
+    {
+        return ! empty($input['is_suspend']) && \App\Utils\OpenBills::on() && \App\Utils\OpenBills::mayUse();
+    }
+
+    //PosInnova: a register must be open to sell. A waiter who only puts orders on open bills takes no money: no register to open.
+    //($request: what is being saved; a sale that is finished always needs one.)
+    private function registerMissing($request = null)
+    {
+        $finished = $request && $request->input('status') === 'final' && ! $request->input('is_suspend');
+
+        return $this->cashRegisterUtil->countOpenedRegister() == 0
+            && ($finished || ! \App\Utils\OpenBills::on() || ! \App\Utils\OpenBills::mayUse() || \App\Utils\OpenBills::mayPay());
+    }
+
+    //PosInnova: the drafts a person sees at the till: their own, or everybody's with "View all drafts",
+    //so that one cashier can finish what another one started.
+    private function tillDrafts($query, $business_id)
+    {
+        $places = auth()->user()->permitted_locations($business_id);
+
+        return $query->when(! auth()->user()->can('draft.view_all'), fn ($q) => $q->where('transactions.created_by', auth()->user()->id))
+            ->when($places !== 'all', fn ($q) => $q->whereIn('transactions.location_id', $places));
+    }
+
     /**
      * Number of pending POS drafts for the logged-in cashier.
      * Mirrors the filters of getRecentTransactions() draft tab so the
@@ -2737,8 +2857,7 @@ class SellPosController extends Controller
      */
     private function getPosDraftCount($business_id, $sub_type = null)
     {
-        return Transaction::where('business_id', $business_id)
-            ->where('created_by', auth()->user()->id)
+        return $this->tillDrafts(Transaction::where('business_id', $business_id), $business_id)
             ->where('type', 'sell')
             ->where('is_direct_sale', 0)
             ->where('status', 'draft')
@@ -2758,9 +2877,13 @@ class SellPosController extends Controller
         $register = $this->cashRegisterUtil->getCurrentCashRegister($user_id);
 
         $query = Transaction::where('business_id', $business_id)
-            ->where('transactions.created_by', $user_id)
             ->where('transactions.type', 'sell')
             ->where('is_direct_sale', 0);
+        if ($transaction_status == 'draft') {
+            $this->tillDrafts($query, $business_id);
+        } else {
+            $query->where('transactions.created_by', $user_id);
+        }
 
         if ($transaction_status == 'final') {
             //Commented as credit sales not showing
@@ -2791,6 +2914,13 @@ class SellPosController extends Controller
         $limit = config('constants.pos_recent_transactions_display_limit', 10);
 
         $total_count = (clone $query)->distinct('transactions.id')->count('transactions.id');
+
+        //PosInnova: drafts are found by a name, a number, a table or an item, not only among the last ten
+        if ($transaction_status == 'draft') {
+            $drafts = $query->orderByDesc('transactions.updated_at')->with(['contact', 'table', 'sales_person', 'sell_lines' => fn ($q) => $q->whereNull('parent_sell_line_id')->with(['product', 'variations'])])->limit(100)->get();
+
+            return view('sale_pos.partials.draft_list', compact('drafts', 'transaction_sub_type', 'total_count'));
+        }
 
         $transactions = $query->orderBy('transactions.created_at', 'desc')
             ->groupBy('transactions.id')
@@ -2841,6 +2971,9 @@ class SellPosController extends Controller
 
                 if (!empty($receipt)) {
                     $output = ['success' => 1, 'receipt' => $receipt];
+                    if ($transaction->is_suspend && $transaction->status == 'final' && \App\Utils\OpenBills::on($business_id)) {
+                        \App\Utils\OpenBills::printed($transaction, auth()->id());
+                    }
                 }
             } catch (\Exception $e) {
                 \Log::emergency('File:' . $e->getFile() . 'Line:' . $e->getLine() . 'Message:' . $e->getMessage());

@@ -349,6 +349,12 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::get('/sells/live-check', [SellController::class, 'liveCheck']);
     Route::resource('sells', SellController::class)->except(['show']);
 
+    // PosInnova: open bills at the till (App\Utils\OpenBills)
+    Route::get('/open-bills', [\App\Http\Controllers\OpenBillController::class, 'index']);
+    Route::get('/open-bills/removed', [\App\Http\Controllers\OpenBillController::class, 'removed']);
+    Route::get('/open-bills/{id}', [\App\Http\Controllers\OpenBillController::class, 'show'])->whereNumber('id');
+    Route::post('/open-bills/{id}/{what}', [\App\Http\Controllers\OpenBillController::class, 'act'])->whereNumber('id')->whereIn('what', ['off', 'undo', 'move', 'name', 'pay', 'later', 'cancel']);
+
     Route::get('/import-sales', [ImportSalesController::class, 'index']);
     Route::post('/import-sales/preview', [ImportSalesController::class, 'preview']);
     Route::post('/import-sales', [ImportSalesController::class, 'import']);

@@ -876,6 +876,7 @@ $(document).ready(function() {
                 window.is_pos_submitting = false;
                 enable_pos_form_actions();
                 if (result.success == 1) {
+                    window.pi_draft_kept = true;
                     reset_pos_form();
                     toastr.success(result.msg);
                 } else {
@@ -3231,9 +3232,10 @@ function reset_pos_form(){
 
 	//If on edit page then redirect to Add POS page
 	if($('form#edit_pos_sell_form').length > 0){
+		//PosInnova: the 4 seconds leave time to print; a draft or a bill put back has nothing to print
 		setTimeout(function() {
 			window.location = $("input#pos_redirect_url").val();
-		}, 4000);
+		}, (window.pi_draft_kept || window.pi_bill_kept) ? 900 : 4000);
 		return true;
 	}
 	
@@ -5815,10 +5817,14 @@ function pos_sale_succeeded(result) {
         window.open(result.whatsapp_link);
     }
     //PosInnova: read the totals before the form is cleared
-    pos_display_announce_sale(result);
+    if (!result.open_bill) { //an order on an open bill is not paid: nothing to announce (open-bills.js says it)
+        pos_display_announce_sale(result);
+    }
     $(document).trigger('pi:sale-recorded', [result]);
     $('#modal_payment').modal('hide');
-    if (window.pi_resending && result.duplicate_submission) {
+    if (result.open_bill) {
+        window.pi_bill_kept = true;
+    } else if (window.pi_resending && result.duplicate_submission) {
         toastr.success(pi_net_l('sale_went_through', 'The sale went through: invoice :invoice.').replace(':invoice', result.invoice_no || ''), '', { timeOut: 8000 });
     } else {
         toastr.success(result.msg);

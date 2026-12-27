@@ -360,7 +360,7 @@ class TransactionUtil extends Util
      *   Example: ['database_trasnaction_linekey' => 'products_line_key'];
      * @return boolean/object
      */
-    public function createOrUpdateSellLines($transaction, $products, $location_id, $return_deleted = false, $status_before = null, $extra_line_parameters = [], $uf_data = true)
+    public function createOrUpdateSellLines($transaction, $products, $location_id, $return_deleted = false, $status_before = null, $extra_line_parameters = [], $uf_data = true, $add_only = false)
     {
         $lines_formatted = [];
         $modifiers_array = [];
@@ -512,7 +512,7 @@ class TransactionUtil extends Util
 
         //Delete the products removed and increment product stock.
         $deleted_lines = [];
-        if (! empty($edit_ids)) {
+        if (! empty($edit_ids) && ! $add_only) { // PosInnova: $add_only: a round put on an open bill (App\Utils\OpenBills) leaves the lines already there
             $deleted_lines = TransactionSellLine::where('transaction_id', $transaction->id)
                     ->whereNotIn('id', $edit_ids)
                     ->select('id')->get()->toArray();
@@ -1444,7 +1444,9 @@ class TransactionUtil extends Util
             $output['invoice_no_prefix'] = $il->quotation_no_prefix;
         } else {
             $output['invoice_heading'] = $il->invoice_heading;
-            if ($transaction->payment_status == 'paid' && ! empty($il->invoice_heading_paid)) {
+            if ($transaction->is_suspend && $transaction->status == 'final' && OpenBills::on($transaction->business_id)) {
+                $output['invoice_heading'] = __('openbills.paper'); // PosInnova: the bill given to the customer before paying
+            } elseif ($transaction->payment_status == 'paid' && ! empty($il->invoice_heading_paid)) {
                 $output['invoice_heading'] .= ' '.$il->invoice_heading_paid;
             } elseif (in_array($transaction->payment_status, ['due', 'partial']) && ! empty($il->invoice_heading_not_paid)) {
                 $output['invoice_heading'] .= ' '.$il->invoice_heading_not_paid;
@@ -1495,6 +1497,10 @@ class TransactionUtil extends Util
             }
 
             $lines = $transaction->sell_lines()->whereNull('parent_sell_line_id')->with($sell_line_relations)->get();
+            // PosInnova: a bill that people added to: the same drink is one line on the paper
+            if ($transaction_type == 'sell' && OpenBills::wasOpen($transaction->id)) {
+                $lines = OpenBills::grouped($lines);
+            }
 
             foreach ($lines as $key => $value) {
                 if (! empty($value->sub_unit_id)) {

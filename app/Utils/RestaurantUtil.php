@@ -91,7 +91,7 @@ class RestaurantUtil extends Util
             'contacts.name as customer_name',
             'bl.name as business_location',
             'rt.name as table_name'
-        )->with(['sell_lines'])
+        )->with(['sell_lines.product', 'sell_lines.variations'])
                 ->orderBy('created_at', 'desc')
                 ->get();
 

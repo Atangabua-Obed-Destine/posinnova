@@ -73,6 +73,12 @@
                 <span>{{ trim(preg_replace('/\s+/', ' ', auth()->user()->user_full_name)) }}</span>
             </div>
 
+            {{-- PosInnova: the bills still open (App\Utils\OpenBills), in place of the suspended sales --}}
+            @php $pi_ob_h = \App\Utils\OpenBills::on() && \App\Utils\OpenBills::mayUse(); @endphp
+            @if ($pi_ob_h)
+                <button type="button" id="view_suspended_sales" class="ob-list pi-pos-tag tw-inline-flex tw-items-center" title="@lang('openbills.title')"><i class="fas fa-receipt" aria-hidden="true"></i>&nbsp;@lang('openbills.title')<span class="ob-n"></span></button>
+            @endif
+
             {{-- PosInnova: pending drafts indicator — opens Recent Transactions on the Draft tab --}}
             @if (!empty($pos_draft_count) && (!isset($pos_settings['hide_recent_trans']) || $pos_settings['hide_recent_trans'] == 0))
                 <button type="button" id="pos_draft_indicator"
@@ -176,11 +182,13 @@
                 </button>
             @endif
 
+            @if (! $pi_ob_h)
             <button type="button" id="view_suspended_sales" title="{{ __('lang_v1.view_suspended_sales') }}"
                 class="{{ $pi_icon_btn }} btn-modal"
                 data-container=".view_modal" data-href="{{ $view_suspended_sell_url }}">
                 <i class="fa fa-pause-circle tw-text-[#F59E0B]"></i>
             </button>
+            @endif
 
             @can('view_cash_register')
                 <button type="button" id="register_details" title="{{ __('cash_register.register_details') }}"

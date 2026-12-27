@@ -19,7 +19,7 @@
     };
 </script>
 
-<div id="pi_ph" class="no-print" aria-label="@lang('sale.pos_sale')">
+<div id="pi_ph" class="no-print{{ \App\Utils\OpenBills::on() && \App\Utils\OpenBills::mayUse() ? ' pi-ph-ob' : '' }}" aria-label="@lang('sale.pos_sale')">
     {{-- ============ SELL ============ --}}
     <div class="pi-ph-sell">
         <header class="pi-ph-head">
@@ -79,7 +79,18 @@
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h2l2.4 11.2a1 1 0 0 0 1 .8h8.9a1 1 0 0 0 1-.8L20 8H6.2"/><circle cx="9" cy="20" r="1.4"/><circle cx="17" cy="20" r="1.4"/></svg>
             <span><b class="pi-ph-count"></b><small>{{ __('phonetill.view_cart') }}</small></span>
         </button>
-        <button type="button" class="pi-ph-paybtn" data-ph="pay">{{ __('phonetill.pay') }} · <span class="pi-ph-total"></span></button>
+        @if (\App\Utils\OpenBills::on() && \App\Utils\OpenBills::mayUse())
+            @if (empty($pi_ph_edit))
+                <button type="button" class="pi-ph-billbtn ob-put"><span class="ob-put-s">{{ __('openbills.put_short') }}</span></button>
+                <button type="button" class="pi-ph-listbtn ob-list">{{ __('openbills.title') }}<span class="ob-n"></span></button>
+            @elseif ($pi_ph_edit->status === 'draft' || $pi_ph_edit->is_suspend)
+                <button type="button" class="pi-ph-billbtn ob-keep">{{ __('openbills.keep') }}</button>
+            @endif
+        @endif
+        {{-- a waiter who takes no money has no payment button --}}
+        @if (! \App\Utils\OpenBills::on() || ! \App\Utils\OpenBills::mayUse() || \App\Utils\OpenBills::mayPay())
+            <button type="button" class="pi-ph-paybtn" data-ph="pay">{{ __('phonetill.pay') }}<span class="pi-ph-dot"> · </span><span class="pi-ph-total"></span></button>
+        @endif
         <div class="pi-ph-empty">{{ __('phonetill.empty_hint') }}</div>
     </div>
 

@@ -18,6 +18,9 @@
 	@endphp
 	{!! Form::open(['url' => action([\App\Http\Controllers\SellPosController::class, 'update'], [$transaction->id]), 'method' => 'post', 'id' => 'edit_pos_sell_form' ]) !!}
 	{{ method_field('PUT') }}
+	{{-- PosInnova: what this sale looked like when it was opened (refused if somebody changed it since), and one key per save --}}
+	<input type="hidden" name="pi_seen" value="{{ \App\Utils\OpenBills::stamp($transaction) }}">
+	<input type="hidden" name="idempotency_key" id="idempotency_key" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
 	{{-- Same condition as the product pane below: no pane, nothing to collapse. --}}
 	@if(empty($pos_settings['hide_product_suggestion']) && !isMobile() && empty($only_payment))
 		@include('sale_pos.partials.pos_browser_toggle')
@@ -44,7 +47,7 @@
 
 								{{-- PosInnova: pay_contact_due_modal moved outside the outer POS form (see end of section). --}}
 
-								@if(empty($pos_settings['disable_suspend']))
+								@if(empty($pos_settings['disable_suspend']) || \App\Utils\OpenBills::on())
 									@include('sale_pos.partials.suspend_note_modal')
 								@endif
 
@@ -102,6 +105,9 @@
 	<script>window.PI_NET_L = @json(__('posnet'));</script>
 	<script src="{{ asset('js/pos.js?v=' . $asset_v . filemtime(public_path('js/pos.js'))) }}"></script>
 	@include('sale_pos.partials.phone_till', ['pi_ph_edit' => $transaction, 'pi_ph_only_payment' => !empty($only_payment)])
+	@if (\App\Utils\OpenBills::on() && \App\Utils\OpenBills::mayUse())
+		@include('open_bills.till', ['ob_edit' => true, 'ob_auto_print' => $transaction->location->print_receipt_on_invoice ?? 1])
+	@endif
 	<script src="{{ asset('js/printer.js?v=' . $asset_v) }}"></script>
 	<script src="{{ asset('js/product.js?v=' . $asset_v) }}"></script>
 	<script src="{{ asset('js/opening_stock.js?v=' . $asset_v) }}"></script>

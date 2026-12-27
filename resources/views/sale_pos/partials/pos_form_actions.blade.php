@@ -71,7 +71,14 @@
                             class="fas fa-edit tw-text-[#E7A500]"></i> @lang('lang_v1.quotation')</button>
                 @endif
 
-                @if (!Gate::check('disable_suspend_sale') || auth()->user()->can('superadmin') || auth()->user()->can('admin'))
+                {{-- PosInnova: open bills take the place of "Suspend" (App\Utils\OpenBills) --}}
+                @php $pi_ob = \App\Utils\OpenBills::on() && \App\Utils\OpenBills::mayUse(); @endphp
+                @if ($pi_ob && empty($transaction))
+                    <button type="button" class="pi-act pi-act-solid pi-act-bill ob-put tw-flex no-print"><i class="fas fa-receipt" aria-hidden="true"></i> <span class="ob-put-t">@lang('openbills.put_btn')</span></button>
+                @elseif ($pi_ob && ($transaction->status === 'draft' || $transaction->is_suspend) && empty($only_payment))
+                    <button type="button" class="pi-act pi-act-solid pi-act-bill ob-keep tw-flex no-print"><i class="fas fa-receipt" aria-hidden="true"></i> @lang('openbills.keep')</button>
+                @endif
+                @if (! $pi_ob && (!Gate::check('disable_suspend_sale') || auth()->user()->can('superadmin') || auth()->user()->can('admin')))
                     @if (empty($pos_settings['disable_suspend']))
                         <button type="button"
                             class="pi-act tw-flex no-print pos-express-finalize"

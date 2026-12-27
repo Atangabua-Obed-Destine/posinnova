@@ -15,6 +15,7 @@
     </div>
 
     <div class="modal-body">
+      @include('open_bills.at_close', ['location_id' => $register_details->location_id ?? null])
       @if(auth()->user()->can('view_cash_register') && ! $pi_blind)
         @include('cash_register.payment_details')
         <hr>

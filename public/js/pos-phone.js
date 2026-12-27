@@ -136,7 +136,13 @@
         if ($drafts.length && !$drafts.hasClass('hide')) {
             $box.append($('<button type="button" class="pi-ph-info warn" data-ph="drafts"></button>').text($.trim($drafts.text()).replace(/\s+/g, ' ')));
         }
+        // open bills (public/js/open-bills.js): the bar has the button while the cart is empty
+        if (window.PI_OB && billsOpen) {
+            $box.append($('<button type="button" class="pi-ph-info pi-ph-obchip ob-list"></button>').text(window.PI_OB.l.title + ' ' + billsOpen));
+        }
     }
+    var billsOpen = 0;
+    $(document).on('pi:open-bills', function (e, n) { billsOpen = n; if (on) { info(); } });
     function buildCats() {
         var $box = $('#pi_ph_cats').empty();
         var $src = $('.main-category-div[data-value]');
@@ -658,7 +664,7 @@
         var till = [
             { k: 'recent', sel: '#recent-transactions, [data-target="#recent_transactions_modal"]', icon: 'fa-clock' },
             { k: 'drafts', sel: '#pos_draft_indicator', icon: 'fa-file' },
-            { k: 'suspended', sel: '#view_suspended_sales', icon: 'fa-pause-circle' },
+            { k: window.PI_OB ? '' : 'suspended', sel: '#view_suspended_sales', icon: window.PI_OB ? 'fa-receipt' : 'fa-pause-circle' },
             { k: 'sell_return', sel: '#return_sale', icon: 'fa-undo', fn: function () { openSheet('pi_ph_return'); setTimeout(function () { $('#pi_ph_rinv').focus(); }, 200); } },
             { k: 'expense', sel: '#add_expense', icon: 'fa-minus-circle' },
             { k: 'register', sel: '#register_details', icon: 'fa-briefcase' },
