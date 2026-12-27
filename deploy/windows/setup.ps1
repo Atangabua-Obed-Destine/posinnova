@@ -157,6 +157,8 @@ zend_extension=opcache
 opcache.enable=1
 opcache.memory_consumption=192
 opcache.max_accelerated_files=30000
+; its own cache: with another program on the same PHP version in this computer, the second one would not start
+opcache.cache_id="$r"
 memory_limit=1024M
 max_execution_time=300
 max_input_vars=5000
