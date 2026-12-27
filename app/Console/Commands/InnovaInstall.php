@@ -27,7 +27,8 @@ class InnovaInstall extends Command
         {--db-port= : Database port}
         {--db-database= : Database name, created if it does not exist}
         {--db-username= : Database user}
-        {--db-password= : Database password}';
+        {--db-password= : Database password}
+        {--no-task : Do not add the automatic task (deploy/windows/setup.ps1 makes its own)}';
 
     protected $description = 'Install I-NNOVA POS for a new client on this computer';
 
@@ -92,7 +93,9 @@ class InnovaInstall extends Command
         $this->callSilent('cache:clear');
 
         // Not fatal: the shop works without it, but nothing automatic runs (E-Ride stock, reminders, backups).
-        $this->step('Starting the automatic task (every minute)', fn () => $this->scheduleTask() || true);
+        if (! $this->option('no-task')) {
+            $this->step('Starting the automatic task (every minute)', fn () => $this->scheduleTask() || true);
+        }
 
         $link = $url.'/setup/'.InnovaSetup::issueToken();
 
