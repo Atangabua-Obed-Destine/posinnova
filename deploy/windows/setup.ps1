@@ -3,9 +3,13 @@
   with PHP) and the tunnel (cloudflared) are Windows services: they start with the computer, before anybody signs in.
   Run in PowerShell as administrator:   powershell -ExecutionPolicy Bypass -File setup.ps1 -From E:\innova-save
   -From is the folder made by save-old.ps1. It can be run again: what is done is kept.
+  A NEW business, with no old data:                   powershell -ExecutionPolicy Bypass -File setup.ps1 -New
+  It ends with a link, good for one use, where the business is named and its owner's account is made.
 #>
 param(
     [string]$From = '',
+    [switch]$New,            # a new business, no old data
+    [string]$Url = '',       # new business: the address its computers will use (this computer's own address if not given)
     [string]$Root = 'C:\innova',
     [string]$TunnelToken = '',
     [string]$Branch = 'clinic-phases-1-5',
@@ -58,6 +62,10 @@ if (-not $Rehearse) {
     if (-not $me.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { Die 'Open PowerShell with "Run as administrator", then run this again.' }
 }
 if ($Root -match '\s') { Die 'The folder must have no space in its name.' }
+if ($New -and $From) { Die 'Choose one: -From for a saved installation, -New for a new business.' }
+if (-not $New -and -not $From) { Die 'Say what to install: -From E:\innova-save for a saved installation, or -New for a new business.' }
+if ($New -and (Test-Path "$Root\data-is-in.txt")) { Die "This computer already holds a saved installation in $Root. -New is only for a computer without one." }
+if ($From -and (Test-Path "$Root\new-business.txt")) { Die "This computer was set up for a new business in $Root. A saved installation cannot be put over it." }
 if ($From -and -not (Test-Path "$From\database.sql")) { Die "No database.sql in $From." }
 if ($From -and -not (Test-Path "$From\env.txt")) { Die "No env.txt in $From (the old .env)." }
 New-Item -ItemType Directory -Force $dl, $bk, "$Root\www", "$Root\web", "$Root\logs" | Out-Null
@@ -170,7 +178,34 @@ Get-File @('https://getcomposer.org/download/latest-stable/composer.phar') "$php
 Write-Text "$php\composer.bat" "@php `"%~dp0composer.phar`" %*`r`n"
 Push-Location $app
 if (-not (Test-Path "$app\vendor\autoload.php")) { & "$php\php.exe" -d memory_limit=-1 "$php\composer.phar" install --no-dev --no-interaction --optimize-autoloader --no-scripts --quiet; Must 'Getting the libraries' }
-if (-not $From) { Write-Host "`nNo saved installation given. For a new business, now run:  cd $app ; php artisan innova:install" -ForegroundColor Yellow }
+function Get-Address { (Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -match '^(192\.168|10\.|172\.)' } | Select-Object -First 1).IPAddress }
+$link = ''
+
+if ($New) {
+    $envFile = "$app\.env"; $db = 'innova_pos'; $mark = "$Root\new-business.txt"
+    Say '5/9  Settings'
+    $dbPw = if ((Test-Path $envFile) -and (EnvOf $envFile 'DB_USERNAME') -eq 'innova' -and (EnvOf $envFile 'DB_PASSWORD')) { EnvOf $envFile 'DB_PASSWORD' } else { New-Password }
+    Sql "CREATE DATABASE IF NOT EXISTS $db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+    foreach ($h in 'localhost', '127.0.0.1') { Sql "CREATE USER IF NOT EXISTS 'innova'@'$h'; ALTER USER 'innova'@'$h' IDENTIFIED BY '$dbPw'; GRANT ALL ON $db.* TO 'innova'@'$h'" }
+    Write-Text $mark (Get-Date).ToString()
+    & "$php\php.exe" artisan package:discover --quiet; Must 'Preparing the program'
+    # Its first business is I-NNOVA's own; a second one = the client has already opened the link and works.
+    $has = Sql "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='$db' AND table_name='business'"
+    if ([int]$has -and [int](Sql "SELECT COUNT(*) FROM $db.business") -gt 1) {
+        Say '6/9  The business is already there: kept as it is'
+        & "$php\php.exe" artisan innova:update --no-pull; Must 'Updating the data'
+    } else {
+        Say '6/9  A new, empty installation (several minutes)'
+        if (-not $Url) { $ip = Get-Address; if (-not $ip) { $ip = 'localhost' }; $Url = "http://$ip$(if ($WebPort -ne 80) { ":$WebPort" })/posinnova/public" }
+        & "$php\php.exe" artisan innova:install "--url=$Url" --db-host=127.0.0.1 "--db-port=$DbPort" "--db-database=$db" --db-username=innova "--db-password=$dbPw" --no-task --no-interaction | Tee-Object -Variable out | Out-Host
+        $c = $LASTEXITCODE
+        if ($c -ne 0) { Die 'The installation did not finish (see the message above). Run this again.' }
+        $link = [regex]::Match(($out -join "`n"), 'https?://\S+/setup/[A-Za-z0-9]+').Value
+    }
+    Say '7/9  Backups'
+    foreach ($x in @(@('BACKUP_DISK', 'backups'), @('DB_DUMP_BINARY_PATH', "$r/mariadb/bin"))) { Set-EnvKey $envFile $x[0] $x[1] }
+    & "$php\php.exe" artisan config:clear --quiet
+}
 
 if ($From) {
     Say '5/9  Settings'
@@ -319,7 +354,7 @@ if ($Rehearse) { powershell -NoProfile -ExecutionPolicy Bypass -File "$Root\back
 else {
     $who = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
     $set = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Hours 1)
-    if ($From) {
+    if ($From -or $New) {
         $act = New-ScheduledTaskAction -Execute "$php\php.exe" -Argument 'artisan schedule:run' -WorkingDirectory $app
         $tr = New-ScheduledTaskTrigger -Once -At (Get-Date).Date -RepetitionInterval (New-TimeSpan -Minutes 1)
         Register-ScheduledTask 'Innova every minute' -Action $act -Trigger $tr -Principal $who -Settings $set -Force | Out-Null
@@ -367,23 +402,31 @@ Start-Sleep 3
 $script:bad = 0
 function Check($name, $ok) { if ($ok) { Write-Host "   OK    $name" -ForegroundColor Green } else { Write-Host "   NOT   $name" -ForegroundColor Red; $script:bad++ } }
 $base = "http://127.0.0.1:$WebPort/posinnova/public"
-if ($From) {
+if ($From -or $New) {
     $code = curl.exe -s -o "$Root\logs\check.html" -w '%{http_code}' -m 90 "$base/login"
     Check 'the sign-in page opens' ($code -eq '200' -and (Select-String -Path "$Root\logs\check.html" -Pattern 'type="password"' -Quiet))
-    Check "sales in the database: $(Sql "SELECT CONCAT(COUNT(*), ', the last on ', IFNULL(MAX(transaction_date), '-')) FROM $db.transactions WHERE type='sell'")" $true
+    if ($From) { Check "sales in the database: $(Sql "SELECT CONCAT(COUNT(*), ', the last on ', IFNULL(MAX(transaction_date), '-')) FROM $db.transactions WHERE type='sell'")" $true }
 }
 Check 'the settings cannot be read from outside' ((curl.exe -s -o NUL -w '%{http_code}' "http://127.0.0.1:$WebPort/posinnova/.env") -in '403', '404')
 if (-not $Rehearse) {
-    foreach ($s in 'InnovaDB', 'InnovaWeb', 'Cloudflared') { $v = Get-Service $s -ErrorAction SilentlyContinue; Check "$s runs and starts with Windows" ($v -and $v.Status -eq 'Running' -and $v.StartType -eq 'Automatic') }
+    foreach ($s in 'InnovaDB', 'InnovaWeb', 'Cloudflared') {
+        if ($s -eq 'Cloudflared' -and $New -and -not (Get-Service $s -ErrorAction SilentlyContinue)) { Write-Host '   --    no tunnel yet: works inside the business only' -ForegroundColor Yellow; continue }
+        $v = Get-Service $s -ErrorAction SilentlyContinue; Check "$s runs and starts with Windows" ($v -and $v.Status -eq 'Running' -and $v.StartType -eq 'Automatic')
+    }
     if (Get-Service Cloudflared -ErrorAction SilentlyContinue) {
         $route = $false
         foreach ($i in 1..10) { foreach ($m in 20241..20245) { if ((curl.exe -s -m 3 "http://127.0.0.1:$m/config") -match '"service":"https?://') { $route = $true } }; if ($route) { break }; Start-Sleep 2 }
         Check 'the tunnel leads visitors to this system' $route
     }
-    if ($From) { foreach ($i in 1..30) { if (@(Get-ChildItem $bk -Filter *.zip).Count) { break }; Start-Sleep 2 }; Check 'a backup was made' (@(Get-ChildItem $bk -Filter *.zip).Count -gt 0) }
-    $ip = (Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -match '^(192\.168|10\.|172\.)' } | Select-Object -First 1).IPAddress
+    if ($From -or $New) { foreach ($i in 1..30) { if (@(Get-ChildItem $bk -Filter *.zip).Count) { break }; Start-Sleep 2 }; Check 'a backup was made' (@(Get-ChildItem $bk -Filter *.zip).Count -gt 0) }
+    $ip = Get-Address
     Write-Host "`n   In the shop:  http://$ip/posinnova/public"
 }
-if ($From) { Write-Host "   Address in the settings:  $(EnvOf "$app\.env" 'APP_URL')" }
+if ($From -or $New) { Write-Host "   Address in the settings:  $(EnvOf "$app\.env" 'APP_URL')" }
+if ($link) {
+    Write-Host "`nLAST STEP: open this link in the browser of this computer, name the business and make its owner's account." -ForegroundColor Cyan
+    Write-Host "   $link"
+    Write-Host '   It works once, for 7 days. Lost? Run this again: it gives a new one.'
+}
 if ($script:bad) { Write-Host "`n$($script:bad) thing(s) to look at, above. Send a photo of this screen to support." -ForegroundColor Yellow; exit 1 }
 Write-Host "`nREADY. Restart the computer once and check that it all comes back by itself." -ForegroundColor Green
