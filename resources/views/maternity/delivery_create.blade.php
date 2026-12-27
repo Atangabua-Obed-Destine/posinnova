@@ -15,6 +15,8 @@
             <p class="alert alert-info" id="delivery_from_labour"><i class="fa fa-baby"></i> {{ __('labour.from_watch', ['ref' => $labour_watch->ref_no]) }}</p>
         @endif
 
+        @include('maternity.caesarean.on_birth_form')
+
         @component('components.widget', ['class' => 'box-solid', 'title' => __('lang_v1.delivery_details')])
             <div class="row">
                 <div class="col-sm-6">
@@ -33,13 +35,19 @@
                 <div class="col-sm-3">
                     <div class="form-group">
                         {!! Form::label('delivery_date', __('lang_v1.delivery_date') . ':*') !!}
+                        @if (! empty($cs) && $cs->status === 'completed')
+                            {{-- PosInnova: written after the caesarean: the minute is asked, never guessed --}}
+                            {!! Form::input('datetime-local', 'delivery_date', null, ['class' => 'form-control', 'required']) !!}
+                            <p class="help-block">@lang('caesar.form_time')</p>
+                        @else
                         {!! Form::text('delivery_date', \Carbon::now()->format('Y-m-d H:i'), ['class' => 'form-control', 'required']) !!}
+                        @endif
                     </div>
                 </div>
                 <div class="col-sm-3">
                     <div class="form-group">
                         {!! Form::label('delivery_type', __('lang_v1.delivery_type') . ':*') !!}
-                        {!! Form::select('delivery_type', ['normal' => __('lang_v1.delivery_type_normal'), 'cs' => __('lang_v1.delivery_type_cs'), 'forceps' => __('lang_v1.delivery_type_forceps'), 'vacuum' => __('lang_v1.delivery_type_vacuum'), 'breech' => __('lang_v1.delivery_type_breech')], 'normal', ['class' => 'form-control select2', 'required']) !!}
+                        {!! Form::select('delivery_type', ! empty($cs) ? ['cs' => __('lang_v1.delivery_type_cs')] : ['normal' => __('lang_v1.delivery_type_normal'), 'cs' => __('lang_v1.delivery_type_cs'), 'forceps' => __('lang_v1.delivery_type_forceps'), 'vacuum' => __('lang_v1.delivery_type_vacuum'), 'breech' => __('lang_v1.delivery_type_breech')], ! empty($cs) ? 'cs' : 'normal', ['class' => 'form-control select2', 'required']) !!}
                     </div>
                 </div>
                 <div class="col-sm-3">

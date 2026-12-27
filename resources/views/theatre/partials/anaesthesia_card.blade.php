@@ -39,7 +39,7 @@
     @endif
     @if ($an_wait)
         <div style="border-top:1px solid #eef2f6;margin-top:10px;padding-top:10px" id="th_advice"><b>@lang('oppre.advice')</b>
-            @if ($an_f)<div>{{ __('oppre.p_food', ['time' => $P::at($an_f['food'])]) }}</div>@if ($an_f['milk'])<div>{{ __('oppre.p_milk', ['time' => $P::at($an_f['milk'])]) }}</div>@endif<div>{{ __('oppre.p_water', ['time' => $P::at($an_f['water'])]) }}</div>@else<div>@lang('oppre.p_local')</div>@endif
+            @if ($an_f)@foreach ($P::fastingWords($an_f) as $an_l)<div>{{ $an_l }}</div>@endforeach @else<div>@lang('oppre.p_local')</div>@endif
             <div class="th-bar" style="margin:10px 0 0"><a href="{{ url('theatre/' . $b->id . '/before/paper') }}" target="_blank" class="btn btn-default btn-sm" id="th_adv_print"><i class="fas fa-print" aria-hidden="true"></i> @lang('oppre.advice_print')</a>
                 @if (optional($b->patient)->mobile)<a href="{{ url('theatre/' . $b->id . '/before/send') }}" target="_blank" rel="noopener" class="btn btn-default btn-sm" id="th_adv_wa"><i class="fab fa-whatsapp" aria-hidden="true" style="color:#15803d"></i> @lang('oppre.advice_wa')</a>@endif</div></div>
     @endif

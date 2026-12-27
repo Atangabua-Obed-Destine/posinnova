@@ -7,6 +7,7 @@
         </div>
         <div class="modal-body">
             @include('theatre.partials.procedure_fields')
+            @include('theatre.partials.procedure_cs')
             <div class="form-group">
                 <label>{!! Form::checkbox('is_active', 1, $procedure->is_active, ['class' => 'input-icheck']) !!} @lang('lang_v1.is_active')</label>
             </div>

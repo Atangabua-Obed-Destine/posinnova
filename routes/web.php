@@ -1231,6 +1231,12 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
         Route::get('{id}/print', 'printChart')->whereNumber('id');
         Route::post('settings', 'settings');
     });
+    // PosInnova maternity: caesareans, from the labour ward to the baby (App\Utils\CaesareanCare)
+    Route::get('caesareans', [\App\Http\Controllers\CaesareanController::class, 'index']);
+    Route::get('caesareans/new', [\App\Http\Controllers\CaesareanController::class, 'create']);
+    Route::post('caesareans', [\App\Http\Controllers\CaesareanController::class, 'store']);
+    Route::post('caesareans/{id}/back', [\App\Http\Controllers\CaesareanController::class, 'back'])->whereNumber('id');
+    Route::post('theatre/{id}/caesarean', [\App\Http\Controllers\CaesareanController::class, 'explain'])->whereNumber('id');
     // PosInnova maternity: a newborn helped to breathe at birth
     Route::controller(\App\Http\Controllers\NewbornResusController::class)->prefix('newborn-resus')->group(function () {
         Route::get('/', 'index');

@@ -110,8 +110,19 @@ class DeliveryController extends Controller
         } elseif ($request->filled('contact_id')) {
             $mother = Contact::where('business_id', $business_id)->onlyPatients()->with('patientDetails')->find($request->input('contact_id'));
         }
+        // PosInnova: written from the caesarean (App\Utils\CaesareanCare): the mother and the kind of birth are known,
+        // and the operation is already on her bill
+        $Cs = \App\Utils\CaesareanCare::class;
+        $cs = $Cs::forBirth($business_id, $request->input('theatre_booking_id'));
+        $cs_found = null;
+        if ($cs) {
+            $mother = $cs->patient;
+            $antenatal_record = $antenatal_record && (int) $antenatal_record->contact_id === (int) $mother->id ? $antenatal_record : null;
+        } elseif ($mother) {
+            $cs_found = $Cs::waitingBirth($business_id, $mother->id);
+        }
 
-        $default_fee = \App\Business::where('id', $business_id)->value('consultation_fee') ?: 0;
+        $default_fee = $cs ? '' : (\App\Business::where('id', $business_id)->value('consultation_fee') ?: 0);
 
         // PosInnova: her labour watched on the partograph (App\Utils\Partograph)
         $labour_watch = $mother && \App\Utils\Partograph::ready() ? \App\LabourWatch::where('business_id', $business_id)->where('contact_id', $mother->id)->where('status', 'open')->first() : null;
@@ -121,7 +132,7 @@ class DeliveryController extends Controller
         $cupboard = \App\Utils\Partograph::cupboard($ward);
         $in_care = $ward && (! $mother || \App\Utils\WardStock::careOf($business_id, $mother->id));
 
-        return view('maternity.delivery_create')->with(compact('mother', 'antenatal_record', 'default_fee', 'labour_watch', 'ward', 'cupboard', 'in_care'));
+        return view('maternity.delivery_create')->with(compact('mother', 'antenatal_record', 'default_fee', 'labour_watch', 'ward', 'cupboard', 'in_care', 'cs', 'cs_found'));
     }
 
     public function store(Request $request)
@@ -149,6 +160,12 @@ class DeliveryController extends Controller
             $antenatal_record_id = null;
             $refused = $this->deliveryRefusal($request, $business_id, $mother, $antenatal_record_id);
             if ($refused) {
+                return redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => $refused]);
+            }
+
+            // PosInnova: the caesarean this birth belongs to: the one it is written from, or hers of these days
+            $cs = null;
+            if ($refused = $this->operationOf($request, $business_id, $mother, $cs)) {
                 return redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => $refused]);
             }
 
@@ -190,7 +207,7 @@ class DeliveryController extends Controller
                 'notes' => $request->input('notes') ?: null,
                 'fee' => $request->filled('fee') ? $this->commonUtil->num_uf($request->input('fee')) : 0,
                 'created_by' => $request->session()->get('user.id'),
-            ]);
+            ] + ($cs ? ['theatre_booking_id' => $cs->id] : []));
 
             // PosInnova: the third stage (oxytocin within a minute), and the items out of the cupboard on her bill
             if (\Illuminate\Support\Facades\Schema::hasColumn('delivery_records', 'uterotonic')) {
@@ -246,6 +263,9 @@ class DeliveryController extends Controller
             DB::commit();
 
             $output = ['success' => true, 'msg' => __('lang_v1.delivery_recorded_success')];
+            if ($cs && ! $request->filled('theatre_booking_id')) { // tied by itself: said, and the money looked at
+                $output['msg'] = rtrim($output['msg'], '. ').'. '.__('caesar.linked', ['time' => $cs->started_at->format('d/m H:i')]).($delivery->fee > 0 ? ' '.__('caesar.linked_fee') : '');
+            }
             // the baby needed help to breathe: the resuscitation record next (unless already written)
             if ($request->boolean('needed_help') && $baby_outcome !== 'stillbirth_macerated' && \App\Utils\NewbornResus::ready() && ! \App\Utils\NewbornResus::forDelivery($delivery->id)) {
                 return redirect()->to(url('newborn-resus/create?delivery='.$delivery->id))->with('status', ['success' => true, 'msg' => rtrim(__('lang_v1.delivery_recorded_success'), '. ').'. '.__('resus.now_write')]);
@@ -433,6 +453,34 @@ class DeliveryController extends Controller
         if ($request->filled('admission_id')
             && ! \App\Admission::forBusiness($business_id)->where('contact_id', $mother->id)->where('id', $request->input('admission_id'))->exists()) {
             return __('checks.admission_not_of_mother');
+        }
+
+        return null;
+    }
+
+    /** PosInnova: why this birth cannot be of this caesarean, or null; $cs: the operation it belongs to (App\Utils\CaesareanCare). */
+    private function operationOf(Request $request, $business_id, Contact $mother, &$cs): ?string
+    {
+        $C = \App\Utils\CaesareanCare::class;
+        $at = \App\Utils\ClinicalChecks::when($request->input('delivery_date')) ?: null;
+        if (! $request->filled('theatre_booking_id')) {
+            $cs = $request->input('delivery_type') === 'cs' ? $C::waitingBirth($business_id, $mother->id, $at) : null;
+
+            return null;
+        }
+        $cs = $C::forBirth($business_id, $request->input('theatre_booking_id'));
+        if (! $cs) {
+            return __('caesar.e_operation');
+        }
+        if ((int) $cs->contact_id !== (int) $mother->id) {
+            return __('caesar.e_mother');
+        }
+        if ($r = $C::timeRefusal($cs, $at)) {
+            return $r;
+        }
+        $had = $C::births($cs);
+        if ($had->isNotEmpty() && ! $request->boolean('another_baby')) { // the nurse and the midwife both write it
+            return __('caesar.e_already', ['list' => $C::babies($had)]);
         }
 
         return null;

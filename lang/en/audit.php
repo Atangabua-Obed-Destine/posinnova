@@ -447,6 +447,7 @@ return [
     'n_restable' => 'Table',
     'n_setting' => 'Diocesan console',
     'n_theatrebooking' => 'Operation',
+    'n_caesarean' => 'Caesarean',
     'n_surgeryask' => 'Operation asked for', 'n_anaesthesiavisit' => 'Visit of the anaesthetist',
     'n_theatrekitline' => 'Item of the kit of an operation', 'n_theatreestimate' => 'Estimate of an operation', 'n_theatremoney' => 'Deposit of an operation', 'n_procedurekit' => 'Kit of an operation of the list',
     'n_staffshare' => 'Share of an operation', 'n_staffsharepay' => 'Payment of a share of an operation', 'n_staffsharerule' => 'Rule of the shares of operations',

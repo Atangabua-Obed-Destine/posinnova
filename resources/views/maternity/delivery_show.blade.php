@@ -19,7 +19,7 @@
                     {{ __('lang_v1.delivery_type_' . $d->delivery_type) }} · {{ @format_datetime($d->delivery_date) }}
                 </p>
             </div>
-            <div class="tw-flex tw-items-center tw-gap-2">
+            <div class="tw-flex tw-flex-wrap tw-items-center tw-gap-2">
             {{-- PosInnova: care after the birth (App\Utils\Postnatal) --}}
             @if (\App\Utils\Postnatal::on($d->business_id) && \App\Utils\Postnatal::mayView(auth()->user()))
                 <a href="{{ url('postnatal/' . $d->id) }}" id="del_pnc_btn" class="tw-dw-btn tw-dw-btn-sm tw-bg-indigo-600 tw-text-white tw-border-none"><i class="fas fa-baby"></i> @lang('postnatal.care_after')</a>
@@ -47,6 +47,7 @@
                     <tr><th width="45%">@lang('lang_v1.mother')</th><td>{{ optional($d->mother)->name }}</td></tr>
                     <tr><th>@lang('lang_v1.delivery_date')</th><td>{{ @format_datetime($d->delivery_date) }}</td></tr>
                     <tr><th>@lang('lang_v1.delivery_type')</th><td>{{ __('lang_v1.delivery_type_' . $d->delivery_type) }}</td></tr>
+                    @include('maternity.caesarean.on_birth')
                     <tr><th>@lang('lang_v1.attended_by')</th><td>{{ optional($d->attendedBy)->user_full_name ?? '-' }}</td></tr>
                     <tr><th>@lang('lang_v1.complications')</th><td style="white-space:pre-line;">{{ $d->complications ?: '-' }}</td></tr>
                     @if ($d->notes)

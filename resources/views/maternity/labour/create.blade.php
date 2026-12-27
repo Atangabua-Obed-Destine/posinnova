@@ -25,6 +25,7 @@
                     <select name="contact_id" id="lbr_mother" class="form-control" required style="width:100%"></select>
                 @endif
                 @if ($anc)<p class="help-block">{{ __('labour.from_anc', ['ref' => $anc->ref_no]) }}</p>@endif
+                @if ($mother && ($cs_was = \App\Utils\CaesareanCare::previousWords($mother->business_id, $mother->id)))<p class="lb-bad" id="lbr_cs_before"><i class="fa fa-exclamation-triangle"></i> {{ $cs_was }} @lang('caesar.previous_h')</p>@endif
             </div>
             <div class="row">
                 <div class="col-xs-4 form-group">

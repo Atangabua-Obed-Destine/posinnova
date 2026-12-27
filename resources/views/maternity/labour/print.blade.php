@@ -23,6 +23,8 @@
             $w->membranes_at ? __('labour.waters_broken', ['time' => $w->membranes_at->format('d/m H:i')]) : __('labour.waters_intact'),
             __('labour.doctor', ['name' => $w->doctor ? trim($w->doctor->user_full_name) : '—'])])->filter()->map(fn ($s) => ' · ' . $s)->implode('') }}</p>
     @if ($w->risks)<p style="margin:4px 0"><b>{{ __('labour.risks', ['what' => $w->risks]) }}</b></p>@endif
+    @if ($cs_was = \App\Utils\CaesareanCare::previousWords($w->business_id, $w->contact_id, $w->started_at))<p style="margin:4px 0"><b>{{ $cs_was }}</b></p>@endif
+    @if (\App\Utils\CaesareanCare::ready() && ($cs_c = \App\Caesarean::forBusiness($w->business_id)->where('labour_watch_id', $w->id)->whereNull('cancelled_at')->latest('id')->first()))<p style="margin:4px 0"><b>{{ __('caesar.name') }}</b> · {{ __('caesar.decided') }} {{ $cs_c->decided_at->format('d/m H:i') }} · {{ \App\Utils\CaesareanCare::why($cs_c) }}</p>@endif
     @if ($alg['list'])<div class="alg">{{ __('medchart.paper_allergy', ['list' => implode(', ', $alg['list'])]) }}</div>@endif
     @if ($w->status !== 'open')
         <p style="margin:4px 0"><b>@lang('labour.status_' . $w->status)</b> {{ optional($w->ended_at)->format('d/m/Y H:i') }} @if ($w->end_reason)— {{ $w->end_reason }}@endif</p>

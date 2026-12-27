@@ -64,6 +64,8 @@ class ClinicActivity
         // PosInnova: labour checks due now or late on the labour ward (App\Utils\Partograph)
         $src['labour'] = $works && Partograph::mayRecord($user) && Partograph::on($business_id);
 
+        $src['csbirth'] = $works && Partograph::mayRecord($user) && CaesareanCare::on($business_id);
+
         // PosInnova: mothers and babies after the birth: checks due in the first day, visits missed (App\Utils\Postnatal)
         $src['postnatal'] = $works && Postnatal::mayRecord($user) && Postnatal::on($business_id);
         // PosInnova: family planning clients late, implants/IUDs to take out (App\Utils\FamilyPlanning)
@@ -126,6 +128,14 @@ class ClinicActivity
                 'key' => $l['key'], 'kind' => 'labour', 'group' => 'now', 'id' => $l['key'], 'icon' => 'fa-baby', 'color' => ($l['late'] || $l['danger']) ? '#b42318' : '#b54708',
                 'title' => implode(' · ', array_filter([trans_choice('labour.bubble', $l['due'], ['count' => $l['due']]), $l['late'] ? __('labour.bubble_late', ['n' => $l['late']]) : null])),
                 'sub' => $l['names'], 'action' => 'link', 'label' => __('labour.act_open'), 'url' => $l['url'], 'peek' => __('labour.act_peek'),
+            ];
+        }
+        // PosInnova: a caesarean finished, and no birth written (App\Utils\CaesareanCare)
+        if (! empty($src['csbirth']) && ($l = CaesareanCare::forMidwife($business_id))) {
+            $items[] = [
+                'key' => 'csbirth', 'kind' => 'labour', 'group' => 'now', 'id' => 'csbirth', 'icon' => 'fa-baby', 'color' => '#b42318',
+                'title' => trans_choice('caesar.bubble', $l['count'], ['count' => $l['count']]), 'sub' => $l['names'],
+                'action' => 'link', 'label' => __('caesar.act_open'), 'url' => $l['url'], 'peek' => __('caesar.act_peek'),
             ];
         }
         if (! empty($src['postnatal'])) {

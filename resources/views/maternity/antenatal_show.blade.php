@@ -22,6 +22,10 @@
                 </p>
             </div>
             <div class="tw-flex tw-items-center tw-gap-2">
+                {{-- PosInnova: a caesarean to plan (App\Utils\CaesareanCare) --}}
+                @if($r->status == 'active' && \App\Utils\CaesareanCare::on($r->business_id) && \App\Utils\CaesareanCare::mayDecide(auth()->user()) && ! \App\Utils\CaesareanCare::live($r->business_id, $r->contact_id))
+                    <a href="{{ url('caesareans/new') . '?antenatal_record_id=' . $r->id }}" id="anc_cs_btn" class="tw-dw-btn tw-dw-btn-sm tw-dw-btn-outline"><i class="fas fa-procedures"></i> @lang('caesar.need_plan')</a>
+                @endif
                 {{-- PosInnova: her labour on the partograph (App\Utils\Partograph) --}}
                 @if($r->status == 'active' && \App\Utils\Partograph::on($r->business_id) && \App\Utils\Partograph::mayRecord(auth()->user()))
                     @php $lw = \App\LabourWatch::where('business_id', $r->business_id)->where('contact_id', $r->contact_id)->where('status', 'open')->first(); @endphp

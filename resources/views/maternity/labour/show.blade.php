@@ -53,6 +53,7 @@
                 @endif
             </p>
         @endif
+        @include('maternity.caesarean.on_labour')
         @if ($cx)
             <p class="lb-meta"><b>{{ __('labour.cervix_v', ['cm' => $P::cm($cx->dilatation)]) }}</b> ({{ $cx->observed_at->format('H:i') }})
                 @if ($place)<span class="lb-place {{ $place }}">@lang('labour.place_' . $place)</span>@endif</p>
@@ -73,7 +74,10 @@
         <div class="lb-btns">
             @if ($open && $rec)
                 <a class="btn btn-primary" id="lbr_check_btn" href="{{ url('labour/' . $w->id . '/check') }}"><i class="fa fa-pencil-alt"></i> @lang('labour.record_check')</a>
-                <a class="btn btn-success" id="lbr_birth_btn" href="{{ url('deliveries/create') . '?' . http_build_query(['contact_id' => $w->contact_id, 'antenatal_record_id' => $w->antenatal_record_id, 'labour_watch_id' => $w->id]) }}"><i class="fa fa-baby"></i> @lang('labour.record_birth')</a>
+                <a class="btn btn-success" id="lbr_birth_btn" href="{{ url('deliveries/create') . '?' . http_build_query(['contact_id' => $w->contact_id, 'antenatal_record_id' => $w->antenatal_record_id, 'labour_watch_id' => $w->id] + (($cs_op = \App\Utils\CaesareanCare::operation($w)) ? ['theatre_booking_id' => $cs_op->id] : [])) }}"><i class="fa fa-baby"></i> @lang('labour.record_birth')</a>
+                @if (\App\Utils\CaesareanCare::on($w->business_id) && ! $cs_op && ! \App\Utils\CaesareanCare::live($w->business_id, $w->contact_id))
+                    <a class="btn btn-danger" id="lbr_cs_btn" href="{{ url('caesareans/new') . '?labour_watch_id=' . $w->id }}"><i class="fa fa-procedures"></i> @lang('caesar.need')</a>
+                @endif
             @endif
             <a class="btn btn-default" id="lbr_print_btn" href="{{ url('labour/' . $w->id . '/print') }}" target="_blank"><i class="fa fa-print"></i> @lang('labour.print')</a>
             <a class="btn btn-default" href="{{ url('labour') }}"><i class="fa fa-arrow-left"></i> @lang('labour.title')</a>

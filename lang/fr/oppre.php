@@ -194,6 +194,8 @@ return [
     'p_day' => 'Jour et heure',
     'p_come' => 'Venez à l\'hôpital le :time.',
     'p_food' => 'Ne rien manger après le :time.',
+    'p_food_now' => 'Ne plus rien manger à partir de maintenant.',
+    'p_nothing_now' => 'Ne plus rien manger ni boire à partir de maintenant.',
     'p_milk' => 'Lait maternel jusqu\'au :time.',
     'p_water' => 'Eau claire seulement jusqu\'au :time, puis plus rien.',
     'p_local' => 'Vous pouvez manger légèrement avant.',

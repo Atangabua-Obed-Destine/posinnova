@@ -117,6 +117,9 @@
                 </div>
             @endforeach
 
+            {{-- a caesarean: why, and the birth (App\Utils\CaesareanCare) --}}
+            @if ($b->status !== 'cancelled' && \App\Utils\CaesareanCare::is($b))@include('theatre.partials.birth_card')@endif
+
             {{-- the anaesthesia chart --}}
             @if ($S::takesReadings($b) || $b->readings->isNotEmpty())
                 <div class="th-card" id="th_readings">

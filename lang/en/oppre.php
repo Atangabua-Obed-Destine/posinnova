@@ -194,6 +194,8 @@ return [
     'p_day' => 'Day and time',
     'p_come' => 'Come to the hospital on :time.',
     'p_food' => 'Nothing to eat after :time.',
+    'p_food_now' => 'Nothing to eat from now on.',
+    'p_nothing_now' => 'Nothing to eat or drink from now on.',
     'p_milk' => 'Breast milk until :time.',
     'p_water' => 'Clear water only until :time, then nothing at all.',
     'p_local' => 'You may eat a light meal before.',

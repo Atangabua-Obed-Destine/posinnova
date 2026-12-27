@@ -122,7 +122,7 @@ class TheatreController extends Controller
                 'anaesthesia_fee' => $request->filled('anaesthesia_fee') ? $request->input('anaesthesia_fee') : 0,
                 'is_active' => 1,
                 'created_by' => $request->session()->get('user.id'),
-            ]);
+            ] + $this->caesarean($request, $validated['name'], true));
 
             $output = ['success' => true, 'msg' => __('lang_v1.procedure_added_success')];
         } catch (\Illuminate\Validation\ValidationException $e) {
@@ -133,6 +133,14 @@ class TheatreController extends Controller
         }
 
         return $output;
+    }
+
+    /** PosInnova: is this operation a caesarean? As ticked; a new one named so is one (App\Utils\CaesareanCare). */
+    private function caesarean(Request $request, $name, $new = false): array
+    {
+        $C = \App\Utils\CaesareanCare::class;
+
+        return $C::ready() && $request->has('cs_asked') ? ['is_caesarean' => $request->boolean('is_caesarean') || ($new && $C::looksLike($name)) ? 1 : 0] : [];
     }
 
     public function editProcedure($id)
@@ -178,7 +186,7 @@ class TheatreController extends Controller
                 'fee' => $request->filled('fee') ? $request->input('fee') : 0,
                 'anaesthesia_fee' => $request->filled('anaesthesia_fee') ? $request->input('anaesthesia_fee') : 0,
                 'is_active' => $request->has('is_active') ? 1 : 0,
-            ]);
+            ] + $this->caesarean($request, $validated['name']));
             $procedure->save();
 
             $output = ['success' => true, 'msg' => __('lang_v1.procedure_updated_success')];

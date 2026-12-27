@@ -58,6 +58,13 @@ class TheatreSafety
         ],
     ];
 
+    /** More questions for a caesarean (App\Utils\CaesareanCare). */
+    const CS_ITEMS = [
+        'ready' => ['baby' => [['yes', 'no'], 1]],
+        'time_out' => ['baby' => [['yes', 'no'], 1], 'oxytocin' => [['yes', 'no'], 0]],
+        'sign_out' => ['womb' => [['yes', 'no'], 1]],
+    ];
+
     /** Answers that say something is not right. */
     const BAD = ['no', 'not_ready', 'problem'];
 
@@ -149,6 +156,9 @@ class TheatreSafety
         }
         if ($step === 'sign_in' && $b->anaesthesia === 'local') {
             unset($items['machine'], $items['airway']);
+        }
+        if (isset(self::CS_ITEMS[$step]) && CaesareanCare::is($b)) {
+            $items += self::CS_ITEMS[$step];
         }
 
         return $items;
@@ -968,7 +978,7 @@ class TheatreSafety
             $what = [];
             foreach ($b->checks as $c) {
                 if ($c->why_anyway) {
-                    $bad = collect((array) $c->answers)->filter(fn ($a, $i) => in_array($a, self::BAD, true) && ! empty(self::ITEMS[$c->step][$i][1]))->keys()->map(fn ($i) => __('theatre.b_'.$c->step.'_'.$i))->implode(', ');
+                    $bad = collect((array) $c->answers)->filter(fn ($a, $i) => in_array($a, self::BAD, true) && ! empty((self::ITEMS[$c->step][$i] ?? self::CS_ITEMS[$c->step][$i] ?? [0, 0])[1]))->keys()->map(fn ($i) => __('theatre.b_'.$c->step.'_'.$i))->implode(', ');
                     $what[] = ($c->skipped ? __('theatre.w_skipped', ['step' => __('theatre.s_'.$c->step)]) : ($bad ?: __($c->step === 'sign_in' ? 'theatre.w_no_consent' : 'theatre.s_'.$c->step))).': '.$c->why_anyway;
                 }
                 if (($c->notes['equipment'] ?? null) && ($c->answers['equipment'] ?? '') === 'problem') {

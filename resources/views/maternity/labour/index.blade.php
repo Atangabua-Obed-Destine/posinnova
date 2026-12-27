@@ -13,6 +13,7 @@
         <p><a class="btn btn-primary btn-lg" href="{{ url('labour/create') }}" id="lbr_start"><i class="fa fa-plus"></i> @lang('labour.start')</a>
             @if (\App\Utils\NewbornResus::on((int) session('user.business_id')))<a class="btn btn-default btn-lg" href="{{ url('newborn-resus') }}" id="lbr_resus_list"><i class="fa fa-baby"></i> @lang('resus.menu')</a>@endif</p>
     @endif
+    @if (\App\Utils\CaesareanCare::on((int) session('user.business_id')) && \App\Utils\CaesareanCare::maySee())<p><a class="btn btn-default" href="{{ url('caesareans') }}" id="lbr_cs_list"><i class="fa fa-procedures"></i> @lang('caesar.title')</a></p>@endif
     <p class="text-muted">@lang('labour.board_hint')</p>
 
     @forelse ($board as $b)
@@ -40,6 +41,7 @@
                 @if ($b->fhr) · @lang('labour.ax_fhr') <b>{{ $b->fhr->fhr }}</b> ({{ $b->fhr->observed_at->format('H:i') }})@endif
                 @if ($b->w->doctor) · {{ __('labour.doctor', ['name' => trim($b->w->doctor->user_full_name)]) }}@endif
             </p>
+            @include('maternity.caesarean.on_labour', ['w' => $b->w, 'short' => true])
             @if ($b->signs)
                 <ul class="lb-signs">
                     @foreach ($b->signs as $s)<li class="{{ $s['level'] }}"><i class="fa fa-exclamation-triangle"></i> {{ $s['text'] }}</li>@endforeach

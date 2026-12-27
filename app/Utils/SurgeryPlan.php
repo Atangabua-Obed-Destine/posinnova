@@ -224,6 +224,7 @@ class SurgeryPlan
         }
         $was = $a->theatre_booking_id;
         $a->update(['status' => 'booked', 'theatre_booking_id' => $b->id, 'waiting' => null, 'waiting_note' => null, 'call_on' => null, 'closed_at' => now(), 'closed_by' => $user_id]);
+        CaesareanCare::booked($b, $a, $was); // asked by the labour ward: the decision is tied to the operation
         // seen before the day was chosen, or for the day that was cancelled (another operation: self::state asks for a new visit)
         AnaesthesiaVisit::forBusiness($b->business_id)->where('contact_id', $b->contact_id)
             ->where(fn ($q) => $q->where('surgery_ask_id', $a->id)->when($was, fn ($w) => $w->orWhere('theatre_booking_id', $was)))->get()->each->update(['theatre_booking_id' => $b->id, 'surgery_ask_id' => $a->id]);
@@ -585,6 +586,20 @@ class SurgeryPlan
             'milk' => $dob && Carbon::parse($dob)->gt(now()->subYears(2)) ? $b->scheduled_at->copy()->subHours(min($food, max($water, 4))) : null];
     }
 
+    /** The same in words for the patient; an hour already past (an emergency) becomes "from now on". */
+    public static function fastingWords(array $f): array
+    {
+        if ($f['water']->isPast()) {
+            return [__('oppre.p_nothing_now')];
+        }
+
+        return array_values(array_filter([
+            $f['food']->isPast() ? __('oppre.p_food_now') : __('oppre.p_food', ['time' => self::at($f['food'])]),
+            $f['milk'] && $f['milk']->isFuture() ? __('oppre.p_milk', ['time' => self::at($f['milk'])]) : null,
+            __('oppre.p_water', ['time' => self::at($f['water'])]),
+        ]));
+    }
+
     /** "Monday 28 December, 02:00" */
     public static function at(Carbon $t): string
     {
@@ -597,15 +612,11 @@ class SurgeryPlan
         $out = [];
         $inside = (bool) WardCare::activeAdmission($b->business_id, $b->contact_id);
         $arrive = max(0, (int) ClinicSettings::get($b->business_id, 'anv_arrive'));
-        if (! $inside) {
+        if (! $inside && $b->scheduled_at->copy()->subHours($arrive)->isFuture()) {
             $out[] = __('oppre.p_come', ['time' => self::at($b->scheduled_at->copy()->subHours($arrive))]);
         }
         if ($f = self::fasting($b)) {
-            $out[] = __('oppre.p_food', ['time' => self::at($f['food'])]);
-            if ($f['milk']) {
-                $out[] = __('oppre.p_milk', ['time' => self::at($f['milk'])]);
-            }
-            $out[] = __('oppre.p_water', ['time' => self::at($f['water'])]);
+            $out = array_merge($out, self::fastingWords($f));
         } else {
             $out[] = __('oppre.p_local');
         }
@@ -657,16 +668,17 @@ class SurgeryPlan
                 'sub' => $b->procedure_name.' · '.$b->scheduled_at->format('d/m H:i')];
         }
         $me = \App\User::find($user_id);
-        $asks = SurgeryAsk::forBusiness($business_id)->where('status', 'open')->where(fn ($q) => $q->where(fn ($w) => $w->where('urgency', 'emergency')->where('asked_at', '>=', now()->subDay())->where('asked_by', '!=', $user_id))
+        $asks = SurgeryAsk::forBusiness($business_id)->where('status', 'open')->where(fn ($q) => $q->where(fn ($w) => $w->where(fn ($e) => $e->where('urgency', 'emergency')->when(CaesareanCare::ready(), fn ($k) => $k->orWhere(fn ($z) => $z->where('urgency', 'urgent')->whereIn('id', DB::table('caesareans')->where('business_id', $business_id)->whereNotNull('surgery_ask_id')->select('surgery_ask_id')))))
+                ->where('asked_at', '>=', now()->subDay())->where('asked_by', '!=', $user_id))
             ->orWhere(fn ($w) => $w->where('asked_by', $user_id)->whereNotNull('call_on')->where('call_on', '<=', today()->toDateString())))->with('patient')->orderByDesc('id')->limit(8)->get();
         foreach ($asks as $a) {
-            $emergency = $a->urgency === 'emergency' && (int) $a->asked_by !== (int) $user_id;
-            $key = $emergency ? 'opq'.$a->id : 'opq'.$a->id.'x'.$a->call_on->format('ymd');
+            $emergency = $a->urgency !== 'planned' && (int) $a->asked_by !== (int) $user_id; // (urgent: a caesarean asked by the labour ward)
+            $key = $emergency ? 'opq'.$a->id.($a->urgency === 'urgent' ? 'x0' : '') : 'opq'.$a->id.'x'.$a->call_on->format('ymd');
             if (isset($seen[$key]) || ($emergency && ! ($me && TheatreSafety::mayBook($me)))) {
                 continue;
             }
             $out[] = ['key' => $key, 'kind' => 'result', 'urgent' => $emergency, 'icon' => 'fa-procedures', 'peek' => __($emergency ? 'oppre.al_ask' : 'oppre.al_call'), 'title' => __($emergency ? 'oppre.al_ask_of' : 'oppre.al_call_of', ['name' => optional($a->patient)->name]),
-                'sub' => $a->procedure_name.' · '.$a->asked_at->format('d/m H:i')];
+                'sub' => $a->procedure_name.' · '.$a->asked_at->format('d/m H:i').($emergency && $a->diagnosis ? ' · '.mb_strimwidth($a->diagnosis, 0, 120, '…') : '')];
         }
 
         return $out;

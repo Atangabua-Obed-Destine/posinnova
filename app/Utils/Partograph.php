@@ -260,7 +260,7 @@ class Partograph
     public static function timers(LabourWatch $w, $live, ?Carbon $now = null): array
     {
         $now = $now ?: now();
-        if ($w->status !== 'open') {
+        if ($w->status !== 'open' || CaesareanCare::operation($w)) {
             return [];
         }
         $o = [];
@@ -292,7 +292,7 @@ class Partograph
     public static function due(LabourWatch $w, $live, ?Carbon $now = null): ?array
     {
         $now = $now ?: now();
-        if ($w->status !== 'open') {
+        if ($w->status !== 'open' || CaesareanCare::operation($w)) { // in the theatre: her checks are not the labour ward's now
             return null;
         }
         $last = collect($live)->last();
@@ -515,6 +515,7 @@ class Partograph
             return collect();
         }
         $watches = LabourWatch::where('business_id', $business_id)->where('status', 'open')->with(['mother.patientDetails', 'doctor'])->orderBy('started_at')->get();
+        CaesareanCare::load($watches);
         $checks = LabourCheck::whereIn('labour_watch_id', $watches->pluck('id'))->whereNull('struck_at')->orderBy('observed_at')->orderBy('id')->get()->groupBy('labour_watch_id');
 
         return $watches->map(function ($w) use ($checks) {
