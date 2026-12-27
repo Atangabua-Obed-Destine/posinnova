@@ -15,6 +15,13 @@ curl.exe -fLO https://raw.githubusercontent.com/Atangabua-Obed-Destine/posinnova
 powershell -ExecutionPolicy Bypass -File save-old.ps1 -To E:\innova-save
 ```
 
+**The old drive is already out of its computer?** Connect it to the new one (USB case, or as a second drive), look up its letter in
+This PC (here `F:`), and give its XAMPP folder. Nothing is written on it; its database is copied and opened on this computer.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File save-old.ps1 -To E:\innova-save -Old F:\xampp
+```
+
 It must end with a green **SAVED**. If it says **STOP**, do not remove the old drive.
 Then copy the folder `E:\innova-save` to a second disk. Keep the old drive untouched for at least a month.
 
