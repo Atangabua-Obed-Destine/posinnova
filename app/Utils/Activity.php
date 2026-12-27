@@ -46,6 +46,9 @@ class Activity
         // hotel guests on WhatsApp: bookings to confirm, what guests ask for, low ratings (HotelWhatsApp)
         $hotel = HotelWhatsApp::bubbleOn($user, $business_id);
 
+        // halls: requests, dates kept that end, events of the day, money to receive or give back (HallActivity)
+        $halls = HallActivity::on($user, $business_id);
+
         // price requests: suppliers' answers, requests to approve, answers closed to choose from (PriceRequests)
         $rfq = PriceRequests::bubbleOn($user, $business_id);
 
@@ -61,7 +64,7 @@ class Activity
         // the business's own subscription ending; for the administrator, a Mobile Money payment to look at (SubscriptionPay)
         $plan = SubscriptionPay::bubbleOn($user, $business_id);
 
-        return ($clinic || $channel || $remind || $hi || $count || $tests || $hotel || $rfq || $shop || $branch || $sister || $plan) ? ['clinic' => $clinic, 'channel' => $channel, 'remind' => $remind, 'hi' => $hi, 'count' => $count, 'tests' => $tests, 'hotel' => $hotel, 'rfq' => $rfq, 'shop' => $shop, 'branch' => $branch, 'sister' => $sister, 'plan' => $plan] : null;
+        return ($clinic || $channel || $remind || $hi || $count || $tests || $hotel || $halls || $rfq || $shop || $branch || $sister || $plan) ? ['clinic' => $clinic, 'channel' => $channel, 'remind' => $remind, 'hi' => $hi, 'count' => $count, 'tests' => $tests, 'hotel' => $hotel, 'halls' => $halls, 'rfq' => $rfq, 'shop' => $shop, 'branch' => $branch, 'sister' => $sister, 'plan' => $plan] : null;
     }
 
     /** Reminders are on unless the business switched them off (Business settings). */
@@ -119,6 +122,13 @@ class Activity
                 $items = array_merge($items, HotelWhatsApp::bubble($user, $business_id));
             } catch (\Throwable $e) {
                 \Illuminate\Support\Facades\Log::warning('Activity: hotel WhatsApp items failed', ['error' => $e->getMessage()]);
+            }
+        }
+        if (! empty($src['halls'])) {
+            try {
+                $items = array_merge($items, HallActivity::items($user, $business_id));
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Activity: hall items failed', ['error' => $e->getMessage()]);
             }
         }
         if (! empty($src['rfq'])) {

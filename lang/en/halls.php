@@ -1,0 +1,173 @@
+<?php
+
+// PosInnova: hiring a hall (App\Utils\Halls)
+return [
+    'module' => 'Halls',
+    'module_tooltip' => 'Hire out a hall, a garden or a meeting room: calendar, quotations, advance, refundable deposit, the bill of the event.',
+    'menu_calendar' => 'Calendar',
+    'menu_bookings' => 'Bookings',
+    'menu_new' => 'New booking',
+    'menu_setup' => 'Halls setup',
+    'perm_view' => 'See the calendar and the bookings of the halls',
+    'perm_book' => 'Make bookings, change them, receive money and give back the refundable deposit',
+    'perm_manage' => 'Change a price, give a discount, confirm without the advance, close a hall, take back a bill',
+    'perm_setup' => 'Set up the halls: prices, extras, rules',
+
+    // the parts of a day, the kinds of event
+    'slot_morning' => 'Morning', 'slot_afternoon' => 'Afternoon', 'slot_day' => 'Whole day', 'slot_evening' => 'Evening', 'slot_full' => 'Day and night', 'slot_hours' => 'By the hour',
+    'ev_wedding' => 'Wedding', 'ev_traditional' => 'Traditional wedding', 'ev_funeral' => 'Funeral gathering', 'ev_birthday' => 'Birthday', 'ev_meeting' => 'Meeting', 'ev_seminar' => 'Seminar or training',
+    'ev_church' => 'Church or prayer', 'ev_party' => 'Party', 'ev_other' => 'Other',
+    'st_request' => 'Request', 'st_quote' => 'Quotation', 'st_held' => 'Date kept', 'st_confirmed' => 'Confirmed', 'st_done' => 'Done', 'st_cancelled' => 'Cancelled', 'st_closed' => 'Not for hire',
+    'per_event' => 'once', 'per_day' => 'each day', 'per_guest' => 'each guest', 'per_guest_day' => 'each guest, each day',
+    'src_desk' => 'At the desk', 'src_phone' => 'By telephone', 'src_whatsapp' => 'WhatsApp', 'src_website' => 'Website',
+    'days_n' => ':n days', 'day_1' => '1 day', 'people_n' => ':n people',
+    'usual_chairs' => 'Chairs', 'usual_tables' => 'Tables', 'usual_covers' => 'Chair covers', 'usual_sound' => 'Sound system', 'usual_projector' => 'Projector and screen', 'usual_generator' => 'Generator',
+    'usual_decoration' => 'Decoration', 'usual_cleaning' => 'Cleaning', 'usual_security' => 'Security', 'usual_corkage' => 'Own drinks (corkage)', 'usual_coffee' => 'Coffee break', 'usual_meal' => 'Meal',
+
+    // the calendar
+    'cal_lead' => 'Who has which hall, and when.',
+    'all_halls' => 'All halls',
+    'prev' => 'Month before', 'next' => 'Month after', 'this_month' => 'This month',
+    'legend_held' => 'Date kept, not confirmed yet', 'legend_closed' => 'Not for hire',
+    'wait_h' => 'To follow up', 'wait_none' => 'Nothing is waiting.',
+    'next_h' => 'Next events', 'next_none' => 'No confirmed event ahead.',
+    'more_n' => '+ :n more', 'add_day' => 'New booking on :date',
+    'needs_setup' => 'Add your halls and their prices first.',
+    'until' => 'kept until :t', 'kept' => 'kept',
+    'to_pay' => ':n to pay', 'all_paid' => 'All paid',
+    'close_h' => 'Close a hall for some days', 'close_i' => 'Works, or your own use: nobody can book it.', 'close_b' => 'Close the hall',
+    'from' => 'From', 'to' => 'To', 'why' => 'Reason', 'open_again' => 'For hire again',
+
+    // the lists
+    'tab_next' => 'Coming', 'tab_waiting' => 'Waiting', 'tab_past' => 'Past', 'tab_cancelled' => 'Cancelled',
+    'find' => 'Find a booking', 'find_ph' => 'Name, telephone or number', 'none' => 'No booking here.', 'found' => 'Found for ":q"',
+    'c_ref' => 'Number', 'c_who' => 'Customer', 'c_event' => 'Event', 'c_hall' => 'Hall', 'c_when' => 'When', 'c_state' => 'State', 'c_total' => 'Price', 'c_left' => 'To pay',
+
+    // a new booking
+    'new_lead' => 'The date first: you see at once if the hall is free, and the price.',
+    's_when' => 'When and where', 's_who' => 'Who and what', 's_extras' => 'What to add', 's_end' => 'Price and answer',
+    'date' => 'Date', 'part' => 'Part of the day', 'days' => 'Days in a row', 'hour_from' => 'From (hour)', 'hour_to' => 'To (hour)',
+    'hall' => 'Hall', 'seats' => 'up to :n people', 'pick_date' => 'Choose the date', 'is_free' => 'Free', 'is_taken' => 'Taken', 'no_price' => 'Not hired this way',
+    'taken_by' => 'Taken: :who',
+    'mobile' => 'Telephone', 'name' => 'Name of the customer', 'known' => 'Known customer', 'other_person' => 'Somebody else',
+    'event' => 'Kind of event', 'title' => 'Name of the event', 'title_ph' => 'Wedding of Paul and Marie', 'guests' => 'Guests expected',
+    'lang' => 'Language of the papers', 'source' => 'How did they ask?',
+    'how_many' => 'How many', 'have_n' => 'the house has :n', 'no_extras' => 'Nothing to add yet: write your extras in Halls setup.',
+    'hall_price' => 'Hall', 'extras' => 'Extras', 'discount' => 'Discount', 'total' => 'Total', 'price_list' => 'List price: :n', 'price_own' => 'Price of the hall (empty: the list price)',
+    'caution' => 'Refundable deposit', 'caution_hint' => 'Given back after the event if nothing is broken. It is not part of the price.',
+    'note' => 'Written on the customer\'s paper', 'team_note' => 'For the team only', 'team_note_ph' => 'Stage on the left, 20 round tables',
+    'answer' => 'What do we do?', 'as_quote' => 'Give a quotation', 'as_quote_d' => 'The date stays free for others.', 'as_hold' => 'Keep the date', 'as_hold_d' => 'Free again after this day if nothing is paid:',
+    'as_pay' => 'Receive money now', 'as_pay_d' => 'From :n the date is confirmed.', 'pay_now' => 'Amount received', 'method' => 'How it is paid', 'save' => 'Save the booking',
+
+    // the page of a booking
+    'made_by' => 'Asked :how, written by :who on :date', 'made_web' => 'Asked on the website on :date', 'accepted' => 'The customer agreed with the quotation on :date.',
+    'b_change' => 'Change', 'b_save' => 'Save', 'b_quote' => 'Quotation', 'b_paper' => 'Confirmation', 'b_sheet' => 'Sheet for the team', 'b_again' => 'Book the same again', 'b_print' => 'Print', 'b_rooms' => 'Rooms for the family',
+    'cost_h' => 'The price', 'money_h' => 'The money', 'papers_h' => 'Papers and messages', 'do_h' => 'What next?', 'hist_h' => 'What happened', 'facts_h' => 'The event',
+    'paid' => 'Received', 'left' => 'Still to pay', 'due_by' => 'before :date',
+    'back_due' => 'To give back: :n', 'caution_got' => 'Refundable deposit held', 'caution_wait' => 'Refundable deposit to receive', 'caution_none' => 'No refundable deposit',
+    'take_h' => 'Receive money', 'take_adv' => 'For the event', 'take_cau' => 'Refundable deposit', 'take_b' => 'Receive', 'amount' => 'Amount', 'note_s' => 'Note', 'confirm_from' => 'The date is confirmed from :n.',
+    'back_h' => 'Give money back', 'back_b' => 'Give back', 'back_adv' => 'Money of the event (:n held)', 'back_cau' => 'Refundable deposit (:n held)',
+    'hold_h' => 'Keep the date', 'hold_b' => 'Keep it until', 'conf_h' => 'Confirm without the advance', 'conf_b' => 'Confirm', 'conf_why' => 'Why without the advance?',
+    'disc_h' => 'Give a discount', 'disc_why' => 'Why?',
+    'end_h' => 'The event is over', 'end_i' => 'Makes the bill and uses the money received. It is done by itself the hour after the event.', 'end_b' => 'Make the bill',
+    'chg_h' => 'Add something after the event', 'chg_i' => 'Hours more, something broken: it makes its own bill.', 'chg_name' => 'What', 'chg_name_ph' => '10 chairs broken', 'chg_cau' => 'Take it from the refundable deposit', 'chg_b' => 'Add it',
+    'can_h' => 'Cancel the booking', 'can_i' => 'The date is free again.', 'can_rule' => 'Your rule keeps :n of the money received; the rest is given back.', 'can_rule_0' => 'Your rule: all the money received is given back.', 'can_keep' => 'The house keeps', 'can_b' => 'Cancel the booking', 'can_why' => 'Why?',
+    'undo_h' => 'Take back the bill', 'undo_i' => 'Only when it was made by mistake: the booking is confirmed again and keeps its money.', 'undo_b' => 'Take it back',
+    'taken_now' => 'Meanwhile the hall was given to :who. Change the date or the hall.',
+    'past_wait' => 'The date has passed and the booking was never confirmed.',
+    'bills' => 'Bills', 'bill_see' => 'Bill :no',
+    'wa_send' => 'Send on WhatsApp', 'wa_b_quote' => 'The quotation', 'wa_b_confirmed' => 'The confirmation', 'wa_b_reminder' => 'The rest to pay', 'wa_b_thanks' => 'Thank you', 'wa_none' => 'No telephone number on this booking.',
+    'copy_link' => 'Copy the link of the customer\'s page', 'copied' => 'Copied',
+    'm_advance' => 'Received for the event', 'm_caution' => 'Refundable deposit received', 'm_back' => 'Given back', 'm_caution_back' => 'Refundable deposit given back', 'm_used' => 'Put on bill :no', 'm_caution_used' => 'From the refundable deposit to bill :no', 'm_paid' => 'Paid on bill :no',
+
+    // the history
+    'h_made' => 'Written: :as', 'h_moved' => 'Moved: :from → :to', 'h_price' => 'Price of the hall: :from → :to', 'h_discount' => 'Discount :n: :why', 'h_discount_0' => 'Discount taken off', 'h_held' => 'Date kept until :until', 'h_ended' => 'The date is free again: nothing was paid in time',
+    'h_confirmed' => 'Confirmed', 'h_confirmed_why' => 'Confirmed without the advance: :why', 'h_money_advance' => ':n received for the event', 'h_money_caution' => ':n received, refundable deposit', 'h_money_paid' => ':n paid on the bill',
+    'h_back_advance' => ':n given back', 'h_back_caution' => 'Refundable deposit given back: :n', 'h_billed' => 'Bill :no made: :n', 'h_billed_0' => 'Done, nothing to pay', 'h_charge' => 'Added: :name, :n', 'h_cancelled' => 'Cancelled: :why', 'h_cancelled_keep' => 'Cancelled: :why. The house kept :keep',
+    'h_undone' => 'Bill taken back: :why', 'h_accepted' => 'The customer agreed with the quotation', 'h_told' => 'WhatsApp message sent', 'h_self' => 'by itself',
+
+    // set-up
+    'set_lead' => 'Your halls, what people can add, and your rules.',
+    'set_halls' => 'The halls', 'set_halls_i' => 'A hall, a garden, a meeting room. Leave a price empty when you do not hire it that way.',
+    'set_new' => 'Add a hall', 'set_name' => 'Name', 'set_name_ph' => 'Main hall', 'set_cap' => 'How many people', 'set_about' => 'A few words (for the website and the papers)', 'set_about_ph' => 'Air conditioned, stage, parking for 40 cars',
+    'set_price' => 'Price', 'set_weekend' => 'Weekend price', 'set_same' => 'same', 'set_before' => 'Hours to get it ready', 'set_after' => 'Hours to clean it', 'set_clean_i' => 'Nobody can book the hall during these hours.',
+    'set_on' => 'For hire', 'set_site' => 'Show on the website', 'set_remove' => 'Remove', 'set_remove_q' => 'Remove this hall?', 'set_from' => 'from :n', 'set_no_price' => 'No price yet', 'set_off' => 'Not for hire',
+    'set_extras' => 'What can be added', 'set_extras_i' => 'Write how many you have: the same chairs are never promised twice the same day.', 'set_usual' => 'Add the usual ones', 'set_x_name' => 'Name', 'set_x_per' => 'Price for', 'set_x_have' => 'How many you have', 'set_x_have_ph' => 'no limit', 'set_x_on' => 'Offered', 'set_x_new' => 'New', 'set_x_new_ph' => 'Red carpet',
+    'set_rules' => 'Your rules', 'set_hours' => 'The hours', 'set_hours_i' => 'An end before the start is the next morning.', 'set_we' => 'Days with the weekend price',
+    'set_adv' => 'Advance that confirms (% of the price)', 'set_hold' => 'A date is kept without money for (days)', 'set_bal' => 'The rest is due before the event (days)', 'set_free' => 'Cancelled earlier than (days before): all is given back', 'set_keep' => 'Later: the house keeps (% of the money received)',
+    'set_papers' => 'The papers', 'set_pay' => 'How to pay', 'set_pay_ph' => 'Mobile Money 6 XX XX XX XX, name of the house', 'set_terms' => 'Your conditions (:lang)', 'set_terms_ph' => 'Music stops at 2 am. The customer answers for what is broken.', 'set_prefix' => 'Numbers start with', 'set_loc' => 'Branch of the halls',
+    'set_wa' => 'WhatsApp by itself', 'set_wa_on' => 'WhatsApp is connected: these messages go by themselves once Meta approved the template.', 'set_wa_off' => 'WhatsApp is not connected: each message is ready behind a button on the booking.', 'set_wa_confirmed' => 'When the date is confirmed', 'set_wa_reminder' => 'The rest to pay, before the event', 'set_tpl' => 'Name of the template',
+
+    // the papers
+    'p_quote' => 'Quotation', 'p_booking' => 'Booking confirmation', 'p_sheet' => 'Event sheet', 'p_no' => 'No', 'p_date' => 'Date', 'p_for' => 'For', 'p_event' => 'Event', 'p_what' => 'Description', 'p_qty' => 'Quantity', 'p_unit' => 'Price', 'p_sum' => 'Amount',
+    'p_valid' => 'The date is kept for you until :t.', 'p_not_kept' => 'The date is not kept yet: it is confirmed when we receive :n.', 'p_confirm' => 'The date is confirmed when we receive :n.', 'p_rest' => 'The rest, :n, is paid before :date.', 'p_nothing' => 'Everything is paid. Thank you.',
+    'p_caution' => 'A refundable deposit of :n is added. It is given back after the event if nothing is broken.', 'p_caution_got' => 'Refundable deposit received: :n.', 'p_how' => 'How to pay', 'p_terms' => 'Conditions', 'p_cancel' => 'Cancelling :d days or more before the event: all the money is given back. Later, :p% of the advance stays with the house.',
+    'p_sign_c' => 'The customer', 'p_sign_h' => 'For the house', 'p_team' => 'For the team', 'p_ready' => 'Hall ready at', 'p_starts' => 'Starts', 'p_ends' => 'Ends', 'p_clean' => 'Cleaned before', 'p_contact' => 'Contact', 'p_check' => 'Done',
+    'p_agree' => 'I agree with this quotation', 'p_agreed' => 'Thank you. We have your answer.', 'p_write' => 'Write to us', 'p_off' => 'This booking is cancelled.', 'p_past' => 'This event is over. Thank you.', 'p_print' => 'Print or keep as PDF',
+
+    // the sale lines
+    'product_hall' => 'Hall hire: :hall', 'product_charge' => 'Hall: added after the event', 'product_cancel' => 'Hall: cancelled booking', 'line_days' => ':q × :d days', 'sale_note' => 'Hall booking :ref',
+    'advance_line' => 'Advance for the hall, :ref', 'caution_line' => 'Refundable deposit of the hall, :ref', 'pay_line' => 'Hall booking :ref', 'back_line' => 'Money given back, hall booking :ref', 'caution_back_line' => 'Refundable deposit given back, :ref',
+
+    // done
+    'ok_quote' => 'Quotation :ref is ready.', 'ok_held' => 'The date is kept for :ref.', 'ok_confirmed' => 'Booking :ref is confirmed.', 'ok_request' => 'Request :ref is written.', 'ok_saved' => 'Saved.', 'ok_money' => 'Money received.', 'ok_back' => 'Money given back.', 'ok_done' => 'The bill is made.', 'ok_charge' => 'Added, with its bill.',
+    'ok_cancelled' => 'Booking :ref is cancelled. The date is free.', 'ok_undone' => 'The bill is taken back.', 'ok_closed' => 'The hall is closed on these days.', 'ok_opened' => 'The hall is for hire again.', 'ok_hall' => ':name is saved.', 'ok_hall_off' => ':name has bookings: it is no longer for hire, its bookings stay.', 'ok_hall_gone' => ':name is removed.', 'ok_usual' => 'Added without prices. Write yours.',
+
+    // refusals
+    'e_slot' => 'Choose the part of the day.', 'e_date' => 'Choose a date.', 'e_days' => 'From 1 to :n days in a row.', 'e_hours' => 'Write the hours, for example 14:00 to 18:00.', 'e_past' => 'This date has passed.', 'e_hall' => 'Choose the hall.', 'e_who' => 'Write the name and the telephone of the customer.', 'e_name' => 'Write the name of the hall.',
+    'e_taken' => ':hall is taken: :who (:ref), :when.', 'e_taken_clean' => 'The time to get the hall ready and to clean it counts too.', 'e_extra' => ':name: only :n free at that time (the house has :all).', 'e_guests' => ':hall is for :n people at most. A manager can accept more.', 'e_noprice' => ':hall has no price for: :slot. Add it in Halls setup.',
+    'e_closed_booking' => 'This booking cannot be changed any more.', 'e_status' => 'This cannot be done in the present state of the booking.', 'e_hold' => 'Choose a day after today.', 'e_discount' => 'Write the amount and the reason.', 'e_discount_more' => 'The discount cannot be more than :n.', 'e_discount_first' => 'The discount is now more than the price. Change the discount first.',
+    'e_amount' => 'Write the amount.', 'e_method' => 'Choose how it is paid.', 'e_more' => 'Only :n is left to pay.', 'e_caution_more' => 'Only :n of refundable deposit is left to receive.', 'e_back_more' => 'At most :n can be given back.', 'e_not_yet' => 'The event has not started yet.', 'e_charge' => 'Write what it is and its price.', 'e_charge_status' => 'Make the bill of the event first.',
+    'e_why' => 'Write the reason.', 'e_keep_rule' => 'Your house keeps :n here. A manager can change it.', 'e_keep_more' => 'The house cannot keep more than it holds: :n.', 'e_undo' => 'This bill cannot be taken back.', 'e_undo_paid' => 'Somebody already paid on this bill. Add something, or give money back instead.',
+    'e_delete' => 'This is the bill of hall booking :ref. Take it back on the page of the booking.', 'e_payment' => 'This money belongs to hall booking :ref. Change it on the page of the booking.',
+
+    // WhatsApp (the numbers are filled in)
+    'wa_quote' => 'Hello {{1}}, here is the quotation of {{2}}: {{3}}, {{4}}. Total: {{5}}. See it and answer here: {{6}}',
+    'wa_confirmed' => 'Hello {{1}}, your booking at {{2}} is confirmed: {{3}}, {{4}}. Still to pay: {{5}}. Your booking: {{6}}',
+    'wa_reminder' => 'Hello {{1}}, your event at {{2}} is near: {{3}}, {{4}}. Please pay the rest, {{5}}. Your booking: {{6}}',
+    'wa_thanks' => 'Thank you {{1}} for choosing {{2}}. We hope your event went well and that we will see you again.',
+
+    // the bubble
+    'bub_request' => 'Hall request: :name', 'bub_accepted' => 'Agreed with the quotation: :name', 'bub_ending' => 'Date kept until tomorrow at most: :name', 'bub_left' => ':name still has :n to pay', 'bub_today' => 'Event today: :name', 'bub_back' => 'To give back to :name: :n', 'bub_open' => 'Open the booking', 'bub_peek' => 'A hall booking needs you',
+
+    // asked for online
+    'quote_h' => 'Answer with a quotation',
+    'quote_i' => 'Check the price and what is added. Their page then shows the quotation, and they can agree with it. After that, tell them on WhatsApp.',
+    'quote_b' => 'The quotation is ready',
+    'h_quoted' => 'Quotation given',
+    'set_web' => 'Asked for online',
+    'set_web_i' => 'A page where anybody sees your halls, their prices and the free dates, and sends you a request. A request keeps nothing until you answer it.',
+    'set_web_on' => 'Open this page to everybody',
+    'set_web_see' => 'See the page',
+    'set_web_try' => 'See how it will look',
+    'set_photos' => 'Photos of the halls',
+    'set_photo_add' => 'Add the photos',
+    'who_typed' => 'Name typed online: :name',
+    'p_request' => 'Your request',
+    'p_received' => 'We received your request. We will answer you by telephone or WhatsApp. Keep this page: our quotation will be here.',
+    'w_title' => ':name: hire a hall',
+    'w_desc' => 'Halls for hire at :name, :city: prices, free dates, request online.',
+    'w_h' => 'Hire a hall',
+    'w_lead' => 'Choose your date: you see at once which hall is free and its price.',
+    'w_closed' => 'Only you see this page. Open it in Halls setup.',
+    'w_1' => 'Your date',
+    'w_2' => 'The hall',
+    'w_3' => 'About you',
+    'w_your_name' => 'Your name',
+    'w_your_phone' => 'Your telephone (WhatsApp)',
+    'w_extras' => 'Add chairs, sound, a meal…',
+    'w_note' => 'Anything we should know?',
+    'w_send' => 'Send my request',
+    'w_small' => 'Nothing to pay now. We answer you, and the date is yours when we receive :p% in advance.',
+    'w_free' => 'Free',
+    'w_busy' => 'Taken',
+    'w_no_way' => 'Not hired this way',
+    'w_far' => 'This date is too far away. Please call us.',
+    'w_not_this' => ':hall is not hired for that part of the day.',
+    'w_guests' => ':hall is for :n people at most.',
+    'w_name' => 'Write your name.',
+    'w_phone' => 'Write a telephone number we can call.',
+    'w_many' => 'We already have your requests. Please wait for our answer.',
+    'w_taken' => ':hall is taken at that time. Choose another date or another hall.',
+    'w_again' => 'It did not work. Please send it again.',
+];

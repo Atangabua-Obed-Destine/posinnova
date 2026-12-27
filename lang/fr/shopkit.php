@@ -20,6 +20,8 @@ return [
     'role_pressing_d' => 'Reçoit les habits, les suit jusqu’à ce qu’ils soient prêts, les rend et encaisse.',
     'role_gym' => 'Salle de sport',
     'role_gym_d' => 'Inscrit les membres, renouvelle les abonnements, vend les entrées du jour et fait entrer.',
+    'role_halls' => 'Réservation des salles',
+    'role_halls_d' => 'Loue les salles : calendrier, devis, avances, cautions, facture de l\'événement.',
     'role_manager_d' => 'Dirige une agence : ventes, commandes, acomptes, achats, stock, transferts, dépenses et rapports de l\'agence. Ne voit ni le bénéfice, ni les paramètres, ni les utilisateurs.',
     'role_seller_d' => 'Vend à la caisse, fait les devis et les commandes, encaisse. Ne voit que ses propres factures, commandes et livraisons, et jamais le prix d\'achat.',
     'role_storekeeper_d' => 'Reçoit les achats, compte le stock, le déplace entre agences et prépare les livraisons. Ne vend pas.',

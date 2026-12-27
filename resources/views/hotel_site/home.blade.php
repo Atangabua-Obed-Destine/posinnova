@@ -28,7 +28,7 @@
         ['23:00', 'night', $pic('night', 1) ?: $night, null],
     ])->filter(fn ($x) => $x[2])->values();
 
-    $links = array_filter(['rooms' => __('hsite.nav_rooms'), 'menu' => $has_food || $has_bar ? __('hsite.nav_menu') : null, 'gym' => $show_gym ? __('hsite.nav_gym') : null, 'pressing' => $show_press ? __('hsite.nav_pressing') : null, 'contact' => __('hsite.nav_contact')]);
+    $links = array_filter(['rooms' => __('hsite.nav_rooms'), 'menu' => $has_food || $has_bar ? __('hsite.nav_menu') : null, 'gym' => $show_gym ? __('hsite.nav_gym') : null, 'pressing' => $show_press ? __('hsite.nav_pressing') : null, 'halls' => $halls->isNotEmpty() ? __('hsite.nav_halls') : null, 'contact' => __('hsite.nav_contact')]);
     $tabs = array_keys(array_filter(['food' => $has_food, 'bar' => $has_bar, 'gym' => $show_gym, 'pressing' => $show_press]));
     $tab_icon = ['food' => 'fork', 'bar' => 'glass', 'gym' => 'gym', 'pressing' => 'iron'];
     $title = HotelSite::say($s, 'headline') ?: ($city ? __('hsite.h1', ['city' => $city]) : __('hsite.h1_no'));
@@ -198,6 +198,28 @@
     </div>
     @endforeach
     </div>
+</section>
+@endif
+
+@if ($halls->isNotEmpty())
+<section class="rooms wrap" id="halls">
+    <div class="head"><h2 class="h2">@lang('hsite.halls_h')</h2><p class="lead">@lang('hsite.halls_s')</p></div>
+    @foreach ($halls as $h)
+    @php $shots = ($hall_photos[$h->id] ?? collect())->values(); @endphp
+    <article class="room rise" data-in>
+        <div class="shots" data-shots>
+            @if ($shots->isEmpty())
+            <div class="shots__no"><svg class="ic"><use href="#i-users"/></svg></div>
+            @else
+            <div class="shots__run" tabindex="0" aria-label="{{ $h->name }}">@foreach ($shots as $i => $p)<img src="{{ $p->url(480) }}" srcset="{{ $p->srcset() }}" sizes="(min-width: 1000px) 400px, 100vw" alt="{{ $h->name }}, {{ __('hsite.photo_n', ['n' => $i + 1, 'of' => $shots->count()]) }}" loading="lazy" width="{{ $p->w }}" height="{{ $p->h }}">@endforeach</div>
+            @if ($shots->count() > 1)<button type="button" class="shots__b shots__b--l" aria-label="@lang('hsite.prev')"><svg class="ic"><use href="#i-left"/></svg></button><button type="button" class="shots__b shots__b--r" aria-label="@lang('hsite.next')"><svg class="ic"><use href="#i-right"/></svg></button><span class="shots__n"><b>1</b>/{{ $shots->count() }}</span>@endif
+            @endif
+        </div>
+        <div class="room__b"><h3 class="h3">{{ $h->name }}</h3>@if ($h->about)<p>{{ $h->about }}</p>@endif
+            @if ($h->capacity)<ul class="facts"><li><svg class="ic"><use href="#i-users"/></svg>{{ __('hsite.halls_n', ['n' => $h->capacity]) }}</li></ul>@endif</div>
+        <div class="room__p"><p class="price"><b>{{ $m($h->from()) }}</b><span>@lang('hsite.halls_from')</span></p><a class="btn btn--main" href="{{ url('hall/book/' . $b->slug) }}">@lang('hsite.halls_ask')</a></div>
+    </article>
+    @endforeach
 </section>
 @endif
 

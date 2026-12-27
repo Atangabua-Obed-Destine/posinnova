@@ -113,13 +113,13 @@ Route::middleware(['setData'])->group(function () {
 
     // Business Plus: ask for a quotation, and the quotation itself (its client opens it by its link)
     Route::get('/business-plus', [\App\Http\Controllers\PlanController::class, 'ask'])->name('plus.ask');
-    Route::post('/business-plus', [\App\Http\Controllers\PlanController::class, 'store'])->middleware('throttle:8,10');
+    Route::post('/business-plus', [\App\Http\Controllers\PlanController::class, 'store'])->middleware('throttle:8,10,business-plus-send');
     Route::prefix('offer/{token}')->where(['token' => '[a-z0-9]{32}'])->group(function () {
         Route::get('/', [\App\Http\Controllers\PlanController::class, 'quote']);
-        Route::post('/answer', [\App\Http\Controllers\PlanController::class, 'answer'])->middleware('throttle:10,1');
-        Route::post('/pay', [\App\Http\Controllers\PlanController::class, 'pay'])->middleware('throttle:10,1');
-        Route::get('/pay/{ref}', [\App\Http\Controllers\PlanController::class, 'payStatus'])->where('ref', 'quo[0-9]+-[a-z0-9]+')->middleware('throttle:60,1');
-        Route::get('/pdf', [\App\Http\Controllers\PlanController::class, 'pdf'])->middleware('throttle:30,1');
+        Route::post('/answer', [\App\Http\Controllers\PlanController::class, 'answer'])->middleware('throttle:10,1,answer-send');
+        Route::post('/pay', [\App\Http\Controllers\PlanController::class, 'pay'])->middleware('throttle:10,1,pay-send');
+        Route::get('/pay/{ref}', [\App\Http\Controllers\PlanController::class, 'payStatus'])->where('ref', 'quo[0-9]+-[a-z0-9]+')->middleware('throttle:60,1,pay');
+        Route::get('/pdf', [\App\Http\Controllers\PlanController::class, 'pdf'])->middleware('throttle:30,1,pdf');
     });
 
     Auth::routes();
@@ -136,16 +136,23 @@ Route::middleware(['setData'])->group(function () {
     Route::get('/app-icon/{slug}/{size}.png', [\App\Http\Controllers\PwaController::class, 'icon'])->where('size', '[0-9]+')->name('pwa.icon');
     Route::get('/offline', [\App\Http\Controllers\PwaController::class, 'offline'])->name('pwa.offline');
 
+    // the hire of a hall: the customer's page, by its secret link (App\Utils\Halls)
+    Route::get('/hall/{token}', [\App\Http\Controllers\HallPublicController::class, 'show'])->where('token', '[a-z0-9]{32}')->middleware('throttle:60,1,hall')->name('hall.public');
+    Route::get('/hall/book/{slug}', [\App\Http\Controllers\HallPublicController::class, 'ask'])->where('slug', '[a-z0-9-]+')->middleware('throttle:60,1,hall-book')->name('hall.book');
+    Route::get('/hall/book/{slug}/free', [\App\Http\Controllers\HallPublicController::class, 'free'])->where('slug', '[a-z0-9-]+')->middleware('throttle:60,1,hall-book-free');
+    Route::post('/hall/book/{slug}', [\App\Http\Controllers\HallPublicController::class, 'send'])->where('slug', '[a-z0-9-]+')->middleware('throttle:10,10,hall-book-send');
+    Route::post('/hall/{token}/accept', [\App\Http\Controllers\HallPublicController::class, 'accept'])->where('token', '[a-z0-9]{32}')->middleware('throttle:10,1,hall-accept-send');
+
     // a hotel's website (App\Utils\HotelSite): rooms, prices, what is free, booking
     Route::prefix('h/{slug}')->where(['slug' => '[a-z0-9-]+', 'token' => '[a-z0-9]{32}'])->group(function () {
         $H = \App\Http\Controllers\HotelSiteController::class;
         Route::get('/', [$H, 'show'])->name('hotel-site.show');
-        Route::get('/free', [$H, 'free'])->middleware('throttle:60,1');
-        Route::post('/book', [$H, 'book'])->middleware('throttle:10,10');
+        Route::get('/free', [$H, 'free'])->middleware('throttle:60,1,free');
+        Route::post('/book', [$H, 'book'])->middleware('throttle:10,10,book-send');
         Route::get('/r/{token}', [$H, 'reservation'])->name('hotel-site.booking');
-        Route::post('/r/{token}/paid', [$H, 'paid'])->middleware('throttle:10,1');
-        Route::post('/r/{token}/cancel', [$H, 'cancel'])->middleware('throttle:10,1');
-        Route::get('/{part}', [$H, 'part'])->whereIn('part', ['rooms', 'menu', 'gym', 'pressing', 'contact']);
+        Route::post('/r/{token}/paid', [$H, 'paid'])->middleware('throttle:10,1,r-paid-send');
+        Route::post('/r/{token}/cancel', [$H, 'cancel'])->middleware('throttle:10,1,r-cancel-send');
+        Route::get('/{part}', [$H, 'part'])->whereIn('part', ['rooms', 'menu', 'gym', 'pressing', 'halls', 'contact']);
     });
 
     // each business's own staff sign-in page (its logo, name and colours; remembered on that computer)
@@ -158,7 +165,7 @@ Route::middleware(['setData'])->group(function () {
 
     // I-NNOVA POS installation, last step: the one-time link printed by php artisan innova:install
     Route::get('/setup/{token}', [\App\Http\Controllers\InnovaSetupController::class, 'show'])->name('innova.setup');
-    Route::post('/setup/{token}', [\App\Http\Controllers\InnovaSetupController::class, 'store'])->middleware('throttle:10,1')->name('innova.setup.store');
+    Route::post('/setup/{token}', [\App\Http\Controllers\InnovaSetupController::class, 'store'])->middleware('throttle:10,1,setup-send')->name('innova.setup.store');
 
     Route::get('/invoice/{token}', [SellPosController::class, 'showInvoice'])
         ->name('show_invoice');
@@ -446,11 +453,11 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::get('/reports/customer-products/products', [\App\Http\Controllers\CustomerBuyingController::class, 'products']);
     // PosInnova: the AI assistant (asked from the activity bubble and the report pages) and its superadmin screen
     // PosInnova: a business pays its subscription by Mobile Money, and comes back here (App\Utils\SubscriptionPay)
-    Route::post('/subscription/{package}/mobile-money', [\App\Http\Controllers\SubscriptionPayController::class, 'start'])->whereNumber('package')->middleware('throttle:20,1');
+    Route::post('/subscription/{package}/mobile-money', [\App\Http\Controllers\SubscriptionPayController::class, 'start'])->whereNumber('package')->middleware('throttle:20,1,subscription-mobile-money-send');
     Route::get('/subscription/payment/{ref}', [\App\Http\Controllers\SubscriptionPayController::class, 'show'])->where('ref', 'sub[0-9]+-[a-z0-9]+');
-    Route::get('/subscription/payment/{ref}/status', [\App\Http\Controllers\SubscriptionPayController::class, 'status'])->where('ref', 'sub[0-9]+-[a-z0-9]+')->middleware('throttle:60,1');
+    Route::get('/subscription/payment/{ref}/status', [\App\Http\Controllers\SubscriptionPayController::class, 'status'])->where('ref', 'sub[0-9]+-[a-z0-9]+')->middleware('throttle:60,1,subscription-payment-status');
     Route::get('/subscription/payment/{ref}/receipt', [\App\Http\Controllers\SubscriptionPayController::class, 'receipt'])->where('ref', 'sub[0-9]+-[a-z0-9]+');
-    Route::post('/ai/ask', [\App\Http\Controllers\AiAssistantController::class, 'ask'])->middleware('throttle:20,1');
+    Route::post('/ai/ask', [\App\Http\Controllers\AiAssistantController::class, 'ask'])->middleware('throttle:20,1,ai-ask-send');
     Route::middleware('superadmin')->group(function () {
         // PosInnova: the health-service accounts that hospitals grant access to their statistics (App\Utils\Oversight)
         Route::get('/superadmin/oversight-accounts', [\App\Http\Controllers\OversightController::class, 'accounts']);
@@ -461,7 +468,7 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
         Route::post('/superadmin/ai-assistant/test', [\App\Http\Controllers\AiAssistantController::class, 'test']);
         // each business's own AI key
         Route::get('/superadmin/ai-assistant/business/{id}', [\App\Http\Controllers\AiAssistantController::class, 'business'])->whereNumber('id');
-        Route::post('/superadmin/ai-assistant/business/{id}', [\App\Http\Controllers\AiAssistantController::class, 'saveBusiness'])->whereNumber('id')->middleware('throttle:20,1');
+        Route::post('/superadmin/ai-assistant/business/{id}', [\App\Http\Controllers\AiAssistantController::class, 'saveBusiness'])->whereNumber('id')->middleware('throttle:20,1,superadmin-ai-assistant-business-send');
         // the stock of every business, checked and put right (App\Utils\StockHealth)
         Route::get('/superadmin/stock-check', [\App\Http\Controllers\StockHealthController::class, 'businesses']);
         Route::get('/superadmin/stock-check/{id}', [\App\Http\Controllers\StockHealthController::class, 'business'])->whereNumber('id');
@@ -472,7 +479,7 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
         // PosInnova: the platform's Fapshi account, where businesses pay their subscription by Mobile Money
         Route::get('/superadmin/mobile-money', [\App\Http\Controllers\SubscriptionPayController::class, 'settings']);
         Route::post('/superadmin/mobile-money', [\App\Http\Controllers\SubscriptionPayController::class, 'save']);
-        Route::post('/superadmin/mobile-money/test', [\App\Http\Controllers\SubscriptionPayController::class, 'test'])->middleware('throttle:20,1');
+        Route::post('/superadmin/mobile-money/test', [\App\Http\Controllers\SubscriptionPayController::class, 'test'])->middleware('throttle:20,1,superadmin-mobile-money-test-send');
         Route::post('/superadmin/mobile-money/{id}/check', [\App\Http\Controllers\SubscriptionPayController::class, 'check'])->whereNumber('id');
         Route::post('/superadmin/mobile-money/{id}/settled', [\App\Http\Controllers\SubscriptionPayController::class, 'handled'])->whereNumber('id');
         // Business Plus: who asks, their quotations, what they paid, starting the plan; and the landing page's switch
@@ -806,6 +813,33 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
         Route::post('/setup/settings', [$S, 'settings']);
     });
 
+    // PosInnova halls module (Settings › Modules › Halls)
+    Route::prefix('halls')->group(function () {
+        $H = \App\Http\Controllers\HallController::class;
+        $S = \App\Http\Controllers\HallSetupController::class;
+        Route::get('/', [$H, 'index']);
+        Route::get('/bookings', [$H, 'bookings']);
+        Route::get('/bookings/create', [$H, 'create']);
+        Route::get('/check', [$H, 'check']);
+        Route::get('/people', [$H, 'people']);
+        Route::post('/bookings', [$H, 'store']);
+        Route::post('/close', [$H, 'close']);
+        Route::get('/bookings/{id}', [$H, 'show'])->whereNumber('id');
+        Route::post('/bookings/{id}', [$H, 'update'])->whereNumber('id');
+        Route::get('/bookings/{id}/paper/{kind}', [$H, 'paper'])->whereNumber('id')->whereIn('kind', ['quote', 'booking', 'sheet']);
+        foreach (['extras', 'discount', 'quote', 'hold', 'confirm', 'money', 'back', 'bill', 'charge', 'cancel', 'undo'] as $do) {
+            Route::post('/bookings/{id}/'.$do, [$H, $do])->whereNumber('id');
+        }
+        Route::get('/setup', [$S, 'index']);
+        Route::post('/setup/hall', [$S, 'hall']);
+        Route::post('/setup/hall/{id}/remove', [$S, 'removeHall'])->whereNumber('id');
+        Route::post('/setup/photos', [$S, 'addPhotos']);
+        Route::post('/setup/photos/{id}/remove', [$S, 'removePhoto'])->whereNumber('id');
+        Route::post('/setup/usual', [$S, 'usual']);
+        Route::post('/setup/extras', [$S, 'extras']);
+        Route::post('/setup/settings', [$S, 'settings']);
+    });
+
     // Inventory Count (physical recount – separate from Stock Adjustment)
     // PosInnova bulk items: bags / packs / bottles opened and used a little at a time
     Route::get('/bulk-items', [\App\Http\Controllers\BulkItemController::class, 'index']);
@@ -820,9 +854,9 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::post('/bulk-items/{id}', [\App\Http\Controllers\BulkItemController::class, 'update'])->whereNumber('id');
     Route::get('/inventory-count', [\App\Http\Controllers\InventoryCountController::class, 'index']);
     // PosInnova: while a count goes on - the till's watch, a manager's "allow it", paused products for the notice; pause switch
-    Route::get('/inventory-count/watch', [\App\Http\Controllers\InventoryCountPauseController::class, 'watch'])->middleware('throttle:120,1');
-    Route::get('/inventory-count/paused', [\App\Http\Controllers\InventoryCountPauseController::class, 'paused'])->middleware('throttle:60,1');
-    Route::post('/inventory-count/pause/allow', [\App\Http\Controllers\InventoryCountPauseController::class, 'allow'])->middleware('throttle:20,1');
+    Route::get('/inventory-count/watch', [\App\Http\Controllers\InventoryCountPauseController::class, 'watch'])->middleware('throttle:120,1,inventory-count-watch');
+    Route::get('/inventory-count/paused', [\App\Http\Controllers\InventoryCountPauseController::class, 'paused'])->middleware('throttle:60,1,inventory-count-paused');
+    Route::post('/inventory-count/pause/allow', [\App\Http\Controllers\InventoryCountPauseController::class, 'allow'])->middleware('throttle:20,1,inventory-count-pause-allow-send');
     Route::post('/inventory-count/{id}/toggle-pause', [\App\Http\Controllers\InventoryCountController::class, 'togglePause'])->whereNumber('id');
     Route::get('/inventory-count/blank-pdf', [\App\Http\Controllers\InventoryCountController::class, 'blankPdf']);
     Route::get('/inventory-count/recount-queue', [\App\Http\Controllers\InventoryCountController::class, 'recountQueue']);
@@ -1722,7 +1756,7 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::get('reports/activity-log', [ReportController::class, 'activityLog']);
     Route::get('reports/activity-log/summary', [ReportController::class, 'activityLogSummary']);
     Route::get('reports/activity-log/export', [ReportController::class, 'activityLogExport']);
-    Route::post('reports/activity-log/review', [ReportController::class, 'activityLogReview'])->middleware('throttle:60,1');
+    Route::post('reports/activity-log/review', [ReportController::class, 'activityLogReview'])->middleware('throttle:60,1,reports-activity-log-review-send');
     Route::get('reports/activity-log/{id}', [ReportController::class, 'activityLogDetail'])->whereNumber('id');
     Route::get('user-location/{latlng}', [HomeController::class, 'getUserLocation']);
 });
@@ -1742,7 +1776,7 @@ Route::middleware(['setData', 'language'])->prefix('c')->name('clinic-public.')-
     Route::get('{slug}', [\App\Http\Controllers\ClinicPublicController::class, 'show'])->name('show');
     Route::get('{slug}/dr/{doctor}', [\App\Http\Controllers\ClinicPublicController::class, 'show'])->whereNumber('doctor')->name('doctor');
     Route::get('{slug}/slots', [\App\Http\Controllers\ClinicPublicController::class, 'slots'])->name('slots');
-    Route::post('{slug}/book', [\App\Http\Controllers\ClinicPublicController::class, 'book'])->middleware('throttle:12,1')->name('book');
+    Route::post('{slug}/book', [\App\Http\Controllers\ClinicPublicController::class, 'book'])->middleware('throttle:12,1,book-send2')->name('book');
     // the clinic's own patient portal: its logo and name on the sign-in page, remembered on the phone
     Route::get('{slug}/portal', fn ($slug) => redirect()->route('portal.login', ['c' => $slug]))->name('portal');
 });
@@ -1751,9 +1785,9 @@ Route::middleware(['setData', 'language'])->prefix('c')->name('clinic-public.')-
 Route::middleware(['setData'])->prefix('q')->group(function () {
     // the open link: any supplier types their name and phone, then answers on their own page
     Route::get('o/{open}', [\App\Http\Controllers\PriceRequestPublicController::class, 'join'])->where('open', '[A-Za-z0-9]{30,64}');
-    Route::post('o/{open}', [\App\Http\Controllers\PriceRequestPublicController::class, 'joinPost'])->where('open', '[A-Za-z0-9]{30,64}')->middleware('throttle:10,1');
+    Route::post('o/{open}', [\App\Http\Controllers\PriceRequestPublicController::class, 'joinPost'])->where('open', '[A-Za-z0-9]{30,64}')->middleware('throttle:10,1,o-send');
     Route::get('{token}', [\App\Http\Controllers\PriceRequestPublicController::class, 'show'])->where('token', '[A-Za-z0-9]{30,64}');
-    Route::post('{token}', [\App\Http\Controllers\PriceRequestPublicController::class, 'answer'])->where('token', '[A-Za-z0-9]{30,64}')->middleware('throttle:20,1');
+    Route::post('{token}', [\App\Http\Controllers\PriceRequestPublicController::class, 'answer'])->where('token', '[A-Za-z0-9]{30,64}')->middleware('throttle:20,1,answer-send2');
 });
 
 // PosInnova online shop: the customer's side (link and QR code) — no login; Fapshi's webhook under /webhook
@@ -1761,18 +1795,18 @@ Route::middleware(['setData'])->group(function () {
     $P = \App\Http\Controllers\ShopPublicController::class;
     Route::get('shop', [$P, 'home']);
     Route::get('shop/{slug}', [$P, 'show'])->where('slug', '[a-z0-9-]{3,60}');
-    Route::get('shop/{slug}/items', [$P, 'items'])->where('slug', '[a-z0-9-]{3,60}')->middleware('throttle:300,1');
+    Route::get('shop/{slug}/items', [$P, 'items'])->where('slug', '[a-z0-9-]{3,60}')->middleware('throttle:300,1,shop-items');
     Route::get('shop/{slug}/img/{variation}', [$P, 'img'])->where('slug', '[a-z0-9-]{3,60}')->whereNumber('variation');
-    Route::post('shop/{slug}/order', [$P, 'order'])->where('slug', '[a-z0-9-]{3,60}')->middleware('throttle:30,1');
+    Route::post('shop/{slug}/order', [$P, 'order'])->where('slug', '[a-z0-9-]{3,60}')->middleware('throttle:30,1,shop-order-send');
     Route::get('shop/{slug}/o/{token}', [$P, 'track'])->where(['slug' => '[a-z0-9-]{3,60}', 'token' => '[A-Za-z0-9]{40}']);
-    Route::get('shop/{slug}/o/{token}/status', [$P, 'status'])->where(['slug' => '[a-z0-9-]{3,60}', 'token' => '[A-Za-z0-9]{40}'])->middleware('throttle:300,1');
-    Route::post('shop/{slug}/o/{token}/cancel', [$P, 'cancel'])->where(['slug' => '[a-z0-9-]{3,60}', 'token' => '[A-Za-z0-9]{40}'])->middleware('throttle:60,1');
-    Route::post('shop/{slug}/o/{token}/pay', [$P, 'pay'])->where(['slug' => '[a-z0-9-]{3,60}', 'token' => '[A-Za-z0-9]{40}'])->middleware('throttle:60,1');
-    Route::post('webhook/fapshi-shop/{code}', [$P, 'webhook'])->where('code', '[a-z0-9]{20}')->middleware('throttle:60,1');
+    Route::get('shop/{slug}/o/{token}/status', [$P, 'status'])->where(['slug' => '[a-z0-9-]{3,60}', 'token' => '[A-Za-z0-9]{40}'])->middleware('throttle:300,1,shop-o-status');
+    Route::post('shop/{slug}/o/{token}/cancel', [$P, 'cancel'])->where(['slug' => '[a-z0-9-]{3,60}', 'token' => '[A-Za-z0-9]{40}'])->middleware('throttle:60,1,shop-o-cancel-send');
+    Route::post('shop/{slug}/o/{token}/pay', [$P, 'pay'])->where(['slug' => '[a-z0-9-]{3,60}', 'token' => '[A-Za-z0-9]{40}'])->middleware('throttle:60,1,shop-o-pay-send');
+    Route::post('webhook/fapshi-shop/{code}', [$P, 'webhook'])->where('code', '[a-z0-9]{20}')->middleware('throttle:60,1,webhook-fapshi-shop-send');
 });
 
 // PosInnova: Fapshi's notice that a subscription was paid (App\Utils\SubscriptionPay::webhook)
-Route::post('webhook/fapshi-subscription', [\App\Http\Controllers\SubscriptionPayController::class, 'webhook'])->middleware('throttle:120,1');
+Route::post('webhook/fapshi-subscription', [\App\Http\Controllers\SubscriptionPayController::class, 'webhook'])->middleware('throttle:120,1,webhook-fapshi-subscription-send');
 
 Route::middleware(['setData', 'language'])->prefix('portal')->name('portal.')->group(function () {
     Route::get('login', [\App\Http\Controllers\PatientPortal\AuthController::class, 'showLogin'])->name('login');
@@ -1815,7 +1849,7 @@ Route::middleware(['setData', 'language'])->prefix('portal')->name('portal.')->g
         Route::post('profile', [\App\Http\Controllers\PatientPortal\PortalController::class, 'profileUpdate'])->name('profile-update');
         // the patient's own PIN: required at the first sign-in with a PIN made by the system, any time after
         Route::get('pin', [\App\Http\Controllers\PatientPortal\PortalController::class, 'pinForm'])->name('pin');
-        Route::post('pin', [\App\Http\Controllers\PatientPortal\PortalController::class, 'pinUpdate'])->middleware('throttle:10,1')->name('pin-update');
+        Route::post('pin', [\App\Http\Controllers\PatientPortal\PortalController::class, 'pinUpdate'])->middleware('throttle:10,1,pin-send')->name('pin-update');
     });
 });
 

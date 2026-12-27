@@ -52,6 +52,12 @@ class Kernel extends ConsoleKernel
             //PosInnova gym: WhatsApp reminder before a membership ends, and after it lapsed
             $schedule->command('gym:reminders')->hourly()->withoutOverlapping(30);
 
+            //PosInnova halls: options that ended, bills of the events that are over, the rest to pay
+            $schedule->command('halls:daily')->hourlyAt(10)->withoutOverlapping(30);
+
+            //PosInnova halls: options that ended, bills of the events that are over, the rest to pay
+            $schedule->command('halls:daily')->hourlyAt(10)->withoutOverlapping(30);
+
             //PosInnova accounting: post anything the observers missed and retry failed postings
             $schedule->command('ledger:sync')->everyFiveMinutes()->withoutOverlapping(30);
 

@@ -2661,6 +2661,7 @@ return [
     'so_hotel' => 'Hotel bills',
     'so_pressing' => 'Pressing',
     'so_gym' => 'Gym',
+    'so_hall' => 'Hall hire',
     'so_filter' => 'Kind of sale',
     'so_goods' => 'goods',
     'so_services' => 'services',

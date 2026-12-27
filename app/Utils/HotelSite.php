@@ -353,7 +353,7 @@ class HotelSite
     }
 
     /** Keeps a photo in the sizes a telephone and a big screen need. Never made larger than it is. */
-    public static function addPhoto($business_id, string $path, string $section, $room_type_id = null, $user_id = null, array $says = []): HotelSitePhoto
+    public static function addPhoto($business_id, string $path, string $section, $room_type_id = null, $user_id = null, array $says = [], $hall_id = null): HotelSitePhoto
     {
         $info = @getimagesize($path);
         if (! $info || ! in_array($info[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP], true)) {
@@ -395,7 +395,7 @@ class HotelSite
         }
         imagedestroy($im);
 
-        return HotelSitePhoto::create(['business_id' => $business_id, 'section' => $section, 'room_type_id' => $section === 'room' ? $room_type_id : null, 'file' => $file, 'widths' => implode(',', $widths),
+        return HotelSitePhoto::create(['business_id' => $business_id, 'section' => $section, 'room_type_id' => $section === 'room' ? $room_type_id : null, 'hall_id' => $section === 'hall' ? $hall_id : null, 'file' => $file, 'widths' => implode(',', $widths),
             'w' => end($widths), 'h' => max(1, (int) round($h * end($widths) / $w)), 'says_en' => $says['en'] ?? null, 'says_fr' => $says['fr'] ?? null,
             'sort' => (int) HotelSitePhoto::where('business_id', $business_id)->where('section', $section)->max('sort') + 1, 'created_by' => $user_id]);
     }

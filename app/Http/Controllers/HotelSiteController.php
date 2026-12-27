@@ -60,6 +60,7 @@ class HotelSiteController extends Controller
             'photos' => $photos->groupBy('section'), 'rooms' => HotelSite::rooms($b->id),
             'food' => $s['show_food'] ? HotelSite::menu($b->id, (array) $s['food_categories']) : collect(), 'bar' => $s['show_bar'] ? HotelSite::menu($b->id, (array) $s['bar_categories']) : collect(),
             'gym' => $s['show_gym'] ? HotelSite::gym($b->id) : collect(), 'pressing' => $s['show_pressing'] ? HotelSite::pressing($b->id) : ['services' => collect(), 'items' => collect()],
+            'halls' => \App\Utils\HallWeb::available($b) ? \App\Utils\HallWeb::halls($b->id) : collect(), 'hall_photos' => \App\Utils\HallWeb::photos($b->id),
             'today' => Hotel::hotelDay($b->id), 'landing' => true,
         ]);
     }

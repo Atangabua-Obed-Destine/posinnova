@@ -43,6 +43,9 @@ class SystemKnowledge
         if ($has('gym')) {
             $t[] = 'GYM: Door (who may enter: members, day pass, guests of the hotel), Members and renewals, Gym setup for the passes and their prices.';
         }
+        if ($has('halls')) {
+            $t[] = 'HALLS (hire of a hall, garden or meeting room): Calendar, Bookings, New booking (date and part of the day, hall, extras like chairs or a generator, price). A quotation keeps nothing; Keep the date holds it some days without money; the advance confirms it; the refundable deposit is asked apart and given back after the event. When the event is over the bill is made by itself and takes the advance. On the page of a booking: receive money, discount, cancel (the house rule says what is kept), papers, WhatsApp messages, event sheet for the team. Halls setup: halls and prices (also weekend), extras and how many there are, the rules, the page where people ask for a date online.';
+        }
         $t[] = 'REMINDERS in the bubble: customers who owe, suppliers to pay, products running out (judged from real sales even without an alert quantity), stock expiring before it sells, money being lost, cash short at closing, deletions, registers left open, month end.';
 
         return implode("\n", $t);

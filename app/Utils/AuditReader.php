@@ -117,7 +117,7 @@ class AuditReader
             'inventory_count' => [\App\InventoryCountSession::class],
             'settings' => array_merge([\App\Business::class, \Spatie\Permission\Models\Role::class, config('permission.models.role')], \App\Observers\AuditFieldsObserver::SETUP, AuditSweep::classes('setup')),
             'clinic' => array_merge(AuditSweep::classes('clinic'), [\App\ClinicInsurer::class, \App\ClinicWhatsappAccount::class]),
-            'hotel' => AuditSweep::classes('hotel'), 'pressing' => AuditSweep::classes('pressing'), 'gym' => AuditSweep::classes('gym'), 'hr_payroll' => AuditSweep::classes('payroll'), ][$kind] ?? null;
+            'hotel' => AuditSweep::classes('hotel'), 'pressing' => AuditSweep::classes('pressing'), 'gym' => AuditSweep::classes('gym'), 'halls' => AuditSweep::classes('halls'), 'hr_payroll' => AuditSweep::classes('payroll'), ][$kind] ?? null;
         if ($class) {
             $q->whereIn('activity_log.subject_type', array_unique($class));
         } elseif ($kind === 'payment') {
@@ -768,7 +768,7 @@ class AuditReader
         }
         $own = ['App\Consultation' => 'consultations/', 'App\Admission' => 'admissions/', 'App\LabRequest' => 'lab-requests/', 'App\ImagingRequest' => 'imaging-requests/', 'App\Visit' => 'visits/', 'App\TheatreBooking' => 'theatre/', 'App\BloodRequest' => 'blood-bank/requests/', 'App\BloodBag' => 'blood-bank/bags/', 'App\BloodDonor' => 'blood-bank/donors/', 'App\InjuryCase' => 'registers/accidents/', 'App\CareCase' => 'registers/tb/',
             'App\AntenatalRecord' => 'antenatal/', 'App\DeliveryRecord' => 'deliveries/', 'App\LabourWatch' => 'labour/', 'App\FpVisit' => 'family-planning/visits/', 'App\GrowthVisit' => 'child-growth/visits/', 'App\NewbornResus' => 'newborn-resus/', 'App\PatientProcedure' => 'clinic/procedures/done/', 'App\MorgueRecord' => 'morgue/', 'App\ClinicDocument' => 'clinic/documents/', 'App\ClinicOutsideTest' => 'clinic/outside-tests/',
-            'App\ClinicClaim' => 'clinic/claims/', 'App\ClinicSubscription' => 'clinic/plans/', 'App\HotelReservation' => 'hotel/reservations/', 'App\PressingOrder' => 'pressing/orders/', 'App\GymMember' => 'gym/members/',
+            'App\ClinicClaim' => 'clinic/claims/', 'App\ClinicSubscription' => 'clinic/plans/', 'App\HotelReservation' => 'hotel/reservations/', 'App\PressingOrder' => 'pressing/orders/', 'App\HallBooking' => 'halls/bookings/', 'App\GymMember' => 'gym/members/',
             'App\InventoryCountSession' => 'inventory-count/', ][(string) $r->subject_type] ?? null;
         if ($own && $id) {
             return ['url' => '/' . $own . $id, 'modal' => false];

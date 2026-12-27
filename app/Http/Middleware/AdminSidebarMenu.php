@@ -872,6 +872,33 @@ class AdminSidebarMenu
                 }
             }
 
+            // PosInnova halls module: its own group, after the gym
+            if (in_array('halls', $enabled_modules)) {
+                $lu = auth()->user();
+                $lcan = fn (...$p) => collect($p)->contains(fn ($x) => $lu->can($x));
+                if ($lcan('halls.view', 'halls.book', 'halls.manage', 'halls.setup')) {
+                    $menu->dropdown(
+                        __('halls.module'),
+                        function ($sub) use ($lcan) {
+                            $on = request()->segment(1) == 'halls';
+                            [$s2, $s3] = [request()->segment(2), request()->segment(3)];
+                            $H = \App\Http\Controllers\HallController::class;
+                            if ($lcan('halls.view', 'halls.book', 'halls.manage')) {
+                                $sub->url(action([$H, 'index']), __('halls.menu_calendar'), ['icon' => '', 'active' => $on && $s2 == null]);
+                                $sub->url(action([$H, 'bookings']), __('halls.menu_bookings'), ['icon' => '', 'active' => $on && $s2 == 'bookings' && $s3 != 'create']);
+                            }
+                            if ($lcan('halls.book', 'halls.manage')) {
+                                $sub->url(action([$H, 'create']), __('halls.menu_new'), ['icon' => '', 'active' => $on && $s2 == 'bookings' && $s3 == 'create']);
+                            }
+                            if ($lcan('halls.setup')) {
+                                $sub->url(action([\App\Http\Controllers\HallSetupController::class, 'index']), __('halls.menu_setup'), ['icon' => '', 'active' => $on && $s2 == 'setup']);
+                            }
+                        },
+                        ['icon' => \App\Utils\ClinicIcons::svg('calendar-event')]
+                    )->order(5.09);
+                }
+            }
+
             // PosInnova payroll: its own group (paxhitestbed's Payroll menu)
             if (in_array('payroll', $enabled_modules)) {
                 $yu = auth()->user();

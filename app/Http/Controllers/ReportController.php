@@ -3818,7 +3818,7 @@ class ReportController extends Controller
             $kinds[$k] = __('lang_v1.al_f_' . $k);
         }
         $on = (array) session('business.enabled_modules');
-        foreach (['hotel' => 'hotel', 'pressing' => 'pressing', 'gym' => 'gym', 'payroll' => 'hr_payroll'] as $module => $k) {
+        foreach (['hotel' => 'hotel', 'pressing' => 'pressing', 'gym' => 'gym', 'halls' => 'halls', 'payroll' => 'hr_payroll'] as $module => $k) {
             if (in_array($module, $on, true)) {
                 $kinds[$k] = __('audit.k_' . $module);
             }

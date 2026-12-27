@@ -14,12 +14,12 @@ use Spatie\Permission\Models\Role;
  */
 class ReadyRoles
 {
-    const KEYS = ['manager', 'seller', 'storekeeper', 'delivery', 'accountant', 'hotel_manager', 'reception', 'housekeeper', 'waiter', 'pressing', 'gym'];
+    const KEYS = ['manager', 'seller', 'storekeeper', 'delivery', 'accountant', 'hotel_manager', 'reception', 'housekeeper', 'waiter', 'pressing', 'gym', 'halls'];
 
     /** These are for the businesses that work with this module only. */
-    const NEEDS = ['hotel_manager' => 'hotel', 'reception' => 'hotel', 'housekeeper' => 'hotel', 'waiter' => 'tables', 'pressing' => 'pressing', 'gym' => 'gym'];
+    const NEEDS = ['hotel_manager' => 'hotel', 'reception' => 'hotel', 'housekeeper' => 'hotel', 'waiter' => 'tables', 'pressing' => 'pressing', 'gym' => 'gym', 'halls' => 'halls'];
 
-    const ICONS = ['hotel_manager' => 'fa-hotel', 'reception' => 'fa-concierge-bell', 'housekeeper' => 'fa-broom', 'waiter' => 'fa-utensils', 'pressing' => 'fa-tshirt', 'gym' => 'fa-dumbbell',
+    const ICONS = ['hotel_manager' => 'fa-hotel', 'reception' => 'fa-concierge-bell', 'housekeeper' => 'fa-broom', 'waiter' => 'fa-utensils', 'pressing' => 'fa-tshirt', 'gym' => 'fa-dumbbell', 'halls' => 'fa-glass-cheers',
         'manager' => 'fa-user-tie', 'seller' => 'fa-tags', 'storekeeper' => 'fa-boxes', 'delivery' => 'fa-truck', 'accountant' => 'fa-calculator'];
 
     /** The kinds of business that start with these roles (the others can add them from the Roles page). */
@@ -77,12 +77,14 @@ class ReadyRoles
                 return ['pressing.view', 'pressing.counter', 'pressing.workshop', 'customer.view', 'customer.create', 'view_cash_register', 'close_cash_register'];
             case 'gym':
                 return ['gym.door', 'gym.members', 'customer.view', 'customer.create', 'view_cash_register', 'close_cash_register'];
+            case 'halls':
+                return ['halls.view', 'halls.book', 'customer.view', 'customer.create', 'view_cash_register', 'close_cash_register'];
             case 'reception':
-                return array_values(array_unique(array_merge(self::permissions('waiter'), self::permissions('pressing'), self::permissions('gym'),
+                return array_values(array_unique(array_merge(self::permissions('waiter'), self::permissions('pressing'), self::permissions('gym'), self::permissions('halls'),
                     ['hotel.view', 'hotel.reservations', 'hotel.front_desk', 'hotel.housekeeping', 'customer.update'])));
             case 'hotel_manager':
                 return array_values(array_unique(array_merge(self::permissions('manager'), self::permissions('reception'),
-                    ['hotel.manager', 'hotel.night_audit', 'hotel.reports', 'hotel.setup', 'pressing.reports', 'pressing.setup', 'gym.setup'])));
+                    ['hotel.manager', 'hotel.night_audit', 'hotel.reports', 'hotel.setup', 'pressing.reports', 'pressing.setup', 'gym.setup', 'halls.manage', 'halls.setup'])));
             case 'delivery':
                 return ['access_own_shipping'];
             case 'accountant':

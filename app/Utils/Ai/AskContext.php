@@ -135,14 +135,14 @@ class AskContext
         $I = \App\Utils\HotelIncome::class;
         $t = Carbon::today();
         $mods = (array) json_decode((string) DB::table('business')->where('id', $this->bid)->value('enabled_modules'), true);
-        $names = ['rooms' => 'rooms', 'food' => 'restaurant', 'bar' => 'bar', 'gym' => 'gym', 'pressing' => 'pressing (laundry)', 'stay' => 'other services to guests', 'tax' => 'tourist tax (belongs to the council)', 'other' => 'other sales'];
+        $names = ['rooms' => 'rooms', 'food' => 'restaurant', 'bar' => 'bar', 'hall' => 'hire of the halls', 'gym' => 'gym', 'pressing' => 'pressing (laundry)', 'stay' => 'other services to guests', 'tax' => 'tourist tax (belongs to the council)', 'other' => 'other sales'];
         $span = function (Carbon $a, Carbon $b) use ($F, $I, $mods, $names) {
             $o = ($d = $F::nightsOver($this->bid, $a, $b)) ? $F::occupancy($this->bid, $d[0], $d[1]) : null;
             $parts = $I::totals($I::rows($this->bid, $a->format('Y-m-d'), $b->format('Y-m-d'), null, $this->perm));
             $x = ['from' => $a->format('Y-m-d'), 'to' => $b->format('Y-m-d'), 'nights_counted_until' => $d ? $d[1]->format('Y-m-d') : null,
                 'occupancy_pct' => $o['kpi']['occupancy'] ?? null, 'nights_sold' => $o['kpi']['sold'] ?? 0, 'average_price_of_a_night' => self::r($o['kpi']['adr'] ?? null), 'earned_per_room_per_night' => self::r($o['kpi']['revpar'] ?? null),
                 'sales_by_part_of_the_house' => array_combine(array_map(fn ($k) => $names[$k], array_keys($parts)), array_map(fn ($v) => self::r($v), $parts)),
-                'bookings' => $F::bookings($this->bid, $a, $b), 'gym_and_pressing' => $F::services($this->bid, $a, $b, $mods)];
+                'bookings' => $F::bookings($this->bid, $a, $b), 'halls_gym_and_pressing' => $F::services($this->bid, $a, $b, $mods)];
             if ($o) {
                 $x['room_types'] = $o['by_type']->map(fn ($r) => ['name' => $r['name'], 'rooms' => $r['rooms'], 'nights_sold' => $r['nights'], 'occupancy_pct' => $r['pct'], 'brought_in' => self::r($r['revenue'])])->all();
                 $x['nights_by_booking_source'] = $o['sources']->pluck('nights', 'source')->all();

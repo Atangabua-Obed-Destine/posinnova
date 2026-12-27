@@ -2824,6 +2824,7 @@ return [
     'so_hotel' => 'Factures hôtel',
     'so_pressing' => 'Pressing',
     'so_gym' => 'Salle de sport',
+    'so_hall' => 'Location de salle',
     'so_filter' => 'Type de vente',
     'so_goods' => 'marchandises',
     'so_services' => 'services',

@@ -27,6 +27,7 @@ class HotelBooks
         'gym' => ['70613', 'Gym', 'Salle de sport'],
         'pressing' => ['70614', 'Pressing', 'Pressing'],
         'stay' => ['70615', 'Other services to guests', 'Autres services aux clients'],
+        'hall' => ['70616', 'Hall hire', 'Location de salles'],
     ];
 
     /** What it is, in the chart already: the council's money, never the hotel's income. */
@@ -88,7 +89,7 @@ class HotelBooks
     {
         return Ledger::forBusiness($bid, function () use ($bid, $user_id) {
             $mods = (array) json_decode((string) DB::table('business')->where('id', $bid)->value('enabled_modules'), true);
-            $want = array_values(array_filter(array_keys(self::ACCOUNTS), fn ($p) => in_array($p, ['gym', 'pressing'], true) ? in_array($p, $mods, true) : in_array('hotel', $mods, true)));
+            $want = array_values(array_filter(array_keys(self::ACCOUNTS), fn ($p) => in_array($p, ['gym', 'pressing', 'hall'], true) ? in_array($p === 'hall' ? 'halls' : $p, $mods, true) : in_array('hotel', $mods, true)));
             $under = ChartOfAccount::where('account_code', '70')->value('id');
             $ids = ChartOfAccount::withTrashed()->pluck('id', 'account_code');
             $n = 0;

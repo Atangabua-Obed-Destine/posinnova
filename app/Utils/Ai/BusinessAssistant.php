@@ -91,7 +91,7 @@ class BusinessAssistant
         $b = ['business' => [
             'name' => $biz->name, 'kind' => \App\Utils\BusinessTypes::of($biz), 'currency' => optional($biz->currency)->code ?: 'XAF',
             'today' => $today->format('Y-m-d'), 'locations' => $permitted === 'all' ? 'all' : count((array) $permitted),
-            'modules' => array_values(array_intersect((array) $biz->enabled_modules, ['hospital', 'hotel', 'accounting', 'payroll', 'pressing', 'gym', 'expenses'])),
+            'modules' => array_values(array_intersect((array) $biz->enabled_modules, ['hospital', 'hotel', 'accounting', 'payroll', 'pressing', 'gym', 'halls', 'expenses'])),
         ]];
         // who the business is, and the last days
         try {

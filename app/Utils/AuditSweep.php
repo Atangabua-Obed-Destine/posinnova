@@ -38,6 +38,7 @@ class AuditSweep
         'App\HotelReservation' => ['hotel', 80, 0], 'App\HotelGroup' => ['hotel', 85, 0], 'App\HotelNightAudit' => ['hotel', 85, 0], 'App\HotelRoom' => ['hotel', 18, 0], 'App\HotelRoomType' => ['hotel', 40, 0], 'App\HotelSitePhoto' => ['hotel', 20, 0],
         'App\PressingOrder' => ['pressing', 80, 0], 'App\PressingItem' => ['pressing', 40, 0], 'App\PressingService' => ['pressing', 40, 0], 'App\PressingPrice' => ['pressing', 30, 0],
         'App\GymMember' => ['gym', 80, 0], 'App\GymVisit' => ['gym', 60, 0], 'App\GymPlan' => ['gym', 40, 0],
+        'App\HallBooking' => ['halls', 80, 0], 'App\Hall' => ['halls', 40, 0], 'App\HallExtra' => ['halls', 39, 0],
         'App\Payroll\Payroll' => ['payroll', 80, 0], 'App\Payroll\PayrollLoan' => ['payroll', 80, 0], 'App\Payroll\PayrollRemittance' => ['payroll', 80, 0], 'App\Payroll\PayrollStaff' => ['payroll', 70, 0],
         'App\Payroll\PayrollLineType' => ['payroll', 40, 0], 'App\Payroll\PayrollTaxGroup' => ['payroll', 41, 0], 'App\Payroll\PayrollTaxSetting' => ['payroll', 40, 0],
         'App\BulkItem' => ['stock', 60, 0], 'App\InventoryCountSession' => ['inventory_count', 60, 0],
@@ -69,6 +70,7 @@ class AuditSweep
         'App\ClinicDoctorHour' => ['App\User', 'user_id', 0], 'App\ClinicDoctorDayOff' => ['App\User', 'user_id', 0], 'App\ClinicDoctorFee' => ['App\User', 'user_id', 0], 'App\UserContactAccess' => ['App\User', 'user_id', 0],
         'App\HotelFolioLine' => ['App\HotelReservation', 'reservation_id', 0], 'App\HotelGuest' => ['App\HotelReservation', 'reservation_id', 0],
         'App\PressingPiece' => ['App\PressingOrder', 'order_id', 0], 'App\PressingEvent' => ['App\PressingOrder', 'order_id', 0], 'App\PressingProblem' => ['App\PressingOrder', 'order_id', 0],
+        'App\HallLine' => ['App\HallBooking', 'booking_id', 0],
         'App\GymMembership' => ['App\GymMember', 'member_id', 0], 'App\Payroll\PayrollDetail' => ['App\Payroll\Payroll', 'payroll_id', 0], 'App\Payroll\PayrollTaxLine' => ['App\Payroll\Payroll', 'payroll_id', 0],
         'App\BulkItemCycle' => ['App\BulkItem', 'bulk_item_id', 0], 'App\VariationValueTemplate' => ['App\VariationTemplate', 'variation_template_id', 0],
     ];
@@ -97,13 +99,13 @@ class AuditSweep
     const QUIET = ['social_plan_invoices', 'activity_log', 'activity_reviews', 'sessions', 'cache', 'cache_locks', 'jobs', 'failed_jobs', 'notifications', 'patient_access_logs', 'oversight_access_log', 'patient_portal_logins', 'password_resets',
         'ai_questions', 'unusual_confirmations', 'reference_counts', 'system', 'clinic_wa_sessions', 'clinic_whatsapp_messages', 'channel_outbox', 'channel_sent', 'channel_hotel_sent', 'channel_orders', 'edutrustpay_outbox',
         'health_indicator_catalogues', 'transaction_mappings', 'journal_entries', 'journal_entry_lines', 'chart_of_accounts', 'inventory_count_session_lines', 'oauth_access_tokens', 'dashboard_configurations',
-        'role_has_permissions', 'model_has_roles', 'model_has_permissions', 'permissions', 'ward_stock_batches', ];
+        'role_has_permissions', 'model_has_roles', 'model_has_permissions', 'permissions', 'ward_stock_batches', 'hall_times', 'hall_events', ];
 
     /** Requests that say nothing: typing in a long count, looking something up, signing in (its own line). */
     const SKIP_ACTS = '/^(InventoryCountController_(saveLine|scanLookup)|LoginController_|AuthController_|AiAssistantController_ask|BusinessController_postRegister|RegisterController_|InnovaSetupController_|UnusualCheckController_|ClinicWhatsAppController_(testConnection|checkTemplates|sendTest)|WhatsAppWebhookController_)/';
 
     /** Changed straight in the database by their screens (no model event): read before and after the change. */
-    const RAW = ['business', 'hotel_settings', 'pressing_settings', 'gym_settings', 'payroll_settings', 'clinic_options', 'beds', 'wards', 'barcodes', 'account_types', 'lab_tests', 'imaging_catalogue',
+    const RAW = ['business', 'hotel_settings', 'pressing_settings', 'gym_settings', 'hall_settings', 'payroll_settings', 'clinic_options', 'beds', 'wards', 'barcodes', 'account_types', 'lab_tests', 'imaging_catalogue',
         'channel_category_blocks', 'icd10_codes', ];
 
     /**
@@ -529,7 +531,7 @@ class AuditSweep
                 self::also($also, $p);
             }
         }
-        $level = max(self::actLevel($act), $x['op'] === 'deleted' ? (in_array($group, ['setup', 'pressing', 'gym'], true) ? 2 : 3) : (in_array($group, ['setup', 'payroll', 'settings', 'user', 'stock'], true) ? 2 : 1));
+        $level = max(self::actLevel($act), $x['op'] === 'deleted' ? (in_array($group, ['setup', 'pressing', 'gym', 'halls'], true) ? 2 : 3) : (in_array($group, ['setup', 'payroll', 'settings', 'user', 'stock'], true) ? 2 : 1));
         $props = ['act' => $act, 'lead' => $lead ? 1 : null, 'changes' => array_merge(array_values($x['ch']), $lead && ! isset(self::$raw['business']) ? self::rawChanges() : []), 'also' => array_values($also), 'doc' => self::doc($m, (bool) $medical, $x['op']), 'level' => $level];
         if ($set) {
             $props['many'] = count($set);

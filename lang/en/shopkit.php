@@ -20,6 +20,8 @@ return [
     'role_pressing_d' => 'Takes clothes in, follows them until they are ready, gives them back and takes the money.',
     'role_gym' => 'Gym attendant',
     'role_gym_d' => 'Registers members, renews passes, sells day passes and lets people in.',
+    'role_halls' => 'Hall bookings',
+    'role_halls_d' => 'Hires out the halls: calendar, quotations, advances, refundable deposits, the bill of the event.',
     'role_manager_d' => 'Runs a branch: sales, orders, deposits, purchases, stock, transfers, expenses and the branch\'s reports. Does not see the profit, the settings or the users.',
     'role_seller_d' => 'Sells at the till, makes quotations and orders, takes payments. Sees only their own invoices, orders and deliveries, and never what goods cost.',
     'role_storekeeper_d' => 'Receives purchases, counts stock, moves it between branches and prepares deliveries. Does not sell.',

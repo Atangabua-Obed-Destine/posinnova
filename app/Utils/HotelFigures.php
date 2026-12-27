@@ -128,11 +128,17 @@ class HotelFigures
         return [round($b->sum(), 2), $b->count()];
     }
 
-    /** The gym and the pressing between two dates: how many people and orders, not only the money. */
+    /** The halls, the gym and the pressing between two dates: how many people and orders, not only the money. */
     public static function services($business_id, Carbon $from, Carbon $to, array $modules): array
     {
         $on = fn ($q, $col) => $q->whereDate($col, '>=', $from->toDateString())->whereDate($col, '<=', $to->toDateString());
         $out = [];
+        if (in_array('halls', $modules, true)) {
+            $b = fn () => DB::table('hall_bookings')->where('business_id', $business_id);
+            $next = fn () => $b()->where('status', 'confirmed')->where('starts_at', '>', now());
+            $out['hall'] = ['events' => $on($b(), 'starts_at')->whereIn('status', ['confirmed', 'done'])->count(), 'guests' => (int) $on($b(), 'starts_at')->whereIn('status', ['confirmed', 'done'])->sum('guests'),
+                'asked' => $on($b(), 'created_at')->where('status', '!=', 'closed')->count(), 'waiting' => $b()->whereIn('status', ['request', 'held'])->where('starts_at', '>', now())->count(), 'coming' => $next()->count()];
+        }
         if (in_array('gym', $modules, true)) {
             $today = Carbon::today()->toDateString();
             $live = fn () => DB::table('gym_memberships')->where('business_id', $business_id)->where('start_date', '<=', $today)->where('end_date', '>=', $today);

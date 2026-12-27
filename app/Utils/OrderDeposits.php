@@ -67,9 +67,10 @@ class OrderDeposits
         if (! $contact_id) {
             return 0.0;
         }
+        $halls = HallMoney::heldByContact($contact_id); // PosInnova halls: the advance and the refundable deposit of a hire
         $rows = TransactionPayment::where('payment_for', $contact_id)->whereNotNull('sales_order_id')->selectRaw(self::SUMS)->groupBy('sales_order_id')->get();
 
-        return round($rows->sum(fn ($r) => max(0, (float) $r->received - (float) $r->used - (float) $r->refunded)), 4);
+        return round($halls + $rows->sum(fn ($r) => max(0, (float) $r->received - (float) $r->used - (float) $r->refunded)), 4);
     }
 
     /** What is left to pay on the order itself. */
@@ -293,6 +294,9 @@ class OrderDeposits
     /** Why this order cannot be deleted, or null. */
     public static function deleteBlocker(Transaction $order): ?string
     {
+        if ($why = HallMoney::deleteBlocker($order)) { // PosInnova halls: the bill of a hire is taken back on its own page
+            return $why;
+        }
         $held = $order->type === 'sales_order' ? self::sum($order->id)['held'] : 0;
 
         return $held > 0.004 ? __('shopkit.e_delete', ['amount' => (new Util())->num_f($held, true)]) : null;
@@ -312,6 +316,9 @@ class OrderDeposits
     /** Why this payment line cannot be deleted (or changed) from the payment lists, or null. */
     public static function paymentBlocker(TransactionPayment $p, bool $editing = false): ?string
     {
+        if ($why = HallMoney::paymentBlocker($p)) {
+            return $why;
+        }
         if (empty($p->sales_order_id) || ! empty($p->transaction_id)) {
             return null; // an invoice's own line: taking it off puts the money back on the order
         }

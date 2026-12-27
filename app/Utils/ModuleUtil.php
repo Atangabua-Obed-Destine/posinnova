@@ -604,6 +604,10 @@ class ModuleUtil extends Util
             'gym' => ['name' => __('gym.module'),
                 'tooltip' => __('gym.module_tooltip'),
             ],
+            // PosInnova: halls (weddings, meetings, funeral gatherings: dates, quotations, advance and refundable deposit, bill)
+            'halls' => ['name' => __('halls.module'),
+                'tooltip' => __('halls.module_tooltip'),
+            ],
             // PosInnova: payroll (paxhitestbed's payroll: salaries, Cameroon payroll taxes, payslips, posted to the books)
             'payroll' => ['name' => __('payroll.module'),
                 'tooltip' => __('payroll.module_tooltip'),

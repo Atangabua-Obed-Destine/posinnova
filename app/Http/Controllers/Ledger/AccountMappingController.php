@@ -126,7 +126,7 @@ class AccountMappingController extends LedgerController
         $bid = \App\Ledger\Ledger::businessId();
         $mods = (array) json_decode((string) \DB::table('business')->where('id', $bid)->value('enabled_modules'), true);
         $rows = [];
-        foreach (['rooms' => 'hotel', 'stay' => 'hotel', 'tax' => 'hotel', 'gym' => 'gym', 'pressing' => 'pressing'] as $part => $mod) {
+        foreach (['rooms' => 'hotel', 'stay' => 'hotel', 'tax' => 'hotel', 'hall' => 'halls', 'gym' => 'gym', 'pressing' => 'pressing'] as $part => $mod) {
             if (in_array($mod, $mods, true)) {
                 $rows[] = $row('sale_part', $part, \App\Utils\HotelIncome::label($part), $L('hint_part'), $L('note_part'));
             }

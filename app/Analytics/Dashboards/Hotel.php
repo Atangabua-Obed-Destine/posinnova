@@ -145,12 +145,12 @@ class Hotel extends Owner
         if ($top) {
             $out[] = ['id' => 'ho_served', 'type' => 'hbars', 'size' => 2, 'title' => __('dash.w_ho_served'), 'format' => 'money', 'items' => $top];
         }
-        // the gym and the pressing: people and orders, not only the money
+        // the halls, the gym and the pressing: people and orders, not only the money
         $sv = HotelFigures::services($this->bid, $p->start, $p->end, $mods);
         $lines = [];
         foreach ($sv as $what => $x) {
             foreach ($x as $key => $n) {
-                $lines[] = ['part' => HotelIncome::label($what), 'what' => __('dash.ho_' . $what . '_' . $key), 'n' => $n, 'url' => url($what === 'gym' ? 'gym/members' : 'pressing')];
+                $lines[] = ['part' => HotelIncome::label($what), 'what' => __('dash.ho_' . $what . '_' . $key), 'n' => $n, 'url' => url(['gym' => 'gym/members', 'hall' => 'halls/bookings'][$what] ?? 'pressing')];
             }
         }
         if ($lines) {

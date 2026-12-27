@@ -19,7 +19,7 @@ class SaleOrigin
     const TILL = 'till';
 
     /** the origins other than the till, in the order they are shown */
-    const KINDS = ['patient', 'hotel', 'pressing', 'gym'];
+    const KINDS = ['patient', 'hotel', 'pressing', 'gym', 'hall'];
 
     /** Records that point to the bills of each origin: [table, column, extra condition]. */
     const LINKS = [
@@ -44,6 +44,7 @@ class SaleOrigin
         'hotel' => [['hotel_folio_lines', 'transaction_id', "item <> 'room_service'"]],
         'pressing' => [['pressing_orders', 'transaction_id', null]],
         'gym' => [['gym_memberships', 'transaction_id', null], ['gym_visits', 'transaction_id', null]],
+        'hall' => [['hall_bookings', 'transaction_id', null], ['hall_lines', 'transaction_id', null]],
     ];
 
     public static function label($origin)

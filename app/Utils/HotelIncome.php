@@ -5,19 +5,19 @@ namespace App\Utils;
 use Illuminate\Support\Facades\DB;
 
 /**
- * PosInnova hotel: which part of the house earned the money: rooms, restaurant, bar, gym, pressing, other services
+ * PosInnova hotel: which part of the house earned the money: rooms, restaurant, bar, halls, gym, pressing, other services
  * of the stay, the tourist tax (the council's, not income), other sales. Rooms, gym and pressing are known by their
  * service products (HotelServices, Gym, PressingServices); restaurant and bar by the product categories the hotel
  * ticked for its menu (Hotel setup › Website). One rule for the dashboard, the assistant and the books.
  */
 class HotelIncome
 {
-    const PARTS = ['rooms', 'food', 'bar', 'gym', 'pressing', 'stay', 'tax', 'other'];
+    const PARTS = ['rooms', 'food', 'bar', 'hall', 'gym', 'pressing', 'stay', 'tax', 'other'];
 
-    const COLORS = ['rooms' => '#1e3a8a', 'food' => '#c2410c', 'bar' => '#7c3aed', 'gym' => '#0f766e', 'pressing' => '#0891b2', 'stay' => '#ca8a04', 'tax' => '#64748b', 'other' => '#94a3b8'];
+    const COLORS = ['rooms' => '#1e3a8a', 'food' => '#c2410c', 'bar' => '#7c3aed', 'hall' => '#be185d', 'gym' => '#0f766e', 'pressing' => '#0891b2', 'stay' => '#ca8a04', 'tax' => '#64748b', 'other' => '#94a3b8'];
 
     /** The service products, by the start of their code. */
-    const SKUS = ['HTL-ROOM-' => 'rooms', 'HTL-TOURIST-TAX' => 'tax', 'HTL-' => 'stay', 'GYM-' => 'gym', 'PRS-' => 'pressing'];
+    const SKUS = ['HTL-ROOM-' => 'rooms', 'HTL-TOURIST-TAX' => 'tax', 'HTL-' => 'stay', 'GYM-' => 'gym', 'PRS-' => 'pressing', 'HALL-' => 'hall'];
 
     public static function label($part): string
     {

@@ -221,6 +221,16 @@ class InnovaHotelKit extends Command
                 \App\GymPlan::where('business_id', $bid)->where('kind', $what)->when($x, fn ($q) => $q->where($what === 'visits' ? 'visits' : 'months', $x))->where('price', 0)->update(['price' => $price, 'is_active' => 1]);
             }
         }
+        if (in_array('halls', $k['modules'] ?? [], true)) {
+            foreach ($k['halls'] ?? [] as $i => $h) { // name, capacity, about, caution, before, after (minutes), prices {"evening": [150000, 200000 at the weekend]}
+                \App\Hall::firstOrCreate(['business_id' => $bid, 'name' => $h['name']], ['capacity' => $h['capacity'] ?? 0, 'about' => $h['about'] ?? null, 'caution' => $h['caution'] ?? 0, 'before_minutes' => $h['before'] ?? 0,
+                    'after_minutes' => $h['after'] ?? 0, 'sort_order' => $i + 1, 'prices' => array_map(fn ($p) => array_filter(['p' => ((array) $p)[0] ?? 0, 'w' => ((array) $p)[1] ?? null]), $h['prices'] ?? [])]);
+            }
+            \App\Utils\Halls::addUsualExtras($bid);
+            foreach ($k['hall_extras'] ?? [] as $x) { // [name, once | each day | each guest: event/day/guest, price, how many]
+                \App\HallExtra::updateOrCreate(['business_id' => $bid, 'name' => $x[0]], ['per' => $x[1], 'price' => $x[2], 'quantity' => $x[3] ?? null, 'is_active' => 1]);
+            }
+        }
         if (in_array('pressing', $k['modules'] ?? [], true)) {
             Pressing::ensureServices($bid);
             Pressing::addUsualItems($bid);
@@ -250,7 +260,7 @@ class InnovaHotelKit extends Command
             $u->givePermissionTo('location.'.$loc->id);
             $n++;
         }
-        foreach (['hotel_manager', 'reception', 'housekeeper', 'waiter', 'pressing', 'gym'] as $r) {
+        foreach (['hotel_manager', 'reception', 'housekeeper', 'waiter', 'pressing', 'gym', 'halls'] as $r) {
             ReadyRoles::add($bid, $r, $this->lang);
         }
         $g = 0;

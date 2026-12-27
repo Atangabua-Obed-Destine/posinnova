@@ -24,7 +24,7 @@ class PlanLevel
     const PLUS = 'plus';
 
     /** Features of Business Plus only. Everything else is in both. */
-    const PLUS_MODULES = ['hospital', 'hotel', 'pressing', 'gym', 'payroll', 'accounting', 'eride', 'shop'];
+    const PLUS_MODULES = ['hospital', 'hotel', 'pressing', 'gym', 'halls', 'payroll', 'accounting', 'eride', 'shop'];
 
     /** Kinds of business that I-NNOVA sets up. */
     const PLUS_TYPES = ['clinic', 'hotel'];
