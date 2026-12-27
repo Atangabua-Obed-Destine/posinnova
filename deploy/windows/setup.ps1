@@ -39,6 +39,14 @@ function Set-EnvKey($file, $key, $value) {
     $lines = @([IO.File]::ReadAllLines($file) | Where-Object { $_ -notmatch "^\s*$key\s*=" }) + "$key=$value"
     Write-Text $file (($lines -join "`r`n") + "`r`n")
 }
+# The command of a tunnel service that has only its key, with the file that says where visitors go; '' = nothing to change.
+function With-Route($cmd, $file) {
+    if ($cmd -match '--token' -and $cmd -notmatch '--config' -and $cmd -match '^(.*?)(\s+tunnel\s.*)$') { "$($Matches[1]) --config=`"$file`"$($Matches[2])" } else { '' }
+}
+function Set-ServiceCommand($name, $cmd) {
+    $c = 1; try { $c = (Get-CimInstance Win32_Service -Filter "Name='$name'" | Invoke-CimMethod -MethodName Change -Arguments @{ PathName = $cmd }).ReturnValue } catch { }
+    if ($c -ne 0) { Set-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Services\$name" ImagePath $cmd }
+}
 function Sql($q) {
     $env:MYSQL_PWD = $rootPw; $out = & "$maria\bin\mysql.exe" -h 127.0.0.1 -P $DbPort -u root -N -B -e $q; $c = $LASTEXITCODE; $env:MYSQL_PWD = $null
     if ($c -ne 0) { Die 'The database refused (see the message above).' }
@@ -340,9 +348,13 @@ else {
             if ($t -match '(?m)^\s*credentials-file:\s*(.+?)\s*$') { $t = $t.Replace($Matches[1], "$r/cloudflared/" + [IO.Path]::GetFileName($Matches[1].Trim('"', "'"))) }
             Write-Text $c $t
             & $cf service install; Must 'The tunnel'
-            Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\Cloudflared' ImagePath "`"$cf`" --config=`"$c`" tunnel run"
+            Set-ServiceCommand Cloudflared "`"$cf`" --config=`"$c`" tunnel run"
         }
     }
+    # A tunnel made from a computer has no route on the Cloudflare page: with its key alone it answers 503 to everybody.
+    # This file gives the route. A tunnel that has routes on the Cloudflare page uses those instead.
+    $new = With-Route (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\Cloudflared' -ErrorAction SilentlyContinue).ImagePath "$cfd\route.yml"
+    if ($new) { Write-Text "$cfd\route.yml" "ingress:`r`n  - service: http://localhost:$WebPort`r`n"; Set-ServiceCommand Cloudflared $new }
     if (Get-Service Cloudflared -ErrorAction SilentlyContinue) {
         Set-Service Cloudflared -StartupType Automatic
         sc.exe failure Cloudflared reset= 86400 actions= restart/5000/restart/15000/restart/60000 | Out-Null
@@ -363,6 +375,11 @@ if ($From) {
 Check 'the settings cannot be read from outside' ((curl.exe -s -o NUL -w '%{http_code}' "http://127.0.0.1:$WebPort/posinnova/.env") -in '403', '404')
 if (-not $Rehearse) {
     foreach ($s in 'InnovaDB', 'InnovaWeb', 'Cloudflared') { $v = Get-Service $s -ErrorAction SilentlyContinue; Check "$s runs and starts with Windows" ($v -and $v.Status -eq 'Running' -and $v.StartType -eq 'Automatic') }
+    if (Get-Service Cloudflared -ErrorAction SilentlyContinue) {
+        $route = $false
+        foreach ($i in 1..10) { foreach ($m in 20241..20245) { if ((curl.exe -s -m 3 "http://127.0.0.1:$m/config") -match '"service":"https?://') { $route = $true } }; if ($route) { break }; Start-Sleep 2 }
+        Check 'the tunnel leads visitors to this system' $route
+    }
     if ($From) { foreach ($i in 1..30) { if (@(Get-ChildItem $bk -Filter *.zip).Count) { break }; Start-Sleep 2 }; Check 'a backup was made' (@(Get-ChildItem $bk -Filter *.zip).Count -gt 0) }
     $ip = (Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -match '^(192\.168|10\.|172\.)' } | Select-Object -First 1).IPAddress
     Write-Host "`n   In the shop:  http://$ip/posinnova/public"
