@@ -968,15 +968,40 @@ class Moves
     /** Two shops write a name a little differently; another article altogether is another matter (codes each shop gave on its own can clash). */
     public static function sameName(?string $a, ?string $b): bool
     {
-        $n = fn ($s) => trim(preg_replace('/[^a-z0-9]+/', ' ', strtolower(Str::ascii((string) $s))));
+        // "500mg" is two words, so that 500 and 1000 are seen to differ
+        $n = fn ($s) => trim(preg_replace(['/[^a-z0-9]+/', '/(?<=\d)(?=[a-z])|(?<=[a-z])(?=\d)/'], ' ', strtolower(Str::ascii((string) $s))));
         $a = $n($a);
         $b = $n($b);
         if ($a === $b || $a === '' || $b === '') {
             return true;
         }
         similar_text($a, $b, $pct);
+        if ($pct < 70) {
+            return false;
+        }
+        // nearly the same letters is not enough: "6 places" and "8 places", "grey" and "beige", are two products. When each
+        // name has a word the other has nothing like, a person is asked; a word more on one side only is no difference.
+        $like = function (string $x, string $y): bool {
+            similar_text($x, $y, $p);
 
-        return $pct >= 70;
+            return $x === $y || (! is_numeric($x) && ! is_numeric($y) && $x[0] === $y[0] && $p >= 70);
+        };
+        $over = function (array $from, array $in) use ($like): int {
+            foreach ($from as $k => $w) {
+                foreach ($in as $j => $v) {
+                    if ($like($w, $v)) {
+                        unset($from[$k], $in[$j]);
+                        break;
+                    }
+                }
+            }
+
+            return count($from);
+        };
+        $a = explode(' ', $a);
+        $b = explode(' ', $b);
+
+        return ! $over($a, $b) || ! $over($b, $a);
     }
 
     private function moment($at): Carbon
