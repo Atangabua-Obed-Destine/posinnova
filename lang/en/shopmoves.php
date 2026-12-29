@@ -150,6 +150,15 @@ return [
     'e_early_gone' => ':item: :n already left this stock, so fewer cannot have arrived. Check the count.',
     'e_early_first' => 'The goods were already entered from their delivery note.',
     'e_owner_order' => 'The owner asked for this. Only the owner can withdraw it.',
+    // the place (business location) of a shop
+    'choose_place' => 'Choose the place…',
+    'for_place' => 'For: :place',
+    'place_gone' => 'Sent to ":place", which is closed or unknown here. Choose where the goods go.',
+    'e_other_place' => 'These goods are for :place. Someone from there receives them.',
+    'sync_gone' => 'You had taken this back, but the goods arrived there: they left your stock again.',
+    'sync_gone_short' => 'You had taken this back, but the goods arrived there. Some are no longer in your stock: count these products.',
+    'left_after_all' => 'Taken back, but the goods had already left.',
+
     'e_nothing' => 'Choose at least one product and its quantity.',
     'e_why' => 'Say why: the other shop reads it.',
     'e_count' => ':item: write how many arrived (0 if none).',

@@ -132,6 +132,7 @@ $(function () {
         $('#sm_place_l').text(kind === 'send' ? T.from_place : T.to_place);
         $('#sm_code_w').prop('hidden', kind !== 'early');
         $('#sm_q, #sm_note, #sm_code').val('');
+        $('#sm_place').data('was', $('#sm_place').val());
         $('#sm_sheet_e').prop('hidden', true);
         $sheet.prop('hidden', false);
         $('body').css('overflow', 'hidden');
@@ -159,11 +160,11 @@ $(function () {
         }).join('') : '<div class="sm-none">' + esc(T.nothing_chosen) + '</div>');
         ready();
     }
-    function ready() { $('#sm_go').prop('disabled', !S.ref || (S.kind === 'early' && $('#sm_code').val().replace(/[^0-9a-z]/gi, '').length !== 6) || !$.grep(S.cart, function (c) { return c.qty > 0; }).length); }
+    function ready() { $('#sm_go').prop('disabled', !S.ref || !$('#sm_place').val() || (S.kind === 'early' && $('#sm_code').val().replace(/[^0-9a-z]/gi, '').length !== 6) || !$.grep(S.cart, function (c) { return c.qty > 0; }).length); }
     function find() {
         var mine = S;
         if (S.req) { S.req.abort(); }
-        if (!S.ref) { $('#sm_found').empty(); return; }
+        if (!S.ref || (S.kind === 'send' && !$('#sm_place').val())) { $('#sm_found').empty(); return; }
         S.req = $.getJSON(cfg.url + '/products', { kind: S.kind, ref: S.ref, q: $('#sm_q').val(), location_id: $('#sm_place').val() }).done(function (rows) {
             if (mine !== S) { return; }
             var there = shopName(), $f = $('#sm_found').empty();
@@ -179,7 +180,12 @@ $(function () {
     }
     var wait = null;
     $('#sm_q').on('input', function () { clearTimeout(wait); wait = setTimeout(find, 250); });
-    $('#sm_place').on('change', function () { if (S.kind === 'send') { S.cart = []; cart(); } find(); });
+    $('#sm_place').on('change', function () {
+        if (S.kind === 'send' && $(this).data('was')) { S.cart = []; } // another shelf: another stock
+        $(this).data('was', $(this).val());
+        cart();
+        find();
+    });
     $('#sm_shops').on('click', '.sm-chip', function () {
         var ref = $(this).attr('data-ref');
         if (ref !== S.ref) { S.ref = ref; if (S.kind === 'ask') { S.cart = []; } shown(); }

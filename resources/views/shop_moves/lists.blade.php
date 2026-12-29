@@ -39,7 +39,11 @@
                     @endforeach
                 </ul>
 
-                @if ($can['update'] && $key === 'receive')
+                @php $for = $key === 'receive' ? $m->forPlace() : null; @endphp
+                @if ($for && ! \App\Utils\BranchTransfers::mine(auth()->user(), $for))
+                    <div class="sm-sync">{{ __('shopmoves.e_other_place', ['place' => $m->to_place['name'] ?? '']) }}</div>
+                @elseif ($can['update'] && $key === 'receive')
+                    @if ($m->to_place && ! $for && count($places) > 1)<div class="sm-sync bad">{{ __('shopmoves.place_gone', ['place' => $m->to_place['name'] ?? '']) }}</div>@endif
                     <div class="sm-do"><button type="button" class="sm-btn ok" data-open="receive"><i class="fas fa-box-open"></i> {{ __('shopmoves.arrived') }}</button></div>
                     <div class="sm-panel" data-panel="receive" hidden>
                         <p>{{ __($m->early ? 'shopmoves.early_differs' : 'shopmoves.count_help') }}</p>

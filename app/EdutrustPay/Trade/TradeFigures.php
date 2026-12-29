@@ -270,9 +270,11 @@ class TradeFigures
     // ------------------------------------------------------------------ the stock list
 
     /** [items, skipped]: every product kept in stock, all the shop's places together. A code the console cannot read is counted, not sent. */
-    public function stock(int $max = 5000): array
+    public function stock(int $max = 5000, array $places = []): array
     {
         $b = $this->b;
+        $at = $places ? DB::table('variation_location_details as d')->join('products as p', 'p.id', '=', 'd.product_id')->where('p.business_id', $b)->whereIn('d.location_id', $places)
+            ->where('d.qty_available', '!=', 0)->orderBy('d.location_id')->get(['d.variation_id', 'd.location_id', 'd.qty_available'])->groupBy('variation_id') : [];
         $now = self::now($b);
         $left = '(pl.quantity - pl.quantity_sold - pl.quantity_adjusted - pl.quantity_returned - COALESCE(pl.mfg_quantity_used, 0))';
         $lots = DB::table('purchase_lines as pl')->join('transactions as t', 't.id', '=', 'pl.transaction_id')->where('t.business_id', $b)
@@ -317,7 +319,7 @@ class TradeFigures
                 'alert' => $r->alert_quantity !== null && (float) $r->alert_quantity > 0 ? Doc::qty($r->alert_quantity) : null,
                 'sold_30' => Doc::qty($s30[$r->id] ?? 0), 'sold_90' => Doc::qty($s90[$r->id] ?? 0), 'last_sold' => $last[$r->id] ?? null,
                 'in_stock_since' => $lot && $lot->since ? substr((string) $lot->since, 0, 10) : null, 'on_order' => Doc::qty($coming[$r->id] ?? 0),
-            ];
+            ] + ($places ? ['at' => collect($at[$r->id] ?? [])->map(fn ($d) => ['place' => (string) $d->location_id, 'qty' => Doc::qty($d->qty_available)])->values()->all()] : []);
         }
 
         return [$items, $skipped];

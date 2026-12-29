@@ -147,6 +147,15 @@ return [
     'e_early_first' => 'La marchandise a déjà été saisie d’après son bon de livraison.',
     'e_owner_order' => 'C’est une demande du propriétaire. Lui seul peut la retirer.',
 
+    // le site (emplacement) d’une boutique
+    'choose_place' => 'Choisissez le site…',
+    'for_place' => 'Pour : :place',
+    'place_gone' => 'Envoyé à « :place », fermé ou inconnu ici. Choisissez où va la marchandise.',
+    'e_other_place' => 'Cette marchandise est pour :place. Une personne de ce site la reçoit.',
+    'sync_gone' => 'Vous l’aviez reprise, mais la marchandise est arrivée là-bas : elle est ressortie de votre stock.',
+    'sync_gone_short' => 'Vous l’aviez reprise, mais la marchandise est arrivée là-bas. Une partie n’est plus dans votre stock : comptez ces articles.',
+    'left_after_all' => 'Reprise, mais la marchandise était déjà partie.',
+
     'e_nothing' => 'Choisissez au moins un produit et sa quantité.',
     'e_why' => 'Dites pourquoi : l’autre boutique le lira.',
     'e_count' => ':item : écrivez combien sont arrivés (0 si aucun).',

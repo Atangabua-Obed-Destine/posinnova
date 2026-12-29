@@ -52,7 +52,7 @@
             <div id="sm_code_w" hidden><label class="sm-lab" for="sm_code">{{ __('shopmoves.code_label') }}</label>
                 <input type="text" class="sm-in" id="sm_code" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC-DEF"><p class="sm-tip">{{ __('shopmoves.code_help') }}</p></div>
             <div id="sm_place_w"><label class="sm-lab" for="sm_place" id="sm_place_l"></label>
-                <select class="sm-in" id="sm_place">@foreach ($places as $id => $name)<option value="{{ $id }}">{{ $name }}</option>@endforeach</select></div>
+                <select class="sm-in" id="sm_place">@if (count($places) > 1)<option value="">{{ __('shopmoves.choose_place') }}</option>@endif @foreach ($places as $id => $name)<option value="{{ $id }}">{{ $name }}</option>@endforeach</select></div>
             <div class="sm-search"><i class="fas fa-search"></i><input type="search" class="sm-in" id="sm_q" autocomplete="off" aria-label="{{ __('shopmoves.search') }}" placeholder="{{ __('shopmoves.search') }}"></div>
             <div class="sm-found" id="sm_found"></div>
             <div class="sm-lab">{{ __('shopmoves.chosen') }}</div>

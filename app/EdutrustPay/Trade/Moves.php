@@ -220,6 +220,7 @@ class Moves
         return DB::transaction(function () use ($move, $user, $location, $got, $note, $prices, $same) {
             $move = $this->fresh($move, 'in', 'sent');
             $bid = $move->business_id;
+            $this->forUs($move, $user);
             $lines = $move->lines;
             $in = [];
             $short = false;
@@ -526,6 +527,8 @@ class Moves
             $move = new SisterMove(['business_id' => $bid, 'uuid' => $m['id'], 'kind' => ($m['kind'] ?? '') === 'ask' ? 'ask' : 'send', 'direction' => $direction]);
         } elseif (! $corrects && ! $move->synced) {
             return false; // our own last word is still on its way
+        } elseif (! $corrects && $m['state'] === 'cancelled' && $move->state === 'sent' && $move->early && $stamp === $move->remote_updated_at) {
+            return false; // withdrawn there, but the goods are here: a person counts them
         } elseif (! $corrects && $move->state === $m['state']) {
             if ($stamp !== '' && $stamp !== $move->remote_updated_at) {
                 $move->update(['remote_updated_at' => $stamp]);
@@ -535,6 +538,7 @@ class Moves
         }
 
         $known = collect((array) Setting::forBusiness($bid)->sisters)->firstWhere('ref', $sister);
+        $was = $move->state;
         $move->fill([
             'sister_ref' => $sister,
             'sister_name' => $known['name'] ?? $move->sister_name ?? __('shopmoves.sister'),
@@ -543,13 +547,22 @@ class Moves
             'origin' => ($m['origin'] ?? null) === 'owner' ? 'owner' : $move->origin,
             'note' => trim((string) ($m['note'] ?? '')) !== '' ? mb_substr(trim(strip_tags((string) $m['note'])), 0, 500) : null,
             'lines' => $this->merge((array) $move->lines, (array) ($m['lines'] ?? [])),
+            'from_place' => self::placeSaid($m['from_place'] ?? null) ?? $move->from_place,
+            'to_place' => self::placeSaid($m['to_place'] ?? null) ?? $move->to_place,
         ]);
+        if ($direction === 'in' && ! $move->transaction_id && $move->to_place && in_array($m['state'], ['asked', 'sent'], true)) {
+            $move->location_id = $move->forPlace(); // none when it is closed or unknown here: whoever receives chooses
+        }
         $col = ['asked' => 'asked_at', 'sent' => 'sent_at', 'received' => 'received_at'][$m['state']] ?? 'closed_at';
         $move->{$col} = $this->moment($m['at'] ?? null);
         $move->save();
 
-        if ($move->early && $move->transaction_id && $direction === 'in' && $m['state'] === 'sent') {
+        if ($move->early && $move->transaction_id && $direction === 'in' && ($m['state'] === 'sent' || ($m['state'] === 'cancelled' && ! $corrects && Console::speaks($bid)))) {
+            // even withdrawn by the shop that sent them: the truck had left, and the goods are on this shelf
+            $move->state === 'sent' ?: $move->update(['state' => 'sent']);
             $this->meet($move);
+        } elseif ($direction === 'out' && $m['state'] === 'received' && $was === 'cancelled' && ! $move->transaction_id) {
+            $this->leftAfterAll($move);
         } elseif ($move->transaction_id) {
             if ($direction === 'out' && $m['state'] === 'received') {
                 $this->arrived($move);
@@ -628,6 +641,9 @@ class Moves
     /** This shop's word about the movement: kept here, and queued for the console. */
     private function say(SisterMove $move, User $user, ?string $note): SisterMove
     {
+        if ($move->location_id && ($ours = self::placeOf((int) $move->location_id)) && ($move->direction === 'in' ? in_array($move->state, ['asked', 'received'], true) : in_array($move->state, ['sent'], true))) {
+            $move->{$move->direction === 'in' ? 'to_place' : 'from_place'} = $ours;
+        }
         $move->by_staff = mb_substr((string) $user->username, 0, 120);
         $move->note = trim((string) $note) !== '' ? mb_substr(trim(strip_tags((string) $note)), 0, 500) : null;
         $move->synced = false;
@@ -643,7 +659,8 @@ class Moves
     public function document(SisterMove $move, string $state, ?string $staff, ?string $note): array
     {
         $me = (string) (Settings::resolve($move->business_id)['institution_ref'] ?? '');
-        $head = Doc::head('move', $me);
+        $places = Console::speaks($move->business_id);
+        $head = Doc::head('move', $me, $places);
         $line = fn ($l) => array_filter([
             'sku' => $l['sku'], 'name' => $l['name'], 'qty' => Doc::qty($l['qty']),
             'cost' => isset($l['cost']) ? Doc::money($l['cost']) : null, 'price' => isset($l['price']) ? Doc::money($l['price']) : null,
@@ -654,7 +671,7 @@ class Moves
             'id' => $move->uuid, 'kind' => $move->kind, 'state' => $state,
             'from_ref' => $move->direction === 'out' ? $me : $move->sister_ref, 'to_ref' => $move->direction === 'out' ? $move->sister_ref : $me,
             'at' => $head['generated_at'], 'by' => ['staff_number' => $staff], 'note' => $note, 'lines' => array_map($line, (array) $move->lines),
-        ];
+        ] + ($places ? array_filter(['from_place' => $move->from_place, 'to_place' => $move->to_place]) : []);
     }
 
     /** The goods leave this shop: its stock record, its lots and their real cost; the lines the console will pass on. */
@@ -726,6 +743,36 @@ class Moves
             'total_before_tax' => round($total, 2), 'final_total' => round($total, 2), 'created_by' => $user->id,
             'additional_notes' => trim(__($type === 'sell_transfer' ? 'shopmoves.record_to' : 'shopmoves.record_from', ['shop' => $move->sister_name]).($note ? "\n".trim(strip_tags($note)) : '')),
         ]);
+    }
+
+    /** We had taken it back, and the goods arrived there all the same: they leave our stock again. */
+    private function leftAfterAll(SisterMove $move): void
+    {
+        $user = User::find($move->created_by) ?: User::find(Business::where('id', $move->business_id)->value('owner_id'));
+        $told = collect($move->lines)->keyBy(fn ($l) => strtolower($l['sku']));
+        $rows = [];
+        $qty = [];
+        $short = false;
+        foreach ($move->lines as $l) {
+            $r = $this->bySku($move->business_id, $l['sku']);
+            $have = $r && $r->enable_stock ? (float) DB::table('variation_location_details')->where('variation_id', $r->id)->where('location_id', $move->location_id)->lockForUpdate()->value('qty_available') : 0.0;
+            $q = min((float) $l['qty'], max(0, $have));
+            $q = $r && ! $r->allow_decimal ? floor($q + 0.0005) : $q;
+            $short = $short || $q < (float) $l['qty'] - 0.0005;
+            if ($q > 0) {
+                $rows[$r->id] = $r;
+                $qty[$r->id] = $q;
+            }
+        }
+        if ($user && $rows) {
+            $this->stockOut($move, $user, $rows, $qty, __('shopmoves.left_after_all'));
+            $cost = collect($move->lines)->keyBy(fn ($l) => strtolower($l['sku']));
+            $move->lines = $told->map(fn ($l, $k) => isset($cost[$k]['cost']) ? ['cost' => $cost[$k]['cost']] + $l : $l)->values()->all();
+        }
+        $move->sync_error = $short || ! $user ? 'gone_short' : 'gone';
+        $move->seen_at = null;
+        $move->save();
+        $this->arrived($move);
     }
 
     /** The other shop said what arrived: what this shop gave is that, at its cost; the rest stays its loss. */
@@ -804,6 +851,31 @@ class Moves
     private function sister(int $bid, string $ref): array
     {
         return self::sisters($bid)[strtolower($ref)] ?? throw new MoveRefused(__('shopmoves.e_sister'));
+    }
+
+    /** Goods sent to one place are received by its people (or by someone who has all the places). */
+    private function forUs(SisterMove $move, User $user): void
+    {
+        $for = $move->forPlace();
+        if ($for && ! BranchTransfers::mine($user, $for)) {
+            throw new MoveRefused(__('shopmoves.e_other_place', ['place' => $move->to_place['name'] ?? '']));
+        }
+    }
+
+    /** {id, name} of one of our places, as the other side is told. */
+    private static function placeOf(?int $location): ?array
+    {
+        $name = $location ? BusinessLocation::where('id', $location)->value('name') : null;
+
+        return $name === null ? null : ['id' => (string) $location, 'name' => mb_substr(trim((string) $name), 0, 200) ?: (string) $location];
+    }
+
+    /** A place as the other side names it. */
+    private static function placeSaid($p): ?array
+    {
+        $id = is_array($p) && is_scalar($p['id'] ?? null) ? trim((string) $p['id']) : '';
+
+        return $id === '' || strlen($id) > 64 ? null : ['id' => $id, 'name' => mb_substr(trim(strip_tags((string) ($p['name'] ?? ''))), 0, 200) ?: $id];
     }
 
     private function place(int $bid, User $user, int $location): void

@@ -272,7 +272,7 @@ class ShopMoveController extends Controller
     /** The same, as a message for the driver or the shop. */
     public static function noteText(SisterMove $m): string
     {
-        return __('shopmoves.note_no', ['code' => $m->number()])."\n".session('business.name').' → '.$m->sister_name.' · '.optional($m->sent_at)->format('d/m/Y H:i')."\n"
+        return __('shopmoves.note_no', ['code' => $m->number()])."\n".session('business.name').' → '.$m->sister_name.(! empty($m->to_place['name']) ? ' ('.$m->to_place['name'].')' : '').' · '.optional($m->sent_at)->format('d/m/Y H:i')."\n"
             .implode("\n", array_map(fn ($l) => '• '.Doc::qty($l['qty']).' × '.$l['name'], (array) $m->lines)).($m->note ? "\n".$m->note : '');
     }
 

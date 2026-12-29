@@ -31,7 +31,7 @@
     <div class="hd"><h1>@lang('shopmoves.note_title')</h1><div class="no">{{ $m->number() }}</div></div>
     <div class="who">
         <div><span>@lang('shopmoves.note_from')</span><b>{{ $from }}</b>@if ($place)<br>{{ implode(', ', array_filter([$place->name !== $from ? $place->name : null, $place->city, $place->mobile])) }}@endif</div>
-        <div><span>@lang('shopmoves.note_to')</span><b>{{ $m->sister_name }}</b></div>
+        <div><span>@lang('shopmoves.note_to')</span><b>{{ $m->sister_name }}</b>@if (! empty($m->to_place['name']))<br>{{ $m->to_place['name'] }}@endif</div>
         <div><span>@lang('shopmoves.note_date')</span><b>{{ optional($m->sent_at)->format('d/m/Y H:i') }}</b></div>
         @if ($who)<div><span>@lang('shopmoves.note_by')</span><b>{{ $who }}</b></div>@endif
     </div>

@@ -93,6 +93,7 @@ class Sender
         if ($code === 200) {
             // the Internet is back: what was waiting for its next try goes now
             Outbox::where('business_id', $bid)->whereIn('kind', self::KINDS)->where('status', Outbox::PENDING)->whereNotNull('next_attempt_at')->update(['next_attempt_at' => null]);
+            Console::ask($bid);
             $this->moves->hear($bid, (array) ($body['moves'] ?? []));
             [$c2, $b2] = Console::get($bid, '/api/v1/sister-stock', $timeout);
             if ($c2 === 200) {
@@ -171,10 +172,12 @@ class Sender
         }
 
         // 2. the stock list
-        [$items, $skipped] = $f->stock();
-        $hash = sha1(json_encode([$items, $skipped] + self::role($bid)));
+        $where = Console::speaks($bid) ? DB::table('business_locations')->where('business_id', $bid)->whereNull('deleted_at')->where('is_active', 1)->orderBy('id')->get(['id', 'name', 'city'])
+            ->map(fn ($l) => ['id' => (string) $l->id, 'name' => mb_substr(trim((string) $l->name), 0, 200) ?: (string) $l->id, 'city' => trim((string) $l->city) !== '' ? mb_substr(trim((string) $l->city), 0, 100) : null])->all() : [];
+        [$items, $skipped] = $f->stock(5000, array_map('intval', array_column($where, 'id')));
+        $hash = sha1(json_encode([$items, $skipped] + self::role($bid) + ['places' => $where]));
         if ($force || $hash !== $set->stock_hash || ! $set->stock_sent_at || $set->stock_sent_at->lt(now()->subHours(20))) {
-            $this->outbox->enqueue($bid, Doc::head('stock', (string) $set->institution_ref) + self::role($bid) + ['items' => $items, 'skipped' => $skipped], 'stock', 'now');
+            $this->outbox->enqueue($bid, Doc::head('stock', (string) $set->institution_ref, (bool) $where) + self::role($bid) + ($where ? ['places' => $where] : []) + ['items' => $items, 'skipped' => $skipped], 'stock', 'now');
             $set->forceFill(['stock_hash' => $hash])->save();
             $done['items'] = count($items);
         }
@@ -215,7 +218,7 @@ class Sender
 
     private function queueTrade(int $bid, array $days, ?array $now, string $period): void
     {
-        $doc = Doc::head('trade', (string) Setting::forBusiness($bid)->institution_ref) + self::role($bid) + [
+        $doc = Doc::head('trade', (string) Setting::forBusiness($bid)->institution_ref, Console::speaks($bid)) + self::role($bid) + [
             'currency' => (string) (DB::table('business as b')->join('currencies as c', 'c.id', '=', 'b.currency_id')->where('b.id', $bid)->value('c.code') ?: 'XAF'),
             'timezone' => DailyFigures::timezone($bid),
             'days' => $days,

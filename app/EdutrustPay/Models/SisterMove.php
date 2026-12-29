@@ -14,6 +14,8 @@ class SisterMove extends Model
     protected $casts = [
         'lines' => 'array',
         'early' => 'array',
+        'from_place' => 'array',
+        'to_place' => 'array',
         'synced' => 'boolean',
         'asked_at' => 'datetime',
         'sent_at' => 'datetime',
@@ -26,6 +28,14 @@ class SisterMove extends Model
     public function isOpen(): bool
     {
         return in_array($this->state, ['asked', 'sent'], true);
+    }
+
+    /** The place of ours these goods are for, when the message named one that is still open here. */
+    public function forPlace(): ?int
+    {
+        $id = $this->direction === 'in' ? (string) ($this->to_place['id'] ?? '') : '';
+
+        return ctype_digit($id) && \App\BusinessLocation::where('business_id', $this->business_id)->where('is_active', 1)->where('id', $id)->exists() ? (int) $id : null;
     }
 
     /** The number written on its delivery note. */

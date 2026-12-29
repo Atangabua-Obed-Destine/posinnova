@@ -31,8 +31,9 @@ class Doc
         return gmdate('Y-m-d\TH:i:s\Z');
     }
 
-    public static function head(string $document, string $ref): array
+    /** $places: the console knows the places of a shop (Console::speaks), so this shop says it does too. */
+    public static function head(string $document, string $ref, bool $places = false): array
     {
-        return ['document' => $document, 'version' => 1, 'contract_version' => ContractVersion::CURRENT, 'institution_ref' => $ref, 'generated_at' => self::stamp()];
+        return ['document' => $document, 'version' => 1, 'contract_version' => $places ? Console::PLACES : ContractVersion::CURRENT, 'institution_ref' => $ref, 'generated_at' => self::stamp()];
     }
 }
