@@ -2,9 +2,9 @@
 @php
     $here = $lists['here'];
     $q = fn ($n) => \App\EdutrustPay\Trade\Doc::qty($n);
-    $sections = ['receive' => 'to_receive', 'early' => 'early_t', 'asked' => 'asked_of_us', 'way' => 'on_the_way', 'waiting' => 'we_asked'];
-    $heads = ['early' => 'from_shop', 'receive' => 'from_shop', 'asked' => 'shop_asks', 'way' => 'to_shop', 'waiting' => 'asked_shop'];
-    $open = $lists['early']->count() + $lists['receive']->count() + $lists['asked']->count() + $lists['way']->count() + $lists['waiting']->count();
+    $sections = ['receive' => 'to_receive', 'early' => 'early_t', 'asked' => 'asked_of_us', 'way' => 'on_the_way', 'waiting' => 'we_asked', 'late' => 'late_t'];
+    $heads = ['early' => 'from_shop', 'receive' => 'from_shop', 'asked' => 'shop_asks', 'way' => 'to_shop', 'waiting' => 'asked_shop', 'late' => 'from_shop'];
+    $open = $lists['early']->count() + $lists['receive']->count() + $lists['asked']->count() + $lists['way']->count() + $lists['waiting']->count() + $lists['late']->count();
 @endphp
 @if (! $open)
     <div class="sm-empty" id="sm_empty"><i class="fas fa-check-circle"></i> {{ __('shopmoves.nothing_open') }}</div>
@@ -20,7 +20,7 @@
                     <span class="sm-pill {{ $key === 'early' ? 'early' : $m->state }}">{{ __('shopmoves.state_'.($key === 'early' ? 'early' : $m->state)) }}</span>
                 </div>
                 @include('shop_moves.said')
-                @if ($key === 'way' || ($key === 'receive') || $key === 'early')
+                @if ($key === 'way' || in_array($key, ['receive', 'late', 'early'], true))
                     <div class="sm-no">{{ __('shopmoves.note_word') }} <b>{{ $m->number() }}</b>
                         @if ($key === 'way')
                             <a class="sm-btn sm" href="{{ url('shop-moves/'.$m->id.'/note') }}" target="_blank" rel="noopener" data-no-wait><i class="fas fa-print"></i> {{ __('shopmoves.note_open') }}</a>
@@ -39,12 +39,13 @@
                     @endforeach
                 </ul>
 
-                @php $for = $key === 'receive' ? $m->forPlace() : null; @endphp
+                @php $for = in_array($key, ['receive', 'late'], true) ? $m->forPlace() : null; @endphp
                 @if ($for && ! \App\Utils\BranchTransfers::mine(auth()->user(), $for))
                     <div class="sm-sync">{{ __('shopmoves.e_other_place', ['place' => $m->to_place['name'] ?? '']) }}</div>
-                @elseif ($can['update'] && $key === 'receive')
+                @elseif ($can['update'] && in_array($key, ['receive', 'late'], true))
                     @if ($m->to_place && ! $for && count($places) > 1)<div class="sm-sync bad">{{ __('shopmoves.place_gone', ['place' => $m->to_place['name'] ?? '']) }}</div>@endif
-                    <div class="sm-do"><button type="button" class="sm-btn ok" data-open="receive"><i class="fas fa-box-open"></i> {{ __('shopmoves.arrived') }}</button></div>
+                    @if ($key === 'late')<div class="sm-sync">{{ __('shopmoves.late_help', ['shop' => $m->sister_name]) }}</div>@endif
+                    <div class="sm-do"><button type="button" class="sm-btn {{ $key === 'late' ? 'sm' : 'ok' }}" data-open="receive"><i class="fas fa-box-open"></i> {{ __($key === 'late' ? 'shopmoves.late_arrived' : 'shopmoves.arrived') }}</button></div>
                     <div class="sm-panel" data-panel="receive" hidden>
                         <p>{{ __($m->early ? 'shopmoves.early_differs' : 'shopmoves.count_help') }}</p>
                         @include('shop_moves.place', ['label' => __('shopmoves.to_place')])
@@ -56,7 +57,7 @@
                             @endphp
                             <div class="sm-line" data-sku="{{ $l['sku'] }}">
                                 <div class="sm-nm">{{ $l['name'] }}<small>{{ $l['sku'] }}</small></div>
-                                @include('shop_moves.count', ['max' => $q($l['qty']), 'value' => $q($m->early ? min((float) $l['qty'], (float) ($m->early[strtolower($l['sku'])] ?? 0)) : $l['qty']), 'of' => $q($l['qty']), 'says' => __('shopmoves.arrived_n').': '.$l['name']])
+                                @include('shop_moves.count', ['max' => $q($l['qty']), 'value' => $q($m->early && ! $open ? min((float) $l['qty'], (float) ($m->early[strtolower($l['sku'])] ?? 0)) : $l['qty']), 'of' => $q($l['qty']), 'says' => __('shopmoves.arrived_n').': '.$l['name']])
                                 @if ($open)
                                     <div class="sm-new sm-match">
                                         <b>{{ __('shopmoves.match_ask') }}</b>

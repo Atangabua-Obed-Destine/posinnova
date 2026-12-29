@@ -219,7 +219,8 @@ class Moves
         $this->place($move->business_id, $user, $location);
 
         return DB::transaction(function () use ($move, $user, $location, $got, $note, $prices, $same, $match) {
-            $move = $this->fresh($move, 'in', 'sent');
+            $late = self::late($move = SisterMove::where('id', $move->id)->lockForUpdate()->firstOrFail());
+            $move = $late ? $move : $this->fresh($move, 'in', 'sent');
             $bid = $move->business_id;
             $this->forUs($move, $user);
             $lines = $move->lines;
@@ -261,7 +262,7 @@ class Moves
                 }
                 unset($l['to_match']);
                 DB::table('products')->where('id', $mine->product_id)->where('is_inactive', 1)->update(['is_inactive' => 0]); // goods on the shelf are not a hidden product (the page said so)
-                $cost = (float) ($l['cost'] ?? $mine->dpp_inc_tax);
+                $cost = self::cost($l, $mine);
                 $in[] = ['product_id' => $mine->product_id, 'variation_id' => $mine->id, 'quantity' => $q, 'pp_without_discount' => $cost, 'purchase_price' => $cost, 'purchase_price_inc_tax' => $cost, 'item_tax' => 0, 'tax_id' => null];
             }
             unset($l);
@@ -318,6 +319,9 @@ class Moves
             foreach (SisterMove::where('business_id', $bid)->where('sister_ref', $sister['ref'])->where('direction', 'in')->lockForUpdate()->get() as $m) {
                 if ($m->number() !== $code) {
                     continue;
+                }
+                if (self::late($m)) {
+                    throw new MoveRefused(__('shopmoves.e_code_back', ['shop' => $m->sister_name]));
                 }
                 if ($m->state === 'sent' && ! $m->early) {
                     throw new MoveRefused(__('shopmoves.e_code_here'));
@@ -393,7 +397,7 @@ class Moves
                 return;
             }
             $l['received_qty'] = Doc::qty($l['qty']);
-            $c = (float) ($l['cost'] ?? $mine->dpp_inc_tax);
+            $c = self::cost($l, $mine);
             $in[] = ['product_id' => $mine->product_id, 'variation_id' => $mine->id, 'quantity' => (float) $l['qty'], 'pp_without_discount' => $c, 'purchase_price' => $c, 'purchase_price_inc_tax' => $c, 'item_tax' => 0, 'tax_id' => null];
         }
         unset($l);
@@ -472,6 +476,10 @@ class Moves
             $item->delete();
             $move->synced = true;
             $this->close($move, $user);
+            if (Console::speaks($move->business_id)) { // the truck may have left all the same: whoever enters its paper must meet something
+                $move->update(['synced' => false]);
+                app(OutboxService::class)->enqueue($move->business_id, $this->document($move, 'cancelled', (string) $user->username, null), 'move', null, $move->id);
+            }
 
             return true;
         });
@@ -602,6 +610,9 @@ class Moves
             $row = ['sku' => (string) $l['sku'], 'name' => mb_substr(strip_tags((string) ($l['name'] ?? $o['name'] ?? $l['sku'])), 0, 191), 'qty' => Doc::qty($l['qty'])];
             foreach (['cost', 'price'] as $k) {
                 $v = $l[$k] ?? $o[$k] ?? null;
+                if ($k === 'cost' && ! ((float) $v > 0)) {
+                    $v = $o[$k] ?? null; // none, or 0: the sender does not know it
+                }
                 if (is_numeric($v)) {
                     $row[$k] = Doc::money($v);
                 }
@@ -863,7 +874,7 @@ class Moves
         }
         $code = $codeMayClash && (DB::table('products')->where('business_id', $bid)->where('sku', $l['sku'])->exists() || $this->bySku($bid, $l['sku'])) ? '' : $l['sku']; // ours for another article: this one gets its own code
         $r = app(ProductAssistant::class)->create($user, $bid, ['name' => $l['name'], 'kind' => 'stock', 'sku' => $code, 'unit_id' => $unit, 'price' => (string) (float) $price,
-            'cost' => isset($l['cost']) ? (string) (float) $l['cost'] : '', 'category_new' => $cat]);
+            'cost' => (float) ($l['cost'] ?? 0) > 0 ? (string) (float) $l['cost'] : '', 'category_new' => $cat]);
         if (! $r['ok']) {
             throw new MoveRefused(__('shopmoves.e_new', ['item' => $l['name'], 'why' => $r['errors'][0]['msg'] ?? '']));
         }
@@ -906,6 +917,22 @@ class Moves
         if (! BusinessLocation::where('business_id', $bid)->where('id', $location)->exists() || ! BranchTransfers::mine($user, $location)) {
             throw new MoveRefused(__('lang_v1.purchase_location_invalid'));
         }
+    }
+
+    /** What one costs: as the sender says, else (not said, or 0: not known) as this shop knows it. */
+    private static function cost(array $l, object $mine): float
+    {
+        return (float) ($l['cost'] ?? 0) > 0 ? (float) $l['cost'] : (float) $mine->dpp_inc_tax;
+    }
+
+    /**
+     * Taken back by the sender, but it had been on its way to us: the goods may be here all the same. The console takes that
+     * from the owner's warehouse, and from a shop for what it sent of itself.
+     */
+    public static function late(SisterMove $m): bool
+    {
+        return $m->direction === 'in' && $m->state === 'cancelled' && $m->sent_at && ! $m->transaction_id && ! $m->early
+            && ($m->kind === 'send' || in_array($m->sister_ref, self::warehouses($m->business_id), true)) && Console::speaks($m->business_id);
     }
 
     /** The movement as it is this instant, still where the person saw it. */

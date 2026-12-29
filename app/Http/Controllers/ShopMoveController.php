@@ -74,8 +74,10 @@ class ShopMoveController extends Controller
     {
         $open = SisterMove::where('business_id', $bid)->whereIn('state', ['asked', 'sent', 'early'])->orderBy('id')->get();
         $done = SisterMove::where('business_id', $bid)->whereNotIn('state', ['asked', 'sent', 'early'])->orderByDesc('updated_at')->limit(30)->get();
+        $late = $done->filter(fn ($m) => $m->closed_at && $m->closed_at->gt(now()->subDays(14)) && Moves::late($m))->values();
+        $done = $done->diff($late)->values();
         // what this shop holds of the items it is asked for, and the names it gives them
-        $skus = $open->flatMap(fn ($m) => array_column((array) $m->lines, 'sku'))->unique()->values()->all();
+        $skus = $open->concat($late)->flatMap(fn ($m) => array_column((array) $m->lines, 'sku'))->unique()->values()->all();
         $here = [];
         if ($skus) {
             $rows = Moves::products($bid)->whereIn('v.sub_sku', $skus)->addSelect(DB::raw('(SELECT SUM(d.qty_available) FROM variation_location_details d WHERE d.variation_id = v.id) as qty'))->get();
@@ -89,7 +91,7 @@ class ShopMoveController extends Controller
             'receive' => $open->where('direction', 'in')->where('state', 'sent')->values(), 'asked' => $open->where('direction', 'out')->where('state', 'asked')->values(),
             'way' => $open->where('direction', 'out')->where('state', 'sent')->values(), 'waiting' => $open->where('direction', 'in')->where('state', 'asked')->whereNull('early')->values(),
             'early' => $open->filter(fn ($m) => $m->early && $m->state !== 'sent')->values(),
-            'done' => $done, 'here' => $here, 'people' => $people,
+            'late' => $late, 'done' => $done, 'here' => $here, 'people' => $people,
         ];
     }
 

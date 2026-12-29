@@ -2,7 +2,6 @@
 
 namespace App\EdutrustPay\Trade;
 
-use EdutrustPay\Contract\ContractVersion;
 use EdutrustPay\Contract\Money;
 
 /**
@@ -34,6 +33,6 @@ class Doc
     /** $places: the console knows the places of a shop (Console::speaks), so this shop says it does too. */
     public static function head(string $document, string $ref, bool $places = false): array
     {
-        return ['document' => $document, 'version' => 1, 'contract_version' => $places ? Console::PLACES : ContractVersion::CURRENT, 'institution_ref' => $ref, 'generated_at' => self::stamp()];
+        return ['document' => $document, 'version' => 1, 'contract_version' => $places ? Console::PLACES : Console::BEFORE, 'institution_ref' => $ref, 'generated_at' => self::stamp()];
     }
 }

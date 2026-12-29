@@ -141,6 +141,10 @@ return [
 
     'e_code_typed' => 'Ce numéro ne correspond pas à une livraison de cette boutique vers la vôtre. Regardez de nouveau le bon : son numéro, « De » et « À ».',
     'e_code_here' => 'Cette livraison est déjà affichée sur la page. Fermez cette fenêtre et touchez « C’est arrivé ».',
+    'e_code_back' => ':shop a repris cette livraison. Si la marchandise est quand même là, ouvrez-la sur cette page sous « Repris par l’expéditeur » et comptez-la.',
+    'late_t' => 'Repris par l’expéditeur',
+    'late_help' => ':shop a repris cette livraison. Rien à faire si elle n’est pas venue.',
+    'late_arrived' => 'Elle est quand même arrivée',
     'e_code_done' => 'Le bon de livraison :code a déjà été saisi.',
     'e_early_sold' => 'Une partie de cette marchandise a déjà été vendue ou déplacée : on ne peut plus la retirer. Corrigez le stock par un comptage.',
     'e_early_gone' => ':item : :n sont déjà sortis de ce stock, il ne peut pas en être arrivé moins. Vérifiez le comptage.',

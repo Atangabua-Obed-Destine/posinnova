@@ -14,6 +14,9 @@ class Console
     /** Places of a shop in the stock and the movements, and "received" after a withdrawal: only said to a console that knows them. */
     public const PLACES = '1.12';
 
+    /** What a document says to a console that does not (never the package's own number: it may be ahead of the console). */
+    public const BEFORE = '1.11';
+
     public static function speaks(int $bid, string $version = self::PLACES): bool
     {
         return version_compare((string) (Setting::where('business_id', $bid)->value('console_version') ?: '0'), $version, '>=');

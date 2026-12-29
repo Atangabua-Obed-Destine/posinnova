@@ -145,6 +145,10 @@ return [
     // refusals
     'e_code_typed' => 'This number is not right for goods from this shop to yours. Look at the delivery note again: its number, "From" and "To".',
     'e_code_here' => 'This delivery is already shown on the page. Close this window and touch "They arrived".',
+    'e_code_back' => ':shop took this delivery back. If the goods are here all the same, open it on this page under "Taken back by the sender" and count them.',
+    'late_t' => 'Taken back by the sender',
+    'late_help' => ':shop took this delivery back. Nothing to do if it did not come.',
+    'late_arrived' => 'It arrived all the same',
     'e_code_done' => 'The delivery note :code was already entered.',
     'e_early_sold' => 'Some of these goods were already sold or moved, so they cannot be taken out. Correct the stock with a count.',
     'e_early_gone' => ':item: :n already left this stock, so fewer cannot have arrived. Check the count.',
