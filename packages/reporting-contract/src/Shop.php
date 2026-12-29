@@ -32,7 +32,17 @@ final class Shop
 
     public const NAME_MAX = 200;
 
+    /** The id a shop gives one of its business locations, or a product of its own (contract 1.12). */
+    public const ID_MAX = 64;
+
     public const PERSON_MAX = 120;
+
+    /** What a place in sister-stock is: a shop, or the owner's warehouse in the console (contract 1.12). */
+    public const SHOP = 'shop';
+
+    public const WAREHOUSE = 'warehouse';
+
+    public const ROLES = [self::SHOP, self::WAREHOUSE];
 
     public static function isMoney($v): bool
     {
@@ -61,7 +71,9 @@ final class Shop
 
     public static function isMoment($v): bool
     {
-        return is_string($v) && preg_match(self::MOMENT, $v) === 1;
+        return is_string($v) && preg_match(self::MOMENT, $v) === 1
+            && checkdate((int) substr($v, 5, 2), (int) substr($v, 8, 2), (int) substr($v, 0, 4))
+            && (int) substr($v, 11, 2) < 24 && (int) substr($v, 14, 2) < 60 && (int) substr($v, 17, 2) < 60;
     }
 
     public static function isText($v, int $max): bool
@@ -72,6 +84,12 @@ final class Shop
     public static function isTextOrNull($v, int $max): bool
     {
         return $v === null || (is_string($v) && mb_strlen($v) <= $max);
+    }
+
+    /** A business location of a shop: its own id for it, and the name people read (contract 1.12). */
+    public static function isPlace($v): bool
+    {
+        return is_array($v) && self::isText($v['id'] ?? null, self::ID_MAX) && self::isText($v['name'] ?? null, self::NAME_MAX);
     }
 
     public static function isCount($v): bool

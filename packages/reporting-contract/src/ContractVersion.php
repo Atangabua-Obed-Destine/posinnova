@@ -17,10 +17,10 @@ namespace EdutrustPay\Contract;
 final class ContractVersion
 {
     /** The version this package implements. */
-    public const CURRENT = '1.11';
+    public const CURRENT = '1.12';
 
     /** Versions this package can still read. */
-    public const SUPPORTED = ['1.0', '1.1', '1.2', '1.3', '1.4', '1.5', '1.6', '1.7', '1.8', '1.9', '1.10', '1.11'];
+    public const SUPPORTED = ['1.0', '1.1', '1.2', '1.3', '1.4', '1.5', '1.6', '1.7', '1.8', '1.9', '1.10', '1.11', '1.12'];
 
     /** The version that added financial.group_names. */
     public const GROUP_NAMES_FROM = '1.2';
@@ -64,6 +64,15 @@ final class ContractVersion
      * signed questions, sister-stock and moves. The monthly report is unchanged.
      */
     public const TRADE_FROM = '1.11';
+
+    /**
+     * A warehouse beside an owner's shops, kept in the console itself: it buys,
+     * and sends goods to the shops; it never sells. Goods go to a named location
+     * of a shop, each shop keeps its own product codes (the console knows which
+     * code is which product), and the owner can order goods from one place to
+     * another. New fields of stock, move and sister-stock, all optional.
+     */
+    public const WAREHOUSE_FROM = '1.12';
 
     public static function supports(string $version): bool
     {
