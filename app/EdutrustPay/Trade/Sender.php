@@ -175,9 +175,9 @@ class Sender
         $where = Console::speaks($bid) ? DB::table('business_locations')->where('business_id', $bid)->whereNull('deleted_at')->where('is_active', 1)->orderBy('id')->get(['id', 'name', 'city'])
             ->map(fn ($l) => ['id' => (string) $l->id, 'name' => mb_substr(trim((string) $l->name), 0, 200) ?: (string) $l->id, 'city' => trim((string) $l->city) !== '' ? mb_substr(trim((string) $l->city), 0, 100) : null])->all() : [];
         [$items, $skipped] = $f->stock(5000, array_map('intval', array_column($where, 'id')));
-        $hash = sha1(json_encode([$items, $skipped] + self::role($bid) + ['places' => $where]));
+        $hash = sha1(json_encode([$items, $skipped] + self::role($bid) + ['places' => $where, 'taken' => $f->taken]));
         if ($force || $hash !== $set->stock_hash || ! $set->stock_sent_at || $set->stock_sent_at->lt(now()->subHours(20))) {
-            $this->outbox->enqueue($bid, Doc::head('stock', (string) $set->institution_ref, (bool) $where) + self::role($bid) + ($where ? ['places' => $where] : []) + ['items' => $items, 'skipped' => $skipped], 'stock', 'now');
+            $this->outbox->enqueue($bid, Doc::head('stock', (string) $set->institution_ref, (bool) $where) + self::role($bid) + ($where ? ['places' => $where] + (count($f->taken) <= 5000 ? ['taken' => $f->taken] : []) : []) + ['items' => $items, 'skipped' => $skipped], 'stock', 'now');
             $set->forceFill(['stock_hash' => $hash])->save();
             $done['items'] = count($items);
         }

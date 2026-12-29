@@ -80,7 +80,7 @@ class ShopMoveController extends Controller
         if ($skus) {
             $rows = Moves::products($bid)->whereIn('v.sub_sku', $skus)->addSelect(DB::raw('(SELECT SUM(d.qty_available) FROM variation_location_details d WHERE d.variation_id = v.id) as qty'))->get();
             foreach ($rows as $r) {
-                $here[strtolower($r->sub_sku)] = ['name' => TradeFigures::name($r), 'qty' => Doc::qty($r->qty ?? 0), 'price' => (float) $r->sell_price_inc_tax];
+                $here[strtolower($r->sub_sku)] = ['name' => TradeFigures::name($r), 'qty' => Doc::qty($r->qty ?? 0), 'price' => (float) $r->sell_price_inc_tax, 'off' => (bool) $r->is_inactive];
             }
         }
         $people = DB::table('users')->where('business_id', $bid)->get(['username', 'first_name', 'last_name'])->mapWithKeys(fn ($u) => [$u->username => trim($u->first_name.' '.$u->last_name)])->all();
@@ -139,7 +139,7 @@ class ShopMoveController extends Controller
     /** Products to choose from: with what is here, and what the chosen shop has. */
     public function products(Request $request)
     {
-        $bid = $this->bid('stock_transfer.create');
+        $bid = $this->bid($request->input('kind') === 'early' ? 'stock_transfer.update' : 'stock_transfer.create'); // who receives need not be allowed to send
         $ref = strtolower((string) $request->input('ref'));
         $ask = $request->input('kind') === 'ask';
         $q = trim((string) $request->input('q'));
@@ -296,7 +296,7 @@ class ShopMoveController extends Controller
         $same = array_keys(array_filter($this->bySku($request, 'same')));
 
         return $this->answer($bid, fn () => $moves->receive($this->move($bid, $id), auth()->user(), $this->place($request, $bid), $this->bySku($request, 'qty'), (string) $request->input('note'), $this->bySku($request, 'price'),
-            array_map('strval', $same)), 'shopmoves.ok_received');
+            array_map('strval', $same), $this->bySku($request, 'match')), 'shopmoves.ok_received');
     }
 
     public function cancel(Moves $moves, $id)

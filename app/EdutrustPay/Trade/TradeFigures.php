@@ -269,6 +269,9 @@ class TradeFigures
 
     // ------------------------------------------------------------------ the stock list
 
+    /** @var string[] set by stock() when the places are told */
+    public array $taken = [];
+
     /** [items, skipped]: every product kept in stock, all the shop's places together. A code the console cannot read is counted, not sent. */
     public function stock(int $max = 5000, array $places = []): array
     {
@@ -319,7 +322,12 @@ class TradeFigures
                 'alert' => $r->alert_quantity !== null && (float) $r->alert_quantity > 0 ? Doc::qty($r->alert_quantity) : null,
                 'sold_30' => Doc::qty($s30[$r->id] ?? 0), 'sold_90' => Doc::qty($s90[$r->id] ?? 0), 'last_sold' => $last[$r->id] ?? null,
                 'in_stock_since' => $lot && $lot->since ? substr((string) $lot->since, 0, 10) : null, 'on_order' => Doc::qty($coming[$r->id] ?? 0),
-            ] + ($places ? ['at' => collect($at[$r->id] ?? [])->map(fn ($d) => ['place' => (string) $d->location_id, 'qty' => Doc::qty($d->qty_available)])->values()->all()] : []);
+            ] + ($places ? ['id' => (string) $r->id, 'at' => collect($at[$r->id] ?? [])->map(fn ($d) => ['place' => (string) $d->location_id, 'qty' => Doc::qty($d->qty_available)])->values()->all()] : []);
+        }
+
+        if ($places) { // codes in use here that the list above does not show: hidden products, those not kept in stock, combos
+            $this->taken = DB::table('variations as v')->join('products as p', 'p.id', '=', 'v.product_id')->where('p.business_id', $b)->whereNull('v.deleted_at')->orderBy('v.sub_sku')->pluck('v.sub_sku')
+                ->map(fn ($s) => trim((string) $s))->filter(fn ($s) => preg_match(Doc::SKU, $s) && ! isset($seen[strtolower($s)]))->unique(fn ($s) => strtolower($s))->values()->all();
         }
 
         return [$items, $skipped];

@@ -156,6 +156,14 @@ return [
     'sync_gone_short' => 'Vous l’aviez reprise, mais la marchandise est arrivée là-bas. Une partie n’est plus dans votre stock : comptez ces articles.',
     'left_after_all' => 'Reprise, mais la marchandise était déjà partie.',
 
+    // un article que le propriétaire n’a pas encore fait correspondre entre les boutiques
+    'match_ask' => 'Lequel de vos articles est-ce ?',
+    'match_new' => 'Il est nouveau ici',
+    'match_change' => 'Changer',
+    'e_match' => ':item : choisissez lequel de vos articles c’est, ou dites qu’il est nouveau ici.',
+    'e_match_twice' => ':item a été choisi pour deux lignes. Chaque ligne est un autre article.',
+    'was_hidden' => 'Cet article est désactivé ici. Le recevoir le réactive.',
+
     'e_nothing' => 'Choisissez au moins un produit et sa quantité.',
     'e_why' => 'Dites pourquoi : l’autre boutique le lira.',
     'e_count' => ':item : écrivez combien sont arrivés (0 si aucun).',

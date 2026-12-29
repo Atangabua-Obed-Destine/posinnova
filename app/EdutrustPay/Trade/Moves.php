@@ -212,12 +212,13 @@ class Moves
      * @param  array<string, float>  $got  by SKU
      * @param  array<string, mixed>  $prices  selling prices, by SKU, of the products this shop does not have yet
      * @param  string[]  $same  codes the person confirmed although the product has another name here
+     * @param  array<string, string|int>  $match  by SKU, for the lines the console could not match: our own variation id, or "new"
      */
-    public function receive(SisterMove $move, User $user, int $location, array $got, ?string $note = null, array $prices = [], array $same = []): SisterMove
+    public function receive(SisterMove $move, User $user, int $location, array $got, ?string $note = null, array $prices = [], array $same = [], array $match = []): SisterMove
     {
         $this->place($move->business_id, $user, $location);
 
-        return DB::transaction(function () use ($move, $user, $location, $got, $note, $prices, $same) {
+        return DB::transaction(function () use ($move, $user, $location, $got, $note, $prices, $same, $match) {
             $move = $this->fresh($move, 'in', 'sent');
             $bid = $move->business_id;
             $this->forUs($move, $user);
@@ -238,14 +239,28 @@ class Moves
                 if ($q <= 0) {
                     continue;
                 }
-                $mine = $this->bySku($bid, $l['sku']);
+                $open = ! empty($l['to_match']); // the code is the sender's: here it may be another product
+                $pick = $open ? (string) ($match[$l['sku']] ?? '') : '';
+                if ($open && $pick === '') {
+                    throw new MoveRefused(__('shopmoves.e_match', ['item' => $l['name']]));
+                }
+                $mine = ! $open ? $this->bySku($bid, $l['sku']) : ($pick === 'new' ? null : ($this->own($bid, [(int) $pick])[(int) $pick] ?? throw new MoveRefused(__('shopmoves.e_match', ['item' => $l['name']]))));
                 if ($mine && ! $mine->enable_stock) {
                     throw new MoveRefused(__('shopmoves.e_not_stocked', ['item' => TradeFigures::name($mine)]));
                 }
-                if ($mine && ! self::sameName($l['name'], TradeFigures::name($mine)) && ! in_array($l['sku'], $same, true)) {
+                if ($mine && ! $open && ! self::sameName($l['name'], TradeFigures::name($mine)) && ! in_array($l['sku'], $same, true)) {
                     throw new MoveRefused(__('shopmoves.e_other_name', ['sku' => $l['sku'], 'theirs' => $l['name'], 'mine' => TradeFigures::name($mine)]));
                 }
-                $mine = $mine ?: $this->newProduct($bid, $user, $l, $prices[$l['sku']] ?? $l['price'] ?? null);
+                $made = ! $mine;
+                $mine = $mine ?: $this->newProduct($bid, $user, $l, $prices[$l['sku']] ?? $l['price'] ?? null, $open);
+                if (in_array($mine->id, array_column($in, 'variation_id'))) {
+                    throw new MoveRefused(__('shopmoves.e_match_twice', ['item' => TradeFigures::name($mine)]));
+                }
+                if (($open || $made) && preg_match(Doc::SKU, (string) $mine->sub_sku)) {
+                    $l['matched_sku'] = $mine->sub_sku;
+                }
+                unset($l['to_match']);
+                DB::table('products')->where('id', $mine->product_id)->where('is_inactive', 1)->update(['is_inactive' => 0]); // goods on the shelf are not a hidden product (the page said so)
                 $cost = (float) ($l['cost'] ?? $mine->dpp_inc_tax);
                 $in[] = ['product_id' => $mine->product_id, 'variation_id' => $mine->id, 'quantity' => $q, 'pp_without_discount' => $cost, 'purchase_price' => $cost, 'purchase_price_inc_tax' => $cost, 'item_tax' => 0, 'tax_id' => null];
             }
@@ -372,7 +387,7 @@ class Moves
         $in = [];
         $lines = $move->lines;
         foreach ($lines as &$l) {
-            $mine = $this->bySku($move->business_id, $l['sku']);
+            $mine = empty($l['to_match']) ? $this->bySku($move->business_id, $l['sku']) : null;
             $same = $same && $mine && abs((float) ($early[strtolower($l['sku'])] ?? -1) - (float) $l['qty']) < 0.0005 && self::sameName($l['name'], TradeFigures::name($mine));
             if (! $same) {
                 return;
@@ -600,6 +615,12 @@ class Moves
             if (is_numeric($l['received_qty'] ?? null)) {
                 $row['received_qty'] = Doc::qty($l['received_qty']);
             }
+            if (($l['to_match'] ?? null) === true) {
+                $row['to_match'] = true;
+            }
+            if (preg_match(Doc::SKU, (string) ($l['matched_sku'] ?? $o['matched_sku'] ?? ''))) {
+                $row['matched_sku'] = (string) ($l['matched_sku'] ?? $o['matched_sku']);
+            }
             $out[] = $row;
         }
 
@@ -665,6 +686,7 @@ class Moves
             'sku' => $l['sku'], 'name' => $l['name'], 'qty' => Doc::qty($l['qty']),
             'cost' => isset($l['cost']) ? Doc::money($l['cost']) : null, 'price' => isset($l['price']) ? Doc::money($l['price']) : null,
             'category' => $l['category'] ?? null, 'unit' => $l['unit'] ?? null, 'received_qty' => $state === 'received' ? Doc::qty($l['received_qty'] ?? 0) : null,
+            'matched_sku' => $places && $state === 'received' ? ($l['matched_sku'] ?? null) : null,
         ], fn ($v) => $v !== null);
 
         return $head + [
@@ -824,7 +846,7 @@ class Moves
         $move->save();
     }
 
-    private function newProduct(int $bid, User $user, array $l, $price): object
+    private function newProduct(int $bid, User $user, array $l, $price, bool $codeMayClash = false): object
     {
         if (! $user->can('product.create')) {
             throw new MoveRefused(__('shopmoves.e_new_perm', ['item' => $l['name'], 'sku' => $l['sku']]));
@@ -839,13 +861,14 @@ class Moves
         if ($cat !== '' && ! $user->can('category.create') && ! DB::table('categories')->where('business_id', $bid)->whereNull('deleted_at')->whereRaw('LOWER(name) = ?', [mb_strtolower($cat)])->exists()) {
             $cat = '';
         }
-        $r = app(ProductAssistant::class)->create($user, $bid, ['name' => $l['name'], 'kind' => 'stock', 'sku' => $l['sku'], 'unit_id' => $unit, 'price' => (string) (float) $price,
+        $code = $codeMayClash && (DB::table('products')->where('business_id', $bid)->where('sku', $l['sku'])->exists() || $this->bySku($bid, $l['sku'])) ? '' : $l['sku']; // ours for another article: this one gets its own code
+        $r = app(ProductAssistant::class)->create($user, $bid, ['name' => $l['name'], 'kind' => 'stock', 'sku' => $code, 'unit_id' => $unit, 'price' => (string) (float) $price,
             'cost' => isset($l['cost']) ? (string) (float) $l['cost'] : '', 'category_new' => $cat]);
         if (! $r['ok']) {
             throw new MoveRefused(__('shopmoves.e_new', ['item' => $l['name'], 'why' => $r['errors'][0]['msg'] ?? '']));
         }
 
-        return $this->bySku($bid, $l['sku']) ?? throw new MoveRefused(__('messages.something_went_wrong'));
+        return ($code === '' ? self::products($bid)->where('v.product_id', $r['id'] ?? 0)->first() : $this->bySku($bid, $code)) ?? throw new MoveRefused(__('messages.something_went_wrong'));
     }
 
     private function sister(int $bid, string $ref): array
@@ -901,7 +924,7 @@ class Moves
     {
         return DB::table('variations as v')->join('products as p', 'p.id', '=', 'v.product_id')->leftJoin('units as u', 'u.id', '=', 'p.unit_id')->leftJoin('categories as c', 'c.id', '=', 'p.category_id')
             ->where('p.business_id', $bid)->whereNull('v.deleted_at')->where('p.type', '!=', 'combo')
-            ->select('v.id', 'v.product_id', 'v.sub_sku', 'v.name as vname', 'p.name', 'p.type', 'p.enable_stock', 'p.alert_quantity', 'v.dpp_inc_tax', 'v.sell_price_inc_tax', 'u.short_name as unit', 'u.allow_decimal', 'c.name as category');
+            ->select('v.id', 'v.product_id', 'v.sub_sku', 'v.name as vname', 'p.name', 'p.type', 'p.enable_stock', 'p.is_inactive', 'p.alert_quantity', 'v.dpp_inc_tax', 'v.sell_price_inc_tax', 'u.short_name as unit', 'u.allow_decimal', 'c.name as category');
     }
 
     /** @return array<int, object> by variation id */

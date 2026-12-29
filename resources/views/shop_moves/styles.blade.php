@@ -70,6 +70,9 @@ label.sm-warn input { width: 20px; height: 20px; flex: none; margin: 0; }
 .sm-new { color: #155e75; background: #ecfeff; }
 .sm-new label { display: inline-flex; align-items: center; gap: 7px; margin: 5px 0 0; font-weight: 600; }
 .sm-new .sm-in { width: 130px; margin: 0; }
+.sm-new .sm-mq { width: 100%; margin: 6px 0 0; }
+.sm-match .sm-btn { margin-top: 7px; }
+.sm-mt { font-weight: 600; margin-top: 5px; color: #067647; }
 .sm-lab { display: block; font-size: 13.5px; font-weight: 600; color: #344054; margin: 12px 0 0; }
 .sm-in { display: block; width: 100%; border: 1px solid #d0d5dd; border-radius: 10px; padding: 9px 12px; min-height: 44px; font-size: 16px; font-weight: 400; background: #fff; color: #101828; margin-top: 5px; }
 .sm-in:focus, .sm-n:focus { outline: none; border-color: #0e7490; box-shadow: 0 0 0 3px #cffafe; }

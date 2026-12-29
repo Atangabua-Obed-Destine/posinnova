@@ -159,6 +159,14 @@ return [
     'sync_gone_short' => 'You had taken this back, but the goods arrived there. Some are no longer in your stock: count these products.',
     'left_after_all' => 'Taken back, but the goods had already left.',
 
+    // a product the owner has not matched between the shops yet
+    'match_ask' => 'Which of your products is it?',
+    'match_new' => 'It is new here',
+    'match_change' => 'Change',
+    'e_match' => ':item: choose which of your products it is, or say it is new here.',
+    'e_match_twice' => ':item was chosen for two lines. Each line is another product.',
+    'was_hidden' => 'This product is switched off here. Receiving it switches it on again.',
+
     'e_nothing' => 'Choose at least one product and its quantity.',
     'e_why' => 'Say why: the other shop reads it.',
     'e_count' => ':item: write how many arrived (0 if none).',

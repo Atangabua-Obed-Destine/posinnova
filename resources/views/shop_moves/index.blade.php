@@ -7,7 +7,7 @@
     $wh = \App\Utils\Warehouse::here();
     $cfg = [
         'url' => url('shop-moves'), 'sisters' => array_map(fn ($s) => ['ref' => $s['ref'], 'name' => $s['name'], 'ware' => ($s['role'] ?? '') === 'warehouse'], $sisters), 'places' => (object) $places, 'record' => $record, 'on' => $on, 'fill' => $fill, 'open' => $can['create'] ? $open : null,
-        't' => collect(['updating', 'updated', 'no_net', 'compose_send', 'compose_ask', 'compose_send_any', 'compose_ask_any', 'here_n', 'there_n', 'no_product', 'nothing_chosen', 'do_send', 'do_ask', 'less', 'more', 'remove', 'from_place', 'to_place', 'compose_early', 'compose_early_any', 'do_early', 'here_only'])
+        't' => collect(['updating', 'updated', 'no_net', 'compose_send', 'compose_ask', 'compose_send_any', 'compose_ask_any', 'here_n', 'there_n', 'no_product', 'nothing_chosen', 'do_send', 'do_ask', 'less', 'more', 'remove', 'from_place', 'to_place', 'compose_early', 'compose_early_any', 'do_early', 'here_only', 'match_new'])
             ->mapWithKeys(fn ($k) => [$k => __('shopmoves.'.$k)])->all() + ['wrong' => __('messages.something_went_wrong')],
     ];
 @endphp

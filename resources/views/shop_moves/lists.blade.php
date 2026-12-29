@@ -50,18 +50,31 @@
                         @include('shop_moves.place', ['label' => __('shopmoves.to_place')])
                         @foreach ($m->lines as $l)
                             @php
-                                $h = $here[strtolower($l['sku'])] ?? null;
+                                $open = ! empty($l['to_match']);
+                                $h = $open ? null : ($here[strtolower($l['sku'])] ?? null);
                                 $other = $h && ! \App\EdutrustPay\Trade\Moves::sameName($l['name'], $h['name']);
                             @endphp
                             <div class="sm-line" data-sku="{{ $l['sku'] }}">
                                 <div class="sm-nm">{{ $l['name'] }}<small>{{ $l['sku'] }}</small></div>
                                 @include('shop_moves.count', ['max' => $q($l['qty']), 'value' => $q($m->early ? min((float) $l['qty'], (float) ($m->early[strtolower($l['sku'])] ?? 0)) : $l['qty']), 'of' => $q($l['qty']), 'says' => __('shopmoves.arrived_n').': '.$l['name']])
-                                @if ($other)
+                                @if ($open)
+                                    <div class="sm-new sm-match">
+                                        <b>{{ __('shopmoves.match_ask') }}</b>
+                                        <input type="hidden" class="sm-mv" value="">
+                                        <div class="sm-mt" hidden><i class="fas fa-check-circle"></i> <span></span> <button type="button" class="sm-btn sm" data-mundo>{{ __('shopmoves.match_change') }}</button></div>
+                                        <div class="sm-ms"><input type="search" class="sm-in sm-mq" autocomplete="off" placeholder="{{ __('shopmoves.search') }}" aria-label="{{ __('shopmoves.match_ask') }}"><div class="sm-found"></div>
+                                            @if ($can['product'])<button type="button" class="sm-btn sm" data-mnew><i class="fas fa-star"></i> {{ __('shopmoves.match_new') }}</button>@endif</div>
+                                        <label class="sm-mp" hidden>{{ __('shopmoves.price_here') }} <input type="text" inputmode="numeric" class="sm-in sm-price" value="{{ isset($l['price']) ? (float) $l['price'] : '' }}"></label>
+                                    </div>
+                                @elseif ($other)
                                     <label class="sm-warn"><input type="checkbox" class="sm-same"> <span>{{ __('shopmoves.other_name', ['sku' => $l['sku'], 'mine' => $h['name']]) }} <b>{{ __('shopmoves.same_item') }}</b></span></label>
                                 @elseif (! $h && $can['product'])
                                     <div class="sm-new"><i class="fas fa-star"></i> {{ __('shopmoves.new_here') }} <label>{{ __('shopmoves.price_here') }} <input type="text" inputmode="numeric" class="sm-in sm-price" value="{{ isset($l['price']) ? (float) $l['price'] : '' }}"></label></div>
                                 @elseif (! $h)
                                     <div class="sm-warn">{{ __('shopmoves.e_new_perm', ['item' => $l['name'], 'sku' => $l['sku']]) }}</div>
+                                @endif
+                                @if ($h && $h['off'])
+                                    <div class="sm-warn">{{ __('shopmoves.was_hidden') }}</div>
                                 @endif
                             </div>
                         @endforeach

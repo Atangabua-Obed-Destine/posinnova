@@ -55,6 +55,7 @@ $(function () {
         $p.find('.sm-line').each(function () {
             var $l = $(this), n = num($l.find('.sm-n').val()), row = { sku: String($l.attr('data-sku')), qty: n === null ? '' : n };
             if ($l.find('.sm-same').is(':checked')) { row.same = 1; }
+            if ($l.find('.sm-mv').length) { row.match = $l.find('.sm-mv').val(); }
             if ($l.find('.sm-price').length) { row.price = num($l.find('.sm-price').val()) || ''; }
             lines.push(row);
         });
@@ -78,6 +79,30 @@ $(function () {
                 if ($e.length) { $e.text(t).prop('hidden', false); } else { tell(false, t); }
             });
     });
+
+    // a line whose code is not matched: which of our products is it, or is it new here
+    var mwait = null;
+    function mfind($m) {
+        var $f = $m.find('.sm-found'), q = $.trim($m.find('.sm-mq').val());
+        if (!q) { $f.empty(); return; }
+        $.getJSON(cfg.url + '/products', { kind: 'early', q: q }).done(function (rows) {
+            if (q !== $.trim($m.find('.sm-mq').val())) { return; }
+            $f.empty();
+            if (!rows.length) { $f.html('<div class="sm-none">' + esc(T.no_product) + '</div>'); }
+            $.each(rows, function (k, r) { $('<button type="button" class="sm-hit" data-mhit><span>' + esc(r.name) + '<small>' + esc(r.sku + ' · ' + say('here_n', { n: r.here })) + '</small></span><i class="fas fa-plus"></i></button>').data('r', r).appendTo($f); });
+        });
+    }
+    function mset($m, v, text) {
+        $m.closest('.sm-panel').find('.sm-err').prop('hidden', true).text(''); // answered: the old refusal no longer applies
+        $m.find('.sm-mv').val(v);
+        $m.find('.sm-mt').prop('hidden', !v).find('span').text(text || '');
+        $m.find('.sm-ms').prop('hidden', !!v);
+        $m.find('.sm-mp').prop('hidden', v !== 'new');
+    }
+    $lists.on('input', '.sm-mq', function () { var $m = $(this).closest('.sm-match'); clearTimeout(mwait); mwait = setTimeout(function () { mfind($m); }, 250); });
+    $lists.on('click', '[data-mhit]', function () { var r = $(this).data('r'); mset($(this).closest('.sm-match'), String(r.id), r.name + ' (' + r.sku + ')'); });
+    $lists.on('click', '[data-mnew]', function () { mset($(this).closest('.sm-match'), 'new', T.match_new); });
+    $lists.on('click', '[data-mundo]', function () { mset($(this).closest('.sm-match'), '', ''); });
 
     // ---------------------------------------------------------------- news from the other shops
 
