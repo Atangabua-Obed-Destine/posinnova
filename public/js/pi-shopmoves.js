@@ -121,6 +121,8 @@ $(function () {
                 if (r.sisters && r.sisters.length) {
                     $('#sm_asof').html($.map(r.sisters, function (s) { return '<span>' + esc(s.text) + '</span>'; }).join(''));
                     if (!cfg.sisters.length) { window.location.reload(); } // the shops have just appeared
+                    var key = function (list) { return $.map(list, function (s) { return s.ref + '|' + s.name + '|' + !!s.ware; }).sort().join('~'); };
+                    if (key(cfg.sisters) !== key(r.sisters)) { cfg.sisters = r.sisters; advice(); } // a shop or a warehouse joined, left or changed its name while the page was open
                 }
             })
             .fail(function () { net(false); })

@@ -125,7 +125,7 @@ class ShopMoveController extends Controller
     {
         $set = Setting::forBusiness($bid);
 
-        return $set->group_state === 'on' ? array_values(array_map(fn ($s) => ['ref' => $s['ref'], 'name' => $s['name'], 'text' => self::stockWords($s)], (array) $set->sisters)) : [];
+        return $set->group_state === 'on' ? array_values(array_map(fn ($s) => ['ref' => $s['ref'], 'name' => $s['name'], 'ware' => ($s['role'] ?? '') === 'warehouse', 'text' => self::stockWords($s)], (array) $set->sisters)) : [];
     }
 
     /** "Yaoundé: stock as of 24/12 10:15" */
