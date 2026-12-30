@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Utils\BusinessTypes;
 use App\Utils\BusinessUtil;
 use App\Utils\InnovaSetup;
 use Carbon\Carbon;
@@ -39,6 +40,7 @@ class InnovaSetupController extends Controller
 
         $data = $request->validate([
             'business_name' => 'required|string|max:255',
+            'business_type' => ['required', Rule::in(BusinessTypes::TYPES)],
             'currency_id' => 'required|integer|exists:currencies,id',
             'time_zone' => ['required', Rule::in(array_keys((new BusinessUtil())->allTimeZones()))],
             'country' => 'required|string|max:100',
@@ -52,6 +54,7 @@ class InnovaSetupController extends Controller
             'until' => 'nullable|date|after:today',
         ], [], [
             'business_name' => __('innova_setup.business_name'),
+            'business_type' => __('innova_setup.business_type'),
             'currency_id' => __('innova_setup.currency'),
             'time_zone' => __('innova_setup.time_zone'),
             'country' => __('innova_setup.country'),
@@ -68,6 +71,7 @@ class InnovaSetupController extends Controller
             InnovaSetup::createClientBusiness(
                 [
                     'name' => $data['business_name'],
+                    'type' => $data['business_type'],
                     'currency_id' => $data['currency_id'],
                     'time_zone' => $data['time_zone'],
                     'country' => $data['country'],

@@ -7,6 +7,8 @@ return [
     'sec_business' => "L'entreprise",
     'business_name' => "Nom de l'entreprise",
     'business_name_ph' => 'Par exemple : Pharmacie du Centre',
+    'business_type' => 'Type d’activité',
+    'business_type_ph' => 'Choisissez...',
     'currency' => 'Devise',
     'time_zone' => 'Fuseau horaire',
     'country' => 'Pays',

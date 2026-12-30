@@ -199,8 +199,9 @@ class InnovaSetup
     private static function createBusinessFor(User $user, array $data): Business
     {
         $util = new BusinessUtil();
+        $type = isset($data['type']) ? BusinessTypes::clean($data['type']) : null;   // I-NNOVA's own business has none
 
-        $business = $util->createNewBusiness([
+        $business = $util->createNewBusiness(($type ? BusinessTypes::settings($type) + ['business_type' => $type, 'slug' => BusinessTypes::uniqueSlug($data['name'])] : []) + [
             'name' => $data['name'],
             'currency_id' => $data['currency_id'],
             'time_zone' => $data['time_zone'],
@@ -208,13 +209,16 @@ class InnovaSetup
             'fy_start_month' => 1,
             'accounting_method' => 'fifo',
             'owner_id' => $user->id,
-            'enabled_modules' => ['purchases', 'add_sale', 'pos_sale', 'stock_transfers', 'stock_adjustment', 'expenses'],
+            'enabled_modules' => $type ? BusinessTypes::modules($type) : ['purchases', 'add_sale', 'pos_sale', 'stock_transfers', 'stock_adjustment', 'expenses'],
         ]);
 
         $user->business_id = $business->id;
         $user->save();
 
         $util->newBusinessDefaultResources($business->id, $user->id);
+        if ($type) {
+            BusinessStarter::prepare($business->id, $user->id, $type, $user->language);   // roles, colours and sizes, categories
+        }
         $location = $util->addLocation($business->id, [
             'name' => $data['name'],
             'country' => $data['country'],

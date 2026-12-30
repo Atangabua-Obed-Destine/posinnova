@@ -38,6 +38,16 @@
                 <input id="business_name" name="business_name" type="text" required autofocus maxlength="255" class="ia-input"
                     value="{{ old('business_name') }}" placeholder="@lang('innova_setup.business_name_ph')">
             </div>
+            <div class="ia-field">
+                <label for="business_type" class="ia-label">@lang('innova_setup.business_type')</label>
+                <select id="business_type" name="business_type" class="ia-input" required>
+                    <option value="">@lang('innova_setup.business_type_ph')</option>
+                    @foreach (\App\Utils\BusinessTypes::choices() as $key => $label)
+                        <option value="{{ $key }}" @selected(old('business_type') === $key)>{{ $label }}: {{ __('bizlogin.type_'.$key.'_sub') }}</option>
+                    @endforeach
+                </select>
+                <p class="is-note" style="margin:6px 0 0;">@lang('bizlogin.reg_type_help')</p>
+            </div>
             <div class="is-grid">
                 <div class="ia-field">
                     <label for="currency_id" class="ia-label">@lang('innova_setup.currency')</label>
