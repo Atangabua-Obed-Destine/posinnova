@@ -709,7 +709,7 @@ return [
     'appt_days_off' => 'Days off',
     'appt_no_days_off' => 'None planned.',
     'appt_add_day_off' => 'Add',
-    'appt_hours_help' => 'Hours repeat every week. Add several blocks for a split day (e.g. 08:00-12:00 and 14:00-17:00). Changing hours never removes appointments already booked.',
+    'appt_hours_help' => 'Hours come back every week, unless you choose some weeks of the month or dates. Add several blocks for a split day (e.g. 08:00-12:00 and 14:00-17:00). Changing hours never removes appointments already booked.',
     'appt_setting_enabled' => 'Use appointments',
     'appt_setting_portal' => 'Patients can ask for an appointment from the portal (reception confirms)',
     'appt_setting_booked_first' => 'Booked patients are seen before walk-ins',

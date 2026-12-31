@@ -349,22 +349,9 @@ class ClinicWhatsAppBot
         }
         self::note($acc, $s, $note);
         $bid = $s->business_id;
-        $days_ahead = max(1, (int) ClinicSettings::get($bid, 'appointments_days_ahead'));
-        $notice = (int) ClinicSettings::get($bid, 'appointments_min_notice_hours');
-        $rows = [];
-        for ($i = 0; $i <= $days_ahead && count($rows) < 10; $i++) {
-            $d = Carbon::today()->addDays($i);
-            if (ClinicAppointments::isDayOff($bid, $doctor_id, $d) || ! ClinicAppointments::dayHasRoom($bid, $doctor_id, $d)) {
-                continue;
-            }
-            $free = collect(ClinicAppointments::slots($bid, $doctor_id, $d, $notice))->where('state', 'free');
-            if ($free->isEmpty()) {
-                continue;
-            }
-            $rows[] = ['id' => 'BOT:DATE:'.$d->format('Ymd'),
-                'title' => $d->locale($lang)->isoFormat('ddd D MMM'),
-                'description' => __('clinic.wa_bot_slots_free', ['n' => $free->count()], $lang)];
-        }
+        $rows = array_map(fn ($x) => ['id' => 'BOT:DATE:'.$x['date']->format('Ymd'),
+            'title' => $x['date']->copy()->locale($lang)->isoFormat('ddd D MMM'),
+            'description' => __('clinic.wa_bot_slots_free', ['n' => $x['free']], $lang)], VisitingDays::onlineDays($bid, $doctor_id, 10));
         if (empty($rows)) {
             return self::pickDoctor($acc, $s, __('clinic.wa_bot_no_dates', ['doctor' => $doctors[$doctor_id]], $lang));
         }

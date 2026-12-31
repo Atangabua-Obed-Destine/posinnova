@@ -710,7 +710,7 @@ return [
     'appt_days_off' => 'Absences',
     'appt_no_days_off' => 'Aucune prévue.',
     'appt_add_day_off' => 'Ajouter',
-    'appt_hours_help' => 'Les horaires se répètent chaque semaine. Ajoutez plusieurs plages pour une journée coupée (ex. 08:00-12:00 et 14:00-17:00). Modifier les horaires ne supprime jamais les rendez-vous déjà pris.',
+    'appt_hours_help' => 'Les horaires reviennent chaque semaine, sauf si vous choisissez certaines semaines du mois ou des dates. Ajoutez plusieurs plages pour une journée coupée (ex. 08:00-12:00 et 14:00-17:00). Modifier les horaires ne supprime jamais les rendez-vous déjà pris.',
     'appt_setting_enabled' => 'Utiliser les rendez-vous',
     'appt_setting_portal' => 'Les patients peuvent demander un rendez-vous depuis le portail (l\'accueil confirme)',
     'appt_setting_booked_first' => 'Les patients ayant rendez-vous passent avant les autres',

@@ -20,6 +20,7 @@ class ClinicAppointment extends Model
         'confirmed_at' => 'datetime',
         'cancelled_at' => 'datetime',
         'reminded_at' => 'datetime',
+        'early_told_at' => 'datetime',
         'patient_reply_at' => 'datetime',
     ];
 

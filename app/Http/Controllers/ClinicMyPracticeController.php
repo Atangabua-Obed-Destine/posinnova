@@ -11,6 +11,7 @@ use App\Utils\ClinicDoctors;
 use App\Utils\ClinicFees;
 use App\Utils\ClinicQueue;
 use App\Utils\ClinicSettings;
+use App\Utils\VisitingDays;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 
@@ -75,7 +76,11 @@ class ClinicMyPracticeController extends Controller
             ->whereIn('status', ['requested', 'confirmed', 'checked_in'])
             ->with('patient.patientDetails')->orderBy('date')->orderBy('start_time')->get()
             ->groupBy(fn ($a) => $a->date->toDateString());
-        $hours = ClinicDoctorHour::forBusiness($bid)->where('user_id', $me)->orderBy('weekday')->orderBy('start_time')->get()->groupBy('weekday');
+        $hours = ClinicDoctorHour::forBusiness($bid)->where('user_id', $me)->orderBy('weekday')->orderBy('start_time')->get();
+        $all_hours = $hours;
+        $hours = $all_hours->reject(fn ($h) => $h->isVisit())->groupBy('weekday');
+        $visit_hours = $all_hours->filter(fn ($h) => $h->isVisit() && ($h->repeats !== 'date' || $h->on_date >= $today->toDateString()))
+            ->map(fn ($h) => ['when' => VisitingDays::words($h), 'hours' => substr($h->start_time, 0, 5).'–'.substr($h->end_time, 0, 5)])->values();
         $offs = ClinicDoctorDayOff::forBusiness($bid)->where('user_id', $me)->whereDate('date', '>=', $today->toDateString())->orderBy('date')->get();
         $off_dates = $offs->map(fn ($o) => Carbon::parse($o->date)->toDateString())->all();
         $cap = ClinicAppointments::dailyCap($bid, $me);
@@ -90,7 +95,7 @@ class ClinicMyPracticeController extends Controller
                 'date' => $key,
                 'label' => $i === 0 ? __('clinic.mp_today') : ($i === 1 ? __('clinic.mp_tomorrow') : $d->copy()->locale($locale)->isoFormat('dddd')),
                 'sub' => $d->copy()->locale($locale)->isoFormat('D MMMM'),
-                'hours' => $span($hours->get($d->dayOfWeekIso, [])),
+                'hours' => $span($all_hours->filter(fn ($h) => VisitingDays::fits($h, $d))),
                 'off' => in_array($key, $off_dates, true),
                 'count' => $list->count(),
                 'full' => $cap > 0 && $list->count() >= $cap,
@@ -132,7 +137,7 @@ class ClinicMyPracticeController extends Controller
         return view('clinic.my_practice.index', compact(
             'user', 'news', 'days', 'days_n', 'today_list', 'waiting', 'requests', 'cap', 'own_cap', 'default_cap',
             'can_schedule', 'can_manage', 'can_fee', 'can_call', 'fee_cols', 'own_fees', 'week', 'offs', 'link', 'link_off',
-            'specialty', 'specialties'
+            'specialty', 'specialties', 'visit_hours'
         ));
     }
 

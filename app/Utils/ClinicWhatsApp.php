@@ -498,6 +498,24 @@ class ClinicWhatsApp
                     $n++;
                 }
             }
+            // booked long before: the same confirmation again a week ahead (VisitingDays)
+            if ($acc->sends('confirmation')) {
+                $far = ClinicAppointment::forBusiness($acc->business_id)->where('status', 'confirmed')->whereNull('early_told_at')
+                    ->whereDate('date', '>', $tomorrow)->whereDate('date', '<=', $local->copy()->addDays(VisitingDays::TELL)->toDateString())
+                    ->with(['patient.patientDetails', 'doctor'])->get()->filter(fn ($a) => VisitingDays::longBefore($a));
+                foreach ($far as $appt) {
+                    $appt->update(['early_told_at' => now()]); // tried once
+                    $msg = self::notify($appt, 'confirmation');
+                    if ($msg && $msg->status != 'failed') {
+                        $n++;
+                    } else {
+                        $appt->update(['early_told_at' => null]);
+                        if ($msg) {
+                            break; // the line is down: reception does it by hand, or the next run
+                        }
+                    }
+                }
+            }
             $done[$acc->business_id] = $n;
         }
 

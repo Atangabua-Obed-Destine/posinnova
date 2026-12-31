@@ -1569,6 +1569,13 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::get('clinic/appointments/free-slots', [\App\Http\Controllers\ClinicAppointmentController::class, 'freeSlots']);
     Route::post('clinic/appointments/doctor-cap/{doctor}', [\App\Http\Controllers\ClinicAppointmentController::class, 'storeDoctorCap']);
     Route::post('clinic/appointments/{id}/move', [\App\Http\Controllers\ClinicAppointmentController::class, 'move']);
+    // PosInnova: specialists who do not come every week, and the people waiting for them (App\Utils\VisitingDays)
+    Route::get('clinic/appointments/visiting', [\App\Http\Controllers\ClinicAppointmentController::class, 'visiting']);
+    Route::post('clinic/appointments/waits', [\App\Http\Controllers\ClinicAppointmentController::class, 'storeWait']);
+    Route::post('clinic/appointments/waits/{id}/told', [\App\Http\Controllers\ClinicAppointmentController::class, 'waitTold'])->whereNumber('id');
+    Route::post('clinic/appointments/waits/{id}/close', [\App\Http\Controllers\ClinicAppointmentController::class, 'waitClose'])->whereNumber('id');
+    Route::post('clinic/appointments/waits/{id}/book', [\App\Http\Controllers\ClinicAppointmentController::class, 'waitBook'])->whereNumber('id');
+    Route::post('clinic/appointments/{id}/early-told', [\App\Http\Controllers\ClinicAppointmentController::class, 'earlyTold'])->whereNumber('id');
     Route::get('clinic/appointments/hours', [\App\Http\Controllers\ClinicAppointmentController::class, 'hours']);
     Route::post('clinic/appointments/hours', [\App\Http\Controllers\ClinicAppointmentController::class, 'storeHours']);
     Route::post('clinic/appointments/hours/{id}/delete', [\App\Http\Controllers\ClinicAppointmentController::class, 'deleteHours']);

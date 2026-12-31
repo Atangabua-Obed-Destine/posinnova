@@ -27,7 +27,9 @@
 
     <label class="apb-label" for="apb_date">2. @lang('clinic.appt_portal_pick_date')</label>
     <input type="date" name="date" id="apb_date" class="apb-input" value="{{ old('date', \Carbon::today()->toDateString()) }}"
-        min="{{ \Carbon::today()->toDateString() }}" max="{{ \Carbon::today()->addDays($days_ahead)->toDateString() }}" required>
+        min="{{ \Carbon::today()->toDateString() }}" max="{{ $last->toDateString() }}" required>
+
+    <div id="apb_visits" class="apb-slots" style="margin-top:8px;"></div>
 
     <span class="apb-label">3. @lang('clinic.appt_portal_pick_time')</span>
     <input type="hidden" name="start" id="apb_start" value="{{ old('start') }}">
@@ -52,9 +54,20 @@
         function refresh() {
             submit.disabled = !start.value;
         }
+        // a specialist who does not come every week: his next days, one tap away
+        var VISITS = {!! json_encode((object) $visits) !!}, vbox = document.getElementById('apb_visits');
+        function visits() {
+            vbox.innerHTML = '';
+            (VISITS[doctor()] || []).forEach(function (v) {
+                var b = document.createElement('button'); b.type = 'button'; b.className = 'apb-slot' + (date.value === v.date ? ' is-on' : ''); b.textContent = v.label;
+                b.addEventListener('click', function () { date.value = v.date; load(); });
+                vbox.appendChild(b);
+            });
+        }
         var seq = 0; // only the latest answer is shown: a slow earlier one (other doctor or day) is dropped
         function load() {
             var mine = ++seq;
+            visits();
             box.innerHTML = ''; var keep = start.value; start.value = ''; refresh();
             if (!doctor()) { msg.textContent = T.pick; return; }
             msg.textContent = T.loading;
@@ -80,7 +93,9 @@
         form.querySelectorAll('input[name=doctor_id]').forEach(function (r) {
             r.addEventListener('change', function () {
                 form.querySelectorAll('.apb-card').forEach(function (c) { c.classList.remove('is-on'); });
-                r.closest('.apb-card').classList.add('is-on'); load();
+                r.closest('.apb-card').classList.add('is-on');
+                if ((VISITS[r.value] || []).length) { date.value = VISITS[r.value][0].date; }
+                load();
             });
         });
         date.addEventListener('change', load);

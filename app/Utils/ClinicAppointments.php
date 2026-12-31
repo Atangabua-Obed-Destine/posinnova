@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * PosInnova clinic: appointments.
  *
- * Each doctor has weekly hours (ClinicDoctorHour) cut into fixed slots; a day
+ * Each doctor has hours (ClinicDoctorHour; which days: VisitingDays) cut into fixed slots; a day
  * off removes the day. A slot is held by at most one open appointment, which
  * the database enforces (clinic_appointments.slot_key is unique and cleared
  * when a booking is cancelled or declined). Patients ask from the portal
@@ -206,9 +206,7 @@ class ClinicAppointments
 
         // a day off (or a day without hours) offers nothing, but bookings already
         // made for it still show so reception can move or cancel them
-        $blocks = self::isDayOff($business_id, $doctor_id, $date) ? collect()
-            : ClinicDoctorHour::forBusiness($business_id)->where('user_id', $doctor_id)
-                ->where('weekday', $date->dayOfWeekIso)->orderBy('start_time')->get();
+        $blocks = self::isDayOff($business_id, $doctor_id, $date) ? collect() : VisitingDays::blocks($business_id, $doctor_id, $date);
         $cutoff = Carbon::now()->addHours((int) $notice_hours);
 
         $out = [];
@@ -267,7 +265,7 @@ class ClinicAppointments
             return [null, __('clinic.appt_bad_slot')];
         }
         $days_ahead = (int) ClinicSettings::get($business_id, 'appointments_days_ahead');
-        if ($date->lt(Carbon::today()) || ($source == 'portal' && $date->gt(Carbon::today()->addDays($days_ahead)))) {
+        if ($date->lt(Carbon::today()) || ($source == 'portal' && ! VisitingDays::openOnline($business_id, $doctor_id, $date))) {
             return [null, __('clinic.appt_bad_date', ['days' => $days_ahead])];
         }
 
@@ -323,6 +321,7 @@ class ClinicAppointments
             throw $e;
         }
         self::tellDoctor($appt, $confirmed ? 'booked' : 'request', $user_id);
+        VisitingDays::booked($appt); // no longer on the waiting list of that specialist
 
         return [$appt, null];
     }
@@ -379,8 +378,7 @@ class ClinicAppointments
         } catch (\Exception $e) {
             return [null, __('clinic.appt_slot_past')];
         }
-        $days_ahead = (int) ClinicSettings::get($business_id, 'appointments_days_ahead');
-        if ($date->lt(Carbon::today()) || $date->gt(Carbon::today()->addDays($days_ahead))) {
+        if (! VisitingDays::openOnline($business_id, $doctor_id, $date)) {
             return [null, __('clinic.appt_slot_past')];
         }
         $notice = (int) ClinicSettings::get($business_id, 'appointments_min_notice_hours');
@@ -628,6 +626,7 @@ class ClinicAppointments
             $appt->confirmed_by = $user_id;
         }
         $appt->reminded_at = null;
+        $appt->early_told_at = null;
         try {
             $appt->save();
         } catch (QueryException $e) {

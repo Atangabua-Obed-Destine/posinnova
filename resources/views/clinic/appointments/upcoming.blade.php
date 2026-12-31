@@ -56,7 +56,7 @@
                 </select>
             @endif
             <select name="days" class="form-control input-sm" onchange="this.form.submit()" aria-label="{{ __('clinic.appt_period') }}">
-                @foreach ([7, 14, 30] as $n)
+                @foreach ([7, 14, 30, 90] as $n)
                     <option value="{{ $n }}" {{ $days == $n ? 'selected' : '' }}>{{ __('clinic.appt_next_days', ['n' => $n]) }}</option>
                 @endforeach
             </select>

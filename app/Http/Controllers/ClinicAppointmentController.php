@@ -5,9 +5,12 @@ namespace App\Http\Controllers;
 use App\ClinicAppointment;
 use App\ClinicDoctorDayOff;
 use App\ClinicDoctorHour;
+use App\ClinicVisitWait;
 use App\Utils\ClinicAppointments;
+use App\Utils\ClinicDoctors;
 use App\Utils\ClinicQueue;
 use App\Utils\ClinicSettings;
+use App\Utils\VisitingDays;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 
@@ -160,7 +163,7 @@ class ClinicAppointmentController extends Controller
         $business_id = $request->session()->get('user.business_id');
         $all_doctors = ClinicQueue::doctors($business_id);
         [$doctor_id, $doctor_param] = $this->doctorFilter($request, $access, $all_doctors);
-        $days = in_array((int) $request->input('days'), [7, 14, 30]) ? (int) $request->input('days') : 14;
+        $days = in_array((int) $request->input('days'), [7, 14, 30, 90]) ? (int) $request->input('days') : 14;
         $today = Carbon::today();
         $to = $today->copy()->addDays($days - 1);
 
@@ -326,8 +329,7 @@ class ClinicAppointmentController extends Controller
         $after = $confirmed + ($appt->status == 'requested' ? 1 : 0);
         $cap = ClinicAppointments::dailyCap($bid, $appt->doctor_id);
         $free = collect(ClinicAppointments::slots($bid, $appt->doctor_id, $appt->date))->where('state', 'free')->count();
-        $hours = ClinicDoctorHour::forBusiness($bid)->where('user_id', $appt->doctor_id)
-            ->where('weekday', $appt->date->dayOfWeekIso)->orderBy('start_time')->get()
+        $hours = VisitingDays::blocks($bid, $appt->doctor_id, $appt->date)
             ->map(fn ($h) => substr($h->start_time, 0, 5).'–'.substr($h->end_time, 0, 5))->implode(', ');
 
         // a guest request: the patients already on that number, and the one the typed name means
@@ -484,7 +486,9 @@ class ClinicAppointmentController extends Controller
         $access = $this->authorizeSchedule();
         $business_id = $request->session()->get('user.business_id');
         $doctors = array_filter(ClinicQueue::doctors($business_id), fn ($id) => ClinicAppointments::maySchedule($access, $id), ARRAY_FILTER_USE_KEY);
-        $hours = ClinicDoctorHour::forBusiness($business_id)->orderBy('weekday')->orderBy('start_time')->get()->groupBy('user_id');
+        $hours = ClinicDoctorHour::forBusiness($business_id)
+            ->where(fn ($q) => $q->whereNull('on_date')->orWhereDate('on_date', '>=', Carbon::today()->toDateString()))
+            ->orderByRaw("repeats = 'week' desc")->orderBy('on_date')->orderBy('weekday')->orderBy('start_time')->get()->groupBy('user_id');
         $days_off = ClinicDoctorDayOff::forBusiness($business_id)->whereDate('date', '>=', Carbon::today()->toDateString())
             ->orderBy('date')->get()->groupBy('user_id');
         $caps = (array) ClinicSettings::get($business_id, 'appointments_doctor_caps');
@@ -523,25 +527,18 @@ class ClinicAppointmentController extends Controller
         $doctors = ClinicQueue::doctors($business_id);
         $back = redirect()->action([self::class, 'hours']);
 
-        $days = array_values(array_intersect(array_map('intval', (array) $request->input('weekdays', [])), [1, 2, 3, 4, 5, 6, 7]));
-        $start = $request->input('start_time');
-        $end = $request->input('end_time');
-        $step = (int) $request->input('slot_minutes', 20);
-        if (! isset($doctors[$doctor_id]) || empty($days)
-            || ! preg_match('/^\d{2}:\d{2}$/', (string) $start) || ! preg_match('/^\d{2}:\d{2}$/', (string) $end)
-            || $end <= $start || $step < 5 || $step > 240) {
-            return $back->withInput()->with('status', ['success' => false, 'msg' => __('clinic.appt_hours_invalid')]);
+        if (! isset($doctors[$doctor_id])) {
+            return $back->with('status', ['success' => false, 'msg' => __('clinic.choose_doctor')]);
         }
-        foreach ($days as $d) {
-            $overlap = ClinicDoctorHour::forBusiness($business_id)->where('user_id', $doctor_id)->where('weekday', $d)
-                ->where('start_time', '<', $end.':00')->where('end_time', '>', $start.':00')->exists();
-            if ($overlap) {
-                return $back->withInput()->with('status', ['success' => false, 'msg' => __('clinic.appt_hours_overlap', ['day' => __('clinic.weekday_'.$d)])]);
-            }
+        [$new, $error] = VisitingDays::read($business_id, $doctor_id, $request->all());
+        if ($error) {
+            return $back->withInput()->with('status', ['success' => false, 'msg' => $error]);
         }
-        foreach ($days as $d) {
-            ClinicDoctorHour::create(['business_id' => $business_id, 'user_id' => $doctor_id, 'weekday' => $d,
-                'start_time' => $start.':00', 'end_time' => $end.':00', 'slot_minutes' => $step]);
+        \DB::transaction(fn () => collect($new)->each->save());
+        if ($new[0]->isVisit()) {
+            $next = array_map(fn ($d) => VisitingDays::dayWords($d), VisitingDays::visits($business_id, $doctor_id, 4));
+
+            return $back->with('status', ['success' => true, 'msg' => __('visiting.saved', ['days' => VisitingDays::join($next)])]);
         }
 
         return $back->with('status', ['success' => true, 'msg' => __('clinic.appt_hours_saved')]);
@@ -599,6 +596,112 @@ class ClinicAppointmentController extends Controller
         $off->delete();
 
         return redirect()->action([self::class, 'hours'])->with('status', ['success' => true, 'msg' => __('clinic.appt_day_off_removed')]);
+    }
+
+    /* ---------------- specialists who do not come every week ---------------- */
+
+    public function visiting(Request $request)
+    {
+        $access = $this->authorizeView();
+        abort_unless(VisitingDays::ready(), 404);
+        $bid = $request->session()->get('user.business_id');
+        $only = $access['see_all'] ? null : (int) $access['own'];
+        $doctors = VisitingDays::doctors($bid, $only);
+        $all = array_filter(ClinicQueue::doctors($bid), fn ($id) => ClinicAppointments::mayManage($access, $id), ARRAY_FILTER_USE_KEY);
+        $waits = ClinicVisitWait::forBusiness($bid)->where('status', 'waiting')->orderBy('id')->get()->groupBy('doctor_id');
+        $specialties = ClinicDoctors::specialties(array_keys($doctors));
+        $rows = [];
+        foreach ($doctors as $id => $name) {
+            $hours = VisitingDays::hours($bid, $id);
+            $visits = $hours->contains(fn ($h) => $h->isVisit()) ? VisitingDays::visits($bid, $id, 4, $hours)
+                : array_map(fn ($x) => $x['date'], VisitingDays::onlineDays($bid, $id, 3));
+            $days = array_map(function ($d) use ($bid, $id) {
+                $slots = collect(ClinicAppointments::slots($bid, $id, $d));
+
+                return ['date' => $d, 'places' => $slots->count(), 'booked' => $slots->where('state', 'taken')->count(), 'free' => $slots->where('state', 'free')->count()];
+            }, $visits);
+            $day = $visits[0] ?? null;
+            $rows[$id] = ['name' => $name, 'specialty' => $specialties[$id] ?? null, 'days' => $days, 'day' => $day,
+                'words' => $hours->filter(fn ($h) => $h->isVisit() && $h->repeats === 'month')->map(fn ($h) => VisitingDays::words($h))->unique()->values(),
+                'waits' => $waits->get($id, collect()), 'early' => $day && $day->gt(Carbon::tomorrow()) ? VisitingDays::early($bid, $id, $day) : collect(),
+                'may' => ClinicAppointments::mayManage($access, $id)];
+        }
+        uasort($rows, fn ($a, $b) => ($a['day'] ? $a['day']->timestamp : PHP_INT_MAX) <=> ($b['day'] ? $b['day']->timestamp : PHP_INT_MAX));
+
+        return view('clinic.appointments.visiting', compact('access', 'rows', 'all'));
+    }
+
+    private function visitingBack($doctor_id)
+    {
+        return redirect()->to(url('clinic/appointments/visiting').'#d'.$doctor_id);
+    }
+
+    public function storeWait(Request $request)
+    {
+        $doctor_id = (int) $request->input('doctor_id');
+        $this->authorizeFor($doctor_id);
+        [$w, $error] = VisitingDays::wait($request->session()->get('user.business_id'), $doctor_id, $request->all(), auth()->id());
+
+        return $this->visitingBack($doctor_id)->withInput($error ? $request->all() : [])
+            ->with('status', $error ? ['success' => false, 'msg' => $error] : ['success' => true, 'msg' => __('visiting.wait_saved', ['name' => $w->name])]);
+    }
+
+    private function findWait($id)
+    {
+        $w = ClinicVisitWait::forBusiness(request()->session()->get('user.business_id'))->findOrFail($id);
+        $this->authorizeFor($w->doctor_id);
+
+        return $w;
+    }
+
+    /** Told of the next visit (the WhatsApp link was opened, or a call). */
+    public function waitTold(Request $request, $id)
+    {
+        $w = $this->findWait($id);
+        $day = VisitingDays::visits($w->business_id, $w->doctor_id, 1)[0] ?? (VisitingDays::onlineDays($w->business_id, $w->doctor_id, 1)[0]['date'] ?? null);
+        if ($w->status === 'waiting' && $day) {
+            $w->update(['told_for' => $day->toDateString(), 'told_at' => now(), 'told_by' => auth()->id()]);
+        }
+
+        return $request->ajax() ? ['success' => true] : $this->visitingBack($w->doctor_id);
+    }
+
+    public function waitClose($id)
+    {
+        $w = $this->findWait($id);
+        if ($w->status === 'waiting') {
+            $w->update(['status' => 'closed']);
+        }
+
+        return $this->visitingBack($w->doctor_id)->with('status', ['success' => true, 'msg' => __('visiting.wait_closed', ['name' => $w->name])]);
+    }
+
+    public function waitBook(Request $request, $id)
+    {
+        $w = $this->findWait($id);
+        if ($w->status !== 'waiting') {
+            return $this->visitingBack($w->doctor_id);
+        }
+        [$appt, $error] = ClinicAppointments::book($w->business_id, $w->contact_id ?: $request->input('contact_id'), $w->doctor_id,
+            $request->input('date'), (string) $request->input('start'), 'reception', auth()->id(), $w->note);
+        if ($error) {
+            return $this->visitingBack($w->doctor_id)->with('status', ['success' => false, 'msg' => $error]);
+        }
+        VisitingDays::booked($appt, $w->id);
+        app(\App\Utils\Util::class)->activityLog($appt, 'appointment_booked', null, ['patient' => optional($appt->patient)->name, 'date' => $appt->date->toDateString(), 'time' => $appt->start]);
+
+        return $this->diary($appt->date->toDateString(), $appt->doctor_id)->with('status', ['success' => true, 'msg' => __('clinic.appt_booked', ['time' => $appt->start])])
+            ->with($this->whatsappFlash($appt, 'confirmation'));
+    }
+
+    /** A booking made long before: reminded a week ahead, by hand. */
+    public function earlyTold(Request $request, $id)
+    {
+        $appt = $this->find($id);
+        $this->authorizeFor($appt->doctor_id);
+        $appt->update(['early_told_at' => now()]);
+
+        return $request->ajax() ? ['success' => true] : $this->visitingBack($appt->doctor_id);
     }
 
     private function find($id)

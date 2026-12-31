@@ -8,6 +8,7 @@ use App\ClinicWhatsappAccount;
 use App\Utils\ClinicAppointments;
 use App\Utils\ClinicDoctors;
 use App\Utils\ClinicSettings;
+use App\Utils\VisitingDays;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 
@@ -74,23 +75,12 @@ class ClinicPublicController extends Controller
         $location = BusinessLocation::where('business_id', $bid)->orderBy('id')->first();
         $doctors = $this->publicDoctors($bid);
         $days_ahead = (int) ClinicSettings::get($bid, 'appointments_days_ahead');
-        $notice = (int) ClinicSettings::get($bid, 'appointments_min_notice_hours');
 
         // for each doctor, the next few open days (lightweight preview)
         $schedules = [];
         foreach ($doctors as $id => $name) {
-            $days = [];
-            for ($i = 0; $i <= $days_ahead && count($days) < 6; $i++) {
-                $d = Carbon::today()->addDays($i);
-                if (ClinicAppointments::isDayOff($bid, $id, $d) || ! ClinicAppointments::dayHasRoom($bid, $id, $d)) {
-                    continue;
-                }
-                $free = collect(ClinicAppointments::slots($bid, $id, $d, $notice))->where('state', 'free');
-                if ($free->isEmpty()) {
-                    continue;
-                }
-                $days[] = ['date' => $d->toDateString(), 'label' => $d->locale(app()->getLocale())->isoFormat('ddd D MMM'), 'free' => $free->count()];
-            }
+            $days = array_map(fn ($x) => ['date' => $x['date']->toDateString(), 'label' => $x['date']->copy()->locale(app()->getLocale())->isoFormat('ddd D MMM'), 'free' => $x['free']],
+                VisitingDays::onlineDays($bid, $id, 6));
             $schedules[$id] = ['name' => $name, 'days' => $days];
         }
 
@@ -146,8 +136,7 @@ class ClinicPublicController extends Controller
         } catch (\Exception $e) {
             return response()->json(['slots' => []]);
         }
-        $days_ahead = (int) ClinicSettings::get($bid, 'appointments_days_ahead');
-        if ($date->lt(Carbon::today()) || $date->gt(Carbon::today()->addDays($days_ahead))) {
+        if (! VisitingDays::openOnline($bid, $doctor_id, $date)) {
             return response()->json(['slots' => []]);
         }
         if (! ClinicAppointments::dayHasRoom($bid, $doctor_id, $date)) {

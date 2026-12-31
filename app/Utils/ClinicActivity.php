@@ -91,13 +91,16 @@ class ClinicActivity
         // PosInnova: health campaigns: people to call, forms to type (App\Utils\Campaigns)
         $src['campaigns'] = Campaigns::on($business_id) && (Campaigns::mayEnter($user) || Campaigns::mayHiv($user));
 
+        // PosInnova: a specialist comes within a week and people are still to be told (App\Utils\VisitingDays)
+        $src['visiting'] = VisitingDays::ready() && $user->can('appointment.manage') && ClinicAppointments::enabled($business_id) && VisitingDays::any($business_id);
+
         // PosInnova: patients who cannot pay: a request to decide, an answer, payments that did not come (App\Utils\SocialHelp)
         $src['social'] = SocialHelp::available() && SocialHelp::canView($user);
 
         // PosInnova: bodies released while the family owed, the promised date passed (App\Utils\BodyRelease)
         $src['morgue_debts'] = BodyRelease::ready() && BodyRelease::mayFollow($user);
 
-        return ($src['requests'] || $src['waiting'] || $src['resume'] || $src['notify'] || $src['urgent'] || $src['admit'] || $src['meds'] || $src['fluids'] || $src['oxygen'] || $src['wardstock'] || $src['theatre'] || $src['social'] || $src['morgue_debts'] || $src['blood_bank'] || $src['blood_ward'] || $src['registers'] || $src['checks'] || $src['labour'] || $src['postnatal'] || $src['fp'] || $src['growth'] || $src['sterile'] || $src['tissue'] || $src['csbirth'] || $src['wound'] || $src['campaigns']) ? $src + ['_pending' => $pending] : null;
+        return ($src['requests'] || $src['visiting'] || $src['waiting'] || $src['resume'] || $src['notify'] || $src['urgent'] || $src['admit'] || $src['meds'] || $src['fluids'] || $src['oxygen'] || $src['wardstock'] || $src['theatre'] || $src['social'] || $src['morgue_debts'] || $src['blood_bank'] || $src['blood_ward'] || $src['registers'] || $src['checks'] || $src['labour'] || $src['postnatal'] || $src['fp'] || $src['growth'] || $src['sterile'] || $src['tissue'] || $src['csbirth'] || $src['wound'] || $src['campaigns']) ? $src + ['_pending' => $pending] : null;
     }
 
     /** The list for the widget: {items, needs, total}. */
@@ -268,6 +271,12 @@ class ClinicActivity
             $items[] = [
                 'key' => $a['key'], 'kind' => 'registers', 'group' => $a['urgent'] ? 'now' : 'progress', 'id' => $a['key'], 'icon' => 'fa-book-medical', 'color' => $a['urgent'] ? '#b42318' : '#0e7490',
                 'title' => $a['title'], 'sub' => __('reg.menu'), 'action' => 'link', 'label' => __('wardcare.al_open'), 'url' => $a['url'], 'peek' => $a['title'], 'snooze' => ! $a['urgent'],
+            ];
+        }
+        foreach (! empty($src['visiting']) ? VisitingDays::alerts($business_id) : [] as $a) {
+            $items[] = [
+                'key' => $a['key'], 'kind' => 'visiting', 'group' => $a['urgent'] ? 'now' : 'progress', 'id' => $a['key'], 'icon' => 'fa-user-md', 'color' => $a['urgent'] ? '#b42318' : '#0e7490',
+                'title' => $a['title'], 'sub' => __('visiting.title'), 'action' => 'link', 'label' => __('wardcare.al_open'), 'url' => $a['url'], 'peek' => $a['title'], 'snooze' => true,
             ];
         }
         foreach (! empty($src['campaigns']) ? Campaigns::alerts($business_id, $user) : [] as $a) {

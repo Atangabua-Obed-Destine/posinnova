@@ -8,6 +8,9 @@
     @if ($nav_access['see'])
         <a href="{{ action([$A, 'index'], $nav_q) }}" class="btn btn-sm {{ $active == 'diary' ? 'btn-primary' : 'btn-default' }}"><i class="fas fa-calendar-alt"></i> @lang('clinic.appt_diary')</a>
         <a href="{{ action([$A, 'upcoming'], $nav_q) }}" class="btn btn-sm {{ $active == 'upcoming' ? 'btn-primary' : 'btn-default' }}"><i class="fas fa-list-ul"></i> @lang('clinic.appt_upcoming')</a>
+        @if (\App\Utils\VisitingDays::any(session('user.business_id')))
+            <a href="{{ action([$A, 'visiting']) }}" class="btn btn-sm {{ $active == 'visiting' ? 'btn-primary' : 'btn-default' }}"><i class="fas fa-user-md"></i> @lang('visiting.title')</a>
+        @endif
     @endif
     @if ($nav_access['schedule_all'] || $nav_access['schedule_own'] !== null)
         <a href="{{ action([$A, 'hours']) }}" class="btn btn-sm {{ $active == 'hours' ? 'btn-primary' : 'btn-default' }}"><i class="fas fa-clock"></i> {{ $nav_access['schedule_all'] ? __('clinic.appt_doctor_hours') : __('clinic.appt_my_hours') }}</a>

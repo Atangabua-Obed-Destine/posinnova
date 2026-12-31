@@ -6,6 +6,7 @@ use App\ClinicAppointment;
 use App\Http\Controllers\Controller;
 use App\Utils\ClinicAppointments;
 use App\Utils\ClinicSettings;
+use App\Utils\VisitingDays;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -51,9 +52,17 @@ class AppointmentController extends Controller
             abort(404);
         }
         $doctors = ClinicAppointments::doctorsWithHours($bid);
-        $days_ahead = (int) ClinicSettings::get($bid, 'appointments_days_ahead');
+        $last = Carbon::today()->addDays((int) ClinicSettings::get($bid, 'appointments_days_ahead'));
+        // specialists who do not come every week: their next days, to choose from
+        $visits = [];
+        foreach ($doctors as $id => $name) {
+            foreach (VisitingDays::visits($bid, $id, VisitingDays::ONLINE_VISITS) as $d) {
+                $visits[$id][] = ['date' => $d->toDateString(), 'label' => VisitingDays::dayWords($d)];
+                $last = $d->gt($last) ? $d : $last;
+            }
+        }
 
-        return view('patient_portal.appointment_create', compact('patient', 'doctors', 'days_ahead'));
+        return view('patient_portal.appointment_create', compact('patient', 'doctors', 'last', 'visits'));
     }
 
     /** Free slots of a doctor on a date (JSON). */
@@ -73,8 +82,7 @@ class AppointmentController extends Controller
         } catch (\Exception $e) {
             return ['slots' => []];
         }
-        $days_ahead = (int) ClinicSettings::get($bid, 'appointments_days_ahead');
-        if ($date->lt(Carbon::today()) || $date->gt(Carbon::today()->addDays($days_ahead))) {
+        if (! VisitingDays::openOnline($bid, $doctor_id, $date)) {
             return ['slots' => []];
         }
         // the doctor's daily cap: a full day offers nothing, like a day off

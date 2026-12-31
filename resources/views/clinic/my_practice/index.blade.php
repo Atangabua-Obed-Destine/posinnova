@@ -282,6 +282,9 @@
                 @foreach ($week as $w => $span)
                     <tr><td>{{ __('clinic.weekday_'.$w) }}</td><td>{{ $span ?: '—' }}</td></tr>
                 @endforeach
+                @foreach ($visit_hours as $v)
+                    <tr><td colspan="2"><b>{{ $v['when'] }}</b> · {{ $v['hours'] }}</td></tr>
+                @endforeach
             </table>
             @if ($can_schedule)
                 <a class="mp-btn sm" style="margin-top:8px" href="{{ action([$A, 'hours']) }}"><i class="fas fa-clock"></i> {{ __('clinic.mp_change_hours') }}</a>
