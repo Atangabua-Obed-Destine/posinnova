@@ -1,0 +1,2 @@
+{{-- the state of a referral: $st, $r, $here (true for the hospital that receives) --}}
+<span class="th-tag {{ ['sent' => 'urgent', 'asked' => 'urgent', 'received' => '', 'booked' => 'run', 'came' => 'ok', 'answered' => 'ok', 'missed' => 'r', 'declined' => 'r', 'cancelled' => ''][$st] }}">{{ __((! empty($here) && in_array($st, ['sent', 'received', 'asked', 'declined', 'answered'], true) ? 'refer.in_' : 'refer.st_') . $st) }}</span>@if ($r->urgency !== 'routine') <span class="th-tag {{ $r->urgency }}">{{ __('hdocs.urg_' . $r->urgency) }}</span>@endif

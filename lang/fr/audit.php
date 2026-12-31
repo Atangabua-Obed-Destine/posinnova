@@ -469,6 +469,7 @@ return [
     'n_oxygenreading' => 'Manomètre d\'une bouteille d\'oxygène',
     'n_campaign' => 'Campagne de santé',
     'n_campaignkit' => 'Articles d\'une campagne de santé',
+    'n_hospitalreferral' => 'Patient envoyé dans un autre hôpital',
     'n_specialistguide' => 'Guide des spécialistes',
     'n_specialistguideplace' => 'Hôpital d\'un guide des spécialistes',
     'n_specialistguideline' => 'Service dans un guide des spécialistes',

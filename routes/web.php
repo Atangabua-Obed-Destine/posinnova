@@ -1300,6 +1300,17 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
         Route::post('{program}/{id}/{part}/{pid}/{what}', 'part');
     });
 
+    // PosInnova: patients sent to another hospital, with the appointment (App\Utils\HospitalReferrals)
+    Route::prefix('referrals')->controller(\App\Http\Controllers\HospitalReferralController::class)->where(['id' => '[0-9]+'])->group(function () {
+        Route::get('/', 'index');
+        Route::get('new', 'create');
+        Route::post('/', 'store');
+        Route::get('times', 'times');
+        Route::get('{id}', 'show');
+        Route::get('{id}/times', 'ownTimes');
+        Route::post('{id}/{what}', 'act')->whereIn('what', ['received', 'time', 'file', 'decline', 'cancel']);
+    });
+
     // PosInnova: the guide of specialists of a group of hospitals (App\Utils\SpecialistGuides)
     Route::prefix('specialist-guides')->controller(\App\Http\Controllers\SpecialistGuideController::class)->where(['id' => '[0-9]+', 'pid' => '[0-9]+', 'lid' => '[0-9]+'])->group(function () {
         Route::get('/', 'index');
@@ -1843,6 +1854,13 @@ Route::middleware(['setData', 'language'])->prefix('c')->name('clinic-public.')-
 Route::middleware(['setData'])->prefix('guide')->controller(\App\Http\Controllers\SpecialistGuidePublicController::class)->group(function () {
     Route::get('{slug}', 'show')->name('guide.show');
     Route::get('{slug}/poster', 'poster')->name('guide.poster');
+});
+
+// PosInnova: a patient sent to a hospital that is not on this system: the page of the link (App\Utils\HospitalReferrals)
+Route::middleware(['setData'])->prefix('ref')->where(['token' => '[A-Za-z0-9]{40}'])->controller(\App\Http\Controllers\HospitalReferralPublicController::class)->group(function () {
+    Route::get('{token}', 'show');
+    Route::post('{token}/open', 'open')->middleware('throttle:8,1,ref-open-send');
+    Route::post('{token}/{what}', 'act')->whereIn('what', ['time', 'decline', 'came', 'answer'])->middleware('throttle:12,1,ref-act-send');
 });
 
 // PosInnova: the page a supplier opens from a price request link — no login, the token is theirs

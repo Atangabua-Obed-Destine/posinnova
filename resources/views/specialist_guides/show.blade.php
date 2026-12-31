@@ -31,6 +31,8 @@
                 @else<p style="margin:8px 0">@lang('sguide.code_h')</p><p style="font-size:22px;font-weight:800;letter-spacing:.12em" class="sg-code">{{ substr($p->code, 0, 4) }}-{{ substr($p->code, 4) }}</p>@endif</details>
             <p style="margin:10px 0 0"><button type="button" class="btn btn-link" style="padding:0;color:#b42318" data-th-post="{{ url($pu . '/remove') }}" data-q="@lang('sguide.q_place')">@lang('sguide.remove_place')</button></p></div>
     @endforeach
+    @php $sent = \App\Utils\HospitalReferrals::counts($g); @endphp
+    @if ($sent)<div class="th-card" id="sg_sent"><h3>@lang('refer.g_title')</h3><p class="mc-mute">@lang('refer.g_h')</p><div class="rg-tbl"><table class="th-tbl"><thead><tr><th>@lang('sguide.f_service')</th><th>@lang('refer.g_sent')</th><th>@lang('refer.g_came')</th><th>@lang('refer.g_answered')</th></tr></thead><tbody>@foreach ($sent as $nm => $x)<tr><td>{{ $nm }}</td><td>{{ $x[0] }}</td><td>{{ $x[1] }}</td><td>{{ $x[2] }}</td></tr>@endforeach</tbody></table></div></div>@endif
     @if ($super && $places->isEmpty())<button type="button" class="btn btn-default" data-th-post="{{ url($u . '/delete') }}" data-q="@lang('sguide.q_guide')">@lang('sguide.remove_guide')</button>@endif
 </section>
 @component('blood.partials.win', ['id' => 'w_set', 'title' => __('sguide.settings'), 'url' => url($u), 'save' => __('messages.save')])@include('specialist_guides.settings')@endcomponent

@@ -27,7 +27,7 @@ class AuditSweep
     const ROOTS = [
         'App\Consultation' => ['clinic', 90, 1], 'App\Admission' => ['clinic', 85, 1], 'App\TheatreBooking' => ['clinic', 80, 1], 'App\SurgeryAsk' => ['clinic', 63, 1], 'App\AnaesthesiaVisit' => ['clinic', 76, 1], 'App\Caesarean' => ['clinic', 77, 1], 'App\TissueSample' => ['clinic', 74, 1], 'App\SterileLoad' => ['clinic', 73, 0], 'App\InstrumentSet' => ['clinic', 72, 0], 'App\Steriliser' => ['clinic', 71, 0], 'App\DeliveryRecord' => ['clinic', 80, 1],
         'App\AntenatalRecord' => ['clinic', 75, 1], 'App\MorgueRecord' => ['clinic', 75, 1], 'App\LabRequest' => ['clinic', 70, 1], 'App\ImagingRequest' => ['clinic', 70, 1],
-        'App\ClinicOutsideTest' => ['clinic', 65, 1], 'App\ClinicDocument' => ['clinic', 60, 1], 'App\ClinicAttachment' => ['clinic', 50, 1], 'App\ClinicAppointment' => ['clinic', 45, 1],
+        'App\ClinicOutsideTest' => ['clinic', 65, 1], 'App\HospitalReferral' => ['clinic', 61, 1], 'App\ClinicDocument' => ['clinic', 60, 1], 'App\ClinicAttachment' => ['clinic', 50, 1], 'App\ClinicAppointment' => ['clinic', 45, 1],
         'App\ClinicClaim' => ['clinic', 60, 0], 'App\SocialCase' => ['clinic', 70, 1], 'App\ClinicSubscription' => ['clinic', 60, 0], 'App\Visit' => ['clinic', 15, 1],
         'App\BloodRequest' => ['clinic', 72, 1], 'App\BloodBag' => ['clinic', 62, 1], 'App\BloodDonor' => ['clinic', 64, 1],
         'App\WardStockRequest' => ['clinic', 58, 0], 'App\OxygenCourse' => ['clinic', 69, 1], 'App\OxygenSource' => ['clinic', 59, 0], 'App\ComaScore' => ['clinic', 52, 1], 'App\LabourWatch' => ['clinic', 78, 1], 'App\FpVisit' => ['clinic', 60, 1], 'App\GrowthVisit' => ['clinic', 58, 1], 'App\NewbornResus' => ['clinic', 74, 1], 'App\PatientProcedure' => ['clinic', 68, 1],

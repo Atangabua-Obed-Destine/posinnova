@@ -619,6 +619,10 @@ class AdminSidebarMenu
                 if (\App\Utils\Registers::on($hosp_biz) && \App\Utils\Registers::mayAny($u)) {
                     $item(url('registers'), __('reg.menu'), 'notebook', $seg1 == 'registers', 5.267);
                 }
+                // PosInnova: patients sent to and from other hospitals (App\Utils\HospitalReferrals)
+                if (\App\Utils\HospitalReferrals::mayLook($u) && \App\Utils\HospitalReferrals::used($hosp_biz)) {
+                    $item(url('referrals'), __('refer.menu'), 'ambulance', $seg1 == 'referrals', 5.125);
+                }
                 // PosInnova: health campaigns, free tests outside the hospital (App\Utils\Campaigns)
                 if (\App\Utils\Campaigns::on($hosp_biz) && \App\Utils\Campaigns::mayEnter($u)) {
                     $item(url('campaigns'), __('campaign.menu'), 'building-community', $seg1 == 'campaigns', 5.268);

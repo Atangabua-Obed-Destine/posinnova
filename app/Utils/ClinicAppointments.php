@@ -485,66 +485,79 @@ class ClinicAppointments
         if ($appt->contact_id) {
             return $appt->patient;
         }
-        $name = trim((string) $appt->guest_name) ?: __('clinic.appt_guest');
-        $phone = trim((string) $appt->guest_phone);
-
-        $existing = null;
-        if ($choice !== 'new') {
-            $members = $phone ? ClinicFamily::members($appt->business_id, $phone) : collect();
-            $existing = $choice ? $members->firstWhere('id', (int) $choice) : null;
-            $existing = $existing ?: ClinicFamily::match($members, $name);
-        }
-        if ($existing) {
-            $appt->contact_id = $existing->id;
-            $appt->save();
-            // what the booking said fills what the file still lacks (never overwrites)
-            $gaps = PatientProfile::missing((int) $appt->business_id, $existing->id);
-            $fill = [];
-            if (in_array('sex', $gaps, true) && in_array((string) $appt->guest_sex, ['M', 'F'], true)) {
-                $fill['sex'] = $appt->guest_sex;
-            }
-            if (in_array('dob', $gaps, true) && $appt->guest_dob) {
-                $fill['date_of_birth'] = $appt->guest_dob->toDateString();
-                $fill['dob_estimated'] = ! empty($appt->guest_dob_estimated) ? 1 : 0;
-            }
-            if ($fill) {
-                DB::table('patient_details')->where('business_id', $appt->business_id)->where('contact_id', $existing->id)->update($fill + ['updated_at' => now()]);
-            }
-            self::bookingConsent($appt, $existing->id);
-
-            return $existing;
-        }
-        $by = $user_id ?: \App\Business::where('id', $appt->business_id)->value('owner_id');
-        $contact = DB::transaction(function () use ($appt, $name, $phone, $by) {
-            $c = (new ContactUtil())->createNewContact([
-                'business_id' => $appt->business_id,
-                'type' => 'customer',
-                'is_patient' => 1,
-                'contact_type' => 'individual',
-                'first_name' => mb_substr($name, 0, 150),
-                'name' => mb_substr($name, 0, 255),
-                'mobile' => mb_substr($phone, 0, 40),
-                'created_by' => $by,
-            ])['data'];
-            PatientDetail::create([
-                'contact_id' => $c->id,
-                'business_id' => $appt->business_id,
-                'file_number' => PatientDetail::generateFileNumber($appt->business_id),
-                'date_of_birth' => $appt->guest_dob ? $appt->guest_dob->toDateString() : null,
-                'dob_estimated' => ! empty($appt->guest_dob_estimated) ? 1 : 0,
-                'sex' => in_array((string) $appt->guest_sex, ['M', 'F'], true) ? $appt->guest_sex : null,
-                // booked by someone else: that person answers this number for the patient
-                'contact_person_name' => $appt->booked_by_name ? mb_substr($appt->booked_by_name, 0, 150) : null,
-                'contact_person_relationship' => $appt->booked_by_name ? ClinicFamily::cleanRelationship($appt->booked_by_relationship) : null,
-            ]);
-
-            return $c;
-        });
+        [$contact] = self::fileFor((int) $appt->business_id, [
+            'name' => trim((string) $appt->guest_name) ?: __('clinic.appt_guest'), 'phone' => trim((string) $appt->guest_phone), 'sex' => $appt->guest_sex,
+            'dob' => $appt->guest_dob ? $appt->guest_dob->toDateString() : null, 'dob_estimated' => ! empty($appt->guest_dob_estimated),
+            'by_name' => $appt->booked_by_name, 'by_relationship' => $appt->booked_by_relationship,
+        ], $user_id, $choice);
         $appt->contact_id = $contact->id;
         $appt->save();
         self::bookingConsent($appt, $contact->id);
 
         return $contact;
+    }
+
+    /**
+     * The file of somebody known by name, telephone, sex and birth date: the one chosen ($choice: a patient id on
+     * that number, or 'new'), else the family member of that name, else a new one.
+     * $g: name, phone, sex, dob, dob_estimated, by_name and by_relationship (who answers the telephone).
+     *
+     * @return array [Contact, bool made now]
+     */
+    public static function fileFor(int $business_id, array $g, $user_id = null, $choice = null): array
+    {
+        $sex = in_array((string) $g['sex'], ['M', 'F'], true) ? $g['sex'] : null;
+        $existing = null;
+        if ($choice !== 'new') {
+            $members = $g['phone'] ? ClinicFamily::members($business_id, $g['phone']) : collect();
+            $existing = $choice ? $members->firstWhere('id', (int) $choice) : null;
+            $existing = $existing ?: ClinicFamily::match($members, $g['name']);
+        }
+        if ($existing) {
+            // what is known fills what the file still lacks (never overwrites)
+            $gaps = PatientProfile::missing($business_id, $existing->id);
+            $fill = [];
+            if (in_array('sex', $gaps, true) && $sex) {
+                $fill['sex'] = $sex;
+            }
+            if (in_array('dob', $gaps, true) && $g['dob']) {
+                $fill['date_of_birth'] = $g['dob'];
+                $fill['dob_estimated'] = $g['dob_estimated'] ? 1 : 0;
+            }
+            if ($fill) {
+                DB::table('patient_details')->where('business_id', $business_id)->where('contact_id', $existing->id)->update($fill + ['updated_at' => now()]);
+            }
+
+            return [$existing, false];
+        }
+        $by = $user_id ?: \App\Business::where('id', $business_id)->value('owner_id');
+        $contact = DB::transaction(function () use ($business_id, $g, $sex, $by) {
+            $c = (new ContactUtil())->createNewContact([
+                'business_id' => $business_id,
+                'type' => 'customer',
+                'is_patient' => 1,
+                'contact_type' => 'individual',
+                'first_name' => mb_substr($g['name'], 0, 150),
+                'name' => mb_substr($g['name'], 0, 255),
+                'mobile' => mb_substr((string) $g['phone'], 0, 40),
+                'created_by' => $by,
+            ])['data'];
+            PatientDetail::create([
+                'contact_id' => $c->id,
+                'business_id' => $business_id,
+                'file_number' => PatientDetail::generateFileNumber($business_id),
+                'date_of_birth' => $g['dob'],
+                'dob_estimated' => $g['dob_estimated'] ? 1 : 0,
+                'sex' => $sex,
+                // somebody else answers this number for the patient
+                'contact_person_name' => $g['by_name'] ? mb_substr($g['by_name'], 0, 150) : null,
+                'contact_person_relationship' => $g['by_name'] ? ClinicFamily::cleanRelationship($g['by_relationship']) : null,
+            ]);
+
+            return $c;
+        });
+
+        return [$contact, true];
     }
 
     /**

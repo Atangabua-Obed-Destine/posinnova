@@ -458,6 +458,7 @@ return [
     'n_oxygenreading' => 'Gauge of an oxygen bottle',
     'n_campaign' => 'Health campaign',
     'n_campaignkit' => 'Goods of a health campaign',
+    'n_hospitalreferral' => 'Patient sent to another hospital',
     'n_specialistguide' => 'Guide of specialists',
     'n_specialistguideplace' => 'Hospital of a guide of specialists',
     'n_specialistguideline' => 'Service in a guide of specialists',

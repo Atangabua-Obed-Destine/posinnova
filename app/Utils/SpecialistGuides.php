@@ -287,7 +287,7 @@ class SpecialistGuides
                     })->values()->all();
                 $open = VisitingDays::onlineDays($business_id, $id, 1)[0]['date'] ?? null;
                 $s = self::serviceOf($spec[$id] ?? null) ?? (empty($spec[$id]) ? 'general' : 'own');
-                $out[] = ['service' => $s, 'own' => $s === 'own' ? $spec[$id] : null, 'doctor' => $name, 'says' => $says, 'next' => optional($open)->toDateString(),
+                $out[] = ['service' => $s, 'own' => $s === 'own' ? $spec[$id] : null, 'doctor' => $name, 'id' => (int) $id, 'says' => $says, 'next' => optional($open)->toDateString(),
                     'url' => route('clinic-public.doctor', [$b->slug, $id])];
             }
 
@@ -315,16 +315,16 @@ class SpecialistGuides
         $put = function (string $service, ?string $own, array $row) use (&$out) {
             $k = $service === 'own' ? 'own_'.self::plain($own) : $service;
             $out[$k] = $out[$k] ?? ['key' => Str::slug($k), 'name' => self::serviceName($service, $own), 'rows' => []];
-            $out[$k]['rows'][] = $row;
+            $out[$k]['rows'][] = $row + ['service' => $service, 'own' => $own];
         };
         foreach ($g->places()->with('lines')->get() as $p) {
             $live = $p->business_id ? self::live($p->business_id) : [];
             $has = [];
-            $base = ['place' => $p->name, 'town' => $p->town, 'map' => $p->map_url, 'pid' => $p->id];
+            $base = ['place' => $p->name, 'town' => $p->town, 'map' => $p->map_url, 'pid' => $p->id, 'bid' => $p->business_id];
             foreach ($live as $x) {
                 $has[$x['service'].($x['own'] ? self::plain($x['own']) : '')] = true;
                 $next = $x['next'] ? Carbon::parse($x['next']) : null;
-                $put($x['service'], $x['own'], $base + ['doctor' => $x['doctor'], 'says' => $x['says'], 'next' => $next, 'next_words' => $next ? VisitingDays::dayWords($next) : null,
+                $put($x['service'], $x['own'], $base + ['doctor' => $x['doctor'], 'doctor_id' => $x['id'] ?? null, 'says' => $x['says'], 'next' => $next, 'next_words' => $next ? VisitingDays::dayWords($next) : null,
                     'today' => $next && $next->isSameDay($today), 'phone' => $p->phone, 'wa' => $p->whatsapp, 'book' => $x['url'], 'note' => null, 'live' => true]);
             }
             foreach ($p->lines as $l) {

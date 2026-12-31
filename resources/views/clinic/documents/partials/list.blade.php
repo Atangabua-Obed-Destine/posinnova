@@ -20,6 +20,9 @@
     $doc_rows = $doc_q->orderBy('id', 'desc')->get();
     $doc_types = \App\Utils\ClinicDocuments::typesFor($doc_source);
     $doc_can_issue = auth()->user()->can('clinic_document.issue');
+    // PosInnova: patients sent to another hospital (App\Utils\HospitalReferrals)
+    $doc_send = $doc_can_issue && in_array('referral', $doc_types, true) && \App\Utils\HospitalReferrals::ready();
+    $doc_sent = \App\Utils\HospitalReferrals::ready() && $doc_rows->isNotEmpty() ? \App\HospitalReferral::whereIn('document_id', $doc_rows->where('type', 'referral')->pluck('id'))->with('appointment')->get()->keyBy('document_id') : collect();
 @endphp
 <div class="hdoc-box" id="hdoc_box">
     <div class="hdoc-head">
@@ -30,6 +33,7 @@
                     <i class="fas fa-file-medical" aria-hidden="true"></i> @lang('hdocs.issue') <span class="caret"></span>
                 </button>
                 <ul class="dropdown-menu dropdown-menu-right">
+                    @if($doc_send)<li><a href="{{ url('referrals/new') }}?{{ http_build_query($doc_ids) }}" id="doc_send"><b>{{ __('refer.send') }}</b></a></li>@endif
                     @foreach($doc_types as $dt)
                         <li><a href="{{ action([\App\Http\Controllers\ClinicDocumentController::class, 'create']) }}?{{ http_build_query(['type' => $dt] + $doc_ids) }}" data-doc-type="{{ $dt }}">{{ __('hdocs.t_' . $dt) }}</a></li>
                     @endforeach
@@ -46,6 +50,7 @@
                     <a href="{{ action([\App\Http\Controllers\ClinicDocumentController::class, 'show'], [$dr->id]) }}" target="_blank">{{ $dr->number }}</a>
                     · {{ __('hdocs.t_' . $dr->type) }}
                     · <small>{{ optional($dr->issued_at)->format('d/m/Y') }} · {{ optional(\App\User::find($dr->issued_by))->user_full_name }}</small>
+                    @if($sr = $doc_sent[$dr->id] ?? null) · <a href="{{ url('referrals/' . $sr->id) }}">{{ $sr->to_name }}: <b>{{ __('refer.st_' . \App\Utils\HospitalReferrals::state($sr)) }}</b></a>@endif
                     @if($dr->voided_at) <span class="label label-danger">@lang('hdocs.voided')</span>@endif
                 </li>
             @endforeach

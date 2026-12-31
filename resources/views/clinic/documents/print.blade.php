@@ -105,6 +105,15 @@
                 {!! $row('to_facility') !!}{!! $row('to_department') !!}{!! $row('urgency') !!}{!! $row('ref_reason') !!}{!! $row('history') !!}
                 {!! $row('ref_findings') !!}{!! $row('investigations') !!}{!! $row('treatment') !!}{!! $row('vitals') !!}{!! $row('transport') !!}{!! $row('accompanied') !!}
             </table>
+            @if(\App\Utils\HospitalReferrals::ready() && ($sr = \App\HospitalReferral::where('document_id', $doc->id)->whereNull('cancelled_at')->with(['appointment', 'doctor'])->first()))
+                @php $sr_when = \App\Utils\HospitalReferrals::whenWords($sr); @endphp
+                <div class="box" style="overflow:hidden">
+                    @if($sr->token)<img alt="{{ __('refer.paper_scan') }}" style="float:right;width:92px;height:92px;margin-left:10px" src="data:image/png;base64,{{ DNS2D::getBarcodePNG(\App\Utils\HospitalReferrals::url($sr), 'QRCODE', 4, 4) }}">@endif
+                    @if($sr_when)<h3>{{ __('refer.paper_time') }} {{ $sr_when }}@if($sr->doctor) · {{ trim($sr->doctor->user_full_name) }}@endif</h3>@endif
+                    <div>{{ $sr->to_name }}@if($sr->to_phone) · &#9742; {{ $sr->to_phone }}@endif</div>
+                    @if($sr->token)<div style="margin-top:6px">{{ __('refer.paper_code') }} <b style="font-size:16px;letter-spacing:.1em">{{ $sr->code }}</b><br><small>{{ __('refer.paper_scan') }}</small></div>@endif
+                </div>
+            @endif
             @break
         @case('counter_referral')
             <table class="f">{!! $row('from_facility') !!}{!! $row('date_seen') !!}{!! $row('cr_diagnosis') !!}{!! $row('cr_treatment') !!}{!! $row('recommendations') !!}{!! $row('follow_up') !!}</table>

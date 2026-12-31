@@ -41,7 +41,7 @@ class ClinicDocumentController extends Controller
         if (! in_array($type, ClinicDocuments::TYPES, true)) {
             abort(404);
         }
-        $ids = $request->only(self::SOURCE_KEYS);
+        $ids = $request->only(array_merge(self::SOURCE_KEYS, ['referral_id']));   // referral_id: the answer to a hospital that sent the patient
         $ctx = ClinicDocuments::context($business_id, $ids, auth()->id());
         if (! $ctx['contact']) {
             abort(404);
@@ -55,7 +55,11 @@ class ClinicDocumentController extends Controller
         if ($type === 'birth_declaration' && ! $ctx['delivery']) {
             return redirect()->back()->with('status', ['success' => false, 'msg' => __('hdocs.err_source', ['source' => __('hdocs.src_delivery')])]);
         }
-        $values = array_merge(ClinicDocuments::defaults($type, $ctx, $business_id), (array) $request->old());
+        $values = ClinicDocuments::defaults($type, $ctx, $business_id);
+        if ($type === 'counter_referral' && $request->filled('referral_id') && \App\Utils\HospitalReferrals::ready()) {
+            $values = array_merge($values, \App\Utils\HospitalReferrals::answerDefaults($business_id, $request->input('referral_id'), $ctx));
+        }
+        $values = array_merge($values, (array) $request->old());
         $spec = ClinicDocuments::spec($type);
 
         return view('clinic.documents.form')->with(compact('type', 'ids', 'ctx', 'values', 'spec'));
@@ -80,6 +84,9 @@ class ClinicDocumentController extends Controller
             return redirect()->back()->withInput()->with('status', ['success' => false, 'msg' => $error]);
         }
         $doc = ClinicDocuments::issue($business_id, $type, $ctx, $data, auth()->id());
+        if ($back = \App\Utils\HospitalReferrals::answered($doc, $request->input('referral_id'))) {
+            return redirect('referrals/'.$back->id)->with('status', ['success' => true, 'msg' => __('refer.ok_answered', ['place' => $back->from->name])]);
+        }
 
         return redirect()->action([self::class, 'show'], [$doc->id])->with('status', ['success' => true, 'msg' => __('hdocs.saved', ['no' => $doc->number])]);
     }
