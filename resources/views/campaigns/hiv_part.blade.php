@@ -1,0 +1,7 @@
+{{-- the HIV test of a form, for those who keep that register: $c, $h (HivTest or null) --}}
+@php $steps = $c->test('hiv')['steps'] ?? 1; $np = ['neg' => __($steps === 3 ? 'reg.r_neg' : 'campaign.r1_neg'), 'pos' => __('campaign.r1_pos')]; @endphp
+@include('registers.partials.chips', ['k' => 't1', 'q' => __($steps === 3 ? 'reg.q_t1' : 'campaign.hiv_q'), 'opts' => $np, 'v' => optional($h)->t1, 'need' => ! empty($need)])
+@if ($steps === 3)<div data-if="t1=pos" style="display:none">@include('registers.partials.chips', ['k' => 't2', 'q' => __('reg.q_t2'), 'opts' => $np, 'v' => optional($h)->t2])</div><div data-if="t2=pos" style="display:none">@include('registers.partials.chips', ['k' => 't3', 'q' => __('reg.q_t3'), 'opts' => $np, 'v' => optional($h)->t3])</div>@endif
+<div data-if="t1=neg|pos" style="display:none"><p data-if="t1=pos" class="mc-amber" style="font-weight:600">@lang('campaign.react_h')</p>
+    <div class="row"><div class="col-sm-6">@include('registers.partials.chips', ['k' => 'counselled', 'q' => __('campaign.q_counselled'), 'opts' => ['yes' => __('reg.yn_yes'), 'no' => __('reg.yn_no')], 'v' => $h && $h->counselled !== null ? ($h->counselled ? 'yes' : 'no') : null])</div>
+        <div class="col-sm-6">@include('registers.partials.chips', ['k' => 'told', 'q' => __('campaign.q_told'), 'opts' => ['yes' => __('reg.yn_yes'), 'no' => __('reg.yn_no')], 'v' => $h ? ($h->told_on ? 'yes' : 'no') : null, 'need' => 1])</div></div></div>

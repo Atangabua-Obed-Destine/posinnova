@@ -46,7 +46,7 @@ class ClinicSettings
         // Insurance
         'insurance_covers_plans' => false, // true: an insured patient's monthly plan invoice is split with the insurer too
         // Hospital sections shown in the menu (a consultation centre turns these off)
-        'sections' => ['wards' => true, 'theatre' => true, 'maternity' => true, 'morgue' => true, 'imaging' => true, 'departments' => true, 'blood' => true, 'registers' => true],
+        'sections' => ['wards' => true, 'theatre' => true, 'maternity' => true, 'morgue' => true, 'imaging' => true, 'departments' => true, 'blood' => true, 'registers' => true, 'campaigns' => true],
         // Patient portal
         'portal_enabled' => true,
         'portal_idle_minutes' => 30,       // signed out after this long without activity
@@ -96,7 +96,7 @@ class ClinicSettings
         'icd_required' => false,           // finishing a consultation needs an ICD-10 coded diagnosis (App\Utils\ClinicIcd10)
     ];
 
-    const SECTIONS = ['wards', 'theatre', 'maternity', 'morgue', 'imaging', 'departments', 'blood', 'registers'];
+    const SECTIONS = ['wards', 'theatre', 'maternity', 'morgue', 'imaging', 'departments', 'blood', 'registers', 'campaigns'];
 
     private static $cache = [];
 

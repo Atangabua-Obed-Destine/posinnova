@@ -317,6 +317,13 @@ class DepartmentIssueController extends Controller
                 return ['success' => false, 'msg' => __('wardstock.issue_locked')];
             }
 
+            // PosInnova: test kits taken to a health campaign: they come back from the page of the campaign (App\Utils\CampaignKits)
+            if (\App\Utils\CampaignKits::owns($issue->id)) {
+                DB::rollBack();
+
+                return ['success' => false, 'msg' => __('campaign.issue_locked')];
+            }
+
             // Restore stock if it was finalized
             if ($issue->status === 'final') {
                 \App\Utils\StockLinks::release($issue->sell_lines->pluck('id')->all()); // PosInnova: back to the purchases it was taken from

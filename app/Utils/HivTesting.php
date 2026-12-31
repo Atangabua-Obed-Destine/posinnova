@@ -22,6 +22,11 @@ class HivTesting
 
     const RESULTS = ['neg', 'pos', 'unclear'];
 
+    /** At a health campaign (App\Utils\Campaigns): the place, and a first test that reacts, to be confirmed: never called positive. */
+    const AWAY = 'campaign';
+
+    const TO_CONFIRM = 'react';
+
     // ------------------------------------------------------------------ from the laboratory
 
     const LAB = [
@@ -262,7 +267,7 @@ class HivTesting
         $group = fn ($t) => $t->age === null ? 'no_age' : ($t->age < 15 ? 'a0' : ($t->age < 25 ? 'a15' : ($t->age < 50 ? 'a25' : 'a50')));
         $line = fn ($s) => ['all' => $s->count(), 'pos' => $s->where('result', 'pos')->count(), 'told' => $s->whereNotNull('told_on')->count()];
 
-        return $line($l) + ['unclear' => $l->where('result', 'unclear')->count(), 'points' => collect(self::POINTS)->mapWithKeys(fn ($p) => [$p => $line($l->where('point', $p))])->filter(fn ($x) => $x['all']),
+        return $line($l) + ['unclear' => $l->where('result', 'unclear')->count(), 'react' => $l->where('result', self::TO_CONFIRM)->count(), 'points' => collect(array_merge(self::POINTS, [self::AWAY]))->mapWithKeys(fn ($p) => [$p => $line($l->where('point', $p))])->filter(fn ($x) => $x['all']),
             'ages' => collect(['a0', 'a15', 'a25', 'a50', 'no_age'])->mapWithKeys(fn ($a) => [$a => ['M' => $line($l->filter(fn ($t) => $group($t) === $a && $t->sex === 'M')), 'F' => $line($l->filter(fn ($t) => $group($t) === $a && $t->sex === 'F')), 'U' => $line($l->filter(fn ($t) => $group($t) === $a && ! $t->sex))]])->filter(fn ($x) => $x['M']['all'] + $x['F']['all'] + $x['U']['all']), ];
     }
 }

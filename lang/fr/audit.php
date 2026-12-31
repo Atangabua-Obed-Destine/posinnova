@@ -467,6 +467,8 @@ return [
     'n_oxygenflow' => 'Débit d\'oxygène',
     'n_oxygencharge' => 'Oxygène mis sur la facture',
     'n_oxygenreading' => 'Manomètre d\'une bouteille d\'oxygène',
+    'n_campaign' => 'Campagne de santé',
+    'n_campaignkit' => 'Articles d\'une campagne de santé',
     'n_woundfollow' => 'Plaie après une opération',
     'n_woundcheck' => 'Plaie demandée ou vue',
     'n_sterileload' => 'Stérilisation',

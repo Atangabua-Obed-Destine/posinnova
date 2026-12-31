@@ -1300,6 +1300,36 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
         Route::post('{program}/{id}/{part}/{pid}/{what}', 'part');
     });
 
+    // PosInnova: health campaigns, free tests outside the hospital (App\Utils\Campaigns)
+    Route::prefix('campaigns')->controller(\App\Http\Controllers\CampaignController::class)->where(['id' => '[0-9]+', 'pid' => '[0-9]+', 'kid' => '[0-9]+'])->group(function () {
+        Route::get('/', 'index');
+        Route::post('/', 'store');
+        Route::get('new', 'create');
+        Route::get('products', 'products');
+        Route::get('follow', 'follow');
+        Route::get('slip', 'slip');
+        Route::post('slip', 'arrive');
+        Route::get('{id}', 'show');
+        Route::post('{id}', 'update');
+        Route::get('{id}/edit', 'edit');
+        Route::get('{id}/type', 'type');
+        Route::post('{id}/type', 'write');
+        Route::get('{id}/apart', 'apart');
+        Route::post('{id}/apart', 'writeApart');
+        Route::get('{id}/people', 'people');
+        Route::get('{id}/people/{pid}', 'person');
+        Route::post('{id}/people/{pid}', 'change');
+        Route::post('{id}/people/{pid}/{what}', 'personAct');
+        Route::post('{id}/kits', 'kitAdd');
+        Route::post('{id}/kits/{kid}/{what}', 'kitAct');
+        Route::get('{id}/print', 'printing');
+        Route::get('{id}/paper/{what}', 'paper');
+        Route::get('{id}/report', 'report');
+        Route::get('{id}/report/print', 'reportPaper');
+        Route::get('{id}/lines', 'lines');
+        Route::post('{id}/do/{what}', 'act');
+    });
+
     //Maternity
     Route::post('antenatal/{id}/visit', [\App\Http\Controllers\AntenatalController::class, 'recordVisit']);
     Route::resource('antenatal', \App\Http\Controllers\AntenatalController::class)->only(['index', 'create', 'store', 'show']);

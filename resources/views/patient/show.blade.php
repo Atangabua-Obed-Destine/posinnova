@@ -137,6 +137,7 @@
             <div class="tw-mt-3 tw-text-sm" style="color:#93370d" id="pf_alg_unknown"><i class="fas fa-question-circle"></i> @lang('phealth.alg_not_asked')</div>
         @endif
         @include('registers.partials.of_patient', ['who' => $contact])
+        @include('campaigns.of_patient', ['who' => $contact])
     </div>
 
     <div class="nav-tabs-custom">

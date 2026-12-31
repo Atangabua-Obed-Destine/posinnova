@@ -77,6 +77,9 @@
                             <a href="#" class="pos-tap-link" id="quick_patient_open" data-toggle="modal" data-target="#quick_patient_modal">@lang('lang_v1.add_patient')</a>
                         </p>
                         @endcan
+                        @if (empty($preselected_patient) && \App\Utils\Campaigns::on(session('user.business_id')) && \App\Campaign::forBusiness(session('user.business_id'))->where('ends_on', '>=', today()->subYear()->toDateString())->exists()){{-- PosInnova: health campaigns (App\Utils\Campaigns) --}}
+                            <p class="help-block"><a href="{{ url('campaigns/slip') }}" class="pos-tap-link" id="ci_slip">@lang('campaign.slip_link')</a></p>
+                        @endif
                         <div id="quick_patient_done" class="alert alert-success" style="display:none; margin:6px 0 0; padding:8px 12px;"></div>
                         {{-- PosInnova: what the file still lacks (booked online, registered in a hurry), completed before check-in --}}
                         @php $pf_age = old('pf_dob_mode') === 'age'; @endphp

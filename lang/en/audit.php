@@ -456,6 +456,8 @@ return [
     'n_oxygenflow' => 'Flow of oxygen',
     'n_oxygencharge' => 'Oxygen put on the bill',
     'n_oxygenreading' => 'Gauge of an oxygen bottle',
+    'n_campaign' => 'Health campaign',
+    'n_campaignkit' => 'Goods of a health campaign',
     'n_woundfollow' => 'Wound after an operation',
     'n_woundcheck' => 'Wound asked about or seen',
     'n_sterileload' => 'Sterilisation load',

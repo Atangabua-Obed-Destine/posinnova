@@ -615,6 +615,10 @@ class AdminSidebarMenu
                 if (\App\Utils\Registers::on($hosp_biz) && \App\Utils\Registers::mayAny($u)) {
                     $item(url('registers'), __('reg.menu'), 'notebook', $seg1 == 'registers', 5.267);
                 }
+                // PosInnova: health campaigns, free tests outside the hospital (App\Utils\Campaigns)
+                if (\App\Utils\Campaigns::on($hosp_biz) && \App\Utils\Campaigns::mayEnter($u)) {
+                    $item(url('campaigns'), __('campaign.menu'), 'building-community', $seg1 == 'campaigns', 5.268);
+                }
                 if ($hosp_on('maternity') && $u->can('antenatal.view')) {
                     $item(action([\App\Http\Controllers\AntenatalController::class, 'index']), __('lang_v1.antenatal'), 'clipboard-heart', $seg1 == 'antenatal', 5.27);
                 }
