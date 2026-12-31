@@ -45,7 +45,7 @@ class ClinicPublicController extends Controller
     }
 
     /** Which doctors to show: the chosen set, else all with hours. */
-    private function publicDoctors($business_id)
+    public static function doctorsShown($business_id)
     {
         $all = ClinicAppointments::doctorsWithHours($business_id);
         $chosen = (array) ClinicSettings::get($business_id, 'public_doctors');
@@ -73,7 +73,7 @@ class ClinicPublicController extends Controller
         $business = $this->clinic($slug);
         $bid = $business->id;
         $location = BusinessLocation::where('business_id', $bid)->orderBy('id')->first();
-        $doctors = $this->publicDoctors($bid);
+        $doctors = self::doctorsShown($bid);
         $days_ahead = (int) ClinicSettings::get($bid, 'appointments_days_ahead');
 
         // for each doctor, the next few open days (lightweight preview)
@@ -128,7 +128,7 @@ class ClinicPublicController extends Controller
         $business = $this->clinic($slug);
         $bid = $business->id;
         $doctor_id = (int) $request->input('doctor_id');
-        if (! isset($this->publicDoctors($bid)[$doctor_id])) {
+        if (! isset(self::doctorsShown($bid)[$doctor_id])) {
             return response()->json(['slots' => []]);
         }
         try {
@@ -159,7 +159,7 @@ class ClinicPublicController extends Controller
             return back()->with('pub_status', ['ok' => false, 'msg' => __('clinic.pub_book_error')]);
         }
         $doctor_id = (int) $request->input('doctor_id');
-        if (! isset($this->publicDoctors($bid)[$doctor_id])) {
+        if (! isset(self::doctorsShown($bid)[$doctor_id])) {
             return back()->withInput()->with('pub_status', ['ok' => false, 'msg' => __('clinic.choose_doctor')]);
         }
         // for myself, or for someone else (a child, a parent, someone who cannot book himself)
@@ -198,7 +198,7 @@ class ClinicPublicController extends Controller
 
         // what the visitor booked, for the confirmation screen
         $done = [
-            'doctor' => $this->publicDoctors($bid)[$doctor_id] ?? '',
+            'doctor' => self::doctorsShown($bid)[$doctor_id] ?? '',
             'date' => Carbon::parse($appt->date)->locale(app()->getLocale())->isoFormat('dddd D MMMM'),
             'time' => $appt->start,
             'name' => $appt->guest_name,

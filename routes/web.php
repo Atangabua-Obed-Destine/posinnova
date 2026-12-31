@@ -1300,6 +1300,24 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
         Route::post('{program}/{id}/{part}/{pid}/{what}', 'part');
     });
 
+    // PosInnova: the guide of specialists of a group of hospitals (App\Utils\SpecialistGuides)
+    Route::prefix('specialist-guides')->controller(\App\Http\Controllers\SpecialistGuideController::class)->where(['id' => '[0-9]+', 'pid' => '[0-9]+', 'lid' => '[0-9]+'])->group(function () {
+        Route::get('/', 'index');
+        Route::post('/', 'store');
+        Route::post('join', 'join')->middleware('throttle:10,1,guide-join-send');
+        Route::post('leave/{pid}', 'leave');
+        Route::get('{id}', 'show');
+        Route::post('{id}', 'update');
+        Route::post('{id}/delete', 'destroy');
+        Route::post('{id}/import', 'import');
+        Route::post('{id}/places', 'storePlace');
+        Route::post('{id}/places/{pid}', 'updatePlace');
+        Route::post('{id}/places/{pid}/{what}', 'placeAct')->whereIn('what', ['checked', 'remove', 'part']);
+        Route::get('{id}/places/{pid}/line/{lid?}', 'line');
+        Route::post('{id}/places/{pid}/line/{lid?}', 'saveLine');
+        Route::post('{id}/places/{pid}/line/{lid}/remove', 'removeLine');
+    });
+
     // PosInnova: health campaigns, free tests outside the hospital (App\Utils\Campaigns)
     Route::prefix('campaigns')->controller(\App\Http\Controllers\CampaignController::class)->where(['id' => '[0-9]+', 'pid' => '[0-9]+', 'kid' => '[0-9]+'])->group(function () {
         Route::get('/', 'index');
@@ -1819,6 +1837,12 @@ Route::middleware(['setData', 'language'])->prefix('c')->name('clinic-public.')-
     Route::post('{slug}/book', [\App\Http\Controllers\ClinicPublicController::class, 'book'])->middleware('throttle:12,1,book-send2')->name('book');
     // the clinic's own patient portal: its logo and name on the sign-in page, remembered on the phone
     Route::get('{slug}/portal', fn ($slug) => redirect()->route('portal.login', ['c' => $slug]))->name('portal');
+});
+
+// PosInnova: the public guide of specialists: which one, in which hospital, on which days (App\Utils\SpecialistGuides)
+Route::middleware(['setData'])->prefix('guide')->controller(\App\Http\Controllers\SpecialistGuidePublicController::class)->group(function () {
+    Route::get('{slug}', 'show')->name('guide.show');
+    Route::get('{slug}/poster', 'poster')->name('guide.poster');
 });
 
 // PosInnova: the page a supplier opens from a price request link — no login, the token is theirs

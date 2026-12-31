@@ -246,6 +246,7 @@
                     @if ($business->slug)
                         <p class="help-block" style="margin-bottom:2px;">
                             <i class="fas fa-link"></i> <a href="{{ url('c/'.$business->slug) }}" target="_blank">{{ url('c/'.$business->slug) }}</a>
+                <p><a href="{{ url('specialist-guides') }}" id="sg_link"><i class="fas fa-book-medical"></i> @lang('sguide.set_link')</a></p>
                         </p>
                         <p class="help-block" style="margin-top:0;">@lang('clinic.pub_setting_doctor_link'): <code>{{ url('c/'.$business->slug.'/dr/{id}') }}</code></p>
                     @else
