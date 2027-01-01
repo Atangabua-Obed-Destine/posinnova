@@ -1351,6 +1351,17 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
         Route::post('{id}/{what}', 'act')->whereIn('what', ['session', 'buy', 'unbuy', 'bill', 'strike', 'next', 'end', 'again']);
     });
 
+    // PosInnova: the hourly sheet of intensive care (App\Utils\IntensiveCare)
+    Route::prefix('icu')->controller(\App\Http\Controllers\IntensiveCareController::class)->where(['id' => '[0-9]+', 'admission' => '[0-9]+'])->group(function () {
+        Route::get('/', 'index');
+        Route::get('new/{admission}', 'create');
+        Route::post('new/{admission}', 'store');
+        Route::get('{id}', 'show');
+        Route::get('{id}/write', 'write');
+        Route::get('{id}/paper/{what}', 'paper')->whereIn('what', ['sheet', 'blank']);
+        Route::post('{id}/{what}', 'act')->whereIn('what', ['goals', 'hour', 'order', 'line', 'out', 'pump', 'speed', 'new', 'stop', 'day', 'strike', 'end']);
+    });
+
     // PosInnova: patients sent to another hospital, with the appointment (App\Utils\HospitalReferrals)
     Route::prefix('referrals')->controller(\App\Http\Controllers\HospitalReferralController::class)->where(['id' => '[0-9]+'])->group(function () {
         Route::get('/', 'index');

@@ -1,0 +1,8 @@
+{{-- on the page of a stay: the hourly sheet. $a --}}
+@php $I = \App\Utils\IntensiveCare::class; @endphp
+@if ($I::on($a->business_id) && $I::maySee())
+    @php $ic = $I::of($a->id); $ic_last = $ic ? $I::last($ic) : null; $ic_old = ! $ic && \App\IcuStay::where('admission_id', $a->id)->exists() ? \App\IcuStay::where('admission_id', $a->id)->latest('id')->first() : null; $ic_due = $ic ? $I::due($ic, $ic_last) : null; @endphp
+    @if ($ic && $a->status === 'active')<div id="of_icu" style="margin-top:10px;padding:10px 14px;border-radius:10px;border:1px solid {{ $ic_due[1] ? '#fecdca' : '#a5f3fc' }};background:{{ $ic_due[1] ? '#fef3f2' : '#ecfeff' }};display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center"><i class="fas fa-heartbeat" style="color:#0e7490" aria-hidden="true"></i> <b>@lang('icu.title')</b> <span>{{ $ic_due[1] ? __('icu.late', ['time' => $ic_due[0]->format('H:i')]) : __('icu.next_at', ['time' => $ic_due[0]->format('H:i')]) }}</span><a class="btn btn-sm btn-primary" style="margin-left:auto;min-height:40px;display:inline-flex;align-items:center" href="{{ url('icu/' . $ic->id) }}">@lang('icu.open')</a></div>
+    @elseif ($a->status === 'active' && ($I::mayWrite() || $I::mayOrder()))<p id="of_icu" style="margin:10px 0 0"><a href="{{ url('icu/new/' . $a->id) }}"><i class="fas fa-heartbeat" aria-hidden="true"></i> @lang('icu.begin')</a>@if ($ic_old) · <a href="{{ url('icu/' . $ic_old->id) }}">@lang('icu.old_sheet')</a>@endif</p>
+    @elseif ($ic_old || $ic)<p id="of_icu" style="margin:10px 0 0"><a href="{{ url('icu/' . ($ic_old ?: $ic)->id) }}"><i class="fas fa-heartbeat" aria-hidden="true"></i> @lang('icu.old_sheet')</a></p>@endif
+@endif

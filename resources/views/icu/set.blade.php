@@ -1,0 +1,4 @@
+{{-- the settings of the breathing machine; only those the way of breathing needs are shown. $o: what to start from, $pre, $need --}}
+@php $I = \App\Utils\IntensiveCare::class; @endphp
+@include('registers.partials.chips', ['k' => 'mode', 'q' => __('icu.f_mode'), 'opts' => collect(array_merge(['none'], $I::MODES))->mapWithKeys(fn ($k) => [$k => __('icu.m_' . $k)])->all(), 'v' => optional($o)->mode, 'many' => 0, 'plain' => 1, 'need' => $need, 'err_on' => null, 'bad' => [], 'good' => [], 'help' => null])
+<div class="ic-3">@foreach ($I::SETS as $k => $x)<div data-if="mode={{ collect($I::NEEDS)->filter(fn ($l) => in_array($k, $l))->keys()->implode('|') }}">@include('registers.partials.f', ['k' => $k, 'label' => __('icu.f_' . $k), 'type' => 'number', 'max' => 5, 'need' => $need, 'help' => null, 'hint' => '', 'unit' => __('icu.n_' . $k), 'pre' => $pre, 'v' => optional($o)->$k])</div>@endforeach</div>

@@ -686,7 +686,7 @@ class FluidBalance
         if ($mlh === null) {
             throw new FluidException(__('fluid.speed_needed'));
         }
-        if ($mlh < 1 || $mlh > 2000) {
+        if ($mlh < (empty($in['pump']) ? 1 : 0.1) || $mlh > 2000) { // (a syringe pump can go slower: App\Utils\IntensiveCare)
             throw new FluidException(__('fluid.speed_wrong'));
         }
 
@@ -803,7 +803,7 @@ class FluidBalance
         $ml = null;
         if ($how !== 'not_measured') {
             $ml = (int) round((float) str_replace(',', '.', (string) ($in['amount_ml'] ?? 0)));
-            if ($ml < 1) {
+            if ($ml < 1 && ! ($ml === 0 && ! empty($in['zero']))) { // ('zero': no urine in this hour, looked at)
                 throw new FluidException(__('fluid.amount_needed'));
             }
             if ($ml > 5000) {

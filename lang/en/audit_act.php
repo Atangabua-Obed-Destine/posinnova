@@ -144,6 +144,8 @@ return [
     'CampaignController_personAct' => 'Person of a health campaign: a step',
     'CampaignController_arrive' => 'Person received from a health campaign',
     'DentalController_act' => 'Dentist: a step',
+    'IntensiveCareController_store' => 'Intensive care sheet opened',
+    'IntensiveCareController_act' => 'Intensive care sheet: a step',
     'PhysioController_store' => 'Physiotherapy asked or begun',
     'PhysioController_update' => 'Physiotherapy changed',
     'PhysioController_act' => 'Physiotherapy: a step',
