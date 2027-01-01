@@ -139,6 +139,7 @@ return [
         'registers.injury' => 'Tenir le registre des accidents et violences',
         'registers.tb' => 'Tenir le registre de la tuberculose',
         'registers.vaccine' => 'Vacciner et tenir le registre de vaccination',
+        'registers.sickle' => 'Tenir le registre de la drépanocytose',
         'registers.figures' => 'Voir les chiffres des registres (sans noms)',
         'campaign.manage' => 'Préparer et terminer les campagnes de santé, voir leur rapport',
         'campaign.enter' => 'Saisir les fiches des campagnes de santé et suivre les personnes',

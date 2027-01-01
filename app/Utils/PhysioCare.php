@@ -82,7 +82,7 @@ class PhysioCare
 
     public static function find($business_id, $id): PhysioCourse
     {
-        return PhysioCourse::forBusiness($business_id)->with(self::WITH)->findOrFail((int) $id);
+        return PhysioCourse::forBusiness($business_id)->whereHas('patient')->with(self::WITH)->findOrFail((int) $id);
     }
 
     public static function partWords(PhysioCourse $c): string
@@ -218,6 +218,9 @@ class PhysioCare
 
     private static function running(PhysioCourse $c): void
     {
+        if (Registers::dead($c->patient)) {
+            throw new Stop(__('reg.e_dead'));
+        }
         if ($c->status !== 'open') {
             throw new Stop(__($c->status === 'asked' ? 'physio.e_first' : 'physio.e_ended'));
         }

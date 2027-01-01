@@ -8,7 +8,9 @@ use App\InjuryCase;
 use App\Utils\CareFollow;
 use App\Utils\HivTesting;
 use App\Utils\InjuryCases as Cases;
+use App\Utils\MindCare;
 use App\Utils\Registers as R;
+use App\Utils\SickleCare;
 use App\Utils\Vaccines;
 use Illuminate\Http\Request;
 
@@ -32,6 +34,8 @@ class RegisterInjuryController extends Controller
             $wait[$k] = ['injury' => fn () => [['reg.h_papers', Cases::paperWaiting($business_id)->count()]],
                 'tb' => fn () => [['reg.h_late', CareFollow::late($business_id, 'tb')->count()], ['reg.h_enter', count(CareFollow::toEnter($business_id, 'tb'))]],
                 'hiv' => fn () => [['reg.h_late', CareFollow::late($business_id, 'hiv')->count() + CareFollow::late($business_id, 'baby')->count()], ['reg.h_enter', count(CareFollow::toEnter($business_id, 'hiv')) + count(CareFollow::toEnter($business_id, 'baby'))], ['reg.h_tell', HivTesting::toTell($business_id)->count()]],
+                'sickle' => fn () => [['sickle.h_crisis', SickleCare::inCrisis($business_id)->count()], ['reg.h_late', SickleCare::late($business_id)->count()], ['reg.h_enter', count(SickleCare::toEnter($business_id))]],
+                'mind' => fn () => [['mind.h_asked', MindCare::asked($business_id)->count()], ['reg.h_late', MindCare::late($business_id)->count()]],
                 'vaccine' => fn () => [['reg.h_late', Vaccines::late($business_id)->count()]], ][$k]();
         }
 
@@ -41,7 +45,7 @@ class RegisterInjuryController extends Controller
     /** Patients by name, phone or file number. */
     public function findPatient(Request $request)
     {
-        $business_id = $this->open(R::may('injury') || R::may('hiv') || R::may('tb') || R::may('vaccine'));
+        $business_id = $this->open(R::may('injury') || R::may('hiv') || R::may('tb') || R::may('vaccine') || R::may('sickle') || R::may('mind'));
         $q = trim((string) $request->input('q'));
 
         return response()->json(['results' => mb_strlen($q) < 2 ? [] : R::find($business_id, $q, $request->input('only'))]);
@@ -54,6 +58,7 @@ class RegisterInjuryController extends Controller
         $business_id = $this->open(R::mayCount($what));
         [$from, $to] = $this->period($request);
         $x = ['injury' => fn () => Cases::figures($business_id, $from, $to), 'vaccine' => fn () => Vaccines::figures($business_id, $from, $to), 'tb' => fn () => CareFollow::figures($business_id, 'tb', $from, $to),
+            'sickle' => fn () => SickleCare::figures($business_id, $from, $to), 'mind' => fn () => MindCare::figures($business_id, $from, $to, R::may('mind')),
             'hiv' => fn () => ['tests' => HivTesting::figures($business_id, $from, $to), 'hiv' => CareFollow::figures($business_id, 'hiv', $from, $to), 'baby' => CareFollow::figures($business_id, 'baby', $from, $to)], ][$what]();
 
         return view('registers.figures', ['what' => $what, 'x' => $x, 'from' => $from, 'to' => $to, 'business' => $this->language($request), 'tabs' => array_values(array_filter(R::ALL, fn ($k) => R::mayCount($k)))]);

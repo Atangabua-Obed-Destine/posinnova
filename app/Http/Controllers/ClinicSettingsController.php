@@ -117,6 +117,7 @@ class ClinicSettingsController extends Controller
             $input['certificate_fee'] = $this->num_uf($request->input('certificate_fee'));
             // only people who work here
             $input['hiv_people'] = \App\User::where('business_id', $business_id)->whereIn('id', array_map('intval', (array) $request->input('hiv_people', [])))->pluck('id')->all();
+            $input['mind_people'] = \App\User::where('business_id', $business_id)->whereIn('id', array_map('intval', (array) $request->input('mind_people', [])))->pluck('id')->all();
             $input['vaccine_on'] = (array) $request->input('vaccine_on', []);
         }
         $input['report_fee'] = $this->num_uf($request->input('report_fee'));

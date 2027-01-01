@@ -1,0 +1,5 @@
+@php $age = ['a0' => '0–17', 'a18' => '18–59', 'a60' => '60 +', 'no_age' => __('reg.no_age')]; @endphp
+<div class="mc-figs">@foreach (['there', 'new', 'talks', 'seen', 'danger', 'late'] as $k)<div><small>{{ __('mind.fg_' . $k) }}</small><b>{{ $x[$k] }}</b></div>@endforeach</div>
+@if (! \App\Utils\MindCare::may())<p class="mc-mute">@lang('mind.small')</p>@endif
+<div class="row"><div class="col-md-6"><div class="th-card rg-tbl"><h3>@lang('sickle.fg_ages')</h3><table class="th-tbl"><thead><tr><th>@lang('reg.f_age')</th><th>@lang('reg.sex_M')</th><th>@lang('reg.sex_F')</th></tr></thead><tbody>@foreach ($age as $k => $w)<tr><td>{{ $w }}</td><td>{{ $x['ages'][$k]['M'] }}</td><td>{{ $x['ages'][$k]['F'] }}</td></tr>@endforeach</tbody></table></div></div>
+@foreach (['about' => 'ab_', 'ends' => 'e_'] as $b => $pre)@if ($x[$b])<div class="col-md-6"><div class="th-card"><h3>{{ __('mind.fg_' . $b) }}</h3><table class="th-tbl"><tbody>@foreach ($x[$b] as $k => $n)<tr><td>{{ __('mind.' . $pre . $k) }}</td><td><b>{{ $n }}</b></td></tr>@endforeach</tbody></table></div></div>@endif @endforeach</div>

@@ -36,6 +36,7 @@ class HivTesting
         'sputum' => ['codes' => ['AFB'], 'yes' => '/\bafb\b|\bbk\b|\bbaar\b|ziehl|crachat|sputum/iu', 'no' => '/xpert|culture|antibio|gram\b/iu', 'like' => ['afb', 'bk', 'baar', 'ziehl', 'crachat', 'sputum']],
         'xpert' => ['codes' => ['XPERT'], 'yes' => '/xpert/iu', 'no' => '/covid|\bhiv\b|\bvih\b|hcv|hbv|viral/iu', 'like' => ['xpert']],
         'pcr' => ['codes' => [], 'yes' => '/\bpcr\b.*(hiv|vih)|(hiv|vih).*\bpcr\b|dna pcr|early infant/iu', 'no' => '/viral load|charge virale/iu', 'like' => ['pcr', 'early infant']],
+        'hbelec' => ['codes' => ['HBELEC'], 'yes' => '/[ée]lectropho.*(h[ée]moglobin|\bhb\b)|(h[ée]moglobin|\bhb\b).*[ée]lectropho|genotyp|g[ée]notyp/iu', 'no' => '/prot[ée]in|hcv|hbv|\bhiv\b|\bvih\b|viral/iu', 'like' => ['lectropho', 'enotyp']],
     ];
 
     /** The results the laboratory gave for one kind of test: [line_id, contact_id, on, text, visit_id, consultation_id, by]. */

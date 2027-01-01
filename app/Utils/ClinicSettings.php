@@ -90,6 +90,7 @@ class ClinicSettings
         // The registers (App\Utils\Registers): who keeps the HIV register, named one by one (nobody else opens it); the price of an accident certificate (0: free);
         // the doses of the calendar this district does not give; the price of the vaccines that are not free ['rabies' => 8000..]
         'hiv_people' => [],
+        'mind_people' => [],                                     // mental health (App\Utils\MindCare): the same rule
         'certificate_fee' => 0,
         'vaccine_off' => ['rota.3', 'ipv.2'],
         'vaccine_fees' => [],
@@ -192,6 +193,7 @@ class ClinicSettings
         }
         $s['certificate_fee'] = array_key_exists('certificate_fee', $input) ? min(1000000, max(0, round((float) ($input['certificate_fee'] ?? 0), 4))) : (float) self::get($business_id, 'certificate_fee');
         $s['hiv_people'] = array_key_exists('hiv_people', $input) ? array_values(array_unique(array_filter(array_map('intval', (array) $input['hiv_people'])))) : (array) self::get($business_id, 'hiv_people');
+        $s['mind_people'] = array_key_exists('mind_people', $input) ? array_values(array_unique(array_filter(array_map('intval', (array) $input['mind_people'])))) : (array) self::get($business_id, 'mind_people');
         $s['vaccine_off'] = array_key_exists('vaccine_on', $input) ? array_values(array_diff(Vaccines::CAN_BE_OFF, array_map('strval', (array) $input['vaccine_on']))) : (array) self::get($business_id, 'vaccine_off');
         $s['vaccine_fees'] = (array) self::get($business_id, 'vaccine_fees');
         if (is_array($input['vaccine_fees'] ?? null)) {

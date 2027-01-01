@@ -41,6 +41,8 @@
         <div class="col-md-6"><div class="th-card"><h3>@lang('reg.pg_baby')</h3><table class="th-tbl"><tbody>{!! $tr(__('reg.fc_new'), $b['new']) . $tr(__('reg.fb_syrup'), $b['syrup'], $pc($b['syrup'], $b['new'])) . $tr(__('reg.fb_early'), $b['early'], $pc($b['early'], $b['new'])) . $tr(__('reg.fb_pos'), $b['pos']) . $tr(__('reg.fc_there'), $b['there']) !!}@foreach ($b['ended'] as $k => $v){!! $tr(__('reg.end_' . $k), $v) !!}@endforeach</tbody></table></div></div></div>
     @endif
 
+    @if (in_array($what, ['sickle', 'mind'], true))@include('registers.' . $what . '.figures')@endif
+
     @if ($what === 'tb')
         <div class="row"><div class="col-md-6"><div class="th-card"><h3>@lang('reg.ft_found')</h3><table class="th-tbl"><tbody>@foreach ($x['table'] as $k => $v){!! $tr(__('reg.ft_' . $k), $v) !!}@endforeach{!! $tr(__('reg.total'), $x['mine']) . $tr(__('reg.ft_transfer'), $x['came']['transfer'] ?? 0) !!}</tbody></table></div>
             <div class="th-card"><h3>@lang('reg.ft_hiv')</h3><table class="th-tbl"><tbody>{!! $tr(__('reg.ft_hiv_known'), $x['hiv_known'], $pc($x['hiv_known'], $x['mine'])) . $tr(__('reg.ft_hiv_pos'), $x['hiv_pos'], $pc($x['hiv_pos'], $x['hiv_known'])) . $tr(__('reg.ft_hiv_ctx'), $x['hiv_ctx']) . $tr(__('reg.ft_hiv_art'), $x['hiv_art']) !!}</tbody></table></div></div>

@@ -32,7 +32,7 @@ class AuditSweep
         'App\BloodRequest' => ['clinic', 72, 1], 'App\BloodBag' => ['clinic', 62, 1], 'App\BloodDonor' => ['clinic', 64, 1],
         'App\WardStockRequest' => ['clinic', 58, 0], 'App\OxygenCourse' => ['clinic', 69, 1], 'App\OxygenSource' => ['clinic', 59, 0], 'App\ComaScore' => ['clinic', 52, 1], 'App\LabourWatch' => ['clinic', 78, 1], 'App\FpVisit' => ['clinic', 60, 1], 'App\GrowthVisit' => ['clinic', 58, 1], 'App\NewbornResus' => ['clinic', 74, 1], 'App\PatientProcedure' => ['clinic', 68, 1],
         'App\Campaign' => ['clinic', 57, 0], // (the people seen there: never here, the log would say why they were tested)
-        'App\InjuryCase' => ['clinic', 66, 1], 'App\CareCase' => ['clinic', 67, 1], 'App\VaccineFile' => ['clinic', 14, 1], 'App\Vaccination' => ['clinic', 55, 1], 'App\VaccineBatch' => ['clinic', 48, 0],
+        'App\InjuryCase' => ['clinic', 66, 1], 'App\CareCase' => ['clinic', 67, 1], 'App\SickleFile' => ['clinic', 67, 1], 'App\MindFile' => ['clinic', 67, 1], 'App\VaccineFile' => ['clinic', 14, 1], 'App\Vaccination' => ['clinic', 55, 1], 'App\VaccineBatch' => ['clinic', 48, 0],
         'App\SpecialistGuide' => ['setup', 42, 0], 'App\SpecialistGuidePlace' => ['setup', 41, 0],
         'App\ClinicInsurer' => ['setup', 40, 0], 'App\ClinicPackage' => ['setup', 40, 0], 'App\ClinicPartnerFacility' => ['setup', 40, 0], 'App\ClinicExamTemplate' => ['setup', 40, 0],
         'App\ClinicWhatsappAccount' => ['setup', 40, 0], 'App\HospitalService' => ['setup', 40, 0], 'App\LabTest' => ['setup', 40, 0], 'App\ImagingCatalogue' => ['setup', 40, 0], 'App\ClinicProcedure' => ['setup', 40, 0],
@@ -67,6 +67,7 @@ class AuditSweep
         'App\StaffShare' => ['App\TheatreBooking', 'theatre_booking_id', 0], 'App\StaffSharePay' => ['App\StaffShare', 'staff_share_id', 0],
         'App\TheatreKitLine' => ['App\TheatreBooking', 'theatre_booking_id', 0], 'App\TheatreEstimate' => ['App\TheatreBooking', 'theatre_booking_id', 0], 'App\TheatreMoney' => ['App\TheatreBooking', 'theatre_booking_id', 0], 'App\ProcedureKit' => ['App\Procedure', 'procedure_id', 0],
         'App\BloodIssue' => ['App\BloodRequest', 'request_id', 1], 'App\BloodReading' => ['App\BloodRequest', 'request_id', 1], 'App\BloodDonation' => ['App\BloodDonor', 'donor_id', 1],
+        'App\SickleVisit' => ['App\SickleFile', 'file_id', 1], 'App\SickleCrisis' => ['App\SickleFile', 'file_id', 1], 'App\SickleCheck' => ['App\SickleFile', 'file_id', 1], 'App\MindTalk' => ['App\MindFile', 'file_id', 1],
         'App\CareVisit' => ['App\CareCase', 'case_id', 1], 'App\CareResult' => ['App\CareCase', 'case_id', 1], 'App\CarePerson' => ['App\CareCase', 'case_id', 1],
         'App\AntenatalVisit' => ['App\AntenatalRecord', 'antenatal_record_id', 1], 'App\MorgueFamilyVisit' => ['App\MorgueRecord', 'morgue_record_id', 1], 'App\VisitCharge' => ['App\Visit', 'visit_id', 1], 'App\VisitCheck' => ['App\Visit', 'visit_id', 1], 'App\LabourCheck' => ['App\LabourWatch', 'labour_watch_id', 1], 'App\PostnatalCheck' => ['App\DeliveryRecord', 'delivery_record_id', 1],
         'App\ClinicInsuranceShare' => ['App\ClinicClaim', 'claim_id', 1], 'App\ClinicSubscriptionPeriod' => ['App\ClinicSubscription', 'subscription_id', 0], 'App\SocialCaseShare' => ['App\SocialCase', 'case_id', 0], 'App\SocialInstalment' => ['App\SocialCase', 'case_id', 0], 'App\PatientDetail' => ['App\Contact', 'contact_id', 1],
@@ -117,7 +118,7 @@ class AuditSweep
      */
     protected static function confidential(Model $m): bool
     {
-        if ($m instanceof \App\HivTest) {
+        if ($m instanceof \App\HivTest || $m instanceof \App\MindFile || $m instanceof \App\MindTalk) {
             return true;
         }
         if ($m instanceof \App\CareCase) {
@@ -130,7 +131,7 @@ class AuditSweep
         return false;
     }
 
-    const QUIET_REGISTER = '#^registers/(hiv|baby)(/|$)#';
+    const QUIET_REGISTER = '#^registers/(hiv|baby|mind)(/|$)#';
 
     public static function openedQuietly($business_id, string $number): void
     {
@@ -392,6 +393,7 @@ class AuditSweep
             if (preg_match(self::QUIET_REGISTER, $request->path())) {
                 if (! $get && array_diff(array_keys(self::$tables), self::QUIET)) {
                     $no = (int) $request->route('id') && $request->route('program') ? \App\CareCase::where('id', $request->route('id'))->value('number') : null;
+                    $no = $no ?: ((int) $request->route('id') && str_starts_with($request->path(), 'registers/mind/') ? \App\MindFile::where('id', $request->route('id'))->value('number') : null);
                     self::write(null, 'acted', ['act' => 'ConfidentialRegister_save', 'doc' => $no ? ['no' => $no] : null, 'level' => 1]);
                 }
 

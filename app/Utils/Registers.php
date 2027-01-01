@@ -10,7 +10,8 @@ use Illuminate\Support\Facades\Schema;
 
 /**
  * PosInnova hospital: the registers a hospital must keep: accidents and violence (App\Utils\InjuryCases), HIV
- * (App\Utils\HivTesting, App\Utils\CareFollow), tuberculosis (App\Utils\CareFollow), vaccination (App\Utils\Vaccines).
+ * (App\Utils\HivTesting, App\Utils\CareFollow), tuberculosis (App\Utils\CareFollow), vaccination (App\Utils\Vaccines), sickle cell
+ * disease (App\Utils\SickleCare), mental health (App\Utils\MindCare: named people only, as for HIV).
  *
  * What belongs to all of them: who may open which, the numbers, the search for a patient, what the bubble says.
  *
@@ -19,9 +20,9 @@ use Illuminate\Support\Facades\Schema;
  */
 class Registers
 {
-    const ALL = ['injury', 'hiv', 'tb', 'vaccine'];
+    const ALL = ['injury', 'hiv', 'tb', 'vaccine', 'sickle', 'mind'];
 
-    const URL = ['injury' => 'registers/accidents', 'hiv' => 'registers/hiv', 'tb' => 'registers/tb', 'vaccine' => 'registers/vaccines'];
+    const URL = ['injury' => 'registers/accidents', 'hiv' => 'registers/hiv', 'tb' => 'registers/tb', 'vaccine' => 'registers/vaccines', 'sickle' => 'registers/sickle', 'mind' => 'registers/mind'];
 
     protected static $ready = null;
 
@@ -52,6 +53,10 @@ class Registers
                 return $u->can('registers.tb');
             case 'vaccine':
                 return $u->can('registers.vaccine');
+            case 'sickle':
+                return SickleCare::ready() && $u->can('registers.sickle');
+            case 'mind':
+                return MindCare::may($u);
         }
 
         return false;
@@ -293,6 +298,13 @@ class Registers
         }
         if (self::may('vaccine', $u)) {
             $add('reg_vac', Vaccines::late($business_id)->count(), 'al_vaccine', 'registers/vaccines/late');
+        }
+
+        if (self::may('sickle', $u)) {
+            $out = array_merge($out, SickleCare::alerts($business_id, $u));
+        }
+        if (self::may('mind', $u)) {
+            $out = array_merge($out, MindCare::alerts($business_id, $u));
         }
 
         return $out;

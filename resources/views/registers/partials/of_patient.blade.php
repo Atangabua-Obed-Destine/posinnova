@@ -17,6 +17,12 @@
                 }
             }
         }
+        if (! request()->is('patients/*') && \App\Utils\SickleCare::ready() && \App\Utils\SickleCare::mayKnow() && ($sb = \App\Utils\SickleCare::banner($rb, $who->id))) {
+            $rows[] = ['fa-tint', __('sickle.menu') . ' · ' . $sb['text'], $sb['hot'] ? __('sickle.see_now', ['what' => \App\Utils\SickleCare::words(implode(',', $sb['hot']), 'dg_')]) : ($sb['crisis'] ? __('sickle.crisis_since', ['date' => $sb['crisis']->came_at->format('d/m/Y')]) : ''), $R::may('sickle') ? url('registers/sickle/' . $sb['file']->id) : null, (bool) ($sb['hot'] || $sb['crisis'])];
+        }
+        if (! request()->is('patients/*') && \App\Utils\MindCare::mayRead() && ($mw = \App\Utils\MindCare::word($rb, $who->id))) {
+            $rows[] = ['fa-info-circle', __('mind.before_medicine'), $mw, null, false];
+        }
         if ($R::may('vaccine') && ($vf = \App\VaccineFile::forBusiness($rb)->where('contact_id', $who->id)->first())) {
             $rows[] = ['fa-syringe', __('reg.card'), $vf->closed_on ? __('reg.cl_' . $vf->closed_why) : ($vf->next_on ? ($vf->next_on->lte(today()) ? __('reg.due_now') : __('reg.next_is', ['date' => $vf->next_on->format('d/m/Y')])) : ''), url('registers/vaccines/card/' . $who->id), $vf->next_on && ! $vf->closed_on && $vf->next_on->lte(today())];
         } elseif (! empty($card) && $R::may('vaccine') && ! $R::dead($who)) {
@@ -26,7 +32,7 @@
     @foreach ($rows as [$ic1, $t1, $s1, $u1, $hot1])
         <div class="rg-of" style="margin-top:10px;padding:10px 14px;border-radius:10px;border:1px solid {{ $hot1 ? '#f0b429' : '#bae6fd' }};background:{{ $hot1 ? '#fff8e6' : '#f0f9ff' }};display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center">
             <i class="fas {{ $ic1 }}" style="color:{{ $hot1 ? '#b54708' : '#0369a1' }}" aria-hidden="true"></i> <b>{{ $t1 }}</b> @if ($s1)<span>{{ $s1 }}</span>@endif
-            <a href="{{ $u1 }}" class="btn btn-sm {{ $hot1 ? 'btn-primary' : 'btn-default' }}" style="margin-left:auto">@lang('theatre.adm_open')</a>
+            @if ($u1)<a href="{{ $u1 }}" class="btn btn-sm {{ $hot1 ? 'btn-primary' : 'btn-default' }}" style="margin-left:auto">@lang('theatre.adm_open')</a>@endif
         </div>
     @endforeach
 @endif

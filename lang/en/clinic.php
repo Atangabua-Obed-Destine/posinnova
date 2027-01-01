@@ -138,6 +138,7 @@ return [
         'registers.injury' => 'Keep the register of accidents and violence',
         'registers.tb' => 'Keep the tuberculosis register',
         'registers.vaccine' => 'Vaccinate and keep the vaccination register',
+        'registers.sickle' => 'Keep the sickle cell register',
         'registers.figures' => 'See the numbers of the registers (no names)',
         'campaign.manage' => 'Prepare and close health campaigns, see their report',
         'campaign.enter' => 'Type the forms of health campaigns and follow the people',

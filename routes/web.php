@@ -1300,6 +1300,33 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
         Route::post('{program}/{id}/{part}/{pid}/{what}', 'part');
     });
 
+    // PosInnova: sickle cell disease (App\Utils\SickleCare); mental health, named people only (App\Utils\MindCare)
+    Route::prefix('registers/sickle')->controller(\App\Http\Controllers\RegisterSickleController::class)->where(['id' => '[0-9]+'])->group(function () {
+        Route::get('/', 'index');
+        Route::post('/', 'store');
+        Route::get('all', 'all');
+        Route::get('new', 'create');
+        Route::post('pass', 'pass');
+        Route::get('{id}', 'show');
+        Route::post('{id}', 'update');
+        Route::get('{id}/edit', 'edit');
+        Route::get('{id}/paper/{what}', 'paper')->whereIn('what', ['card', 'advice']);
+        Route::post('{id}/{what}', 'act')->whereIn('what', ['visit', 'crisis', 'move', 'check', 'next', 'strike', 'end', 'again']);
+    });
+    Route::prefix('registers/mind')->controller(\App\Http\Controllers\RegisterMindController::class)->where(['id' => '[0-9]+'])->group(function () {
+        Route::get('/', 'index');
+        Route::post('/', 'store');
+        Route::get('all', 'all');
+        Route::get('new', 'create');
+        Route::get('ask', 'askForm');
+        Route::post('ask', 'askSend');
+        Route::get('{id}', 'show');
+        Route::post('{id}', 'update');
+        Route::get('{id}/edit', 'edit');
+        Route::get('{id}/paper', 'paper');
+        Route::post('{id}/{what}', 'act')->whereIn('what', ['talk', 'plan', 'next', 'strike', 'end', 'again']);
+    });
+
     // PosInnova: the dentist (App\Utils\DentalCare)
     Route::prefix('dental')->controller(\App\Http\Controllers\DentalController::class)->where(['id' => '[0-9]+'])->group(function () {
         Route::get('/', 'index');
