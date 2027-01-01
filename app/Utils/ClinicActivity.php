@@ -92,7 +92,7 @@ class ClinicActivity
         $src['registers'] = Registers::on($business_id) && Registers::mayAny($user);
 
         // PosInnova: the dentist and physiotherapy: who is expected, who did not come, what a doctor must look at
-        $src['acts'] = (DentalCare::ready() && DentalCare::mayWork($user) && DentalCare::on($business_id)) || (PhysioCare::ready() && PhysioCare::mayAsk($user) && PhysioCare::on($business_id));
+        $src['acts'] = (DentalCare::ready() && DentalCare::mayWork($user) && DentalCare::on($business_id)) || (PhysioCare::ready() && PhysioCare::mayAsk($user) && PhysioCare::on($business_id)) || (EyeCare::ready() && EyeCare::mayWork($user) && EyeCare::on($business_id));
 
         // PosInnova: health campaigns: people to call, forms to type (App\Utils\Campaigns)
         $src['campaigns'] = Campaigns::on($business_id) && (Campaigns::mayEnter($user) || Campaigns::mayHiv($user));
@@ -286,10 +286,10 @@ class ClinicActivity
                 'title' => $a['title'], 'sub' => __('reg.menu'), 'action' => 'link', 'label' => __('wardcare.al_open'), 'url' => $a['url'], 'peek' => $a['title'], 'snooze' => ! $a['urgent'],
             ];
         }
-        foreach (! empty($src['acts']) ? ['dental' => DentalCare::alerts($business_id, $user), 'physio' => PhysioCare::alerts($business_id, $user)] : [] as $k => $l) {
+        foreach (! empty($src['acts']) ? ['dental' => DentalCare::alerts($business_id, $user), 'physio' => PhysioCare::alerts($business_id, $user), 'eye' => EyeCare::alerts($business_id, $user)] : [] as $k => $l) {
             foreach ($l as $a) {
                 $items[] = [
-                    'key' => $a['key'], 'kind' => 'acts', 'group' => $a['urgent'] ? 'now' : 'progress', 'id' => $a['key'], 'icon' => $k === 'dental' ? 'fa-tooth' : 'fa-walking', 'color' => $a['urgent'] ? '#b42318' : '#0e7490',
+                    'key' => $a['key'], 'kind' => 'acts', 'group' => $a['urgent'] ? 'now' : 'progress', 'id' => $a['key'], 'icon' => ['dental' => 'fa-tooth', 'physio' => 'fa-walking', 'eye' => 'fa-glasses'][$k], 'color' => $a['urgent'] ? '#b42318' : '#0e7490',
                     'title' => $a['title'], 'sub' => __($k.'.menu'), 'action' => 'link', 'label' => __('wardcare.al_open'), 'url' => $a['url'], 'peek' => $a['title'], 'snooze' => ! $a['urgent'],
                 ];
             }

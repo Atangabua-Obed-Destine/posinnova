@@ -143,6 +143,7 @@ return [
         'registers.figures' => 'Voir les chiffres des registres (sans noms)',
         'campaign.manage' => 'Préparer et terminer les campagnes de santé, voir leur rapport',
         'campaign.enter' => 'Saisir les fiches des campagnes de santé et suivre les personnes',
+    'eyes.work' => 'Examiner les yeux, prescrire et suivre les lunettes',
         'dental.work' => 'Soigner les dents : schéma, soins à faire, soins faits',
         'physio.work' => 'Soigner en kinésithérapie : séances, progrès, facture',
         'antenatal.view' => 'Voir les dossiers prénatals',

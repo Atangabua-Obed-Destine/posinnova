@@ -33,7 +33,7 @@
         'theatre' => ['theatre', ['theatre.view', 'theatre.book', 'theatre.record_procedure', 'theatre.manage_catalogue', 'theatre.shares']],
         'blood' => ['blood', ['blood.ask', 'blood.work', 'blood.follow']],
         'registers' => ['registers', ['registers.injury', 'registers.tb', 'registers.vaccine', 'registers.sickle', 'registers.figures']],
-        'acts' => [null, ['dental.work', 'physio.work']],
+        'acts' => [null, ['dental.work', 'physio.work', 'eyes.work']],
         'campaigns' => ['campaigns', ['campaign.manage', 'campaign.enter']],
         'maternity' => ['maternity', ['antenatal.view', 'antenatal.create', 'antenatal.update', 'delivery.record']],
         'morgue' => ['morgue', ['morgue.view', 'morgue.receive', 'morgue.record_visit', 'morgue.release', 'morgue.release_unpaid', 'morgue.manage_slots']],

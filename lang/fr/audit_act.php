@@ -144,6 +144,8 @@ return [
     'CampaignController_personAct' => 'Personne d\'une campagne de santé : une étape',
     'CampaignController_arrive' => 'Personne reçue d\'une campagne de santé',
     'DentalController_act' => 'Dentiste : une étape',
+    'EyeController_store' => 'Examen des yeux écrit',
+    'EyeController_act' => 'Examen des yeux, lunettes : une étape',
     'IntensiveCareController_store' => 'Feuille de soins intensifs ouverte',
     'IntensiveCareController_act' => 'Feuille de soins intensifs : une étape',
     'PhysioController_store' => 'Kinésithérapie demandée ou commencée',

@@ -462,6 +462,7 @@ return [
     'n_dentalwork' => 'Visit to the dentist',
     'n_dentalmark' => 'Note on a tooth',
     'n_dentalfile' => 'Dental file',
+    'n_eyeexam' => 'Eye exam',
     'n_icustay' => 'Intensive care sheet',
     'n_icuorder' => 'Settings asked of the breathing machine',
     'n_icuhour' => 'Hour of intensive care',

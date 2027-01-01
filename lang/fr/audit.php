@@ -473,6 +473,7 @@ return [
     'n_dentalwork' => 'Visite chez le dentiste',
     'n_dentalmark' => 'Note sur une dent',
     'n_dentalfile' => 'Dossier dentaire',
+    'n_eyeexam' => 'Examen des yeux',
     'n_icustay' => 'Feuille de soins intensifs',
     'n_icuorder' => 'Réglages demandés du respirateur',
     'n_icuhour' => 'Heure de soins intensifs',

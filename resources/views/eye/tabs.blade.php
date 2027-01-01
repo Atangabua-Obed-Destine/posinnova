@@ -1,0 +1,1 @@
+<div class="th-bar no-print"><a href="{{ url('eyes') }}" class="btn {{ $on === 'list' ? 'btn-primary' : 'btn-default' }}">@lang('eye.tab_list')</a><a href="{{ url('eyes/figures') }}" class="btn {{ $on === 'figures' ? 'btn-primary' : 'btn-default' }}">@lang('reg.figures')</a></div>

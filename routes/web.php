@@ -1351,6 +1351,19 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
         Route::post('{id}/{what}', 'act')->whereIn('what', ['session', 'buy', 'unbuy', 'bill', 'strike', 'next', 'end', 'again']);
     });
 
+    // PosInnova: eye exams and glasses (App\Utils\EyeCare)
+    Route::prefix('eyes')->controller(\App\Http\Controllers\EyeController::class)->where(['id' => '[0-9]+'])->group(function () {
+        Route::get('/', 'index');
+        Route::get('find', 'find');
+        Route::get('figures', 'figures');
+        Route::get('exams/{id}', 'exam');
+        Route::get('exams/{id}/paper/{what}', 'paper')->whereIn('what', ['glasses', 'sight']);
+        Route::post('exams/{id}/{what}', 'act')->whereIn('what', ['order', 'ready', 'given', 'dropped', 'undo', 'next', 'strike']);
+        Route::get('{id}', 'show');
+        Route::get('{id}/new', 'create');
+        Route::post('{id}/exams', 'store');
+    });
+
     // PosInnova: the hourly sheet of intensive care (App\Utils\IntensiveCare)
     Route::prefix('icu')->controller(\App\Http\Controllers\IntensiveCareController::class)->where(['id' => '[0-9]+', 'admission' => '[0-9]+'])->group(function () {
         Route::get('/', 'index');

@@ -630,6 +630,10 @@ class AdminSidebarMenu
                 if (\App\Utils\PhysioCare::mayLook($u) && \App\Utils\PhysioCare::on($hosp_biz)) {
                     $item(url('physio'), __('physio.menu'), 'stretching', $seg1 == 'physio', 5.132);
                 }
+                // PosInnova: eye exams and glasses (App\Utils\EyeCare)
+                if (\App\Utils\EyeCare::mayLook($u) && \App\Utils\EyeCare::on($hosp_biz)) {
+                    $item(url('eyes'), __('eye.menu'), 'eye', $seg1 == 'eyes', 5.133);
+                }
                 // PosInnova: patients sent to and from other hospitals (App\Utils\HospitalReferrals)
                 if (\App\Utils\HospitalReferrals::mayLook($u) && \App\Utils\HospitalReferrals::used($hosp_biz)) {
                     $item(url('referrals'), __('refer.menu'), 'ambulance', $seg1 == 'referrals', 5.125);
