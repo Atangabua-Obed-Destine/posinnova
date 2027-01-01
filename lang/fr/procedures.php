@@ -19,6 +19,8 @@ return [
     'sp_urology' => 'Urologie',
     'sp_lungs_nerves' => 'Poumons, cœur et nerfs',
     'sp_minor' => 'Petits gestes et soins',
+    'sp_dental' => 'Dents',
+    'sp_physio' => 'Kinésithérapie',
     'sp_other' => 'Autre',
     'all_specialties' => 'Tous les types',
 

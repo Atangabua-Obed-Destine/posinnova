@@ -19,6 +19,8 @@ return [
     'sp_urology' => 'Bladder',
     'sp_lungs_nerves' => 'Lungs, heart and nerves',
     'sp_minor' => 'Small procedures and care',
+    'sp_dental' => 'Teeth',
+    'sp_physio' => 'Physiotherapy',
     'sp_other' => 'Other',
     'all_specialties' => 'All kinds',
 

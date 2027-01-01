@@ -7,7 +7,7 @@
  * of a group.
  *
  * [code, name_en, name_fr, specialty, search words]
- * specialty: ent, eye, digestive, women, urology, lungs_nerves, minor
+ * specialty: ent, eye, digestive, women, urology, lungs_nerves, minor, dental, physio
  */
 
 return [
@@ -73,4 +73,44 @@ return [
     ['TAP', 'Fluid tap (ascites, pleural)', 'Ponction (ascite, plèvre)', 'minor', 'paracentesis thoracentesis ascites pleural tap ponction ascite pleurale'],
     ['INJ', 'Injection (IM / IV)', 'Injection (IM / IV)', 'minor', 'injection im iv shot piqure'],
     ['DRIP', 'Drip set-up (IV line)', 'Pose de perfusion', 'minor', 'drip iv line infusion cannula perfusion catheter'],
+
+    // ---- teeth (App\Utils\DentalCare)
+    ['DEXT', 'Tooth extraction', 'Extraction dentaire', 'dental', 'extraction tooth removal pull dent arracher avulsion'],
+    ['DEXTM', 'Milk tooth extraction', 'Extraction d\'une dent de lait', 'dental', 'milk baby tooth extraction dent lait temporaire enfant'],
+    ['DEXTS', 'Surgical extraction (wisdom or impacted tooth)', 'Extraction chirurgicale (dent de sagesse ou incluse)', 'dental', 'wisdom impacted surgical extraction sagesse incluse'],
+    ['DFILL', 'Filling (white)', 'Obturation au composite (plombage blanc)', 'dental', 'filling composite caries plombage carie obturation'],
+    ['DFILLA', 'Filling (amalgam)', 'Obturation à l\'amalgame', 'dental', 'filling amalgam silver plombage amalgame'],
+    ['DFILLG', 'Filling (glass ionomer)', 'Obturation au verre ionomère', 'dental', 'filling glass ionomer gic cvi verre ionomere'],
+    ['DDRESS', 'Temporary dressing of a tooth', 'Pansement dentaire provisoire', 'dental', 'temporary dressing filling pansement provisoire'],
+    ['DROOTF', 'Root canal treatment, front tooth', 'Traitement de canal, dent de devant', 'dental', 'root canal endodontic incisor canine devitalisation canal incisive'],
+    ['DROOTP', 'Root canal treatment, premolar', 'Traitement de canal, prémolaire', 'dental', 'root canal endodontic premolar devitalisation premolaire'],
+    ['DROOTM', 'Root canal treatment, molar', 'Traitement de canal, molaire', 'dental', 'root canal endodontic molar devitalisation molaire'],
+    ['DPULPO', 'Pulpotomy (milk tooth)', 'Pulpotomie (dent de lait)', 'dental', 'pulpotomy pulpotomie enfant'],
+    ['DSCALE', 'Scaling and cleaning', 'Détartrage et nettoyage', 'dental', 'scaling polishing cleaning detartrage nettoyage'],
+    ['DFLUOR', 'Fluoride on the teeth', 'Application de fluor', 'dental', 'fluoride varnish fluor vernis'],
+    ['DSEAL', 'Fissure sealant', 'Scellement de sillons', 'dental', 'sealant fissure scellement sillon'],
+    ['DCROWN', 'Crown', 'Couronne dentaire', 'dental', 'crown cap couronne'],
+    ['DBRIDGE', 'Bridge, each tooth', 'Bridge, par dent', 'dental', 'bridge pont'],
+    ['DPART', 'Partial denture', 'Prothèse partielle (appareil)', 'dental', 'partial denture false teeth prothese partielle appareil'],
+    ['DFULL', 'Full denture, one jaw', 'Prothèse complète, une mâchoire', 'dental', 'full complete denture dentier prothese complete'],
+    ['DREPAIR', 'Denture repair', 'Réparation de prothèse dentaire', 'dental', 'denture repair reparation prothese'],
+    ['DABSC', 'Opening of a dental abscess', 'Incision d\'un abcès dentaire', 'dental', 'abscess drainage incision abces'],
+    ['DSPLINT', 'Splint for loose or broken teeth', 'Contention dentaire', 'dental', 'splint trauma loose contention traumatisme'],
+    ['DIMPL', 'Dental implant', 'Implant dentaire', 'dental', 'implant'],
+    ['DBRACE', 'Braces (orthodontics)', 'Appareil d\'orthodontie', 'dental', 'braces orthodontics bagues orthodontie'],
+    ['DSPACE', 'Space maintainer', 'Mainteneur d\'espace', 'dental', 'space maintainer enfant mainteneur'],
+    ['DWHITE', 'Teeth whitening', 'Blanchiment des dents', 'dental', 'whitening bleaching blanchiment'],
+    ['DXRAY', 'Small X-ray of a tooth', 'Radio d\'une dent (rétro-alvéolaire)', 'dental', 'periapical xray tooth radio retro alveolaire'],
+
+    // ---- physiotherapy (App\Utils\PhysioCare)
+    ['PHEVAL', 'Physiotherapy assessment', 'Bilan de kinésithérapie', 'physio', 'physiotherapy assessment evaluation bilan kine'],
+    ['PHSESS', 'Physiotherapy session', 'Séance de kinésithérapie', 'physio', 'physiotherapy session rehabilitation seance kine reeducation'],
+    ['PHHOME', 'Physiotherapy session at home', 'Séance de kinésithérapie à domicile', 'physio', 'physiotherapy home visit seance kine domicile'],
+    ['PHNEURO', 'Rehabilitation session after a stroke or a nerve illness', 'Séance de rééducation après un AVC ou une maladie des nerfs', 'physio', 'stroke neuro rehabilitation avc hemiplegie reeducation'],
+    ['PHCHILD', 'Physiotherapy session for a child', 'Séance de kinésithérapie pour enfant', 'physio', 'child cerebral palsy clubfoot delay enfant pied bot retard'],
+    ['PHCHEST', 'Chest physiotherapy', 'Kinésithérapie respiratoire', 'physio', 'chest respiratory lungs kine respiratoire'],
+    ['PHELEC', 'Electrotherapy (TENS, ultrasound)', 'Électrothérapie (TENS, ultrasons)', 'physio', 'electrotherapy tens ultrasound therapy electrotherapie ultrasons'],
+    ['PHMASS', 'Therapeutic massage', 'Massage thérapeutique', 'physio', 'massage'],
+    ['PHTRAC', 'Traction of the neck or back', 'Traction du cou ou du dos', 'physio', 'traction neck back cervicale lombaire'],
+    ['PHBAND', 'Strapping or bandage for a joint', 'Strapping ou bandage d\'une articulation', 'physio', 'strapping taping bandage contention'],
 ];

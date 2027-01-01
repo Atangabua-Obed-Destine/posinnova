@@ -447,6 +447,12 @@ class PatientController extends Controller
                 $timeline->push(['t' => $ts->taken_at, 'icon' => 'fa-microscope', 'cls' => 'amber', 'title' => __('tissue.piece_taken') . ' · ' . $ts->piece, 'sub' => \App\Utils\TissueCare::line($ts), 'url' => url('theatre/' . $ts->theatre_booking_id) . '#th_samples']);
             }
         }
+        // PosInnova: physiotherapy (App\Utils\PhysioCare); what the dentist does is a procedure, already there
+        if (\App\Utils\PhysioCare::ready() && \App\Utils\PhysioCare::mayLook()) {
+            foreach (\App\PhysioCourse::forBusiness($business_id)->where('contact_id', $contact->id)->get() as $pc) {
+                $timeline->push(['t' => $pc->started_on ?: $pc->created_at, 'icon' => 'fa-walking', 'cls' => 'amber', 'title' => __('physio.menu') . ' · ' . \App\Utils\PhysioCare::partWords($pc), 'sub' => $pc->outcome ? __('physio.o_' . $pc->outcome) : __('physio.st_' . $pc->status), 'url' => url('physio/' . $pc->id)]);
+            }
+        }
         // PosInnova: a wound infected after an operation (App\Utils\WoundCare)
         if (\App\Utils\WoundCare::ready() && \App\Utils\WoundCare::maySee()) {
             foreach (\App\WoundFollow::forBusiness($business_id)->where('contact_id', $contact->id)->whereNotNull('infected_on')->with('booking')->get() as $wf) {

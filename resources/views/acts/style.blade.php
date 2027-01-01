@@ -1,0 +1,12 @@
+@include('theatre.partials.style')
+<style>
+    .th-page .bl-line:first-of-type { border-top: 0; } .ac-strip { border-radius: 10px; padding: 10px 14px; margin: 0 0 10px; border: 1px solid #fecdca; background: #fef3f2; color: #912018; } .ac-strip.soft { border-color: #fedf89; background: #fffaeb; color: #7a2e0e; }
+    .th-page a.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; } .ac-find + .select2 .select2-selection { min-height: 46px; padding-top: 8px; } .ac-tot { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; margin-top: 10px; font-size: 16px; }
+    .th-page > p:first-child { margin-bottom: 10px; } .ac-struck { opacity: .6; } .ac-struck b { text-decoration: line-through; } .th-page h3 .mc-mute { font-weight: 400; }
+    .tt-wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 18px; } .tt-q { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; } .tt-q h4 { display: none; } .tt-q.r { border-right: 2px solid #94a3b8; padding-right: 10px; }
+    .tt { border: 0; background: none; padding: 2px 0; text-align: center; min-width: 0; color: #111827; font-weight: 700; font-size: 13px; border-radius: 8px; } button.tt:hover, button.tt:focus { background: #ecfeff; outline: 2px solid #0e7490; } .tt svg { width: 100%; max-width: 46px; display: block; margin: 0 auto 2px; } .tt.need { color: #b42318; } .tt.fixed { color: #1d4ed8; } .tt.gone { color: #94a3b8; }
+    .tt-wrap.milk { max-width: 640px; margin: 18px auto 0; } .tt-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 12px; font-size: 13.5px; } .tt-key i { display: inline-block; width: 13px; height: 13px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+    .ph-sp { width: 110px; height: 30px; display: block; } .ac-pain .mc-ch label { min-width: 46px; justify-content: center; text-align: center; padding-left: 6px; padding-right: 6px; }
+    @media (max-width: 767px) { .tt-wrap, .tt-wrap.milk { grid-template-columns: 1fr; gap: 10px; } .tt-q.r { border-right: 0; padding-right: 0; } .tt-q h4 { display: block; grid-column: 1 / -1; grid-row: 1; margin: 0; font-size: 13px; color: #475569; font-weight: 600; } .tt-q { grid-auto-flow: row; grid-template-columns: repeat(8, 1fr); } .milk .tt-q { grid-template-columns: repeat(5, 1fr); } .tt svg { max-width: 40px; } }
+    @media print { .no-print, .main-sidebar, .main-header, #pi_bubble { display: none !important; } }
+</style>

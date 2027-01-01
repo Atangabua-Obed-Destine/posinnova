@@ -138,6 +138,7 @@
         @endif
         @include('registers.partials.of_patient', ['who' => $contact])
         @include('campaigns.of_patient', ['who' => $contact])
+        @include('acts.strip', ['bid' => session('user.business_id'), 'contact_id' => $contact->id])
     </div>
 
     <div class="nav-tabs-custom">

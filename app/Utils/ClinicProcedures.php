@@ -30,7 +30,7 @@ use Illuminate\Support\Facades\Schema;
  */
 class ClinicProcedures
 {
-    public const SPECIALTIES = ['ent', 'eye', 'digestive', 'women', 'urology', 'lungs_nerves', 'minor'];
+    public const SPECIALTIES = ['ent', 'eye', 'digestive', 'women', 'urology', 'lungs_nerves', 'minor', 'dental', 'physio'];
 
     public const FEE_MAX = 100000000;
 
@@ -128,10 +128,10 @@ class ClinicProcedures
         }
         $s = $shared ? (self::shared()[$shared] ?? null) : null;
         if ($s && in_array(SharedTests::norm($name), [SharedTests::norm($s->name_en), SharedTests::norm($s->name_fr)], true)) {
-            return self::sharedName($s);
+            $name = self::sharedName($s);
         }
 
-        return $name;
+        return empty($row->detail) ? $name : $name.' ('.$row->detail.')';   // the tooth, or the number of sessions
     }
 
     /** What a clinic's procedure is found by: its name and code, and the shared names in both languages and words. */
@@ -367,30 +367,35 @@ class ClinicProcedures
         return $done;
     }
 
-    /** One procedure done (or, $booked, asked at the front desk): the record, and its invoice (one line) on the visit. */
-    public static function record(int $bid, ClinicProcedure $row, ?\App\Consultation $c, $visit, int $contact_id, ?string $findings, int $user_id, ?int $location_id, ?array $price = null, bool $booked = false, $at = null): PatientProcedure
+    /**
+     * One procedure done (or, $booked, asked at the front desk): the record, and its invoice (one line) on the visit.
+     * $detail: the tooth (36), or how many sessions (x10), written after the name; $qty: how many times the price.
+     */
+    public static function record(int $bid, ClinicProcedure $row, ?\App\Consultation $c, $visit, int $contact_id, ?string $findings, int $user_id, ?int $location_id, ?array $price = null, bool $booked = false, $at = null, ?string $detail = null, int $qty = 1): PatientProcedure
     {
         // $price: another price for this patient (PatientPrice::pick), else the clinic's
-        $fee = $price ? (float) $price['fee'] : (float) $row->fee;
+        $each = $price ? (float) $price['fee'] : (float) $row->fee;
+        $fee = $each * max(1, $qty);
+        $name = $row->name.($detail ? ' ('.$detail.')' : '');
         $p = PatientProcedure::create([
             'business_id' => $bid, 'consultation_id' => optional($c)->id, 'visit_id' => optional($visit)->id, 'contact_id' => $contact_id,
             'clinic_procedure_id' => $row->id, 'name' => $row->name, 'fee' => $fee, 'findings' => $findings,
             'done_by' => $booked ? null : $user_id, 'done_at' => $booked ? null : ($at ?? now()),
-        ] + ($booked ? ['booked_by' => $user_id, 'booked_at' => now()] : []));
+        ] + ($detail ? ['detail' => mb_substr($detail, 0, 60)] : []) + ($booked ? ['booked_by' => $user_id, 'booked_at' => now()] : []));
         if ($fee > 0) {
             $location_id = $location_id ?: \App\BusinessLocation::where('business_id', $bid)->value('id');
             $service = ClinicServices::generic($bid, 'procedure', $user_id);
-            $note = self::lineNote($row->name, $c ? $c->ref_no : optional($visit)->ref_no);
+            $note = self::lineNote($name, $c ? $c->ref_no : optional($visit)->ref_no);
             $tx = (new HospitalBillingUtil())->chargePatientFee([
                 'business_id' => $bid, 'contact_id' => $contact_id, 'location_id' => $location_id, 'created_by' => $user_id,
                 'visit_id' => optional($visit)->id, 'charge_type' => 'procedure', 'reference_type' => 'patient_procedure',
-                'description' => __('procedures.bill_note', ['name' => $row->name]),
-                'lines' => [['variation_id' => $service->id, 'product_id' => $service->product_id, 'quantity' => 1, 'unit_price' => $fee, 'note' => $note]],
+                'description' => __('procedures.bill_note', ['name' => $name]),
+                'lines' => [['variation_id' => $service->id, 'product_id' => $service->product_id, 'quantity' => max(1, $qty), 'unit_price' => $each, 'note' => $note]],
             ]);
             $p->update(['transaction_id' => optional($tx)->id]);
         }
         if ($price) {
-            PatientPrice::log($bid, 'proc', (int) $p->id, $price, (string) $row->name, $contact_id, optional($c)->id, $p->transaction_id, $user_id);
+            PatientPrice::log($bid, 'proc', (int) $p->id, $price, $name, $contact_id, optional($c)->id, $p->transaction_id, $user_id);
         }
 
         return $p;

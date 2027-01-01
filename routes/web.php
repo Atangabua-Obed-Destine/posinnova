@@ -1300,6 +1300,30 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
         Route::post('{program}/{id}/{part}/{pid}/{what}', 'part');
     });
 
+    // PosInnova: the dentist (App\Utils\DentalCare)
+    Route::prefix('dental')->controller(\App\Http\Controllers\DentalController::class)->where(['id' => '[0-9]+'])->group(function () {
+        Route::get('/', 'index');
+        Route::get('find', 'find');
+        Route::get('figures', 'figures');
+        Route::get('{id}', 'show');
+        Route::get('{id}/paper/{what}', 'paper')->whereIn('what', ['plan', 'advice']);
+        Route::post('{id}/{what}', 'act')->whereIn('what', ['mark', 'unmark', 'plan', 'bill', 'drop', 'health', 'work', 'strike', 'next']);
+    });
+
+    // PosInnova: physiotherapy (App\Utils\PhysioCare)
+    Route::prefix('physio')->controller(\App\Http\Controllers\PhysioController::class)->where(['id' => '[0-9]+'])->group(function () {
+        Route::get('/', 'index');
+        Route::post('/', 'store');
+        Route::get('find', 'find');
+        Route::get('figures', 'figures');
+        Route::get('new', 'create');
+        Route::get('{id}', 'show');
+        Route::post('{id}', 'update');
+        Route::get('{id}/edit', 'edit');
+        Route::get('{id}/paper/{what}', 'paper')->whereIn('what', ['sheet', 'report']);
+        Route::post('{id}/{what}', 'act')->whereIn('what', ['session', 'buy', 'unbuy', 'bill', 'strike', 'next', 'end', 'again']);
+    });
+
     // PosInnova: patients sent to another hospital, with the appointment (App\Utils\HospitalReferrals)
     Route::prefix('referrals')->controller(\App\Http\Controllers\HospitalReferralController::class)->where(['id' => '[0-9]+'])->group(function () {
         Route::get('/', 'index');

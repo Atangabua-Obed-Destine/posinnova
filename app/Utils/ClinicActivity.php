@@ -88,6 +88,9 @@ class ClinicActivity
         // PosInnova: the registers: a certificate asked for, people who did not come (App\Utils\Registers)
         $src['registers'] = Registers::on($business_id) && Registers::mayAny($user);
 
+        // PosInnova: the dentist and physiotherapy: who is expected, who did not come, what a doctor must look at
+        $src['acts'] = (DentalCare::ready() && DentalCare::mayWork($user) && DentalCare::on($business_id)) || (PhysioCare::ready() && PhysioCare::mayAsk($user) && PhysioCare::on($business_id));
+
         // PosInnova: health campaigns: people to call, forms to type (App\Utils\Campaigns)
         $src['campaigns'] = Campaigns::on($business_id) && (Campaigns::mayEnter($user) || Campaigns::mayHiv($user));
 
@@ -103,7 +106,7 @@ class ClinicActivity
         // PosInnova: bodies released while the family owed, the promised date passed (App\Utils\BodyRelease)
         $src['morgue_debts'] = BodyRelease::ready() && BodyRelease::mayFollow($user);
 
-        return ($src['requests'] || $src['visiting'] || $src['referrals'] || $src['waiting'] || $src['resume'] || $src['notify'] || $src['urgent'] || $src['admit'] || $src['meds'] || $src['fluids'] || $src['oxygen'] || $src['wardstock'] || $src['theatre'] || $src['social'] || $src['morgue_debts'] || $src['blood_bank'] || $src['blood_ward'] || $src['registers'] || $src['checks'] || $src['labour'] || $src['postnatal'] || $src['fp'] || $src['growth'] || $src['sterile'] || $src['tissue'] || $src['csbirth'] || $src['wound'] || $src['campaigns']) ? $src + ['_pending' => $pending] : null;
+        return ($src['requests'] || $src['acts'] || $src['visiting'] || $src['referrals'] || $src['waiting'] || $src['resume'] || $src['notify'] || $src['urgent'] || $src['admit'] || $src['meds'] || $src['fluids'] || $src['oxygen'] || $src['wardstock'] || $src['theatre'] || $src['social'] || $src['morgue_debts'] || $src['blood_bank'] || $src['blood_ward'] || $src['registers'] || $src['checks'] || $src['labour'] || $src['postnatal'] || $src['fp'] || $src['growth'] || $src['sterile'] || $src['tissue'] || $src['csbirth'] || $src['wound'] || $src['campaigns']) ? $src + ['_pending' => $pending] : null;
     }
 
     /** The list for the widget: {items, needs, total}. */
@@ -275,6 +278,14 @@ class ClinicActivity
                 'key' => $a['key'], 'kind' => 'registers', 'group' => $a['urgent'] ? 'now' : 'progress', 'id' => $a['key'], 'icon' => 'fa-book-medical', 'color' => $a['urgent'] ? '#b42318' : '#0e7490',
                 'title' => $a['title'], 'sub' => __('reg.menu'), 'action' => 'link', 'label' => __('wardcare.al_open'), 'url' => $a['url'], 'peek' => $a['title'], 'snooze' => ! $a['urgent'],
             ];
+        }
+        foreach (! empty($src['acts']) ? ['dental' => DentalCare::alerts($business_id, $user), 'physio' => PhysioCare::alerts($business_id, $user)] : [] as $k => $l) {
+            foreach ($l as $a) {
+                $items[] = [
+                    'key' => $a['key'], 'kind' => 'acts', 'group' => $a['urgent'] ? 'now' : 'progress', 'id' => $a['key'], 'icon' => $k === 'dental' ? 'fa-tooth' : 'fa-walking', 'color' => $a['urgent'] ? '#b42318' : '#0e7490',
+                    'title' => $a['title'], 'sub' => __($k.'.menu'), 'action' => 'link', 'label' => __('wardcare.al_open'), 'url' => $a['url'], 'peek' => $a['title'], 'snooze' => ! $a['urgent'],
+                ];
+            }
         }
         foreach (! empty($src['referrals']) ? HospitalReferrals::alerts($business_id, $user) : [] as $a) {
             $items[] = [

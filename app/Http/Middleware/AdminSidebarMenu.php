@@ -619,6 +619,13 @@ class AdminSidebarMenu
                 if (\App\Utils\Registers::on($hosp_biz) && \App\Utils\Registers::mayAny($u)) {
                     $item(url('registers'), __('reg.menu'), 'notebook', $seg1 == 'registers', 5.267);
                 }
+                // PosInnova: the dentist and physiotherapy, once the clinic has such treatments with a price (App\Utils\DentalCare, PhysioCare)
+                if (\App\Utils\DentalCare::mayLook($u) && \App\Utils\DentalCare::on($hosp_biz)) {
+                    $item(url('dental'), __('dental.menu'), 'dental', $seg1 == 'dental', 5.131);
+                }
+                if (\App\Utils\PhysioCare::mayLook($u) && \App\Utils\PhysioCare::on($hosp_biz)) {
+                    $item(url('physio'), __('physio.menu'), 'stretching', $seg1 == 'physio', 5.132);
+                }
                 // PosInnova: patients sent to and from other hospitals (App\Utils\HospitalReferrals)
                 if (\App\Utils\HospitalReferrals::mayLook($u) && \App\Utils\HospitalReferrals::used($hosp_biz)) {
                     $item(url('referrals'), __('refer.menu'), 'ambulance', $seg1 == 'referrals', 5.125);
