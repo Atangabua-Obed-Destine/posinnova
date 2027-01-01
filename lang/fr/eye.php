@@ -144,4 +144,10 @@ return [
     'fg_severe' => 'Voient très mal',
     'fg_blind' => 'Aveugles',
     'fg_note' => 'D\'après le meilleur œil, avec lunettes ou trou sténopéique si mesuré : mal = moins de 3/10, très mal = moins de 1/10, aveugle = moins de 1/20.',
+    'ex_ready_heart' => 'Cœur',
+    'ex_ready_child' => 'Enfants',
+    'ex_ready_bones' => 'Os et articulations',
+    'ex_ready_urology' => 'Urologie',
+    'ex_img_chest' => 'Thorax, de face',
+    'ex_img_urinary' => 'Reins et vessie',
 ];

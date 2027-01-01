@@ -144,4 +144,10 @@ return [
     'fg_severe' => 'See very badly',
     'fg_blind' => 'Blind',
     'fg_note' => 'By the better eye, with glasses or pinhole if measured: badly = less than 6/18, very badly = less than 6/60, blind = less than 3/60.',
+    'ex_ready_heart' => 'Heart',
+    'ex_ready_child' => 'Children',
+    'ex_ready_bones' => 'Bones and joints',
+    'ex_ready_urology' => 'Urology',
+    'ex_img_chest' => 'Chest, front',
+    'ex_img_urinary' => 'Kidneys and bladder',
 ];

@@ -46,6 +46,8 @@ class ClinicExamTemplates
         'img/clinic_diagrams/eye_fundus_right.svg' => 'clinic.ex_img_fundus_right',
         'img/clinic_diagrams/eye_fundus_left.svg' => 'clinic.ex_img_fundus_left',
         'img/clinic_diagrams/body_front_back.svg' => 'coma.ex_img_body',
+        'img/clinic_diagrams/chest_front.svg' => 'eye.ex_img_chest',
+        'img/clinic_diagrams/urinary.svg' => 'eye.ex_img_urinary',
     ];
 
     /** Pictures a clinic uploads for its forms (public: they are drawings, not patient data). */
@@ -248,10 +250,11 @@ class ClinicExamTemplates
     /* ------------------------------------------------------------------ ready-made forms */
 
     /** The forms that come with the system: key => lang key of the name. */
-    const READY_MADE = ['ent' => 'clinic.ex_ready_ent', 'eye' => 'clinic.ex_ready_eye', 'trauma' => 'coma.ex_ready_trauma'];
+    const READY_MADE = ['ent' => 'clinic.ex_ready_ent', 'eye' => 'clinic.ex_ready_eye', 'trauma' => 'coma.ex_ready_trauma',
+        'heart' => 'eye.ex_ready_heart', 'child' => 'eye.ex_ready_child', 'bones' => 'eye.ex_ready_bones', 'urology' => 'eye.ex_ready_urology'];
 
     /** Forms that came later: added once to the clinics that already had their first forms. */
-    const LATER = ['trauma'];
+    const LATER = ['trauma', 'heart', 'child', 'bones', 'urology'];
 
     /** The specialties that mark the trauma form (it opens by itself for an injured emergency). */
     const EMERGENCY = ['emergency', 'urgences', 'emergency medicine', 'médecine d\'urgence'];
@@ -495,7 +498,7 @@ class ClinicExamTemplates
             ];
         }
 
-        return null;
+        return ExamFormsMore::get((string) $key, $L, $B, $img);
     }
 
     // ------------------------------------------------------------------ the reader's language
@@ -649,8 +652,8 @@ class ClinicExamTemplates
     }
 
     /**
-     * Forms that came later (the trauma form): added once to a clinic that already had its first forms. A clinic that
-     * deletes it does not get it back, except from the "add a ready-made form" button.
+     * Forms that came later (trauma, heart, children, bones, urology): added once to a clinic that already had its first
+     * forms, unless it made its own form for that specialty. A clinic that deletes one does not get it back, except from the "add a ready-made form" button.
      */
     public static function seedLater($business_id)
     {
@@ -664,13 +667,22 @@ class ClinicExamTemplates
                 if ($marker()->exists()) {
                     return;
                 }
-                if ($key !== 'trauma' || ! self::forEmergency($business_id, true)) {
+                if ($key === 'trauma' ? ! self::forEmergency($business_id, true) : ! self::hasFor($business_id, $key)) {
                     self::addReadyMade($business_id, $key);
                 }
                 DB::table('clinic_options')->insert(['business_id' => $business_id, 'list_key' => '_seeded', 'value' => 'exam_templates_'.$key,
                     'sort_order' => 0, 'created_at' => now(), 'updated_at' => now()]);
             });
         }
+    }
+
+    /** Does the clinic already have (or had) a form of its own for the specialty of this ready-made one? */
+    public static function hasFor($business_id, string $key): bool
+    {
+        $want = array_map('mb_strtolower', self::readyMade($key)['specialties'] ?? []);
+
+        return ClinicExamTemplate::withTrashed()->where('business_id', $business_id)->get(['specialties'])
+            ->contains(fn ($t) => (bool) array_intersect($want, array_map(fn ($x) => mb_strtolower(trim($x)), (array) $t->specialties)));
     }
 
     /** The clinic's trauma form (its specialties say "emergency"), or null. */

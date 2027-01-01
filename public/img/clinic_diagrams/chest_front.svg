@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 360" width="400" height="360">
+  <rect width="400" height="360" fill="#fff"/>
+  <g fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M168 10 L168 44 Q150 58 92 66 Q58 74 54 116 L46 200 M232 10 L232 44 Q250 58 308 66 Q342 74 346 116 L354 200"/>
+    <path d="M92 130 Q88 200 102 340 M308 130 Q312 200 298 340"/>
+  </g>
+  <g fill="none" stroke="#888" stroke-width="1.4" stroke-linecap="round">
+    <path d="M196 66 Q150 62 100 78 M204 66 Q250 62 300 78"/>
+    <path d="M190 72 L190 226 Q200 240 210 226 L210 72 Z"/>
+    <path d="M190 226 Q150 250 118 300 M210 226 Q250 250 282 300"/>
+    <circle cx="140" cy="166" r="4"/><circle cx="260" cy="166" r="4"/>
+  </g>
+  <path d="M176 118 Q168 190 186 222 Q216 240 262 226 Q276 206 246 168 Q226 132 214 112 Q194 100 176 118 Z" fill="none" stroke="#b42318" stroke-width="1.6" stroke-dasharray="5 4"/>
+  <g font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="700" fill="#b42318" text-anchor="middle">
+    <circle cx="172" cy="108" r="12" fill="#fff" stroke="#b42318"/><text x="172" y="113">A</text>
+    <circle cx="228" cy="108" r="12" fill="#fff" stroke="#b42318"/><text x="228" y="113">P</text>
+    <circle cx="222" cy="194" r="12" fill="#fff" stroke="#b42318"/><text x="222" y="199">T</text>
+    <circle cx="268" cy="208" r="12" fill="#fff" stroke="#b42318"/><text x="268" y="213">M</text>
+  </g>
+  <g font-family="Arial, Helvetica, sans-serif" font-size="15" fill="#333" text-anchor="middle"><text x="70" y="350">R / D</text><text x="330" y="350">L / G</text></g>
+</svg>

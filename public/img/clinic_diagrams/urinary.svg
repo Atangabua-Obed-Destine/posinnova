@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 360" width="400" height="360">
+  <rect width="400" height="360" fill="#fff"/>
+  <g fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M150 66 Q138 36 108 42 Q72 52 72 100 Q72 148 108 156 Q138 160 148 130 Q130 120 130 98 Q130 78 150 66 Z"/>
+    <path d="M250 58 Q262 28 292 34 Q328 44 328 92 Q328 140 292 148 Q262 152 252 122 Q270 112 270 90 Q270 70 250 58 Z"/>
+    <path d="M132 98 Q160 98 164 124 Q168 190 176 236 M268 90 Q240 92 236 118 Q232 190 224 236"/>
+    <path d="M160 236 Q200 214 240 236 Q256 272 226 292 Q200 304 174 292 Q144 272 160 236 Z"/>
+    <path d="M174 298 Q166 322 184 328 Q200 332 216 328 Q234 322 226 298" stroke-dasharray="5 4"/>
+    <path d="M196 300 L196 352 M204 300 L204 352"/>
+  </g>
+  <g font-family="Arial, Helvetica, sans-serif" font-size="15" fill="#333" text-anchor="middle"><text x="50" y="24">R / D</text><text x="350" y="24">L / G</text></g>
+</svg>
