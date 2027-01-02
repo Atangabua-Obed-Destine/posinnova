@@ -3879,7 +3879,7 @@ function disable_pos_form_actions(){
     // Even when offline we still want to lock the buttons so rapid clicks /
     // shortcut spamming do not queue up multiple submits that all fire when
     // the connection comes back.
-    if (!window.navigator.onLine) {
+    if (pi_net_down) {
         //PosInnova: nothing retries by itself; say what is true.
         toastr.warning(pi_net_l('offline_lock', 'You appear to be offline. Nothing will go through until the connection is back.'));
     }
@@ -5966,35 +5966,62 @@ function pi_banner_close() {
    PosInnova: no connection = say so, keep the cart, carry on when it is back.
    The till does not sell offline (decided 2026-12-01): while the connection is
    down a bar says the cart is kept; when it comes back the bar says so and
-   goes. It shows on the browser's own offline signal and on any request that
-   failed for lack of connection (Wi-Fi that is up but has no internet), and
-   any request that then succeeds clears it.
+   goes. Only our own question to the server decides (a tiny file, never from
+   the cache): the browser's "offline" can be wrong for hours on a PC with a VPN
+   or an extra network adapter, and one lost request says nothing about the next.
+   While the bar shows it asks again every few seconds. It can be closed, and it
+   never prints.
    -------------------------------------------------------------------------- */
 var pi_net_down = false;
+var pi_net_asking = false;
 function pi_net_bar(state) {
     var $b = $('#pi_net_bar');
     if (!$b.length) {
-        $b = $('<div id="pi_net_bar" role="status" aria-live="polite"></div>').appendTo('body');
+        $b = $('<div id="pi_net_bar" class="no-print" role="status" aria-live="polite"><span></span><button type="button">&times;</button></div>').appendTo('body');
+        $b.find('button').attr('aria-label', pi_net_l('close', 'Close')).on('click', function () { $b.removeClass('on off'); });
         $('head').append('<style>#pi_net_bar{position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:1066;width:min(560px,calc(100vw - 16px));' +
-            'box-sizing:border-box;padding:10px 14px;border-radius:10px;font-size:14.5px;font-weight:600;line-height:1.35;box-shadow:0 8px 24px rgba(0,0,0,.25);display:none}' +
-            '#pi_net_bar.off{display:block;background:#7f1d1d;color:#fff}#pi_net_bar.on{display:block;background:#14532d;color:#fff}</style>');
+            'box-sizing:border-box;padding:4px 4px 4px 14px;border-radius:10px;font-size:14.5px;font-weight:600;line-height:1.35;box-shadow:0 8px 24px rgba(0,0,0,.25);display:none;align-items:center;gap:8px}' +
+            '#pi_net_bar span{flex:1;padding:6px 0}#pi_net_bar button{flex:none;width:40px;height:40px;border:0;background:none;color:inherit;font-size:24px;line-height:1;cursor:pointer}' +
+            '#pi_net_bar.off{display:flex;background:#7f1d1d;color:#fff}#pi_net_bar.on{display:flex;background:#14532d;color:#fff}' +
+            '@media print{#pi_net_bar,#pi_sale_banner{display:none!important}}</style>');
     }
     if (state === 'off') {
+        if (pi_net_down) { return; } //already said; closed by the seller, it stays closed
         clearTimeout(window.__piNetBarTimer);
         pi_net_down = true;
-        $b.removeClass('on').addClass('off').text(pi_net_l('offline_bar', 'No connection: your cart is kept. Carry on when the connection is back.'));
+        $b.removeClass('on').addClass('off').find('span').text(pi_net_l('offline_bar', 'No connection: your cart is kept. Carry on when the connection is back.'));
     } else if (state === 'on') {
         if (!pi_net_down) { return; } //already said; its timer still runs
         clearTimeout(window.__piNetBarTimer);
         pi_net_down = false;
-        $b.removeClass('off').addClass('on').text(pi_net_l('online_bar', 'Back online: you can carry on.'));
+        $b.removeClass('off').addClass('on').find('span').text(pi_net_l('online_bar', 'Back online: you can carry on.'));
         window.__piNetBarTimer = setTimeout(function () { $b.removeClass('on off'); }, 4000);
     }
+    $(document).trigger('pi:net');
 }
-window.addEventListener('offline', function () { pi_net_bar('off'); });
-window.addEventListener('online', function () { pi_net_bar('on'); });
+//Ask the server itself. Any answer from it, whatever it says, means the connection works.
+function pi_net_ask() {
+    if (pi_net_asking) { return; }
+    pi_net_asking = true;
+    clearTimeout(window.__piNetAskTimer);
+    var ended = false;
+    var stop = window.AbortController ? new AbortController() : null;
+    var end = function (ok) {
+        if (ended) { return; }
+        ended = true;
+        pi_net_asking = false;
+        clearTimeout(limit);
+        pi_net_bar(ok ? 'on' : 'off');
+        if (!ok) { window.__piNetAskTimer = setTimeout(pi_net_ask, 4000); }
+    };
+    var limit = setTimeout(function () { end(false); if (stop) { stop.abort(); } }, 10000);
+    fetch(base_path + '/robots.txt?net=' + Date.now(), { method: 'HEAD', cache: 'no-store', credentials: 'omit', signal: stop ? stop.signal : undefined })
+        .then(function () { end(true); }, function () { end(false); });
+}
+window.addEventListener('offline', pi_net_ask);
+window.addEventListener('online', pi_net_ask);
 $(document).ajaxError(function (e, xhr, settings, err) {
-    if (xhr && xhr.status === 0 && err !== 'abort' && xhr.statusText !== 'abort') { pi_net_bar('off'); }
+    if (xhr && xhr.status === 0 && err !== 'abort' && xhr.statusText !== 'abort') { pi_net_ask(); }
 });
-$(document).ajaxSuccess(function () { if (pi_net_down && navigator.onLine !== false) { pi_net_bar('on'); } });
-$(function () { if (navigator.onLine === false) { pi_net_bar('off'); } });
+$(document).ajaxSuccess(function () { if (pi_net_down) { pi_net_bar('on'); } });
+$(function () { if (navigator.onLine === false) { pi_net_ask(); } });

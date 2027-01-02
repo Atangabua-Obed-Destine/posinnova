@@ -70,7 +70,7 @@
             if (!j.over || (desk && !j.tab)) { return; }
             fit();
             if (j.fail) { say(T.fail, j.sends ? T.fail_sent : T.fail_s, j.retry, true); }
-            else if (ms >= 300 && navigator.onLine === false && !near) { say(T.off, T.off_s, j.retry, true); }
+            else if (ms >= 6000 && navigator.onLine === false && !near) /* the browser can say "offline" wrongly: only when the page is late too */ { say(T.off, T.off_s, j.retry, true); }
             else if (j.sends === 'files') { say(T.files, T.files_s); }
             else if (ms < 3500) { say(j.file ? T.file : T.one); }
             else if (j.sends) { say(T.still, T.still_s); }

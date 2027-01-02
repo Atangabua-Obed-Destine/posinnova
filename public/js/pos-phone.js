@@ -121,7 +121,7 @@
         info();
     }
     function net() {
-        var online = navigator.onLine !== false;
+        var online = !window.pi_net_down; // asked of the server itself (pos.js), not the browser's guess
         $('#pi_ph_net').toggleClass('off', !online);
         $('#pi_ph_net_t').text(online ? t('online') : t('offline'));
     }
@@ -960,8 +960,7 @@
                     setTimeout(function () { if (!inflight[v] && want[v] && cartQty(v) < want[v]) { dropWant(v); } }, 60);
                 }
             });
-            window.addEventListener('online', net);
-            window.addEventListener('offline', net);
+            $(document).on('pi:net', net);
             setInterval(function () { if (on) { info(); } }, 30000);
             var rt = null;
             window.addEventListener('resize', function () { clearTimeout(rt); rt = setTimeout(syncMode, 200); });
